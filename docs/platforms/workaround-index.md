@@ -64,30 +64,36 @@ release notes a matching fix so the workaround does not linger past its need.
 
 ## Read Primitives unit prices
 
-`decimal_arithmetic` divides the extended price by the positive quantity
-as `DECIMAL(38,23)`. It keeps terminating prices, including half cents,
-exact. For a recurring price, it truncates toward zero after 23 fractional
-digits. The query stops if an operand does not fit `DECIMAL(15,2)` or a
-terminating price needs more than 23 fractional digits.
+`decimal_arithmetic` divides the extended price by the quantity. In SQL
+mode, each engine uses its own division, so the type and precision of the
+unit price differ. DataFusion and platforms that run the query in DuckDB,
+including pg_duckdb and pg_mooncake, return floating point. pg_duckdb with
+`execution_engine=postgres` returns a decimal. ClickHouse returns a decimal
+and drops anything below one cent.
 
-In SQL mode, BenchBox supplies exact division for the DuckDB, DataFusion,
-PostgreSQL, ClickHouse and BigQuery dialects. It refuses this query on
-CedarDB, pg_duckdb, pg_mooncake, Firebolt and dialects without an exact
-implementation. Use an adapter-created connection for direct PostgreSQL
-runs: a raw driver connection does not identify the engine behind it.
+In DataFrame mode, except on pandas and Dask, the unit price is
+`DECIMAL(38,23)`. Terminating prices,
+including half cents, are exact. A recurring price is cut off toward zero
+after 23 fractional digits. The query stops if an operand does not fit
+`DECIMAL(15,2)` or a terminating price needs more than 23 fractional
+digits.
 
-## pandas groups exact amounts more slowly
+## pandas and Dask DataFrames use floating-point money
 
-- **Symptom**: pandas DataFrame queries that group by many keys take longer
-  than they did with floating-point amounts.
-- **Reason**: pandas adds exact decimals one value at a time. BenchBox keeps
-  pandas' own grouping, so that a result measures pandas and not another
-  library.
-- **Measured cost**: one sum over 200,000 rows took 772 ms with exact amounts
-  and 9.7 ms with floating point for 20,000 groups. For 24 groups it took
-  9.5 ms and 2.0 ms. Your figures will differ.
-- **Comparing results**: do not compare pandas timings from before and after
-  this change.
+- **Symptom**: pandas and Dask DataFrame results hold floating-point amounts.
+  The last digits can differ from the exact answer.
+- **Reason**: pandas adds exact decimals one value at a time. That made some
+  TPC-DS, TPC-Havoc and Read Primitives runs exceed their time or memory
+  limits.
+- **What BenchBox does**: it converts each decimal to the nearest
+  floating-point number when it loads the data. TPC-DS Q67 and Q75 compare
+  amounts in whole cents, so that equal amounts stay equal.
+- **Not affected**: TPC-DI on pandas and Dask, and every other DataFrame
+  engine, keep exact decimals.
+- **Comparing results**: these results are labelled as floating point and rank
+  apart from exact results.
+- **Verify**: remove this entry when pandas and Dask can run the supported
+  scale factors with exact decimals.
 
 ## Queries that can return floating-point results from exact amounts
 
@@ -96,11 +102,11 @@ runs: a raw driver connection does not identify the engine behind it.
 - **TPC-DS and TPC-DS OBT Q4 and Q66**: the published text divides each row
   before it adds. DuckDB, DataFusion SQL and QuestDB do that in floating point.
   ClickHouse and CedarDB receive an equal form that adds exact amounts. In
-  DataFrame mode, pandas and Dask are exact in Q4 and the other engines are not;
-  all of them add exact amounts in Q66 and divide once.
+  DataFrame mode, Q4 is floating point. Every engine except pandas and Dask adds
+  exact amounts in Q66 and divides once.
 - **TPC-DS and TPC-DS OBT Q23**: all totals are exact. Most engines compare them
   with a floating-point threshold (95% of the highest total). DataFusion SQL in
-  TPC-DS, pandas and Dask use an exact threshold.
+  TPC-DS uses an exact threshold. pandas and Dask are floating point throughout.
 - **TPC-DS and TPC-DS OBT Q1, Q6, Q24, Q30, Q32, Q44, Q65, Q81 and Q92, and
   TPC-Havoc `11_v1`**: an amount is compared with a multiple of an average. The
   average is floating point on most engines, so an amount equal to the threshold

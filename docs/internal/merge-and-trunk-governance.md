@@ -179,7 +179,11 @@ Selection trusts a map only from a `trunk-coverage.yml` run on `develop` in this
 repository whose event is `push`, `schedule` or `workflow_dispatch` and whose
 head SHA is an ancestor of the PR base; other workflows, branches,
 repositories and non-ancestors are rejected. `push` stays trusted so maps from
-before the cutover, and from a rollback, still resolve. The coverage shards run with a 33-minute budget to cover the roughly
+before the cutover, and from a rollback, still resolve. The coverage shards set
+`BENCHBOX_MAX_XDIST_WORKERS=3`: the default cap of half the processors allows
+only 2 workers on a four-processor runner, and in run 52707282104 a slow runner
+then reached the step limit just as shard 3 finished. The shards print available memory
+every 30 seconds; check it before raising the number. They run with a 33-minute budget to cover the roughly
 30% coverage overhead and use the same durations file as the uninstrumented
 tier; the weights therefore skew low for instrumented runs, which is accepted
 because the split only needs roughly balanced shards, not exact ones. That
