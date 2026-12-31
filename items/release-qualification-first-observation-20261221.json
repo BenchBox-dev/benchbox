@@ -77,6 +77,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, native data generation session, 2026-12-31 about 17:07 UTC: 'Yes, lower to 94'",
       "text": "Lower the stage 1 floor of cross-scale clean pairs from 99 to 94 for 0.6.1 (#5646)."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 9,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T17:33:54Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-31, answer to a blocking question form",
+      "text": "The red result of UAT run 52965760121 is excused and counts as the green entry run, because only the outdated floor failed. One passing run on the new candidate completes the two-run rule."
     }
   ],
   "description": "Release driver: observe the next actual qualifying release. Record links and timings on its release item. No synthetic dispatch, release authority or new gate.",
@@ -258,6 +267,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "97dafc1af2b9b45f840c58f1f754470c",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T17:33:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "68c6a2571b43b081a29e4cd48be49d7f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
