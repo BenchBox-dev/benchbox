@@ -452,15 +452,39 @@ def test_compose_start_waits_until_the_healthcheck_passes(platform, mocker_cli):
 def test_compose_start_fails_when_the_start_timeout_ends_first(mocker_cli):
     spec = docker_assets.docker_platform_spec("trino")
     script, attempts = _fails_health_checks(float("inf"))
-    clock = iter([0, 100, 299, 300])
+    clock = iter([0, 100, 110, 297, 298, 300])
+    run = _runner(script)
+    limits: list[int] = []
+    pauses: list[float] = []
+
+    def limited_run(argv, *, timeout_s, **kwargs):
+        limits.append(timeout_s)
+        return run(argv, **kwargs)
 
     result = mocker_launch.start_compose_stack(
-        spec, "p", env={}, runner=_runner(script), timeout_s=300, sleep=lambda s: None, monotonic=lambda: next(clock)
+        spec, "p", env={}, runner=limited_run, timeout_s=300, sleep=pauses.append, monotonic=lambda: next(clock)
     )
 
     assert not result.succeeded
     assert "service trino did not become healthy within 300s: starting up" in result.detail
-    assert len(attempts) == 3
+    assert len(attempts) == 2
+    assert limits == [300, 60, 3]
+    assert pauses[-1] == 2
+
+
+def test_compose_start_does_not_pass_a_healthcheck_after_the_start_timeout(mocker_cli):
+    script, attempts = _fails_health_checks(0)
+    clock = iter([0, 300])
+    result = mocker_launch.start_compose_stack(
+        docker_assets.docker_platform_spec("trino"),
+        "p",
+        env={},
+        runner=_runner(script),
+        timeout_s=300,
+        monotonic=lambda: next(clock),
+    )
+    assert not result.succeeded and "no time was left to run its healthcheck" in result.detail
+    assert attempts == []
 
 
 def test_compose_start_returns_a_failed_compose_up_without_waiting(mocker_cli):

@@ -36,7 +36,7 @@ fixture, not the engine's current release or every field it can print.
 | SQL | `citus` | Local single node, PostgreSQL 17.6 with Citus 13.2-1 under amd64 emulation, on 2026-12-29. The same 10 cases were captured and refused as not comparable, because Citus prints one worker task by default. No multi-node verification; `citus.explain_all_tasks` is untested. |
 | SQL | `athena`, `clickhouse-cloud`, `firebolt`, `redshift`, `snowflake`, `synapse` | Published examples replayed offline. Current driver coverage and independent one-change pairs remain unverified. |
 | SQL | `fabric_dw` | Constructed text cases only. Warehouse XML output does not verify the adapter's text command. |
-| SQL | `paradedb`, `timescaledb` | Offline replays below. A custom scan without visible child steps cannot establish equality. No current live adapter verification. |
+| SQL | `paradedb`, `timescaledb` | Local PostgreSQL 18.6 change checks below, and offline replays. A custom scan without visible child steps cannot establish equality. |
 | SQL | `motherduck`, `starburst`, `clickhouse` (deprecated), `databricks`, `databricks-df` | Unverified routes. Neither parser reuse nor a different execution mode establishes support. |
 | SQL | `athena-spark`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-lakehouse`, `fabric-spark`, `glue`, `influxdb`, `quanton`, `snowpark-connect`, `starrocks`, `synapse-spark` | No adapter plan capture. |
 | DataFrame | `polars`, `datafusion` | Real frames in the parser and captured-content tests. Polars reports the optimized plan, not proof of GPU or streaming execution. |
@@ -44,6 +44,41 @@ fixture, not the engine's current release or every field it can print.
 | DataFrame | `pyspark` | Live PySpark 4.2.0 local DataFrame, repeated and changed filter on a Parquet view. |
 | DataFrame | `pandas`, `dask`, `cudf` | No BenchBox plan capture. Dask itself is lazy. |
 | DataFrame | `athena-spark`, `databricks`, `databricks-df`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-spark`, `glue`, `quanton`, `snowpark-connect`, `synapse-spark` | Advertised but not selectable through the DataFrame adapter factory. Recorded Photon Q1 and Q3 parser checks do not verify current capture. |
+
+### Local change checks, December 2026
+
+These were one-off local checks of small tables on one Mac, run on 29 and 30
+December 2026. They were not a benchmark run or a CI job, and the raw output
+was not kept. No hosted engine was checked. Databricks shares the Spark
+parser and stays unverified.
+
+Each engine ran 12 kinds of query change plus an unchanged repeat, except
+where the result says otherwise. No repeat was unstable in the final runs.
+
+| Engine and version | Date | Result |
+|---|---|---|
+| PostgreSQL 18.6 | 29–30 December 2026 | All 12 changes detected. |
+| TimescaleDB on PostgreSQL 18.6 | 29–30 December 2026 | All 12 changes detected. |
+| ParadeDB on PostgreSQL 18.6 | 29–30 December 2026 | All 12 changes detected. |
+| pg_mooncake on PostgreSQL 18.0 | 29–30 December 2026 | All 12 changes detected. |
+| Trino 484 | 29–30 December 2026 | All 12 changes detected. |
+| Presto 0.297 | 29–30 December 2026 | All 12 changes detected. |
+| DataFusion 55.0.0 | 29–30 December 2026 | All 12 changes detected. |
+| PySpark 4.2.0 (ordinary, cached and v2 scans) | 29–30 December 2026 | All 12 changes detected. |
+| LakeSail | 29–30 December 2026 | All 12 changes detected. |
+| Databend 1.2.925 | 29–30 December 2026 | All 12 changes detected. |
+| chDB on external Parquet | 29–30 December 2026 | All 12 changes detected. |
+| CedarDB | 29–30 December 2026 | 11 of 12 changes detected. Our parser misses a changed column inside `UNION ALL`. |
+| SQLite | 29–30 December 2026 | 4 step changes, all detected. |
+
+The following details are missing from what the engine prints. They are not
+parser gaps:
+
+- DuckDB: named calculations, and which external file a scan reads.
+- ClickHouse server 26.8.46.6: a null-safe join looks the same as an ordinary
+  join, and constant output values are not printed.
+- Polars DataFrame: the columns of `unique()`, and null-safe joins.
+- QuestDB 10.4.0: output columns, including inside joins and set operations.
 
 Run `tests/unit/query_plans/test_parser_conformance.py` to exercise public
 export, reload and comparison. Its additional recorded cases check that

@@ -20,9 +20,11 @@ from benchbox.core.joinorder_synthetic.benchmark import JoinOrderSyntheticBenchm
 from benchbox.core.runner.runner import _manifest_identity_matches, _validate_manifest_if_present
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.ssb.benchmark import SSBBenchmark
+from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.core.tpch_skew.benchmark import TPCHSkewBenchmark
 from benchbox.core.tsbs_devops.benchmark import TSBSDevOpsBenchmark
 from benchbox.core.vector_search.benchmark import VectorSearchBenchmark
+from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.utils import native_datagen
 from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
@@ -427,6 +429,74 @@ def test_organized_table_formats_hold_the_native_values_in_physical_order(
     keys = [(name, "descending" if order is SortOrder.DESC else "ascending") for name, order in case.sort]
     assert _same_values(stored.sort_by(keys), expected)
     assert pq.read_metadata(data_file).row_group(0).num_rows == min(1000, expected.num_rows)
+
+
+def _organized_tpch(directory: Path, output_format: str, kind: str = "table_configs") -> TPCHBenchmark:
+    column = SortColumn("l_shipdate") if kind == "table_configs" else "l_shipdate"
+    layout = DataOrganizationConfig(output_format=output_format, **{kind: {"lineitem": [column]}})
+    return _bound(TPCHBenchmark(scale_factor=0.01, output_dir=directory, data_organization=layout))
+
+
+def _delimited(directory: Path) -> set[Path]:
+    return {path for path in directory.rglob("*") if path.is_file() and ".tbl" in path.name}
+
+
+@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
+def test_primitives_reuse_open_tables_that_organize_no_table(tmp_path: Path, output_format: str) -> None:
+    layout = DataOrganizationConfig(output_format=output_format)
+    source = tmp_path / "tpch_sf001"
+    runs = []
+    for _ in range(2):
+        benchmark = _bound(WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=layout))
+        benchmark.generate_data()
+        runs.append({path: path.stat().st_mtime_ns for path in source.rglob("*") if path.is_file()})
+
+    assert runs[0] == runs[1]
+    assert not _delimited(source)
+    assert output_format in _manifest(tmp_path)["tables"]["orders"]["formats"]
+
+
+@pytest.mark.parametrize("kind", ["table_configs", "table_cluster_configs", "table_partition_configs"])
+@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
+def test_an_organized_open_table_run_writes_every_table_without_delimited_files(
+    tmp_path: Path, output_format: str, kind: str
+) -> None:
+    pytest.importorskip("deltalake" if output_format == "delta" else "pyiceberg")
+    plain = TPCHBenchmark(scale_factor=0.01, output_dir=tmp_path / "plain")
+    bind_datagen_backend(plain, "native", wheel.__version__, table_format=output_format)
+    plain.generate_data()
+    organized = _organized_tpch(tmp_path / "organized", output_format, kind)
+    organized.generate_data()
+
+    assert _delimited(tmp_path / "organized") == set()
+    manifests = {name: _manifest(tmp_path / name)["tables"] for name in ("plain", "organized")}
+    assert set(manifests["organized"]) == set(manifests["plain"])
+    for table in set(manifests["plain"]) - {"lineitem"}:
+        entries = {name: tables[table]["formats"][output_format][0] for name, tables in manifests.items()}
+        assert entries["organized"]["row_count"] == entries["plain"]["row_count"]
+        stored = {
+            name: _read_table_format(output_format, tmp_path / name / entry["path"]) for name, entry in entries.items()
+        }
+        assert stored["organized"].equals(stored["plain"])
+    assert _manifest_identity_matches(organized, _manifest(tmp_path / "organized"))
+
+
+@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
+def test_an_organized_dataset_with_delimited_tables_is_reused_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output_format: str
+) -> None:
+    pytest.importorskip("deltalake" if output_format == "delta" else "pyiceberg")
+    with monkeypatch.context() as patch:
+        patch.setattr(native_datagen, "_written_unorganized", lambda config, table: False)
+        _organized_tpch(tmp_path, output_format).generate_data()
+    before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    assert len(_delimited(tmp_path)) == 7
+
+    again = _organized_tpch(tmp_path, output_format)
+    assert _manifest_identity_matches(again, _manifest(tmp_path))
+    again.generate_data()
+
+    assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
 
 
 def _ordinary_coffeeshop(directory: Path, table_format: str) -> Any:

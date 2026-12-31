@@ -65,7 +65,13 @@ class TestQuestDBAdapter:
                 patch.object(questdb_module, "_ILP_VERIFY_TIMEOUT_SECONDS", 0.0),
             ):
                 try:
-                    return adapter.load_data(benchmark, Mock(), tmp_path), connections, received
+                    return (
+                        adapter.load_data(
+                            benchmark, Mock(**{"cursor.return_value.fetchall.return_value": []}), tmp_path
+                        ),
+                        connections,
+                        received,
+                    )
                 finally:
                     stop.set()
                     server.close()

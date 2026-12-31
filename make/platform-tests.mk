@@ -24,6 +24,12 @@ define require_data_dir_if_mounted
 case " lakesail velox trino presto " in *" $(1) "*) case "$$BENCHBOX_DATA_DIR" in "") echo "ERROR: BENCHBOX_DATA_DIR must be exported before bringing up docker/$(1) -- its compose file binds the data directory at the SAME absolute path inside the container as on the host, because the server resolves client-sent file paths server-side; an unset value is silently accepted as an empty mount by both docker compose and mocker. Example: export BENCHBOX_DATA_DIR=$$HOME/benchbox-data" >&2; exit 1 ;; /*) : ;; *) echo "ERROR: BENCHBOX_DATA_DIR must be an ABSOLUTE path (got '$$BENCHBOX_DATA_DIR') -- docker/$(1)'s compose file binds it at the SAME path inside the container as on the host, so a relative value can never match. Example: export BENCHBOX_DATA_DIR=$$HOME/benchbox-data" >&2; exit 1 ;; esac ;; esac
 endef
 
+MOCKER_HEALTH_CLI = uv run -- python -m tests.uat.mocker_launch
+
+define wait_for_mocker_health
+if [ "$$CONTAINER_ENGINE" = "mocker" ]; then $(MOCKER_HEALTH_CLI) "$(1)" "$(2)"; fi
+endef
+
 define compose_down_fresh
 case "$$BENCHBOX_DATA_DIR" in /*) ;; *) BENCHBOX_DATA_DIR="/tmp/benchbox-teardown-placeholder"; export BENCHBOX_DATA_DIR ;; esac; $(COMPOSE) -p "$(1)" -f "$(2)" down -v; if [ "$$CONTAINER_ENGINE" = "mocker" ]; then awk '/^volumes:/{f=1;next} f&&/^[^ ]/{f=0} f&&/^  [A-Za-z0-9._-]+:/{k=$$1;sub(/:.*/,"",k);print k}' "$(2)" 2>/dev/null | while read -r _k; do mocker volume rm "$(1)-$$_k" >/dev/null 2>&1 || true; mocker volume rm "$(1)"_"$$_k" >/dev/null 2>&1 || true; done; fi
 endef
@@ -48,6 +54,7 @@ test-docker-up-%:
 		}; \
 		trap cleanup EXIT INT TERM; \
 		$(COMPOSE) -p "$$project_name" -f docker/$(or $(DOCKER_COMPOSE_DIR_$*),$*)/docker-compose.yml up -d --wait; \
+		$(call wait_for_mocker_health,$$project_name,docker/$(or $(DOCKER_COMPOSE_DIR_$*),$*)/docker-compose.yml); \
 		printf '%s\n' "$$project_name" > "$$project_file"; \
 		status=0
 
@@ -76,6 +83,7 @@ test-docker-%:
 		trap cleanup EXIT INT TERM; \
 		$(call require_data_dir_if_mounted,$*); \
 		$(COMPOSE) -p "$$project_name" -f docker/$(or $(DOCKER_COMPOSE_DIR_$*),$*)/docker-compose.yml up -d --wait; \
+		$(call wait_for_mocker_health,$$project_name,docker/$(or $(DOCKER_COMPOSE_DIR_$*),$*)/docker-compose.yml); \
 		uv run -- python -m pytest -m "$(or $(DOCKER_TEST_MARKER_$*),live_$*)" --tb=short -v -n 0
 
 export PARITY_PLATFORMS ?= questdb postgresql

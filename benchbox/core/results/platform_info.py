@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
@@ -138,6 +139,13 @@ def _extract_config(info: dict[str, Any]) -> dict[str, Any]:
 
     flatten_config(info, config)
     return config
+
+
+def platform_info_entry(platform_info: Mapping[str, Any], key: str) -> Any:
+    if key in platform_info:
+        return platform_info[key]
+    configuration = platform_info.get("configuration")
+    return configuration.get(key) if isinstance(configuration, Mapping) else None
 
 
 def format_platform_display_name(
