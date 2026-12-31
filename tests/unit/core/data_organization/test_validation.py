@@ -237,6 +237,7 @@ def test_native_synthetic_benchmark_refuses_an_invalid_layout_before_any_output(
         {"physical_partitioning": "yes"},
         {"compression": "brotli"},
         {"table_config": {"orders": []}},
+        {"output_format": "delta", "converted_tables": ["orders"]},
     ],
 )
 def test_an_invalid_layout_request_is_refused_instead_of_giving_plain_output(settings):

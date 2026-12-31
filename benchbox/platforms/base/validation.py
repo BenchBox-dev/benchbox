@@ -22,6 +22,7 @@ class ValidationResult:
     foreign_tables: set[str] = field(default_factory=set)
     holds_tables: bool = True
     object_type_issue: str | None = None
+    object_type_check_error: str | None = None
     check_error: str | None = None
 
     def add_error(self, error: str) -> None:
@@ -94,6 +95,7 @@ class SchemaValidator(BaseValidator):
             result.add_warning("Schema validation skipped: benchmark_instance not set on adapter")
             return result
 
+        existing_tables: set[str] = set()
         try:
             expected_tables = self._get_expected_tables()
             if not expected_tables:
@@ -101,7 +103,10 @@ class SchemaValidator(BaseValidator):
                 return result
 
             existing_tables = self._get_existing_tables(connection)
-            result.holds_tables = bool(existing_tables - {DATABASE_MARKER})
+            interrupted_before_tables = existing_tables <= BOOKKEEPING_TABLES - {DATABASE_MARKER} and not getattr(
+                self.adapter, "resets_tables_in_place", False
+            )
+            result.holds_tables = not interrupted_before_tables and bool(existing_tables - {DATABASE_MARKER})
 
             missing_tables = expected_tables - existing_tables
             extra_tables = existing_tables - expected_tables
@@ -124,7 +129,11 @@ class SchemaValidator(BaseValidator):
 
         names = created_table_names(self.adapter.benchmark_instance)
         if names:
-            self._check_object_types(connection, names | self._tpcdi_staging_names(), result)
+            names = names | self._tpcdi_staging_names()
+            self._check_object_types(connection, names, result)
+            resets_only_named_tables = getattr(self.adapter, "resets_tables_in_place", False) is True
+            if not (names & existing_tables if resets_only_named_tables else result.holds_tables):
+                result.object_type_check_error = None
 
         return result
 
@@ -138,6 +147,7 @@ class SchemaValidator(BaseValidator):
                 result.object_type_issue = message
                 result.add_error(message)
             else:
+                result.object_type_check_error = message
                 result.add_warning(message)
             return
         if external:
@@ -191,7 +201,10 @@ class SchemaValidator(BaseValidator):
         return self._without_benchbox_owned(self._filter_system_tables(existing), existing)
 
     def _filter_system_tables(self, tables: set[str]) -> set[str]:
-        return tables - BOOKKEEPING_TABLES - {"sqlite_sequence"}
+        user_tables = tables - BOOKKEEPING_TABLES
+        if getattr(self.adapter, "platform_name", "") == "SQLite":
+            user_tables.discard("sqlite_sequence")
+        return user_tables
 
 
 def unrelated_unlisted_objects(adapter: Any, connection: Any) -> set[str]:
@@ -436,6 +449,7 @@ class DatabaseValidator:
         foreign_tables: set[str] = set()
         holds_tables = True
         object_type_issue = None
+        object_type_check_error = None
         check_error = None
 
         try:
@@ -451,6 +465,7 @@ class DatabaseValidator:
                 foreign_tables = schema_result.foreign_tables
                 holds_tables = schema_result.holds_tables
                 object_type_issue = schema_result.object_type_issue
+                object_type_check_error = schema_result.object_type_check_error
                 check_error = schema_result.check_error
                 issues.extend(schema_result.errors)
                 warnings.extend(schema_result.warnings)
@@ -486,6 +501,8 @@ class DatabaseValidator:
         is_valid, can_reuse = self._determine_validity(tuning_valid, tables_valid, row_counts_valid)
         if refreshed:
             is_valid = can_reuse = False
+        if not is_valid:
+            check_error = check_error or object_type_check_error
 
         status = "valid" if is_valid else ("reusable" if can_reuse else "invalid")
         self.adapter.log_operation_complete(

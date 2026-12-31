@@ -31,7 +31,9 @@ class _FabricCursor:
         tables = self.database.tables
         self.database.statements.append(sql)
         self.rows = []
-        if "SELECT TABLE_NAME" in sql:
+        if sql == "SELECT DB_NAME()":
+            self.rows = [("wh",)]
+        elif "SELECT TABLE_NAME" in sql:
             self.rows = [(name,) for schema, name in tables if schema == params[0]]
         elif "EXEC('CREATE TABLE" in sql:
             schema, name = re.search(r"CREATE TABLE (\w+)\.(\w+)", sql).groups()
@@ -40,6 +42,9 @@ class _FabricCursor:
             tables.pop(match.groups(), None)
         elif match := re.match(r"\s*CREATE TABLE \[?(\w+)\]?\.\[?(\w+)", sql):
             tables[match.groups()] = []
+
+    def fetchone(self) -> tuple | None:
+        return self.rows[0] if self.rows else None
 
     def fetchall(self) -> list[tuple]:
         return self.rows
@@ -85,6 +90,28 @@ class _SnowparkSession:
         return _SnowparkQuery([])
 
 
+class _LocatedSnowparkSession(_SnowparkSession):
+    def __init__(self, schemas: dict[tuple[str, str], dict[str, list[int]]], current: tuple[str, str] | None) -> None:
+        super().__init__()
+        self.schemas = schemas
+        self._database, self._schema = current or (None, None)
+        self._enter()
+
+    def _enter(self) -> None:
+        if self._database and self._schema:
+            self.tables = self.schemas.setdefault((self._database, self._schema), {})
+
+    def sql(self, statement: str) -> _SnowparkQuery:
+        if match := re.match(r"USE DATABASE (\w+)", statement):
+            self._database, self._schema = match[1], None
+        elif match := re.match(r"USE SCHEMA (\w+)", statement):
+            self._schema = match[1]
+            self._enter()
+        elif self._database is None and "INFORMATION_SCHEMA" in statement:
+            raise RuntimeError("Cannot perform SELECT. This session does not have a current database.")
+        return super().sql(statement)
+
+
 @pytest.fixture(autouse=True)
 def _drivers(monkeypatch: pytest.MonkeyPatch) -> None:
     class DriverError(Exception):
@@ -113,6 +140,27 @@ def _snowpark(tmp_path: Path) -> SnowparkConnectAdapter:
     adapter = SnowparkConnectAdapter(account="a", user="u", password="p", database="shop", schema="public")
     adapter.benchmark_instance = _benchmark(tmp_path)
     return adapter
+
+
+@pytest.mark.parametrize("current", [None, ("shop", "theirs")], ids=["no-database", "another-schema"])
+def test_snowpark_checks_and_loads_the_configured_schema(tmp_path: Path, current: tuple[str, str] | None) -> None:
+    schemas = {("shop", "theirs"): {"orders": [7]}}
+    session = _LocatedSnowparkSession(schemas, current)
+
+    _snowpark(tmp_path).load_data(_benchmark(tmp_path), session, tmp_path / "data")
+
+    assert schemas["shop", "public"]["orders"] == [1]
+    assert schemas["shop", "theirs"] == {"orders": [7]}
+
+
+def test_snowpark_refuses_a_users_table_in_the_configured_schema_from_another_one(tmp_path: Path) -> None:
+    schemas = {("shop", "public"): {"orders": [7]}}
+    session = _LocatedSnowparkSession(schemas, ("shop", "empty"))
+
+    with pytest.raises(RuntimeError, match=r"table\(s\) .*orders"):
+        _snowpark(tmp_path).load_data(_benchmark(tmp_path), session, tmp_path / "data")
+
+    assert schemas["shop", "public"] == {"orders": [7]}
 
 
 @pytest.mark.parametrize("schema", ["dbo", "bench"])

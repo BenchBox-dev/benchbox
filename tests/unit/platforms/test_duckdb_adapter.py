@@ -597,6 +597,7 @@ class TestDuckDBAdapter:
     @patch("benchbox.platforms.duckdb.duckdb")
     def test_create_schema_with_constraints(self, mock_duckdb):
         mock_connection = Mock()
+        mock_connection.execute.return_value.fetchall.return_value = [(True,)]
         mock_duckdb.connect.return_value = mock_connection
 
         mock_benchmark = Mock()
@@ -624,6 +625,7 @@ class TestDuckDBAdapter:
     @patch("benchbox.platforms.duckdb.duckdb")
     def test_create_schema_without_constraint_support(self, mock_duckdb):
         mock_connection = Mock()
+        mock_connection.execute.return_value.fetchall.return_value = [(True,)]
         mock_duckdb.connect.return_value = mock_connection
 
         mock_benchmark = Mock()
@@ -648,6 +650,7 @@ class TestDuckDBAdapter:
     @patch("benchbox.platforms.duckdb.duckdb")
     def test_create_schema_tpcds_foreign_key_removal(self, mock_duckdb):
         mock_connection = Mock()
+        mock_connection.execute.return_value.fetchall.return_value = [(True,)]
         mock_duckdb.connect.return_value = mock_connection
 
         mock_benchmark = Mock()
@@ -680,7 +683,15 @@ class TestDuckDBAdapter:
         insert_r = Mock()
         after_r = Mock()
         after_r.fetchone.return_value = [100]
-        mock_connection.execute.side_effect = [pragma_r, before_r, insert_r, after_r]
+        mock_connection.execute.side_effect = [
+            Mock(),
+            Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)])),
+            Mock(),
+            pragma_r,
+            before_r,
+            insert_r,
+            after_r,
+        ]
         mock_duckdb.connect.return_value = mock_connection
 
         mock_benchmark = Mock()
@@ -726,7 +737,15 @@ class TestDuckDBAdapter:
         insert_r = Mock()
         after_r = Mock()
         after_r.fetchone.return_value = [200]
-        mock_connection.execute.side_effect = [pragma_r, before_r, insert_r, after_r]
+        mock_connection.execute.side_effect = [
+            Mock(),
+            Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)])),
+            Mock(),
+            pragma_r,
+            before_r,
+            insert_r,
+            after_r,
+        ]
         mock_duckdb.connect.return_value = mock_connection
 
         mock_benchmark = Mock()
@@ -778,7 +797,15 @@ class TestDuckDBAdapter:
         insert_r = Mock()
         after_r = Mock()
         after_r.fetchone.return_value = [123]
-        mock_connection.execute.side_effect = [pragma_r, before_r, insert_r, after_r]
+        mock_connection.execute.side_effect = [
+            Mock(),
+            Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)])),
+            Mock(),
+            pragma_r,
+            before_r,
+            insert_r,
+            after_r,
+        ]
         mock_duckdb.connect.return_value = mock_connection
 
         mock_benchmark = Mock()
@@ -1314,7 +1341,15 @@ class TestDuckDBAdapter:
     @patch("benchbox.platforms.duckdb.duckdb")
     def test_load_data_error_handling(self, mock_duckdb):
         mock_connection = Mock()
-        mock_connection.execute.side_effect = Exception("Load failed")
+
+        def execute(sql, *_):
+            if sql.startswith("SELECT current_database()"):
+                return Mock()
+            if sql == "SHOW TABLES":
+                return Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)]))
+            raise Exception("Load failed")
+
+        mock_connection.execute.side_effect = execute
         mock_duckdb.connect.return_value = mock_connection
 
         mock_benchmark = Mock()

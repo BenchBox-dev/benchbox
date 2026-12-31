@@ -3,7 +3,10 @@
 
 
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -48,6 +51,87 @@ def test_parquet_load_matches_delimited_tpch(
         adapter.close_connection(connection)
 
 
+@pytest.fixture
+def cedardb_schema(live_cedardb_adapter, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    adapter = live_cedardb_adapter
+    schema = f"direct_{uuid.uuid4().hex}"
+    monkeypatch.setattr(adapter, "skip_database_management", True, raising=False)
+    connection = adapter.create_connection()
+    try:
+        monkeypatch.setattr(adapter, "schema", schema)
+        with connection.cursor() as cursor:
+            cursor.execute(f'CREATE SCHEMA "{schema}"')
+            cursor.execute(f'SET search_path TO "{schema}"')
+        connection.commit()
+        try:
+            yield connection
+        finally:
+            connection.rollback()
+            with connection.cursor() as cursor:
+                cursor.execute(f'DROP SCHEMA "{schema}" CASCADE')
+            connection.commit()
+    finally:
+        adapter.close_connection(connection)
+
+
+def _orders_benchmark(root: Path) -> Any:
+    data = root / "orders.tbl"
+    data.write_text("4|\n", encoding="utf-8")
+    return SimpleNamespace(
+        tables={"orders": data},
+        output_dir=root,
+        get_schema=lambda: {"orders": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+        get_create_tables_sql=lambda *_, **__: "CREATE TABLE orders (id INTEGER)",
+    )
+
+
+def _ids(connection: Any, relation: str) -> list[int]:
+    with connection.cursor() as cursor:
+        cursor.execute(f"SELECT id FROM {relation} ORDER BY id")
+        return [row[0] for row in cursor.fetchall()]
+
+
+@pytest.mark.parametrize(
+    ("statements", "source", "before"),
+    [
+        (["CREATE TABLE orders (id INTEGER)", "INSERT INTO orders VALUES (1), (2)"], "orders", [1, 2]),
+        (["CREATE TABLE orders (id INTEGER)"], "orders", []),
+        (
+            [
+                "CREATE TABLE mine (id INTEGER)",
+                "INSERT INTO mine VALUES (1)",
+                "CREATE VIEW orders AS SELECT id FROM mine",
+            ],
+            "mine",
+            [1],
+        ),
+    ],
+    ids=["filled-table", "empty-table", "view"],
+)
+def test_direct_load_leaves_user_relations_unchanged(
+    live_cedardb_adapter, cedardb_schema, tmp_path: Path, statements: list[str], source: str, before: list[int]
+) -> None:
+    with cedardb_schema.cursor() as cursor:
+        for statement in statements:
+            cursor.execute(statement)
+    cedardb_schema.commit()
+
+    with pytest.raises(RuntimeError, match=r"refusing to (replace|load) table\(s\) orders"):
+        live_cedardb_adapter.load_data(_orders_benchmark(tmp_path), cedardb_schema, tmp_path)
+
+    cedardb_schema.rollback()
+    assert _ids(cedardb_schema, source) == before
+
+
+def test_direct_load_fills_tables_benchbox_created(live_cedardb_adapter, cedardb_schema, tmp_path: Path) -> None:
+    benchmark = _orders_benchmark(tmp_path)
+
+    live_cedardb_adapter.create_schema(benchmark, cedardb_schema)
+    live_cedardb_adapter.load_data(benchmark, cedardb_schema, tmp_path)
+
+    assert _ids(cedardb_schema, "orders") == [4]
+
+
 class TestLiveCedarDBConnection:
     def test_connection(self, live_cedardb_adapter):
 
@@ -84,6 +168,16 @@ class TestLiveCedarDBConnection:
 
 
 class TestLiveCedarDBQueryExecution:
+    @pytest.mark.parametrize("obt", [False, True])
+    def test_decimal_sales_totals(self, live_cedardb_adapter, obt):
+        from .sales_totals import assert_sales_totals
+
+        connection = live_cedardb_adapter.create_connection()
+        try:
+            assert_sales_totals(live_cedardb_adapter, connection, "generate_series(1, 30002) AS t(n)", obt)
+        finally:
+            live_cedardb_adapter.close_connection(connection)
+
     def test_execute_select(self, live_cedardb_adapter):
 
         connection = live_cedardb_adapter.create_connection()

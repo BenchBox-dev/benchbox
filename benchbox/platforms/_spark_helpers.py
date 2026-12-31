@@ -263,6 +263,14 @@ class SparkLikeAdapterMixin:
     handles_spark_session_config = True
     _borrowed_session_count = 0
 
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        catalog = getattr(connection, "catalog", None)
+        if catalog is not None:
+            current = (catalog.currentCatalog(), catalog.currentDatabase())
+            if all(isinstance(name, str) for name in current):
+                return current
+        return super()._creation_target(connection)
+
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         return [
             f"function {function.name}" for function in connection.catalog.listFunctions() if not function.isTemporary
@@ -526,7 +534,9 @@ def run_spark_schema_creation_loop(
     statements: list[str],
     *,
     logger: logging.Logger,
+    require_ownership_to_drop: Callable[[Any, str], None],
     on_location_collision: Callable[[Any, str], None] | None = None,
+    on_created: Callable[[str], None] | None = None,
 ) -> None:
     for statement in statements:
         statement = statement.strip() if statement else ""
@@ -552,7 +562,10 @@ def run_spark_schema_creation_loop(
                     "drop the conflicting object manually."
                 ) from exc
 
+            require_ownership_to_drop(spark, table_name)
             _run_schema_statement(spark, f"DROP TABLE IF EXISTS {table_name}")
             if on_location_collision is not None and "location_already_exists" in error_lower:
                 on_location_collision(spark, table_name)
             _run_schema_statement(spark, statement)
+        if on_created is not None:
+            on_created(statement)

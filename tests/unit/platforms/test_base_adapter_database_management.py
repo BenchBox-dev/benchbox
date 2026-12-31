@@ -235,22 +235,28 @@ def test_handle_existing_database_skips_in_dry_run(adapter):
     adapter.check_database_exists.assert_not_called()
 
 
-def test_handle_existing_database_skips_managed_cloud_database(adapter):
+def test_unknown_managed_table_presence_still_requires_compatible_tuning(adapter):
     adapter.skip_database_management = True
-    adapter.check_benchmark_tables_exist = Mock(wraps=adapter.check_benchmark_tables_exist)
     adapter.check_database_exists = Mock(return_value=True)
+    adapter._validate_database_tunings = Mock(return_value=SimpleNamespace(is_valid=False, errors=["pending load"]))
 
+    with pytest.raises(RuntimeError, match="pending load"):
+        adapter.handle_existing_database()
+    assert not adapter.database_was_reused
+    assert not adapter.drop_calls
+
+    adapter._validate_database_tunings.return_value = SimpleNamespace(is_valid=True)
     adapter.handle_existing_database()
-
-    adapter.check_benchmark_tables_exist.assert_called_once()
     adapter.check_database_exists.assert_not_called()
     assert adapter.database_was_reused is True
 
 
-def test_handle_existing_database_reuses_managed_database_when_tables_present(adapter):
+def test_handle_existing_database_reuses_managed_database_without_marker_storage(adapter):
     adapter.skip_database_management = True
     adapter.check_benchmark_tables_exist = Mock(return_value=True)
     adapter.check_database_exists = Mock(return_value=True)
+    adapter.tuning_metadata_unsupported_reason = Mock(return_value="Metadata storage is unavailable")
+    adapter.create_connection = Mock(side_effect=AssertionError("No metadata connection is needed"))
 
     adapter.handle_existing_database()
 
@@ -694,12 +700,12 @@ class TestAdapterValidationGaps:
                 pass
 
             def save_unified_tunings(self, config):
-                return True
+                return False
 
         monkeypatch.setattr("benchbox.core.tuning.metadata.TuningMetadataManager", FakeMetadataManager)
 
-        assert adapter.save_tuning_metadata(Mock()) is True
-        assert any("section markers were not saved" in warning for warning in adapter._drift_validation_result.warnings)
+        assert adapter.save_tuning_metadata(Mock()) is False
+        assert any("cannot be reused" in warning for warning in adapter._drift_validation_result.warnings)
 
     def test_validate_row_counts_success(self, adapter, monkeypatch):
         class FakeValidator:

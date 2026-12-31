@@ -16,8 +16,10 @@ from urllib.parse import unquote, urlparse
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.cloud_storage import DatabricksVolumeAdapter
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import (
@@ -43,14 +45,21 @@ from benchbox.platforms.base.remote_work import StartedRemoteWork, cancel_cursor
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.utils.cloud_storage import is_cloud_path
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
+    file_sha256,
+    generation_entries,
+    get_available_formats,
+    get_table_files,
+    recorded_sha256,
+)
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
     get_package_install_message,
 )
 from benchbox.utils.dialect_utils import ddl_column_names, schema_ddl_read_dialect, translate_ddl
-from benchbox.utils.file_format import COMPRESSION_EXTENSIONS
+from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, is_csv_format, is_parquet_format
 from benchbox.utils.tls import ca_bundle_path
 
 try:
@@ -1100,6 +1109,9 @@ class DatabricksAdapter(PlatformAdapter):
             }
         )
 
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        return [(row[0], row[1]) for row in read_rows(self, connection, f"DESCRIBE TABLE {table}")]
+
     def get_target_dialect(self) -> str:
         return "databricks"
 
@@ -1281,6 +1293,7 @@ class DatabricksAdapter(PlatformAdapter):
 
         try:
             self._create_database_container(connection)
+            self.claim_database_for_schema(benchmark, connection)
             cursor = connection.cursor()
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
@@ -1293,12 +1306,15 @@ class DatabricksAdapter(PlatformAdapter):
                 self.logger.error(f"Benchmark has get_schema_sql: {hasattr(benchmark, 'get_schema_sql')}")
                 raise RuntimeError(f"No schema SQL generated for {benchmark.__class__.__name__}")
 
+            replace = self.may_replace_schema_tables(connection)
             statements = translate_ddl(
                 schema_sql,
                 self.get_target_dialect(),
                 schema_ddl_read_dialect(schema_sql, self.get_target_dialect()),
-                **self._schema_ddl_options(schema_sql),
+                **(self._schema_ddl_options(schema_sql) | {"or_replace": replace}),
             )
+            if not replace:
+                statements = self.schema_statements(statements)
 
             self.log_verbose(f"Parsed {len(statements)} CREATE TABLE statements from schema SQL")
             if not statements:
@@ -1306,7 +1322,11 @@ class DatabricksAdapter(PlatformAdapter):
                 self.logger.error(f"Raw schema SQL (first 500 chars): {schema_sql[:500]}")
                 raise RuntimeError("Schema SQL produced no executable statements")
 
-            tables_created, failed_tables = self._execute_schema_statements(statements, cursor)
+            tables_created, failed_tables = self._execute_schema_statements(
+                statements,
+                cursor,
+                on_created=lambda statement: self._record_primitive_ddl(benchmark, connection, statement),
+            )
 
             duration = elapsed_seconds(start_time)
             self.log_operation_complete("Schema creation", duration, f"{tables_created} Delta Lake tables created")
@@ -1387,18 +1407,7 @@ class DatabricksAdapter(PlatformAdapter):
         data_dir: Path,
         force_upload: bool = False,
     ) -> dict[str, str]:
-        try:
-            from databricks.sdk import WorkspaceClient
-        except ImportError:
-            raise ImportError(
-                get_package_install_message("databricks-sdk", "databricks-sdk required for UC Volume uploads.")
-            ) from None
-
-        workspace = WorkspaceClient(
-            host=f"https://{self.server_hostname}",
-            token=self.access_token,
-        )
-
+        workspace = self._get_workspace_client()
         volume_path = uc_volume_path.replace("dbfs:", "")
 
         from benchbox.utils.cloud_storage import DatabricksPath
@@ -1408,11 +1417,13 @@ class DatabricksAdapter(PlatformAdapter):
 
         manifest_path = self._resolve_uc_manifest_path(data_dir)
 
-        reuse_result = self._try_reuse_uc_volume_data(uc_volume_path, manifest_path, force_upload)
+        upload_root = self._resolve_local_upload_root(data_dir)
+        uc_manifest, stamps = self._build_uc_manifest(manifest_path, data_files, upload_root)
+        reuse_result = self._try_reuse_uc_volume_data(uc_volume_path, uc_manifest, force_upload, workspace)
         if reuse_result is not None:
             return reuse_result
 
-        upload_root = self._resolve_local_upload_root(data_dir)
+        self._delete_uc_manifest(uc_volume_path, workspace)
         uploaded_files: dict[str, Any] = {}
         for table_name, file_path in data_files.items():
             local_paths = self._collect_local_paths_for_table(table_name, file_path)
@@ -1425,9 +1436,10 @@ class DatabricksAdapter(PlatformAdapter):
             if result is not None:
                 uploaded_files[table_name] = result
 
-        if manifest_path.exists():
+        if uc_manifest is not None:
+            self._confirm_uc_files_sent(uc_volume_path, uc_manifest, uploaded_files, stamps)
             try:
-                self._upload_manifest_to_uc_volume(manifest_path, uc_volume_path, workspace)
+                self._upload_manifest_to_uc_volume(uc_manifest, uc_volume_path, workspace)
             except Exception as e:
                 self.logger.warning(f"Failed to upload manifest to UC Volume: {e}")
 
@@ -1598,30 +1610,117 @@ class DatabricksAdapter(PlatformAdapter):
         return f"{anchor}/{common_path}" if common_path else anchor
 
     def _try_reuse_uc_volume_data(
-        self, uc_volume_path: str, manifest_path: Path, force_upload: bool
+        self, uc_volume_path: str, uc_manifest: dict[str, Any] | None, force_upload: bool, workspace: Any
     ) -> dict[str, Any] | None:
-        if force_upload or not manifest_path.exists():
+        if force_upload or uc_manifest is None:
             return None
 
-        validation_engine = UploadValidationEngine()
-        verbose = getattr(self, "very_verbose", False)
-
-        should_upload, validation_result = validation_engine.should_upload_data(
+        validation_engine = UploadValidationEngine(DatabricksVolumeAdapter(workspace))
+        should_upload, _validation = validation_engine.should_upload_data(
             remote_path=uc_volume_path,
-            local_manifest_path=manifest_path,
-            force_upload=force_upload,
-            verbose=verbose,
+            local_manifest=uc_manifest,
+            verbose=getattr(self, "very_verbose", False),
         )
+        if should_upload:
+            return None
 
-        if not should_upload:
-            remote_manifest = validation_result.remote_manifest
-            if remote_manifest:
-                self.log_verbose("Reusing existing data from UC Volume (validation passed)")
-                return self._get_remote_file_uris_from_manifest(uc_volume_path, remote_manifest)
-            else:
-                self.log_verbose("Pre-upload validation passed but remote manifest unavailable, proceeding with upload")
+        self.log_verbose("Reusing existing data from UC Volume (validation passed)")
+        return self._get_remote_file_uris_from_manifest(uc_volume_path, uc_manifest)
 
-        return None
+    @staticmethod
+    def _file_stamp(path: Path) -> tuple[int, int] | None:
+        try:
+            stat = path.stat()
+        except OSError:
+            return None
+        return stat.st_size, stat.st_mtime_ns
+
+    def _confirm_uc_files_sent(
+        self,
+        uc_volume_path: str,
+        uc_manifest: dict[str, Any],
+        uploaded_files: dict[str, Any],
+        stamps: dict[Path, tuple[int, int] | None],
+    ) -> None:
+        listed, sent = (
+            {uri for value in mapping.values() for uri in self._normalize_table_file_inputs(value)}
+            for mapping in (self._get_remote_file_uris_from_manifest(uc_volume_path, uc_manifest), uploaded_files)
+        )
+        changed = [str(path) for path, stamp in stamps.items() if self._file_stamp(path) != stamp]
+        if listed - sent or changed:
+            raise RuntimeError(
+                "Data files changed or disappeared during the upload, so BenchBox is not writing an upload manifest. "
+                f"Not sent: {sorted(listed - sent)}. Changed: {sorted(changed)}. Run again."
+            )
+
+    def _build_uc_manifest(
+        self, manifest_path: Path, data_files: dict[str, Any], upload_root: Path
+    ) -> tuple[dict[str, Any] | None, dict[Path, tuple[int, int] | None]]:
+        if not manifest_path.exists():
+            return None, {}
+        planned = self._plan_uc_uploads(data_files, upload_root)
+        if not planned:
+            return None, {}
+        stamps = {path: self._file_stamp(path) for entries in planned.values() for path, _remote in entries}
+        try:
+            local_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            generated = generation_entries(manifest_path.parent)
+            tables = {
+                table: {"formats": self._uc_table_formats(local_manifest, generated, table, entries)}
+                for table, entries in planned.items()
+            }
+        except (OSError, ValueError) as e:
+            self.log_verbose(f"Not recording an upload manifest, so this data cannot be reused: {e}")
+            return None, {}
+        formats = sorted({name for table in tables.values() for name in table["formats"]})
+        manifest = {**local_manifest, "version": 2, "tables": tables, "formats": formats, "format_preference": formats}
+        return manifest, stamps
+
+    @staticmethod
+    def _uc_table_formats(
+        local_manifest: dict[str, Any],
+        generated: dict[Path, dict[str, Any]],
+        table: str,
+        entries: list[tuple[Path, str]],
+    ) -> dict[str, list[dict[str, Any]]]:
+        for file_format in get_available_formats(local_manifest, table) or [None]:
+            listed = {str(e.get("path")): e for e in get_table_files(local_manifest, table, file_format)}
+            if not all(name in listed for _path, name in entries):
+                continue
+            first = entries[0][1]
+            label = file_format or ("parquet" if is_parquet_format(first) else "csv" if is_csv_format(first) else "tbl")
+            return {
+                label: [
+                    {
+                        **listed[name],
+                        "size_bytes": path.stat().st_size,
+                        "sha256": recorded_sha256(generated.get(path.resolve(), {})) or file_sha256(path),
+                    }
+                    for path, name in entries
+                ]
+            }
+        raise ValueError(f"Manifest does not list the files of table {table}")
+
+    def _plan_uc_uploads(
+        self, data_files: dict[str, Any], upload_root: Path
+    ) -> dict[str, list[tuple[Path, str]]] | None:
+        planned: dict[str, list[tuple[Path, str]]] = {}
+        for table_name, file_path in data_files.items():
+            local_paths = self._collect_local_paths_for_table(table_name, file_path)
+            if len(local_paths) != len(self._normalize_table_file_inputs(file_path)):
+                return None
+            if len(local_paths) == 1:
+                is_sharded, _pattern, chunk_files = self._detect_sharded_files(local_paths[0], table_name)
+                if is_sharded and chunk_files:
+                    local_paths = chunk_files
+            entries = [
+                (path, remote)
+                for path, remote in self._build_uc_upload_entries(local_paths, upload_root)
+                if path.stat().st_size
+            ]
+            if entries:
+                planned[table_name] = entries
+        return planned
 
     def _detect_sharded_files(self, local_path: Path, table_name: str) -> tuple[bool, str, list[Path]]:
         filename = local_path.name
@@ -1684,8 +1783,7 @@ class DatabricksAdapter(PlatformAdapter):
 
         for index, chunk_file in enumerate(chunk_files):
             if not chunk_file.exists():
-                self.logger.error(f"Chunk file disappeared: {chunk_file}")
-                continue
+                raise RuntimeError(f"Chunk file disappeared before upload: {chunk_file}")
 
             chunk_size = chunk_file.stat().st_size
             if chunk_size == 0:
@@ -1726,41 +1824,44 @@ class DatabricksAdapter(PlatformAdapter):
             self.logger.error(f"Failed to upload {local_path.name} to UC Volume: {e}")
             raise RuntimeError(f"Failed to upload {local_path.name} to {uc_volume_path}: {e}") from e
 
-    def _upload_manifest_to_uc_volume(self, manifest_path: Path, uc_volume_path: str, workspace: Any) -> None:
-        try:
-            target_path = uc_volume_path.replace("dbfs:", "")
-            if not target_path.endswith("/" + MANIFEST_FILENAME):
-                target_path = target_path.rstrip("/") + "/" + MANIFEST_FILENAME
+    @staticmethod
+    def _uc_manifest_target(uc_volume_path: str) -> str:
+        target_path = uc_volume_path.replace("dbfs:", "")
+        if target_path.endswith("/" + MANIFEST_FILENAME):
+            return target_path
+        return target_path.rstrip("/") + "/" + MANIFEST_FILENAME
 
-            with open(manifest_path, "rb") as fh:
-                content = fh.read()
+    def _delete_uc_manifest(self, uc_volume_path: str, workspace: Any) -> None:
+        from databricks.sdk.errors import NotFound
+
+        try:
+            workspace.files.delete(self._uc_manifest_target(uc_volume_path))
+        except NotFound:
+            return
+        except Exception as e:
+            raise RuntimeError(f"Failed to delete the old manifest in {uc_volume_path}: {e}") from e
+
+    def _upload_manifest_to_uc_volume(self, manifest: dict[str, Any], uc_volume_path: str, workspace: Any) -> None:
+        try:
             from io import BytesIO
 
-            workspace.files.upload(target_path, BytesIO(content), overwrite=True)
-            try:
-                manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-                tables = manifest.get("tables") or {}
-                self.logger.info(f"Uploaded manifest to {uc_volume_path} ({len(content)} bytes, {len(tables)} tables)")
-            except Exception:
-                self.logger.info(f"Uploaded manifest to {uc_volume_path}")
+            content = json.dumps(manifest, indent=2).encode("utf-8")
+            workspace.files.upload(self._uc_manifest_target(uc_volume_path), BytesIO(content), overwrite=True)
+            tables = manifest.get("tables") or {}
+            self.logger.info(f"Uploaded manifest to {uc_volume_path} ({len(content)} bytes, {len(tables)} tables)")
         except Exception as e:
             raise RuntimeError(f"Manifest upload failed: {e}") from e
 
     def _get_remote_file_uris_from_manifest(self, uc_volume_path: str, remote_manifest: dict) -> dict[str, Any]:
         mapping: dict[str, Any] = {}
-        tables = remote_manifest.get("tables") or {}
-        for table, entries in tables.items():
-            if not entries:
-                continue
-            if len(entries) == 1:
-                rel = entries[0].get("path")
-                if rel:
-                    mapping[table] = self._join_uri_path(uc_volume_path.rstrip("/"), str(rel))
-                continue
-            names = [str(e.get("path")) for e in entries if e.get("path")]
-            if not names:
-                continue
-            mapping[table] = [self._join_uri_path(uc_volume_path.rstrip("/"), name) for name in names]
+        for table in remote_manifest.get("tables") or {}:
+            uris = [
+                self._join_uri_path(uc_volume_path, str(entry["path"]))
+                for entry in get_table_files(remote_manifest, table)
+                if entry.get("path")
+            ]
+            if uris:
+                mapping[table] = uris[0] if len(uris) == 1 else uris
         return mapping
 
     @staticmethod
@@ -1846,6 +1947,7 @@ class DatabricksAdapter(PlatformAdapter):
             data_source = self._resolve_databricks_data_files(benchmark, data_dir)
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
             stage_root = self._resolve_stage_root(data_dir)
             data_source.tables = self._maybe_upload_to_uc_volume(data_source.tables, stage_root, data_dir, connection)
 
@@ -2687,16 +2789,24 @@ class DatabricksAdapter(PlatformAdapter):
         statement_id = getattr(cursor, "query_id", None)
         return statement_id if isinstance(statement_id, str) and statement_id else None
 
-    def _query_history_client(self) -> Any:
-        from databricks.sdk import WorkspaceClient
+    def _workspace_connection(self) -> dict[str, str | None]:
+        return {"host": f"https://{self.server_hostname}", "token": self.access_token}
 
-        return WorkspaceClient(host=f"https://{self.server_hostname}", token=self.access_token)
+    def _get_workspace_client(self) -> Any:
+        try:
+            from databricks.sdk import WorkspaceClient
+        except ImportError:
+            raise ImportError(
+                get_package_install_message("databricks-sdk", "databricks-sdk required for Databricks API access.")
+            ) from None
+
+        return WorkspaceClient(**self._workspace_connection())
 
     def _query_infos(self, statement_ids: Sequence[str], ready: Callable[[Any], bool]) -> dict[str, Any]:
         from databricks.sdk.service.sql import QueryFilter
 
         wanted = list(dict.fromkeys(statement_ids))
-        client = self._query_history_client()
+        client = self._get_workspace_client()
         found: dict[str, Any] = {}
         deadline = mono_time() + _QUERY_HISTORY_BUDGET_SECONDS
         delay = _QUERY_HISTORY_INITIAL_DELAY_SECONDS
@@ -2828,6 +2938,9 @@ class DatabricksAdapter(PlatformAdapter):
         except Exception as e:
             self.log_very_verbose(f"Output alias and division rewrites skipped (unparseable Databricks SQL): {e}")
             return query
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        return self._query_creation_target(connection, "SELECT current_catalog(), current_schema()")
 
     def _schema_ddl_options(self, schema_sql: str) -> dict[str, Any]:
         options: dict[str, Any] = {

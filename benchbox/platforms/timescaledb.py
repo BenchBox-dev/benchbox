@@ -271,9 +271,10 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
 
         self.log_very_verbose(f"Executing schema creation script ({len(schema_sql)} characters)")
 
-        cursor = connection.cursor()
-
         statements = [s.strip() for s in schema_sql.split(";") if s.strip()]
+        self._use_load_schema(connection)
+        before = self.tables_before_create(connection, statements)
+        cursor = connection.cursor()
         tables_created = []
 
         for stmt in statements:
@@ -288,6 +289,8 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
             except Exception as e:
                 connection.rollback()
                 self.logger.warning(f"Schema statement failed: {e}")
+            else:
+                self._record_primitive_ddl(benchmark, connection, stmt, before=before)
 
         connection.commit()
 

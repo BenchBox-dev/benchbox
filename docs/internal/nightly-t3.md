@@ -143,9 +143,11 @@ tests and the net.
 file, or one in other units than the baseline, rejects the run). The tier total
 is the committed-baseline p50 over the base IDs that are in the baseline plus
 this run's normalized time for base IDs absent from the baseline (tests other PRs
-merged since the refresh, measured because they are also in head), divided by the
-run's median per-test ratio so the verdict does not depend on runner speed; base IDs
-absent from the baseline and not measured count 0 s and are reported by count.
+merged since the refresh, measured because they are also in head). When the run's
+median per-test ratio is above 1, that measured time is divided by it, so a slow
+runner does not raise the total. A ratio of 1 or below leaves it unchanged: dividing
+by a small ratio would raise the total after a change that makes most tests faster.
+Base IDs absent from the baseline and not measured count 0 s and are reported by count.
 The summary shows the three parts separately.
 A PR would block when its net added seconds (added minus removed baseline time
 plus the growth of paired moved tests, reported as moved-test growth) are greater than zero
@@ -350,6 +352,24 @@ check is owned by the site repository and is not a domain here.
 Each issue links to the failing run. Its artifacts are attached to that run.
 
 ## Owner response policy
+
+Incident ownership runs every six hours and can be run manually on `develop`.
+It assigns unowned GitHub Actions incidents to `joeharris76`, keeps existing
+assignees, and links work in the BenchBox tracker. Standing digests, pull
+requests and user issues are not incidents. Unknown bot reports need triage.
+
+Respond on the issue within **24 hours**, including weekends. A comment from
+an assignee or the designated maintainer, `joeharris76`, counts. Assignment
+and automated comments do not.
+Reopening starts a new window. Overdue responses appear in the workflow log.
+For manually tracked work, include `#<number>` in the task title and the
+canonical GitHub issue URL in its links so the job can find it.
+
+A recurrence reuses outstanding work or links a new task to its predecessor.
+Only an unclaimed, untouched routine task created by the job can finish
+automatically, and only after the reporter records a verified scheduled
+recovery. Review gaps, Trunk UAT, official TPC-DS qualification, disputed
+evidence and manually managed tasks need explicit disposition.
 
 - The owner of the failing area fixes the failure or reverts the change that
   caused it within one working day of the issue opening.

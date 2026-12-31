@@ -388,9 +388,10 @@ def test_additional_engine_plans_survive_public_export_and_comparison(route, tmp
         assert saved.raw_explain_output is None
         assert _fields(saved) == _fields(plan)
         comparison = compare_query_plans(plan, saved)
-        if source in {"clickhouse-local", "clickhouse-server"}:
+        if source in {"clickhouse-local", "clickhouse-server", "azure_synapse"}:
             assert not comparison.comparable and not comparison.plans_identical
-            assert "actions=1" in comparison.summary
+            reason = "Synapse distributed operations" if source == "azure_synapse" else "actions=1"
+            assert reason in comparison.summary
         else:
             assert comparison.fingerprints_match
     if len(plans) > 1:
@@ -401,6 +402,75 @@ def test_additional_engine_plans_survive_public_export_and_comparison(route, tmp
         check_plans(primary, companion)
 
 
+@pytest.mark.parametrize("route", ["pg-mooncake", "pg-duckdb"])
+def test_duckdbscan_preserves_the_embedded_plan_across_public_reload(route, tmp_path):
+    adapter = _adapter(ENGINE_ROUTES[route][0])
+    rows = []
+    for i, (table, predicate, profile) in enumerate(
+        [("items", "v>1", False), ("items", "v>1", True), ("items", "v>2", False), ("other", "v>1", False)], 1
+    ):
+        fields = {"Table": table, "Filters": predicate, "Projections": ["v", "k"]}
+        scan = {"name": "MOONCAKE_SCAN " if route == "pg-mooncake" else "SEQ_SCAN", "extra_info": fields}
+        nested = [scan]
+        if profile:
+            scan["operator_name"] = scan.pop("name")
+            scan["operator_rows_scanned"] = 20
+            nested = {
+                "query_name": "private synthetic SQL",
+                "latency": 0.1,
+                "children": [{"operator_name": "EXPLAIN_ANALYZE", "children": [scan]}],
+            }
+        wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": nested}
+        plan, _ = adapter._parse_captured_plan(str(i), json.dumps([{"Plan": wrapper}]), 0.0)
+        rows.append(_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint))
+
+    primary, companion, loaded = _export(tmp_path, adapter.platform_name, rows, (4, 0, []))
+    check_plans(primary, companion)
+    assert "private synthetic SQL" not in json.dumps(companion)
+    first, profile, filtered, renamed = (row["query_plan"] for row in loaded.query_results)
+    assert profile.platform == route
+    (child,) = profile.logical_root.children
+    assert child.table_name == "items"
+    assert child.filter_expressions == ["v>1"]
+    assert child.projection_expressions == ["v", "k"]
+    assert child.physical_operator.properties["rows_scanned"] == 20
+    assert compare_query_plans(first, profile).plans_identical
+    for change in (filtered, renamed):
+        assert change.plan_fingerprint != first.plan_fingerprint
+        comparison = compare_query_plans(first, change)
+        assert comparison.comparable and not comparison.plans_identical
+
+
+@pytest.mark.parametrize(
+    ("shape", "expressions"),
+    [("join", ["c_name[#13]", "o_total[#11]"]), ("window", ["o_id[#3]", "running[#6]"])],
+)
+def test_doris_verbose_projection_order_survives_public_export_and_comparison(tmp_path, shape, expressions):
+    adapter = _adapter(ENGINE_ROUTES["doris"][0])
+    text = (CAPTURED / f"doris_verbose_captured_{shape}.txt").read_text(encoding="utf-8")
+    changed = text.replace(
+        f"final projections: {', '.join(expressions)}", f"final projections: {', '.join(reversed(expressions))}"
+    )
+    rows = []
+    for query_id, output in enumerate((text, text, changed), 1):
+        plan, _ = adapter._parse_captured_plan(str(query_id), output, 0.0)
+        rows.append(_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint))
+
+    primary, companion, loaded = _export(tmp_path, adapter.platform_name, rows, (3, 0, []))
+    check_plans(primary, companion)
+    first, repeat, reordered = (row["query_plan"] for row in loaded.query_results)
+    assert first.logical_root.projection_expressions == expressions
+    assert reordered.logical_root.projection_expressions == expressions[::-1]
+    assert compare_query_plans(first, repeat).plans_identical
+    assert first.plan_fingerprint != reordered.plan_fingerprint
+    comparison = compare_query_plans(first, reordered)
+    assert not comparison.plans_identical
+    assert comparison.operator_diffs[0].differences["projection_expressions"] == {
+        "left": expressions,
+        "right": expressions[::-1],
+    }
+
+
 @pytest.mark.parametrize(
     ("platform", "expected"),
     [("postgres", ["limit"]), ("postgresql", ["limit"]), ("duckdb", []), ("motherduck", None), ("gizmosql", None)],
@@ -408,7 +478,7 @@ def test_additional_engine_plans_survive_public_export_and_comparison(route, tmp
 def test_parser_reuse_does_not_declare_fields_for_another_engine(platform, expected, tmp_path):
     plan = _parse("duckdb", "filter")
     plan.platform = platform
-    rows = [_row("1", query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
 
     _, companion, _ = _export(tmp_path, platform, rows, (1, 0, []))
 
@@ -593,11 +663,68 @@ def test_warmup_executions_are_not_captured_or_saved(tmp_path):
 def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected, tmp_path):
     plan = _parse("duckdb", "filter")
     plan.platform = platform
-    rows = [_row("1", query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
 
     _, companion, _ = _export(tmp_path, platform, rows, (1, 0, []))
 
     assert companion["fields_not_printed"] == expected
+
+
+def test_plan_safety_uses_the_public_root_and_structured_credential_checks(monkeypatch):
+    from benchbox.core.results.anonymization import public_plans_payload
+    from benchbox.validation.bundle import unanonymized_plans_findings
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: Path("/srv/example-home")))
+    source = {
+        "queries": {
+            query_id: {"plan": {"logical_root": {"projection_expressions": [field]}}}
+            for query_id, field in [("1", "/srv/other-service/run"), ("2", "Bearer synthetic-test"), ("3", "k")]
+        },
+        "plans_captured": 3,
+    }
+    assert any("credential" in message for message in unanonymized_plans_findings(source))
+    public = public_plans_payload(source, roots=["/srv"])
+    assert list(public["queries"]) == ["3"]
+    assert public["capture_failures"] == 2
+    assert [error["reason"] for error in public["errors"]] == ["private_path_withheld", "credential_withheld"]
+    assert not unanonymized_plans_findings(public)
+
+
+@pytest.mark.parametrize(
+    ("platform", "payload"),
+    [
+        ("bigquery", [{"id": 0, "steps": [{"kind": "READ", "substeps": ["FROM t", "WHERE equal($1, 'PATH')"]}]}]),
+        ("snowflake", {"Operations": [[{"id": 0, "operation": "Result", "expressions": ["'PATH'"]}]]}),
+    ],
+)
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        ("/Users/synthetic-user/private/file.csv", "private_path_withheld"),
+        ("Bearer synthetic-credential", "credential_withheld"),
+        ("https://fake:password@example.invalid/plan", "credential_withheld"),
+    ],
+)
+def test_public_export_withholds_private_expressions_without_rewriting_fingerprints(
+    platform, payload, tmp_path, path, reason
+):
+    parser = get_parser_for_platform(platform)
+    text = json.dumps(payload)
+    private = parser.parse_explain_output("1", text.replace("PATH", path))
+    public = parser.parse_explain_output("2", text.replace("PATH", "safe"))
+    rows = [_row(p.query_id, query_plan=p, plan_fingerprint=p.plan_fingerprint) for p in (private, public)]
+
+    primary, companion, loaded = _export(tmp_path, platform, rows, (2, 0, []))
+
+    check_plans(primary, companion)
+    assert path not in json.dumps([primary, companion])
+    assert path in private.logical_root.get_structural_signature()
+    assert (companion["plans_captured"], companion["capture_failures"]) == (1, 1)
+    (failure,) = loaded.plan_capture_errors
+    assert (failure["query_id"], failure["reason"]) == ("1", reason)
+    first, second = loaded.query_results
+    assert not first.get("query_plan")
+    assert second["query_plan"].plan_fingerprint == public.plan_fingerprint
 
 
 def test_public_text_plan_is_withheld_and_failure_survives_reload(tmp_path):

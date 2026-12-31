@@ -26,13 +26,17 @@ from benchbox.core.results.corpus_rule import load_data
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import (
     BEARER_TOKEN_RE,
+    DEFAULT_PII_PATTERNS,
     PRIVATE_LOCAL_PATH_RE,
     PUBLIC_PLAN_ERROR,
     REDACTED_PLACEHOLDER,
     LocalPathDetector,
+    contains_public_credential,
     find_public_path_leaks,
     local_path_detector,
+    public_path_detector,
     public_plan_errors,
+    public_plan_reason,
 )
 
 is_secret_option_key = _platform_options.is_secret_option_key
@@ -343,13 +347,7 @@ class AnonymizationConfig:
     machine_id_salt: Optional[str] = field(default=None, repr=False)
     public_only: bool = False
 
-    pii_patterns: list[str] = field(
-        default_factory=lambda: [
-            r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b",
-            r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
-            r"\b\d{3}-\d{2}-\d{4}\b",
-        ]
-    )
+    pii_patterns: list[str] = field(default_factory=lambda: list(DEFAULT_PII_PATTERNS))
 
     custom_sanitizers: dict[str, str] = field(default_factory=dict)
 
@@ -512,15 +510,18 @@ class AnonymizationManager:
         logger.debug(f"Generated anonymous machine ID: {anonymous_id}")
         return anonymous_id
 
-    def anonymize_result_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def anonymize_result_payload(
+        self, payload: dict[str, Any], *, plan_primary: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         anonymized = self._anonymize_public_value(payload, ())
         if isinstance(anonymized, dict):
-            _redact_plan_errors(anonymized.get("plans"))
-            rows = anonymized.get("queries")
-            if isinstance(rows, list):
-                for row in rows:
-                    if isinstance(row, dict) and row.get("plan_capture_error"):
-                        row["plan_capture_error"] = PUBLIC_PLAN_ERROR
+            if plan_primary is not None:
+                _redact_plan_errors(anonymized, plan_primary, payload)
+            _redact_plan_errors(
+                anonymized.get("plans"), plan_primary if plan_primary is not None else anonymized, payload.get("plans")
+            )
+            if plan_primary is None:
+                _redact_plan_query_diagnostics(anonymized.get("queries"))
         platform_block = anonymized.get("platform") if isinstance(anonymized, dict) else None
         tuning_block = platform_block.get("tuning") if isinstance(platform_block, dict) else None
         if isinstance(tuning_block, dict) and isinstance(tuning_block.get("applied"), dict):
@@ -703,6 +704,8 @@ class AnonymizationManager:
         self, value: Any, key_path: tuple[str, ...], *, exact_path: bool = True, audit_substitution: bool = False
     ) -> Any:
         if isinstance(value, dict):
+            if exact_path and key_path in (("queries",), ("plans", "queries")):
+                return {key: self._anonymize_public_value(entry, (*key_path, str(key))) for key, entry in value.items()}
             token = None
             if audit_substitution:
                 from benchbox.core.tpcdi.appendix import DUMMY_TABLE_PLACEHOLDER
@@ -961,16 +964,34 @@ def _redact_plan_text_fields(container: dict[str, Any], detector: LocalPathDetec
             container[key] = detector.redact_value(container[key])
 
 
-def _redact_plan_errors(plans: Any) -> None:
-    if isinstance(plans, dict) and "errors" in plans:
-        plans["errors"] = public_plan_errors(plans["errors"])
+def _redact_plan_query_diagnostics(queries: Any) -> None:
+    if not isinstance(queries, (list, dict)):
+        return
+    for row in queries.values() if isinstance(queries, dict) else queries:
+        if not isinstance(row, dict):
+            continue
+        if row.get("plan_capture_error"):
+            row["plan_capture_error"] = PUBLIC_PLAN_ERROR
+        reason = row.get("plan_capture_reason")
+        if reason is not None and not public_plan_reason(reason):
+            del row["plan_capture_reason"]
 
 
-def anonymize_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str | Path] = ()) -> dict[str, Any]:
+def _redact_plan_errors(plans: Any, primary: dict[str, Any] | None, original: Any) -> None:
+    if not isinstance(plans, dict):
+        return
+    _redact_plan_query_diagnostics(plans.get("queries"))
+    if isinstance(original, dict) and "errors" in original:
+        plans["errors"] = public_plan_errors(original["errors"], primary=primary)
+
+
+def anonymize_plans_payload(
+    plans_payload: dict[str, Any], roots: Iterable[str | Path] = (), *, primary: dict[str, Any] | None = None
+) -> dict[str, Any]:
     sanitized = copy.deepcopy(plans_payload)
     detector = local_path_detector(roots)
-    _redact_plan_errors(sanitized)
-    _redact_plan_errors(sanitized.get("plans"))
+    _redact_plan_errors(sanitized, primary, plans_payload)
+    _redact_plan_errors(sanitized.get("plans"), primary, plans_payload.get("plans"))
     queries = sanitized.get("queries")
     if not isinstance(queries, dict):
         return sanitized
@@ -996,13 +1017,18 @@ def is_unstructured_plan(entry: dict[str, Any]) -> bool:
     return entry.get("plan_format") == "text" or not isinstance(plan, dict) or not plan.get("logical_root")
 
 
-def public_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str | Path] = ()) -> dict[str, Any]:
-    sanitized = anonymize_plans_payload(plans_payload, roots)
-    _withhold_raw_text_plans(sanitized)
+def public_plans_payload(
+    plans_payload: dict[str, Any], roots: Iterable[str | Path] = (), *, primary: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    roots = tuple(roots)
+    sanitized = anonymize_plans_payload(plans_payload, roots, primary=primary)
+    _withhold_private_plans(sanitized, public_path_detector(roots), primary)
     return sanitized
 
 
-def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
+def _withhold_private_plans(
+    payload: dict[str, Any], detector: LocalPathDetector, primary: dict[str, Any] | None
+) -> None:
     queries = payload.get("queries")
     if not isinstance(queries, dict):
         return
@@ -1011,11 +1037,15 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
         if not isinstance(entry, dict):
             continue
         if is_unstructured_plan(entry):
-            withheld[key] = entry
+            withheld[key] = RAW_PLAN_WITHHELD_REASON
             continue
         for container in (entry, entry["plan"]):
             container.pop("plan_text", None)
             container.pop("plan_data", None)
+        if contains_public_credential(entry):
+            withheld[key] = "credential_withheld"
+        elif detector.find_leaks(entry):
+            withheld[key] = "private_path_withheld"
     if not withheld:
         return
     errors = payload.get("errors") or []
@@ -1025,8 +1055,8 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
         errors = [PUBLIC_PLAN_ERROR]
     failed = {error.get("query_id") for error in errors if isinstance(error, dict)}
     newly_failed: set[str] = set()
-    for key, entry in withheld.items():
-        del queries[key]
+    for key, reason in withheld.items():
+        entry = queries.pop(key)
         base, separator, segment = key.rpartition("#")
         query_id = base if separator else key
         _, _, phase_run = segment.partition(":") if separator else ("", "", "")
@@ -1037,13 +1067,13 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
             {
                 "query_id": query_id,
                 "error": PUBLIC_PLAN_ERROR,
-                "reason": RAW_PLAN_WITHHELD_REASON,
+                "reason": reason,
                 **({"stream_id": entry["stream"]} if "stream" in entry else {}),
                 **({"iteration": entry["iteration"]} if "iteration" in entry else {}),
                 **({"test_type": phase, "run": 2 if run == "2" else 1} if phase else {}),
             }
         )
-    payload["errors"] = errors
+    payload["errors"] = public_plan_errors(errors, primary=primary)
     payload["plans_captured"] = len({key.rpartition("#")[0] if "#" in key else key for key in queries})
     payload["capture_failures"] = (payload.get("capture_failures") or 0) + len(newly_failed)
 

@@ -242,13 +242,23 @@ class SparkDataLoadMixin:
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         return self._load_data_spark(benchmark, data_dir, connection)
 
+    def _resolve_spark_data_source(self, benchmark: Any, data_dir: Path) -> Any:
+        from benchbox.platforms.base.data_loading import DataSourceResolver
+
+        return DataSourceResolver(
+            platform_name=self.platform_name,
+            table_mode=self.table_mode,
+            platform_config=self.platform_config,
+            requested_format=self.requested_table_format,
+        ).resolve(benchmark, Path(data_dir))
+
     def _load_data_spark(
         self,
         benchmark: Any,
         data_dir: Path,
         connection: Any,
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        from benchbox.platforms.base.data_loading import DataSourceResolver, resolve_csv_dialect
+        from benchbox.platforms.base.data_loading import resolve_csv_dialect
         from benchbox.platforms.base.utils import detect_file_format
 
         start_time = mono_time()
@@ -258,13 +268,7 @@ class SparkDataLoadMixin:
         spark = connection
 
         try:
-            resolver = DataSourceResolver(
-                platform_name=self.platform_name,
-                table_mode=self.table_mode,
-                platform_config=self.platform_config,
-                requested_format=self.requested_table_format,
-            )
-            data_source = resolver.resolve(benchmark, Path(data_dir))
+            data_source = self._resolve_spark_data_source(benchmark, data_dir)
 
             if not data_source or not data_source.tables:
                 if is_data_loading_skipped(benchmark):
@@ -275,6 +279,9 @@ class SparkDataLoadMixin:
                 )
 
             self.log_verbose(f"Data source type: {data_source.source_type}")
+            self.require_ownership_to_load(
+                benchmark, spark, [self._spark_physical_table_name(name) for name in data_source.tables]
+            )
 
             with tempfile.TemporaryDirectory(
                 prefix="benchbox_csv_",
@@ -459,6 +466,9 @@ class SparkQueryExecutionMixin(ExecutionEngineHook):
             stream_id=stream_id,
         )
 
+    def _fetch_statement_rows(self, result_df: Any, query: str) -> list[Any]:
+        return result_df.collect()
+
     def _execute_query_spark(
         self,
         connection: Any,
@@ -494,7 +504,7 @@ class SparkQueryExecutionMixin(ExecutionEngineHook):
             result_df = spark.sql(query)
             fetched = fetch_result(
                 self.fetch_mode,
-                fetch_rows=result_df.collect,
+                fetch_rows=lambda: self._fetch_statement_rows(result_df, query),
                 fetch_arrow=spark_arrow_source(result_df, pandas_enabled),
             )
 

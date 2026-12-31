@@ -4,8 +4,10 @@ import math
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -526,6 +528,7 @@ def _is_text_type(declared: str) -> bool:
 
 
 FLOAT_SORT_KEY_RELATIVE_TOLERANCE = 1e-9
+FLOAT_MONEY_BACKENDS = frozenset({"pandas"})
 
 
 def _is_float_type(declared: str) -> bool:
@@ -672,6 +675,13 @@ def _validate_sample(query_id: str, reference: list[tuple], candidate: list[tupl
         raise ValidationError(f"Q{query_id}: {exc}") from exc
 
 
+def _float_for_decimal(reference: list[tuple], candidate: list[tuple]) -> str | None:
+    for index, (exact, returned) in enumerate(zip(zip(*reference), zip(*candidate))):
+        if any(isinstance(value, Decimal) for value in exact) and any(isinstance(value, float) for value in returned):
+            return f"column {index} returns a float where the reference returns a decimal"
+    return None
+
+
 def find_cross_surface_divergences(
     connection: Any,
     *,
@@ -689,6 +699,9 @@ def find_cross_surface_divergences(
 
     from benchbox.core.read_primitives.sampling import INDEPENDENT_DRAWS
     from benchbox.core.tpchavoc.validation import ValidationError
+
+    nan_as_null_validator = copy(validator)
+    nan_as_null_validator.treat_nan_as_null = True
 
     @cache
     def population() -> list[tuple[Any, ...]]:
@@ -751,8 +764,19 @@ def find_cross_surface_divergences(
                 if query_id in INDEPENDENT_DRAWS:
                     _validate_sample(query_id, reference, candidate, population()[0])
                     return
-                _validate_limited_result(validator, connection, sql, reference, candidate, query_id, order_by)
+                float_money = backend in FLOAT_MONEY_BACKENDS
+                _validate_limited_result(
+                    nan_as_null_validator if float_money else validator,
+                    connection,
+                    sql,
+                    reference,
+                    candidate,
+                    query_id,
+                    order_by,
+                )
                 violation = _plan_order_violation(plan, candidate) if plan is not None else None
+                if violation is None and not float_money:
+                    violation = _float_for_decimal(reference, candidate)
                 if violation is not None:
                     raise ValidationError(f"Q{query_id}: {violation}")
 
@@ -822,9 +846,7 @@ def _dtype_category(dtype: Any) -> str:
 
 
 def _dtype_categories_equivalent(reference: str, candidate: str) -> bool:
-    if reference == candidate:
-        return True
-    return reference == "decimal" and candidate == "float"
+    return reference == candidate
 
 
 def _frame_polars_categories(result: Any) -> list[str] | None:
@@ -1219,15 +1241,8 @@ _READ_PRIMITIVES_DECIMAL_PERCENTILE = (
     "the DataFrame interpolates in float64. Both use linear interpolation - only the "
     "DECIMAL result scale differs (sub-cent), the same presentational class as h2odb Q9."
 )
-_READ_PRIMITIVES_DECIMAL_ROUND = (
-    "ROUND() of a DECIMAL revenue (DuckDB, exact) vs the same product computed in "
-    "float64 (DataFrame) flips at a half-cent rounding boundary; a DECIMAL-vs-float "
-    "presentational residue (every other column matches), not a logic divergence."
-)
 _READ_PRIMITIVES_PERCENTILE_P95_COLUMN = 6
 _READ_PRIMITIVES_PERCENTILE_RESIDUE_MAX = 0.005 + 1e-6
-_READ_PRIMITIVES_ROUND_COLUMN = 6
-_READ_PRIMITIVES_ROUND_RESIDUE_MAX = 0.01 + 1e-6
 
 
 def _read_primitives_decimal_scale_residue(divergence: SurfaceDivergence, *, column: int, max_residue: float) -> bool:
@@ -1251,14 +1266,6 @@ def _read_primitives_percentile_decimal_residue(divergence: SurfaceDivergence) -
         divergence,
         column=_READ_PRIMITIVES_PERCENTILE_P95_COLUMN,
         max_residue=_READ_PRIMITIVES_PERCENTILE_RESIDUE_MAX,
-    )
-
-
-def _read_primitives_round_decimal_residue(divergence: SurfaceDivergence) -> bool:
-    return _read_primitives_decimal_scale_residue(
-        divergence,
-        column=_READ_PRIMITIVES_ROUND_COLUMN,
-        max_residue=_READ_PRIMITIVES_ROUND_RESIDUE_MAX,
     )
 
 
@@ -1364,10 +1371,6 @@ _READ_PRIMITIVES_KNOWN_DIVERGENCES: dict[str, str | ClassifiedDivergence] = {
     **dict.fromkeys(
         ("statistical_percentiles_expression", "statistical_percentiles_pandas"),
         ClassifiedDivergence(_READ_PRIMITIVES_DECIMAL_PERCENTILE, _read_primitives_percentile_decimal_residue),
-    ),
-    **dict.fromkeys(
-        ("optimizer_common_subexpression_expression", "optimizer_common_subexpression_pandas"),
-        ClassifiedDivergence(_READ_PRIMITIVES_DECIMAL_ROUND, _read_primitives_round_decimal_residue),
     ),
     **dict.fromkeys(
         ("min_by_complex_expression", "min_by_complex_pandas"),
@@ -1579,6 +1582,7 @@ GATES: dict[str, CrossSurfaceGate] = {
         dtype_skip_keys=frozenset(
             {
                 "approx_quantile_groupby_expression",
+                "decimal_arithmetic_expression",
                 "json_aggregates_expression",
                 "map_access_expression",
                 "map_construction_expression",

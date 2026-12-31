@@ -62,6 +62,20 @@ class TestFromConfigDatabaseNaming:
         assert adapter.database is not None
         assert adapter.database.startswith("benchbox_")
 
+    @pytest.mark.parametrize("scale,suffix", [(0.01, "sf001"), (0.1, "sf01"), (1.0, "sf1")])
+    def test_shared_inputs_do_not_share_staging_layouts(self, pymysql_stubs, scale, suffix) -> None:
+        config = {"benchmark": "tpch", "scale_factor": scale}
+        for run in ("tpch", "write_primitives", "transaction_primitives", "tpchavoc"):
+            adapter = pymysql_stubs.from_config({**config, "run_benchmark_name": run})
+            assert adapter.database == f"benchbox_{run}_{suffix}"
+
+    def test_run_name_preserves_database_overrides(self, pymysql_stubs, monkeypatch) -> None:
+        monkeypatch.setenv("STARROCKS_DATABASE", "env_db")
+        config = {"run_benchmark_name": "tpchavoc"}
+        assert pymysql_stubs.from_config(config).database == "env_db"
+        explicit = {**config, "database": "custom_db", "benchmark": "tpch", "scale_factor": 1}
+        assert pymysql_stubs.from_config(explicit).database == "custom_db"
+
     def test_tuning_flags_forwarded(self, pymysql_stubs) -> None:
         adapter = pymysql_stubs.from_config(
             {"database": "db1", "disable_result_cache": False, "max_execution_time": 60}

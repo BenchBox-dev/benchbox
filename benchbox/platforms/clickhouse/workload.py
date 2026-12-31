@@ -4,6 +4,7 @@ import copy
 import logging
 import os
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -145,7 +146,7 @@ class ClickHouseWorkloadMixin:
             )
             nullable_columns_by_table = self._get_nullable_columns_by_table(benchmark)
             schema_tables = self._get_schema_table_names(benchmark)
-            self._require_no_existing_schema_tables(connection, schema_tables)
+            existing = self._require_no_existing_schema_tables(connection, schema_tables)
 
             table_tunings = None
             if self.tuning_enabled and effective_config is not None:
@@ -174,6 +175,7 @@ class ClickHouseWorkloadMixin:
 
             for statement, table_name, optimized in prepared_statements:
                 connection.execute(optimized)
+                self._record_primitive_ddl(benchmark, connection, optimized, before=existing)
                 self._record_tuned_sort_key_op(statement, optimized, table_name, table_tunings)
                 self._record_primary_key_order_op(statement, optimized, table_name, table_tunings, effective_config)
                 self.logger.debug(f"Executed schema statement: {optimized[:100]}...")
@@ -186,14 +188,16 @@ class ClickHouseWorkloadMixin:
 
         return elapsed_seconds(start_time)
 
-    def _require_no_existing_schema_tables(self, connection: Any, schema_tables: set[str]) -> None:
-        clashes = sorted(set(self._get_existing_tables(connection)) & {name.lower() for name in schema_tables})
+    def _require_no_existing_schema_tables(self, connection: Any, schema_tables: set[str]) -> set[str]:
+        existing = {name.lower() for name in self._get_existing_tables(connection)}
+        clashes = sorted(existing & {name.lower() for name in schema_tables})
         if clashes:
             raise RuntimeError(
                 f"Refusing to create the schema: table(s) {', '.join(clashes)} already exist in database "
                 f"'{getattr(self, 'database', 'default')}', and no table was created. Use an empty database"
                 f"{self._replacement_advice('drop and recreate it')}"
             )
+        return existing
 
     def _translate_schema_statement(
         self,
@@ -652,6 +656,13 @@ class ClickHouseWorkloadMixin:
         if directory and os.path.isdir(directory):
             found += sorted(set(os.listdir(directory)) - _CHDB_DIRECTORY_ENTRIES)
         return found
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        rows = connection.execute("SELECT currentDatabase()")
+        row = next(iter(rows), None) if isinstance(rows, Iterable) else None
+        if isinstance(row, (tuple, list)) and isinstance(row[0], str):
+            return (row[0],)
+        return super()._creation_target(connection)
 
     def _get_existing_tables(self, connection) -> list[str]:
         if self.deployment_mode != "local":

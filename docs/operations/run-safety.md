@@ -62,6 +62,11 @@ is dropped, except Snowflake (drops this benchmark's tables, clears its tuning r
 (empties this benchmark's tables, clears its tuning records, keeps the schema). If other tables remain there, both keep the
 note of which of them were tuned or refreshed, so later runs do not trust those tables. Platforms that cannot drop a database refuse the run instead.
 
+Use a dedicated database or schema that contains only disposable benchmark data. A server can let a login drop a
+database but hide some of its tables from that login. BenchBox cannot protect objects it cannot see. This also applies
+when a run replaces an incomplete load without `--force`. If you cannot confirm that the login sees the whole target,
+choose a new, empty target instead.
+
 A forced run checks the target before it drops anything. If the check finds something that does not belong to this
 benchmark, the run stops, names it and changes nothing. It also stops, changing nothing, if
 BenchBox cannot check whether the database exists or cannot list what it holds. To delete everything anyway, add
@@ -123,7 +128,8 @@ It is not marked then, so replacing that load needs `--force datagen`.
 Do not keep your own tables in a database or schema that holds the marker. BenchBox treats a marked database as its own,
 so a table you add later under a name a benchmark uses can be replaced or dropped without `--force`.
 
-If BenchBox cannot list the tables in an existing database, the run stops and changes nothing.
+If the server rejects the table listing, the run stops and changes nothing. A successful listing can still omit
+tables hidden by access rules. A BenchBox marker does not prove that the listing is complete.
 
 Fabric Warehouse and Snowpark Connect apply the rule before they load: without the marker, a schema that holds tables
 with the benchmark's names stops the run, even if the data is complete. Both refuse `--force datagen`, so after loading
@@ -131,8 +137,9 @@ with an earlier version use an empty schema. A marked schema is reloaded on each
 is not marked, so a second run there stops too.
 
 QuestDB applies the same rule to its one database before it drops or creates a table. A complete load from an earlier
-version is still reused; reloading it needs `--force datagen` once, which replaces only this benchmark's tables. While
-the database also holds other tables it is not marked, so each reload there needs `--force datagen`.
+version is reused only if every money column already has the expected `DECIMAL` type. Versions before 0.6.1 stored money
+as `DOUBLE`, so those loads must be replaced: use `--force datagen` once, which replaces only this benchmark's tables.
+While the database also holds other tables it is not marked, so each reload there needs `--force datagen`.
 
 ## Changing the file layout needs an explicit reload
 

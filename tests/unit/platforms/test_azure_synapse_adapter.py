@@ -935,6 +935,7 @@ class TestSynapseUncoveredMethods:
 
         ddl = "CREATE TABLE orders (o_orderkey BIGINT, o_custkey BIGINT)"
         with patch.object(adapter, "_create_schema_with_tuning", return_value=ddl):
+            adapter._get_existing_tables = lambda _connection: []
             duration = adapter.create_schema(MockBenchmark(), mock_conn)
 
         assert isinstance(duration, float)
@@ -1062,14 +1063,14 @@ class TestAzureSynapseDataLoading:
             username="u",
             password="p",
         )
-        data_files = {"customer": [tmp_path / "customer.tbl"]}
+        data_files = DataSource(source_type="test", tables={"customer": [tmp_path / "customer.tbl"]})
 
         with (
             patch.object(adapter, "_resolve_data_files", return_value=data_files) as mock_resolve,
             patch.object(adapter, "_load_data_direct", return_value={"customer": 10}),
         ):
             mock_conn = Mock()
-            mock_conn.cursor.return_value = Mock()
+            mock_conn.cursor.return_value = Mock(fetchall=Mock(return_value=[]))
             adapter.load_data(Mock(), mock_conn, tmp_path)
 
         mock_resolve.assert_called_once()
@@ -1083,7 +1084,7 @@ class TestAzureSynapseDataLoading:
 
         with patch.object(adapter, "_resolve_data_files", side_effect=ValueError("No data files found")):
             mock_conn = Mock()
-            mock_conn.cursor.return_value = Mock()
+            mock_conn.cursor.return_value = Mock(fetchall=Mock(return_value=[]))
             with pytest.raises(ValueError, match="No data files found"):
                 adapter.load_data(Mock(), mock_conn, tmp_path)
 

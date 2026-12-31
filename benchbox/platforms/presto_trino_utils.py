@@ -378,6 +378,8 @@ def execute_schema_statements(
     logger: Logger,
     extract_table_name: Callable[[str], str | None],
     log_notice: Callable[[str], None],
+    require_ownership_to_drop: Callable[[Any, str], None],
+    on_created: Callable[[str], None] | None = None,
 ) -> None:
     cursor = connection.cursor()
 
@@ -390,6 +392,7 @@ def execute_schema_statements(
                 if "already exists" in str(e).lower():
                     table_name = extract_table_name(statement)
                     if table_name:
+                        require_ownership_to_drop(connection, table_name.rsplit(".", 1)[-1])
                         log_notice(f"Dropping existing table before recreate: {table_name}")
                         cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
                         cursor.execute(statement)
@@ -397,6 +400,8 @@ def execute_schema_statements(
                         raise
                 else:
                     raise
+            if on_created is not None:
+                on_created(statement)
 
         logger.info("Schema created")
 

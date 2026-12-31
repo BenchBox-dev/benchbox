@@ -21,14 +21,15 @@ hold:
    rows within two hours and all 20 tables equal a DuckDB run from the same
    data (`.github/workflows/tpcdi-sf3-evidence.yml`).
 4. **SF5, or a stated limit.** A hosted SF5 run passes the same checks, or the
-   README names the largest scale factor that passed and why SF5 failed.
+   site's TPC-DI guide names the largest scale factor that passed and why SF5
+   failed.
 5. **Audit changes are proven.** Audit SQL changes only through a named
    `benchbox-sqlglot` rule. The broken-warehouse matrix (28 cases) then has no
    disagreement, the original and changed audits agree on DuckDB at SF3 and
    SF5, and the published result lists each change (see
    [Audit modification proof](#audit-modification-proof)). A pull request that
    changes no audit SQL says so.
-6. **What ran is recorded.** README, changelog and scope table name the engine
+6. **What ran is recorded.** Site guide, changelog and scope table name the engine
    version that ran, not a range. The SF3 result is published, the engine's
    seed cell is on, and the recorded largest passing scale factor is current.
 
@@ -37,7 +38,7 @@ warehouse (audit engine `duckdb-export`) and meet the same rules. SQL engines
 have no DuckDB-export audit fallback.
 
 Durability (clause 3.4.6) is not claimed for an engine that keeps the warehouse
-in memory. The README names those engines.
+in memory. The site guide names those engines.
 
 ## Where each engine is defined
 
@@ -51,7 +52,10 @@ in memory. The README names those engines.
   the engine's SQL entry points refusing every call.
 - CI and seed settings: `ENGINE_SETTINGS` in
   `benchbox/core/tpcdi/ci_cells.py`.
-- Admitted versions and largest scale factors: the profiles and the README.
+- Admitted versions and largest scale factors: the profiles, which generate the
+  [scope table](../../quality/tpcdi-scope-table.md). Update the engine table in
+  the [site guide](https://benchbox.dev/docs/benchmarks/tpc-di.html) by hand to
+  match; it is in `docs/benchmarks/tpc-di.md` in `BenchBox-dev/benchbox-site`.
 
 Trino reads staging data through a Hive catalog, so the server must see the
 BenchBox data directory at the same absolute path as the client.
@@ -90,7 +94,8 @@ missing or a committed row gone is not admitted.
 
 `reader` below is
 `tests/integration/core/test_tpcdi_concurrent_reader_visibility.py`. It fails if
-fewer than 20 reads overlap the write.
+fewer than 20 reads overlap the write, or if no single SELECT runs during a
+publication. Its reader does not take the BenchBox lock.
 
 | Guarantee | Clause | Test that fails when it is broken |
 | --- | --- | --- |
@@ -208,7 +213,16 @@ engine in qualification and leave the reader assertion unchanged. The
 [isolated reproduction](https://github.com/BenchBox-dev/BenchBox/actions/runs/52149314651)
 returned a new count with an old maximum batch ID during an append, even
 though all final tables were correct. A successful retry does not clear the
-hold. Obtain a new owner decision before publishing or signing off on TPC-DI.
+hold. The existing score is an exception, not evidence that the issue is
+fixed. Before publishing a new score, verify the fix with the same
+`COUNT(*)` and `MAX(batchid)` query during repeated concurrent appends.
+
+**Doris 4.0.3:** A [concurrent read](https://github.com/BenchBox-dev/BenchBox/actions/runs/52218165712/job/161478599562)
+failed with error 1105 (`errCode = 2` with no detail) during `INSERT OVERWRITE`.
+The frontend reported a `NereidsException`, but the underlying cause is unknown.
+Keep the failed run and the frontend diagnostics. Match the statement and
+query ID to the preceding planner warning on the same worker. Do not retry
+the read or accept a failed run. This limitation does not cover other errors.
 
 ## Reference warehouses
 

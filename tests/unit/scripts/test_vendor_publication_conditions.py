@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from benchbox.validation.bundle import (
+    BUNDLE_BENCHBOX_BUILD_KEY,
     BUNDLE_RUN_TIMESTAMP_KEY,
     MANDATORY_VENDOR_PLATFORMS,
     VENDOR_CONDITIONS_MANDATORY_FROM,
@@ -10,6 +11,7 @@ from benchbox.validation.bundle import (
     VENDOR_STATUS_INCOMPLETE,
     VENDOR_STATUS_NOT_APPLICABLE,
     VENDOR_STATUS_PRE_POLICY,
+    bundle_benchbox_build,
     evaluate_vendor_conditions,
     vendor_platform_key,
     vendor_publication_status,
@@ -18,7 +20,7 @@ from benchbox.validation.bundle import (
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 NOTICE = {"sent_on": "2026-11-01", "reference": "ticket-123"}
-COMPLETE = {"plan_tier": "paid", "vendor_notice": NOTICE, "self_run": True}
+COMPLETE = {"plan_tier": "paid", "vendor_notice": NOTICE, "self_run": True, BUNDLE_BENCHBOX_BUILD_KEY: "release"}
 POST_CUTOFF = f"{VENDOR_CONDITIONS_MANDATORY_FROM}T00:00:00+00:00"
 PRE_CUTOFF = "2026-09-19T21:11:34.793439"
 
@@ -190,7 +192,7 @@ class TestUnsettledVendors:
 
 class TestMandatoryFieldsAfterCutoff:
     @pytest.mark.parametrize("platform", sorted(MANDATORY_VENDOR_PLATFORMS))
-    @pytest.mark.parametrize("missing", ["plan_tier", "vendor_notice", "self_run"])
+    @pytest.mark.parametrize("missing", ["plan_tier", "self_run"])
     def test_missing_field_refused(self, platform, missing):
         manifest = complete(platform, submitted_at=POST_CUTOFF)
         del manifest[missing]
@@ -202,9 +204,59 @@ class TestMandatoryFieldsAfterCutoff:
 
     @pytest.mark.parametrize("platform", sorted(MANDATORY_VENDOR_PLATFORMS))
     def test_all_fields_missing_refused_with_one_message(self, platform):
-        errors, _ = evaluate_vendor_conditions({"platform": platform, "submitted_at": POST_CUTOFF})
+        manifest = {"platform": platform, "submitted_at": POST_CUTOFF, BUNDLE_BENCHBOX_BUILD_KEY: "release"}
+        errors, _ = evaluate_vendor_conditions(manifest)
         assert len(errors) == 1
-        assert all(field in errors[0] for field in ("plan_tier", "vendor_notice", "self_run"))
+        assert all(field in errors[0] for field in ("plan_tier", "self_run"))
+        assert ("vendor_notice" in errors[0]) == (platform == "snowflake")
+
+    @pytest.mark.parametrize("platform", sorted(MANDATORY_VENDOR_PLATFORMS))
+    @pytest.mark.parametrize("build", ["development", None])
+    def test_unreleased_build_refused(self, platform, build):
+        errors, _ = evaluate_vendor_conditions(
+            complete(platform, submitted_at=POST_CUTOFF, **{BUNDLE_BENCHBOX_BUILD_KEY: build})
+        )
+        assert len(errors) == 1
+        assert "released BenchBox version" in errors[0]
+
+    @pytest.mark.parametrize(
+        ("bundle", "accepted"),
+        [
+            ({"result_schema_version": "2.14"}, True),
+            ({"result_schema_version": "2.16"}, True),
+            ({"result_schema_version": "2.17"}, False),
+            ({"result_schema_version": "2.17", "execution": {"benchbox_build": "development"}}, False),
+            ({"result_schema_version": "2.17", "execution": {"benchbox_build": "release"}}, True),
+        ],
+        ids=["predates-recording", "last-version-without-field", "field-removed", "development", "release"],
+    )
+    def test_released_build_declaration_counts_only_for_results_that_could_not_record_it(self, bundle, accepted):
+        manifest = complete("bigquery", submitted_at=POST_CUTOFF, released_build=True)
+        manifest[BUNDLE_BENCHBOX_BUILD_KEY] = bundle_benchbox_build(bundle)
+        assert (evaluate_vendor_conditions(manifest)[0] == []) == accepted
+
+    def test_build_not_checked_on_other_platforms_or_pre_policy_results(self):
+        assert evaluate_vendor_conditions({"platform": "duckdb", BUNDLE_BENCHBOX_BUILD_KEY: "development"})[0] == []
+        earlier = {"platform": "snowflake", "result_source": "internal", BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF}
+        assert evaluate_vendor_conditions(earlier)[0] == []
+        with_evidence = {**COMPLETE, **earlier, BUNDLE_BENCHBOX_BUILD_KEY: None}
+        assert vendor_publication_status(with_evidence) == VENDOR_STATUS_EVIDENCE_BACKED
+        assert evaluate_vendor_conditions(with_evidence)[0] == []
+
+    def test_missing_notice_refused_on_snowflake(self):
+        manifest = complete("snowflake", submitted_at=POST_CUTOFF)
+        del manifest["vendor_notice"]
+        errors, _ = evaluate_vendor_conditions(manifest)
+        assert len(errors) == 1
+        assert "vendor_notice" in errors[0]
+        assert vendor_publication_status(manifest) == VENDOR_STATUS_INCOMPLETE
+
+    @pytest.mark.parametrize("platform", ["BigQuery", "Databricks", "databricks-df"])
+    def test_notice_optional_where_terms_do_not_ask_for_one(self, platform):
+        manifest = complete(platform, submitted_at=POST_CUTOFF)
+        del manifest["vendor_notice"]
+        assert evaluate_vendor_conditions(manifest) == ([], [])
+        assert vendor_publication_status(manifest) == VENDOR_STATUS_EVIDENCE_BACKED
 
     def test_unspecified_tier_counts_as_missing(self):
         errors, _ = evaluate_vendor_conditions(complete("snowflake", plan_tier="unspecified", submitted_at=POST_CUTOFF))

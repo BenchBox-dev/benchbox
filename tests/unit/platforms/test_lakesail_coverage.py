@@ -534,7 +534,7 @@ class TestLakeSailCreateSchema:
         _, mock_session = mock_pyspark
 
         existing = MagicMock()
-        existing.name = "orders"
+        existing.name = "benchbox_database_marker"
         mock_session.catalog.listTables.return_value = [existing]
 
         mock_session.sql.side_effect = [
@@ -579,7 +579,7 @@ class TestLakeSailCreateSchema:
         _, mock_session = mock_pyspark
 
         existing = MagicMock()
-        existing.name = "orders"
+        existing.name = "benchbox_database_marker"
         mock_session.catalog.listTables.return_value = [existing]
 
         adapter = LakeSailAdapter()
@@ -896,6 +896,8 @@ class _LeftoverWarehouse:
             listTables=lambda: [SimpleNamespace(name=name) for name in self.tables],
             listFunctions=lambda: self.functions,
             clearCache=lambda: None,
+            currentCatalog=lambda: "spark_catalog",
+            currentDatabase=lambda: "bench",
         )
 
     def sql(self, query: str) -> SimpleNamespace:

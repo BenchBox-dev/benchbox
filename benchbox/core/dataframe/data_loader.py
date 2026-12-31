@@ -51,7 +51,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 DEFAULT_CACHE_DIR = Path("benchmark_runs") / "datagen"
-DATAFRAME_CACHE_VERSION = "v11"
+DATAFRAME_CACHE_VERSION = "v12"
+FLOAT_MONEY_CACHE_VERSION = f"{DATAFRAME_CACHE_VERSION}-float"
+FLOAT_MONEY_PLATFORMS = frozenset({"pandas", "dask"})
 DEFAULT_PARQUET_ROW_GROUP_SIZE = 1024 * 1024
 
 _KNOWN_FORMAT_DIRS = frozenset(f.value for f in DataFormat)
@@ -150,30 +152,20 @@ class CacheManifest:
         )
 
 
+def arrow_type(name: str) -> Any:
+    import pyarrow as pa
+
+    if name == FLOAT_ARRAY_ARROW_TYPE:
+        return pa.string()
+    if name.startswith("decimal128("):
+        precision, scale = name.removeprefix("decimal128(").removesuffix(")").split(",")
+        return pa.decimal128(int(precision), int(scale))
+    return pa.type_for_alias(name)
+
+
 class SchemaMapper:
-    POLARS_TYPE_MAP: dict[str, str] = {
-        "INTEGER": "Int64",
-        "DECIMAL(15,2)": "Float64",
-        "VARCHAR": "Utf8",
-        "CHAR": "Utf8",
-        "DATE": "Date",
-        "TIMESTAMP": "Datetime",
-        "TIME": "Utf8",
-    }
-
-    PANDAS_TYPE_MAP: dict[str, str] = {
-        "INTEGER": "int64",
-        "DECIMAL(15,2)": "float64",
-        "VARCHAR": "object",
-        "CHAR": "object",
-        "DATE": "datetime64[ns]",
-        "TIMESTAMP": "datetime64[ns]",
-        "TIME": "object",
-    }
-
     PYARROW_TYPE_MAP: dict[str, str] = {
         "INTEGER": "int64",
-        "DECIMAL(15,2)": "float64",
         "VARCHAR": "string",
         "CHAR": "string",
         "DATE": "date32",
@@ -202,15 +194,12 @@ class SchemaMapper:
         "BIGINT": "int64",
         "SERIAL": "int64",
         "BIGSERIAL": "int64",
-        "DECIMAL": "float64",
-        "NUMERIC": "float64",
-        "NUMBER": "float64",
         "DOUBLE": "float64",
         "REAL": "float64",
         "FLOAT": "float64",
         "FLOAT4": "float64",
         "FLOAT8": "float64",
-        "MONEY": "float64",
+        "MONEY": "decimal128(19, 4)",
         "FLOAT_ARRAY": FLOAT_ARRAY_ARROW_TYPE,
     }
 
@@ -220,7 +209,12 @@ class SchemaMapper:
         pre_paren = normalized.split("(", 1)[0].strip()
         base = pre_paren.split()[0] if pre_paren.split() else pre_paren
 
-        mapped = cls.PYARROW_TYPE_MAP.get(normalized) or cls.PYARROW_TYPE_MAP.get(base)
+        if base in {"DECIMAL", "NUMERIC", "NUMBER"}:
+            from benchbox.utils.format_converters.base import ArrowTypeMapper
+
+            return str(ArrowTypeMapper.map_sql_type_to_arrow(normalized.replace("NUMBER", "NUMERIC", 1)))
+
+        mapped = cls.PYARROW_TYPE_MAP.get(base)
         if mapped:
             return mapped
 
@@ -242,33 +236,6 @@ class SchemaMapper:
     def get_column_names(cls, table: Table) -> list[str]:
         return [col.name for col in table.columns]
 
-    @classmethod
-    def get_polars_schema(cls, table: Table) -> dict[str, str]:
-        schema = {}
-        for col in table.columns:
-            dtype_value = col.data_type.value
-            polars_type = cls.POLARS_TYPE_MAP.get(dtype_value, "Utf8")
-            schema[col.name] = polars_type
-        return schema
-
-    @classmethod
-    def get_pandas_schema(cls, table: Table) -> dict[str, str]:
-        schema = {}
-        for col in table.columns:
-            dtype_value = col.data_type.value
-            pandas_type = cls.PANDAS_TYPE_MAP.get(dtype_value, "object")
-            schema[col.name] = pandas_type
-        return schema
-
-    @classmethod
-    def get_pyarrow_schema(cls, table: Table) -> dict[str, str]:
-        schema = {}
-        for col in table.columns:
-            dtype_value = col.data_type.value
-            arrow_type = cls.PYARROW_TYPE_MAP.get(dtype_value, "string")
-            schema[col.name] = arrow_type
-        return schema
-
 
 class FormatConverter:
     @staticmethod
@@ -282,6 +249,7 @@ class FormatConverter:
         column_types: dict[str, str] | None = None,
         null_marker: str | None = "",
         has_header: bool = False,
+        money_as_float: bool = False,
     ) -> tuple[ConversionStatus, int]:
         try:
             import pyarrow.csv as pv
@@ -327,6 +295,8 @@ class FormatConverter:
                 table = convert_float_array_columns(table, float_array_columns, float_array_widths)
                 if null_marker and dialect_preserves_empty_strings(null_marker):
                     table = FormatConverter._null_marker_strings_to_null(table, null_marker)
+                if money_as_float:
+                    table = FormatConverter._decimals_to_nearest_float(table)
                 return FormatConverter._coerce_time_columns_to_string(table)
 
             if write_config:
@@ -398,19 +368,7 @@ class FormatConverter:
 
     @staticmethod
     def _resolve_arrow_types(column_types: dict[str, str] | None) -> dict[str, Any] | None:
-        if not column_types:
-            return None
-        import pyarrow as pa
-
-        type_lookup = {
-            "date32": pa.date32(),
-            "timestamp[us]": pa.timestamp("us"),
-            "int64": pa.int64(),
-            "float64": pa.float64(),
-            "string": pa.string(),
-            FLOAT_ARRAY_ARROW_TYPE: pa.string(),
-        }
-        return {col: type_lookup.get(dtype, pa.string()) for col, dtype in column_types.items()}
+        return {column: arrow_type(name) for column, name in column_types.items()} if column_types else None
 
     @staticmethod
     def _null_marker_strings_to_null(table: Any, null_marker: str) -> Any:
@@ -500,6 +458,16 @@ class FormatConverter:
         except CompressionError as err:
             logger.error(f"Failed to read compressed file {source_path}: {err}")
             return None
+
+    @staticmethod
+    def _decimals_to_nearest_float(table: Any) -> Any:
+        import pyarrow as pa
+
+        for index, column in enumerate(table.schema):
+            if pa.types.is_decimal(column.type):
+                floats = table.column(index).cast(pa.string()).cast(pa.float64())
+                table = table.set_column(index, column.with_type(pa.float64()), floats)
+        return table
 
     @staticmethod
     def _stream_csv_to_parquet(
@@ -781,6 +749,8 @@ class DataFrameDataLoader:
     ):
         self.platform = platform.lower().replace("-df", "")
         self.cache = DataCache(cache_dir)
+        if self.platform in FLOAT_MONEY_PLATFORMS:
+            self.cache.cache_version = FLOAT_MONEY_CACHE_VERSION
         self.prefer_parquet = prefer_parquet
         self.force_regenerate = force_regenerate
         self.write_config = write_config
@@ -1150,6 +1120,7 @@ class DataFrameDataLoader:
                     column_types=column_types,
                     null_marker=dialect.null_marker,
                     has_header=(file_headers or {}).get(source_entry.name, dialect.has_header) and format_type == "csv",
+                    money_as_float=self.platform in FLOAT_MONEY_PLATFORMS,
                 )
 
             if status == ConversionStatus.SUCCESS:
@@ -1399,9 +1370,8 @@ def hive_arrow_keys(file_paths: list[Path], column_types: dict[str, str]) -> Any
         raise ValueError(f"No declared types for the partition columns of {file_paths[0]}")
     fields = []
     for name, sql_type in keys.items():
-        decimal = re.fullmatch(r"\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*", sql_type, re.IGNORECASE)
         alias = SchemaMapper.sql_type_to_pyarrow(sql_type)
         if alias is None:
             raise ValueError(f"Unsupported partition column type: {name} {sql_type}")
-        fields.append((name, pa.decimal128(*map(int, decimal.groups())) if decimal else pa.type_for_alias(alias)))
+        fields.append((name, arrow_type(alias)))
     return pa.schema(fields)

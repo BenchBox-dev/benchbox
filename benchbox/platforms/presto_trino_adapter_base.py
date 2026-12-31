@@ -15,6 +15,7 @@ from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.data_loading import resolve_adapter_data_source
 from benchbox.platforms.base.external_table_mixin import HiveExternalTableMixin
+from benchbox.platforms.cloud_shared import split_leading_sql_comments
 from benchbox.platforms.presto_trino_bulk import BulkLoadSettings, bulk_load_table, remove_stage_root
 from benchbox.platforms.presto_trino_utils import (
     fetch_columns,
@@ -32,9 +33,23 @@ _RUNTIME_QUERY_ID = re.compile(r"[A-Za-z0-9_]+")
 _RUNTIME_QUERIES_BUDGET_SECONDS = 5.0
 _RUNTIME_QUERIES_POLL_SECONDS = 0.25
 
+_UNQUALIFIED_TARGET_RE = re.compile(
+    r"\s*(?:(?:CREATE(?:\s+OR\s+REPLACE)?|DROP|ALTER|TRUNCATE)\s+TABLE\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?"
+    r"|COMMENT\s+ON\s+TABLE\s+|ANALYZE\s+|INSERT\s+INTO\s+|DELETE\s+FROM\s+)"
+    r'(?=[\w"])(?!IF\s|(?:\w+|"[^"]+")\.)',
+    re.IGNORECASE,
+)
+
+
+def _in_schema(statement: str, schema: str) -> str:
+    comments, sql = split_leading_sql_comments(statement)
+    match = _UNQUALIFIED_TARGET_RE.match(sql)
+    return f"{comments}{sql[: match.end()]}{schema}.{sql[match.end() :]}" if match else statement
+
 
 class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTableMixin, PlatformAdapter):
     connection_target_keys = ("host", "port", "catalog", "schema")
+    column_types_sql = "DESCRIBE {table}"
     platform_key = ""
     platform_log_name = ""
     local_start_hint = ""
@@ -89,7 +104,6 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         "schema",
     )
     supported_tuning_type_names: tuple[str, ...] = ()
-    qualify_analyze_table = False
     driver_module_attr = ""
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "system.runtime.queries"
@@ -507,6 +521,40 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             "default_layout": {"format": "PARQUET"} if with_format else None,
         }
 
+    def _load_target(self) -> str | None:
+        return f"{self.catalog}.{self.schema}" if self.catalog and self.schema else None
+
+    def _marker_table_schema(self) -> str | None:
+        return self._load_target()
+
+    def tuning_metadata_schema(self, connection_config: Mapping[str, Any]) -> str | None:
+        catalog = connection_config.get("catalog") or self.catalog
+        schema = connection_config.get("schema") or self.schema
+        return f"{catalog}.{schema}" if catalog and schema else None
+
+    def _record_primitive_table_created(self, benchmark: Any, connection: Any, table_name: str | None) -> None:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+
+        target = getattr(benchmark, "_impl", benchmark)
+        if isinstance(target, TransactionalBenchmarkBase) and self._load_target():
+            raw = self._raw_schema_connection(connection)
+            session = getattr(raw, "_client_session", raw)
+            namespace = f"{getattr(session, 'catalog', None)}.{getattr(session, 'schema', None)}"
+            if namespace.lower() != self._load_target().lower():
+                return
+        super()._record_primitive_table_created(benchmark, connection, table_name)
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        target = self._load_target()
+        if target is None:
+            return show_tables_lower(connection)
+        cursor = connection.cursor()
+        try:
+            cursor.execute(f"SHOW TABLES FROM {target}")
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
     def _schema_ddl(self, schema_sql: str) -> list[str]:
         from benchbox.utils.dialect_utils import translate_ddl
 
@@ -521,13 +569,21 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         from benchbox.platforms.presto_trino_utils import execute_schema_statements
 
         start_time = mono_time()
+        self.claim_database_for_schema(benchmark, connection)
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
+        statements = self._schema_ddl(schema_sql)
+        if not self.may_replace_schema_tables(connection):
+            statements = self.schema_statements(statements)
+        if target := self._load_target():
+            statements = [_in_schema(statement, target) for statement in statements]
         execute_schema_statements(
-            statements=self._schema_ddl(schema_sql),
+            statements=statements,
             connection=connection,
             logger=self.logger,
             extract_table_name=self._extract_table_name,
             log_notice=self.log_notice,
+            require_ownership_to_drop=self.require_ownership_to_drop,
+            on_created=lambda statement: self._record_primitive_ddl(benchmark, connection, statement),
         )
         return elapsed_seconds(start_time)
 
@@ -629,6 +685,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
 
         try:
             data_source = resolve_adapter_data_source(self, benchmark, data_dir)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
             for table_name, file_paths in data_source.tables.items():
                 try:
                     load_start = mono_time()
@@ -732,13 +789,11 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             return
 
         table_name_lower = table_name.lower()
-        if self.qualify_analyze_table:
-            if not self._validate_identifier(table_name_lower):
-                self.logger.warning(f"Skipping analyze for invalid table identifier: {table_name}")
-                return
-            target_table = f"{self.catalog}.{self.schema}.{table_name_lower}"
-        else:
-            target_table = table_name_lower
+        if not self._validate_identifier(table_name_lower):
+            self.logger.warning(f"Skipping analyze for invalid table identifier: {table_name}")
+            return
+        target = self._load_target()
+        target_table = f"{target}.{table_name_lower}" if target else table_name_lower
 
         cursor = connection.cursor()
         try:
@@ -948,5 +1003,3 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             self.logger.info(
                 f"Foreign key constraints enabled for {self.platform_log_name} (informational only, not enforced)"
             )
-
-    _get_existing_tables = staticmethod(show_tables_lower)

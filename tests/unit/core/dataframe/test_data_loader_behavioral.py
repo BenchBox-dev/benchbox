@@ -16,7 +16,6 @@ from benchbox.core.dataframe.data_loader import (
     DataLoadResult,
     FormatConverter,
     LoadedTable,
-    SchemaMapper,
     get_tpch_column_names,
 )
 from benchbox.core.dataframe.tuning.write_config import (
@@ -28,32 +27,6 @@ pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
-
-
-class TestSchemaMapperTypeMaps:
-    def test_polars_type_map_keys(self):
-
-        expected_sql_types = {"INTEGER", "DECIMAL(15,2)", "VARCHAR", "CHAR", "DATE", "TIMESTAMP", "TIME"}
-        assert set(SchemaMapper.POLARS_TYPE_MAP.keys()) == expected_sql_types
-
-    def test_polars_type_map_values_are_valid_polars_types(self):
-        valid_polars_types = {"Int64", "Float64", "Utf8", "Date", "Datetime"}
-        for polars_type in SchemaMapper.POLARS_TYPE_MAP.values():
-            assert polars_type in valid_polars_types, f"Unexpected Polars type: {polars_type}"
-
-    def test_pandas_type_map_values_are_valid(self):
-        valid_pandas_types = {"int64", "float64", "object", "datetime64[ns]"}
-        for pandas_type in SchemaMapper.PANDAS_TYPE_MAP.values():
-            assert pandas_type in valid_pandas_types, f"Unexpected Pandas type: {pandas_type}"
-
-    def test_pyarrow_type_map_values_are_valid(self):
-        valid_arrow_types = {"int64", "float64", "string", "date32", "timestamp[us]"}
-        for arrow_type in SchemaMapper.PYARROW_TYPE_MAP.values():
-            assert arrow_type in valid_arrow_types, f"Unexpected Arrow type: {arrow_type}"
-
-    def test_all_maps_have_same_keys(self):
-        assert set(SchemaMapper.POLARS_TYPE_MAP.keys()) == set(SchemaMapper.PANDAS_TYPE_MAP.keys())
-        assert set(SchemaMapper.POLARS_TYPE_MAP.keys()) == set(SchemaMapper.PYARROW_TYPE_MAP.keys())
 
 
 class TestFormatConverterFormats:
@@ -151,13 +124,6 @@ class TestResolveArrowTypes:
         assert result["col_b"] == pa.date32()
         assert result["col_c"] == pa.float64()
         assert result["col_d"] == pa.string()
-
-    def test_resolve_unknown_type_falls_back_to_string(self):
-        import pyarrow as pa
-
-        result = FormatConverter._resolve_arrow_types({"col_x": "unknown_type"})
-        assert result is not None
-        assert result["col_x"] == pa.string()
 
 
 class TestBuildWriteKwargs:

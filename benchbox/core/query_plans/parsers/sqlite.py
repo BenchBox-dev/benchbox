@@ -185,11 +185,6 @@ class SQLiteQueryPlanParser(QueryPlanParser):
         return self._create_logical_operator(
             operator_type=LogicalOperatorType.OTHER,
             children=roots,
-            physical_operator=self._create_physical_operator(
-                "OTHER",
-                properties={},
-                platform_metadata={"text": "QUERY PLAN", "level": -1},
-            ),
         )
 
     def _convert_to_logical_operator(
@@ -214,6 +209,9 @@ class SQLiteQueryPlanParser(QueryPlanParser):
             kwargs["join_conditions"] = [constraint]
         if logical_type == LogicalOperatorType.SORT or logical_type == LogicalOperatorType.AGGREGATE:
             kwargs["properties"] = {"temp_btree": "TEMP B-TREE" in text.upper()}
+
+        if logical_type == LogicalOperatorType.OTHER:
+            op_type_str = text
 
         physical_op = self._create_physical_operator(
             op_type_str,

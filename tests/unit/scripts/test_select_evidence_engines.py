@@ -197,16 +197,16 @@ REVIEWER_CASES = {
     ),
     "inherited-postgresql-adapter": ("platforms/postgresql.py", ["cedardb", "ducklake", "postgresql"]),
     "shared-stream-load": ("platforms/starrocks/adapter.py", ["clickhouse-server", "doris", "starrocks"]),
-    "spark-helper": ("platforms/_spark_helpers.py", ["lakesail-df", "pyspark-df", "pyspark"]),
+    "spark-helper": ("platforms/_spark_helpers.py", ["lakesail-df", "pyspark-df", "pyspark", "velox"]),
     "shared-effective-config": (
         "platforms/spark_effective_config.py",
-        ["clickhouse-local", "clickhouse-server", "lakesail-df", "pyspark-df", "pyspark"],
+        ["clickhouse-local", "clickhouse-server", "lakesail-df", "pyspark-df", "pyspark", "velox"],
     ),
     "polars-collection": (
         "utils/polars_collection.py",
         ["datafusion-df", "lakesail-df", "polars-df", "pyspark-df"],
     ),
-    "shared-sql-profile": ("platforms/shadow_publication_tpcdi.py", ["pyspark", "trino"]),
+    "shared-sql-profile": ("platforms/shadow_publication_tpcdi.py", ["pyspark", "trino", "velox"]),
     "engine-module": ("platforms/trino_tpcdi.py", ["trino"]),
     "stream-load-labels": ("platforms/stream_load_labels.py", ["clickhouse-server", "doris", "starrocks"]),
     "clickhouse-ddl": (
@@ -223,6 +223,19 @@ def test_each_dataframe_engine_runs_for_every_file_in_its_digest() -> None:
             for source in ENGINE_LAYER[cell.platform]:
                 path = source.relative_to(CHECKOUT_ROOT).as_posix()
                 assert cell.run_platform in engines_for_paths([path], LAKESAIL), path
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["benchbox/platforms/velox_tpcdi.py", "benchbox/platforms/velox_native_share.py", "docker/velox/entrypoint.sh"],
+)
+def test_a_velox_change_runs_the_velox_evidence(path: str) -> None:
+    assert select(None, path, advisory=True) == ["velox"]
+
+
+@pytest.mark.parametrize("path", ["benchbox/platforms/pyspark_tpcdi.py", "benchbox/platforms/spark_sql_tpcdi.py"])
+def test_a_change_to_a_hook_velox_inherits_runs_velox(path: str) -> None:
+    assert "velox" in select(None, path, advisory=True)
 
 
 def test_required_evidence_does_not_narrow_to_the_advisory_adapter_set() -> None:

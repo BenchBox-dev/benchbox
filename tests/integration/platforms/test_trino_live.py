@@ -92,13 +92,12 @@ class TestLiveTrinoQueryExecution:
             trino_adapter.close_connection(connection)
 
 
-def test_tuning_records_work_on_the_memory_connector(trino_adapter):
+def test_tuning_records_work_on_the_memory_connector(trino_adapter, shared_schema):
+    trino_adapter.schema, _ = shared_schema
     connection = trino_adapter.create_connection()
     try:
-        trino_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
         assert_tuning_life_cycle(trino_adapter, connection)
     finally:
-        trino_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
         trino_adapter.close_connection(connection)
 
 
@@ -138,7 +137,7 @@ class TestLiveTrinoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.trino_smoke_tbl")
-            cursor.execute("CREATE TABLE memory.default.trino_smoke_tbl (id INT, value VARCHAR)")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("trino_smoke_tbl") == 2
             cursor.execute("SELECT count(*) FROM memory.default.trino_smoke_tbl")
@@ -173,7 +172,7 @@ class TestLiveTrinoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.trino_bad_tbl")
-            cursor.execute("CREATE TABLE memory.default.trino_bad_tbl (id INT, value VARCHAR(8))")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("trino_bad_tbl") == 0
             cursor.execute("SELECT count(*) FROM memory.default.trino_bad_tbl WHERE id IS NULL")
@@ -215,7 +214,7 @@ class TestLiveTrinoBulkLoad:
 
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.trino_char_tbl")
-            cursor.execute(f"CREATE TABLE memory.default.trino_char_tbl ({columns})")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("trino_char_tbl") == 3
 
@@ -286,7 +285,7 @@ def shared_schema():
         create_one_row_table(connection, f"memory.{schema}.lineitem")
         yield schema, connection
     finally:
-        for table in ("lineitem", "payroll"):
+        for table in _tables(connection, schema):
             fetch_rows(connection, f"DROP TABLE IF EXISTS memory.{schema}.{table}")
         fetch_rows(connection, f"DROP SCHEMA IF EXISTS memory.{schema}")
         connection.close()

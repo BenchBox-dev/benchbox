@@ -848,6 +848,9 @@ class TestRedshiftAdapter:
         with patch.object(adapter, "translate_sql") as mock_translate:
             mock_translate.return_value = "CREATE TABLE table1 (id INTEGER, name VARCHAR(100)) DISTKEY(id) SORTKEY(id);\nCREATE TABLE table2 (id INTEGER, data TEXT) DISTSTYLE EVEN;"
 
+            adapter._get_existing_tables = lambda _connection: []
+
+            adapter._native_tables = lambda _cursor: []
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)
@@ -869,6 +872,7 @@ class TestRedshiftAdapter:
 
         mock_connection = Mock()
         mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = []
         mock_connection.cursor.return_value = mock_cursor
 
         mock_cursor.fetchone.return_value = (100,)
@@ -893,7 +897,7 @@ class TestRedshiftAdapter:
             assert table_stats["test_table"] == 2
 
             execute_calls = [str(call) for call in mock_cursor.execute.call_args_list]
-            assert any("INSERT INTO test_table" in call for call in execute_calls)
+            assert any('INSERT INTO "public".test_table' in call for call in execute_calls)
 
         finally:
             temp_path.unlink()
@@ -939,6 +943,7 @@ class TestRedshiftAdapter:
 
         mock_connection = Mock()
         mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = []
         mock_connection.cursor.return_value = mock_cursor
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False, encoding="utf-8") as f:
@@ -975,6 +980,7 @@ class TestRedshiftAdapter:
 
         mock_connection = Mock()
         mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = []
         mock_connection.cursor.return_value = mock_cursor
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -1173,7 +1179,7 @@ class TestRedshiftAdapter:
 
         assert row_count == 150
         copy_sql = str(mock_cursor.execute.call_args_list[0].args[0])
-        assert "COPY public.customer" in copy_sql
+        assert 'COPY "public".customer' in copy_sql
         assert "ZSTD" in copy_sql
         assert "DELIMITER '|'" in copy_sql
         assert "FORMAT AS PARQUET" not in copy_sql
@@ -1229,15 +1235,15 @@ class TestRedshiftAdapter:
 
         assert row_count == 17
         copy_sql = str(mock_cursor.execute.call_args_list[0].args[0])
-        assert "COPY analytics.orders" in copy_sql
+        assert 'COPY "analytics".orders' in copy_sql
         assert "FROM 's3://benchbox-test-bucket/benchbox/orders_manifest.json'" in copy_sql
         assert "IAM_ROLE 'arn:aws:iam::123456789012:role/benchbox-redshift'" in copy_sql
         assert "manifest" in copy_sql
         assert "GZIP" in copy_sql
         assert "DELIMITER ','" in copy_sql
         assert "COMPUPDATE PRESET" in copy_sql
-        assert mock_cursor.execute.call_args_list[1].args[0] == "SELECT COUNT(*) FROM analytics.orders"
-        assert mock_cursor.execute.call_args_list[2].args[0] == "ANALYZE analytics.orders"
+        assert mock_cursor.execute.call_args_list[1].args[0] == 'SELECT COUNT(*) FROM "analytics".orders'
+        assert mock_cursor.execute.call_args_list[2].args[0] == 'ANALYZE "analytics".orders'
         mock_s3_client.put_object.assert_called_once()
 
     def test_configure_for_benchmark_olap(self):
@@ -2060,7 +2066,7 @@ class TestCopySqlGeneration:
 
         assert row_count == 50
         copy_sql = mock_cursor.execute.call_args_list[0].args[0]
-        assert "COPY analytics.orders" in copy_sql
+        assert 'COPY "analytics".orders' in copy_sql
         assert "FROM 's3://my-bucket/data/orders_0.csv'" in copy_sql
         assert "IAM_ROLE 'arn:aws:iam::111111111111:role/RedshiftCopy'" in copy_sql
         assert "COMPUPDATE OFF" in copy_sql
@@ -2105,10 +2111,10 @@ class TestCopySqlGeneration:
 
         assert row_count == 99
         copy_sql = mock_cursor.execute.call_args_list[0].args[0]
-        assert "COPY public.lineitem" in copy_sql
+        assert 'COPY "public".lineitem' in copy_sql
         assert "ZSTD" in copy_sql
         analyze_sql = mock_cursor.execute.call_args_list[2].args[0]
-        assert analyze_sql == "ANALYZE public.lineitem"
+        assert analyze_sql == 'ANALYZE "public".lineitem'
 
     def test_copy_sql_parquet_omits_delimiter_and_compupdate(self):
         import tempfile
@@ -2145,7 +2151,7 @@ class TestCopySqlGeneration:
 
         assert row_count == 12
         copy_sql = mock_cursor.execute.call_args_list[0].args[0]
-        assert "COPY analytics.orders" in copy_sql
+        assert 'COPY "analytics".orders' in copy_sql
         assert "FORMAT AS PARQUET" in copy_sql
         assert "COMPUPDATE" not in copy_sql
         assert "DELIMITER" not in copy_sql
@@ -2290,7 +2296,7 @@ class TestCtasSortSql:
         with patch.object(adapter, "resolve_sorted_ingestion_strategy", return_value=("on", "vacuum_sort")):
             result = adapter._build_ctas_sort_sql("orders", [mock_col])
 
-        assert result == "VACUUM SORT ONLY analytics.orders"
+        assert result == 'VACUUM SORT ONLY "analytics".orders'
 
     def test_ctas_method_is_disabled(self):
         adapter = _make_adapter(schema="public")
@@ -2321,6 +2327,7 @@ class TestSchemaDdl:
     def _executed(self, ddl):
         adapter = _make_adapter()
         cursor = MagicMock()
+        cursor.fetchall.return_value = [("benchbox_database_marker",), ("orders",)]
         connection = MagicMock()
         connection.cursor.return_value = cursor
         with patch.object(adapter, "_create_schema_with_tuning", return_value=ddl):

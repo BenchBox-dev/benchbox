@@ -510,15 +510,27 @@ def _pandas_sql_compare(left: Any, right: Any, operator: Any) -> Any:
     return operator(left, right) & _pandas_not_null_mask(left, right)
 
 
+def _combine_pandas_masks(left: Any, right: Any, operator: Any) -> Any:
+    import pandas as pd
+
+    if isinstance(left.dtype, pd.BooleanDtype):
+        left, right = right, left
+    return operator(left, right)
+
+
 def _pandas_condition(frame: pd.DataFrame, node: exp.Expression) -> Any:
     import pandas as pd
 
     if isinstance(node, exp.Paren):
         return _pandas_condition(frame, node.this)
     if isinstance(node, exp.And):
-        return _pandas_condition(frame, node.this) & _pandas_condition(frame, node.expression)
+        return _combine_pandas_masks(
+            _pandas_condition(frame, node.this), _pandas_condition(frame, node.expression), lambda a, b: a & b
+        )
     if isinstance(node, exp.Or):
-        return _pandas_condition(frame, node.this) | _pandas_condition(frame, node.expression)
+        return _combine_pandas_masks(
+            _pandas_condition(frame, node.this), _pandas_condition(frame, node.expression), lambda a, b: a | b
+        )
     if isinstance(node, exp.Not):
         return ~_pandas_condition(frame, node.this)
     if isinstance(node, exp.EQ):

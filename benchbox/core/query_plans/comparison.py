@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
-from collections import deque
-from collections.abc import Callable
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -64,67 +63,42 @@ class PlanComparison:
     comparable: bool = True
 
 
-def _compare_scan(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
-    if left.table_name != right.table_name:
-        diffs["table_name"] = {"left": left.table_name, "right": right.table_name}
-    _compare_set_diff(left, right, diffs, "filter_expressions")
-    _compare_project(left, right, diffs)
-
-
-def _compare_join(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
+def _compare_fields(left: LogicalOperator, right: LogicalOperator) -> dict[str, Any]:
+    diffs: dict[str, Any] = {}
     if left.join_type != right.join_type:
         diffs["join_type"] = {
-            "left": get_join_type_str(left.join_type),
-            "right": get_join_type_str(right.join_type),
+            "left": get_join_type_str(left.join_type) if left.join_type else None,
+            "right": get_join_type_str(right.join_type) if right.join_type else None,
         }
-    _compare_set_diff(left, right, diffs, "join_conditions")
-    _compare_project(left, right, diffs)
+    for attr in ("join_conditions", "filter_expressions", "aggregation_functions"):
+        left_vals = Counter(getattr(left, attr) or [])
+        right_vals = Counter(getattr(right, attr) or [])
+        if left_vals != right_vals:
+            diffs[attr] = {
+                "left_only": sorted((left_vals - right_vals).elements()),
+                "right_only": sorted((right_vals - left_vals).elements()),
+            }
+    for attr in (
+        "unrecognized_step",
+        "table_name",
+        "group_by_keys",
+        "sort_keys",
+        "projection_expressions",
+        "limit_count",
+        "offset_count",
+    ):
+        left_val = getattr(left, attr)
+        right_val = getattr(right, attr)
+        if left_val != right_val and not (left_val in (None, "", []) and right_val in (None, "", [])):
+            diffs[attr] = {"left": left_val, "right": right_val}
+    return diffs
 
 
-def _compare_set_diff(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any], attr: str) -> None:
-    left_vals = set(getattr(left, attr) or [])
-    right_vals = set(getattr(right, attr) or [])
-    if left_vals != right_vals:
-        diffs[attr] = {
-            "left_only": sorted(left_vals - right_vals),
-            "right_only": sorted(right_vals - left_vals),
-        }
-
-
-def _compare_sort(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
-    if left.sort_keys != right.sort_keys:
-        diffs["sort_keys"] = {"left": left.sort_keys, "right": right.sort_keys}
-
-
-def _compare_aggregate(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
-    _compare_set_diff(left, right, diffs, "aggregation_functions")
-    if (left.group_by_keys or []) != (right.group_by_keys or []):
-        diffs["group_by_keys"] = {"left": left.group_by_keys, "right": right.group_by_keys}
-
-
-def _compare_limit(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
-    if left.limit_count != right.limit_count:
-        diffs["limit_count"] = {"left": left.limit_count, "right": right.limit_count}
-    if left.offset_count != right.offset_count:
-        diffs["offset_count"] = {"left": left.offset_count, "right": right.offset_count}
-
-
-def _compare_project(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
-    if (left.projection_expressions or []) != (right.projection_expressions or []):
-        diffs["projection_expressions"] = {
-            "left": left.projection_expressions,
-            "right": right.projection_expressions,
-        }
-
-
-_OPERATOR_COMPARATORS: dict[str, Callable[[LogicalOperator, LogicalOperator, dict[str, Any]], None]] = {
-    "Scan": _compare_scan,
-    "Join": _compare_join,
-    "Filter": lambda l, r, d: _compare_set_diff(l, r, d, "filter_expressions"),
-    "Aggregate": _compare_aggregate,
-    "Sort": _compare_sort,
-    "Project": _compare_project,
-}
+def format_similarity(similarity: float, places: int = 1) -> str:
+    text = f"{similarity:.{places}%}"
+    if similarity < 1.0 and text == f"{1.0:.{places}%}":
+        return f"{1.0 - 10 ** -(places + 2):.{places}%}"
+    return text
 
 
 def _truncation_caveat(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> OperatorDiff | None:
@@ -158,7 +132,7 @@ def _truncation_caveat(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> Ope
 
 def _missing_nested_plan(node: LogicalOperator) -> bool:
     physical = node.physical_operator
-    if physical and physical.properties.get("nested_plan_omitted", physical.operator_type.startswith("Custom Scan")):
+    if physical and physical.nested_plan_omitted:
         return True
     return any(_missing_nested_plan(child) for child in node.children)
 
@@ -188,6 +162,10 @@ def _missing_clickhouse_actions(root: LogicalOperator) -> bool:
     return needs_actions
 
 
+def is_synapse_summary(platform: str) -> bool:
+    return platform.lower().replace("-", "_").replace(" ", "_") in {"synapse", "azure_synapse"}
+
+
 def incomplete_plan_reason(plan: QueryPlanDAG) -> str | None:
     if not isinstance(plan, QueryPlanDAG) or not plan.logical_root:
         return None
@@ -196,6 +174,8 @@ def incomplete_plan_reason(plan: QueryPlanDAG) -> str | None:
     if plan.logical_root.properties.get("spark_fields_truncated"):
         return "Plans are not comparable: Spark truncated a field list; increase spark.sql.debug.maxToStringFields"
     platform = plan.platform.lower().replace("-", "_")
+    if is_synapse_summary(platform):
+        return "Plans are not comparable: Synapse distributed operations omit local query steps and expressions"
     if platform.partition("_")[0] == "clickhouse" and _missing_clickhouse_actions(plan.logical_root):
         return "Plans are not comparable: ClickHouse omitted action details; recapture with EXPLAIN PLAN actions=1"
     if platform in {
@@ -435,13 +415,7 @@ class QueryPlanComparator:
         left: LogicalOperator,
         right: LogicalOperator,
     ) -> dict[str, Any]:
-        diffs: dict[str, Any] = {}
-
-        op_type_str = get_operator_type_str(left.operator_type)
-        comparator = _OPERATOR_COMPARATORS.get(op_type_str)
-        if comparator:
-            comparator(left, right, diffs)
-        _compare_limit(left, right, diffs)
+        diffs = _compare_fields(left, right)
 
         left_props = left.properties or {}
         right_props = right.properties or {}
@@ -517,7 +491,7 @@ class QueryPlanComparator:
             level = "significantly different"
 
         summary_parts = [
-            f"Plans are {level} ({similarity.overall_similarity:.1%} similarity)",
+            f"Plans are {level} ({format_similarity(similarity.overall_similarity)} similarity)",
         ]
 
         if similarity.type_mismatches > 0:

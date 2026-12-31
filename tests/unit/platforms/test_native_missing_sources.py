@@ -95,6 +95,7 @@ def _bare(adapter_class: type, **attributes: Any) -> Any:
         "very_verbose_enabled": False,
         "force_upload": False,
         "dry_run_mode": False,
+        "force_recreate": False,
         "schema": "s",
         "database": "db",
         "catalog": "c",
@@ -128,6 +129,8 @@ def _snowflake(loads: _Loads) -> Any:
 def _bigquery(loads: _Loads, bucket: str | None = None) -> Any:
     return _bare(
         BigQueryAdapter,
+        project_id="p",
+        dataset_id="d",
         storage_bucket=bucket,
         _create_storage_bucket=MagicMock(),
         _load_table_direct=loads.record,
@@ -180,6 +183,7 @@ def _firebolt(loads: _Loads, staging: str | None = None) -> Any:
     return _bare(
         FireboltAdapter,
         deployment_mode="cloud" if staging else "core",
+        core_native_load=False,
         s3_staging_url=staging,
         s3_region=None,
         _create_s3_client=lambda: client,
@@ -314,11 +318,25 @@ def _load(loader: str, directory: Path, tables: dict[str, list[Path]], loads: _L
     _write_manifest(directory, tables)
     connection = LOCAL_CONNECTIONS.get(loader, _connection)()
     benchmark = _Benchmark(tables)
+    adapter = LOADERS[loader](loads)
     if loader in LOCAL_CONNECTIONS:
+        adapter.write_database_marker(connection)
         for statement in benchmark.get_create_tables_sql().split(";"):
             connection.execute(statement)
+    elif loader == "datafusion":
+        adapter.create_schema(benchmark, connection)
+    elif loader not in {"snowflake", "bigquery-direct", "bigquery-bucket", "databend", "fabric-warehouse"}:
+        adapter._get_existing_tables = lambda _: [*tables, "benchbox_database_marker"]
+    elif loader in {"snowflake", "bigquery-direct", "bigquery-bucket", "databend", "fabric-warehouse"}:
+        catalog = [*tables, "benchbox_database_marker"]
+        if loader.startswith("bigquery"):
+            connection.list_tables.return_value = [SimpleNamespace(table_id=name) for name in catalog]
+        elif loader == "databend":
+            connection.query_iter.side_effect = lambda _: iter((name,) for name in catalog)
+        else:
+            connection.cursor.return_value.fetchall.return_value = [(name,) for name in catalog]
     try:
-        return connection, LOADERS[loader](loads).load_data(benchmark, connection, directory)[0]
+        return connection, adapter.load_data(benchmark, connection, directory)[0]
     except ConfigurationError:
         for table in tables if loader in LOCAL_CONNECTIONS else ():
             assert connection.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
@@ -332,6 +350,9 @@ def _no_cloud_clients(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "id")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret")
     monkeypatch.setitem(sys.modules, "databricks.sdk", SimpleNamespace(WorkspaceClient=MagicMock()))
+    monkeypatch.setitem(
+        sys.modules, "databricks.sdk.errors", SimpleNamespace(NotFound=type("NotFound", (Exception,), {}))
+    )
 
 
 @ALL_LOADERS
@@ -373,6 +394,7 @@ def test_native_load_accepts_a_parquet_file_without_rows(tmp_path: Path, adapter
     benchmark = _Benchmark({"orders": paths})
     if adapter_class is DuckDBAdapter:
         adapter, connection = DuckDBAdapter(database_path=":memory:"), duckdb.connect()
+        adapter.write_database_marker(connection)
         connection.execute(benchmark.get_create_tables_sql())
     else:
         adapter = adapter_class(working_dir=str(tmp_path / "work"))
@@ -399,15 +421,21 @@ def test_databricks_refuses_a_cloud_table_beside_local_ones(tmp_path: Path) -> N
     with pytest.raises(ConfigurationError, match=r"'orders'.*cloud file.*orders_1\.tbl.*only cloud files"):
         _databricks(_Loads()).load_data(benchmark, connection, tmp_path)
 
-    assert not connection.cursor.return_value.execute.called
+    executed = [call.args[0] for call in connection.cursor.return_value.execute.call_args_list]
+    assert all(sql.startswith(("SELECT", "SHOW")) for sql in executed)
 
 
 def test_bigquery_loads_cloud_files_only_with_a_bucket(tmp_path: Path) -> None:
     benchmark = _Benchmark({"orders": ["gs://bucket/orders_1.tbl"]})
 
-    assert _bigquery(_Loads(), "b").load_data(benchmark, _connection(), tmp_path)[0] == {"ORDERS": 1}
+    connection = _connection()
+    connection.list_tables.return_value = [
+        SimpleNamespace(table_id="orders"),
+        SimpleNamespace(table_id="benchbox_database_marker"),
+    ]
+    assert _bigquery(_Loads(), "b").load_data(benchmark, connection, tmp_path)[0] == {"ORDERS": 1}
     with pytest.raises(ConfigurationError, match=r"'orders'.*orders_1\.tbl"):
-        _bigquery(_Loads()).load_data(benchmark, _connection(), tmp_path)
+        _bigquery(_Loads()).load_data(benchmark, connection, tmp_path)
 
 
 def test_a_missing_listed_file_still_makes_the_runner_regenerate(tmp_path: Path) -> None:

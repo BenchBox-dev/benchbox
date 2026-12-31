@@ -137,6 +137,9 @@ def _validate_firebolt_mode_config(adapter: FireboltAdapter) -> None:
 
 class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     connection_target_keys = ("database",)
+    column_types_sql = PlatformAdapter.information_schema_column_types_sql
+    column_types_schema = "public"
+    has_to_regclass = False
     marks_server_database = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -702,20 +705,25 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         cursor = connection.cursor()
 
         try:
+            self.claim_database_for_schema(benchmark, connection)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            for statement in self._translate_schema_ddl(schema_sql):
+            statements = self._translate_schema_ddl(schema_sql)
+            for statement in self.schema_statements(statements, replace=self.may_replace_schema_tables(connection)):
                 try:
                     cursor.execute(statement)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")
                 except Exception as e:
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
-                        if table_name:
-                            cursor.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
-                            cursor.execute(statement)
+                        if not table_name:
+                            raise
+                        self.require_ownership_to_drop(connection, table_name)
+                        cursor.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
+                        cursor.execute(statement)
                     else:
                         raise
+                self._record_primitive_ddl(benchmark, connection, statement)
 
             self.logger.info("Schema created")
 
@@ -772,6 +780,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
 
             for table_name, file_paths in data_source.tables.items():
                 valid_files = self._normalize_existing_files(file_paths)
@@ -833,8 +842,15 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         return table_stats, total_time, None
 
+    def _core_upload_enabled(self) -> bool:
+        return bool(self.deployment_mode == "core" and self.core_native_load and self.url)
+
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        if self._core_upload_enabled():
+            self._refuse_upload_elsewhere(connection, names, "Firebolt Core upload")
+
     def _core_native_load_eligible(self, file_path: Path, dialect: Any) -> bool:
-        if self.deployment_mode != "core" or not self.core_native_load or not self.url:
+        if not self._core_upload_enabled():
             return False
         if len(dialect.delimiter) != 1 or dialect.quote is not None:
             return False
@@ -1108,6 +1124,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
 
             for table_name, file_paths in data_source.tables.items():
                 if not isinstance(file_paths, list):
@@ -1134,8 +1151,6 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     total_rows_loaded = 0
 
                     for file_path in valid_files:
-                        file_path = Path(file_path)
-
                         dialect = resolve_csv_dialect(data_source, table_name, file_path, benchmark)
                         delimiter = dialect.delimiter
 
@@ -1439,6 +1454,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         "Foreign key constraints enabled for Firebolt (informational only, not enforced)",
     )
 
+    creation_target_sql = "SELECT current_database()"
     _get_existing_tables = staticmethod(show_tables_lower)
 
     def analyze_table(self, connection: Any, table_name: str) -> None:

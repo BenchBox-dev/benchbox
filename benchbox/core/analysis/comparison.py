@@ -30,7 +30,7 @@ from benchbox.core.analysis.statistics import (
     welchs_t_test,
 )
 from benchbox.core.cost.models import published_total_cost
-from benchbox.core.results.comparison_modes import results_mode_differences
+from benchbox.core.results.comparison_modes import results_mode_differences, results_storage_warning
 from benchbox.core.results.execution_variant import read_table_mode
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.query_execution import (
@@ -161,6 +161,8 @@ class PlatformComparison:
         }
         if len(table_modes) > 1:
             errors.append(f"Results use different table modes, which are ranked separately: {sorted(table_modes)}")
+        if storage_warning := results_storage_warning(self.results):
+            warnings.append(storage_warning)
 
         scale_factors = {r.scale_factor for r in self.results}
         if len(scale_factors) > 1:

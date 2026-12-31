@@ -90,13 +90,12 @@ class TestLivePrestoQueryExecution:
             presto_adapter.close_connection(connection)
 
 
-def test_tuning_records_work_on_the_memory_connector(presto_adapter):
+def test_tuning_records_work_on_the_memory_connector(presto_adapter, shared_schema):
+    presto_adapter.schema, _ = shared_schema
     connection = presto_adapter.create_connection()
     try:
-        presto_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
         assert_tuning_life_cycle(presto_adapter, connection)
     finally:
-        presto_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
         presto_adapter.close_connection(connection)
 
 
@@ -136,7 +135,7 @@ class TestLivePrestoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.presto_smoke_tbl")
-            cursor.execute("CREATE TABLE memory.default.presto_smoke_tbl (id INT, value VARCHAR)")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("presto_smoke_tbl") == 2
             cursor.execute("SELECT count(*) FROM memory.default.presto_smoke_tbl")
@@ -178,7 +177,7 @@ class TestLivePrestoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.presto_varchar_tbl")
-            cursor.execute("CREATE TABLE memory.default.presto_varchar_tbl (id INT, value VARCHAR(8))")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("presto_varchar_tbl") == 2
             cursor.execute("SELECT id, value FROM memory.default.presto_varchar_tbl ORDER BY id")
@@ -204,7 +203,7 @@ class TestLivePrestoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.presto_overflow_tbl")
-            cursor.execute("CREATE TABLE memory.default.presto_overflow_tbl (id INT, value VARCHAR(8))")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("presto_overflow_tbl") == 0
             cursor.execute("SELECT count(*) FROM memory.default.presto_overflow_tbl")
@@ -229,7 +228,7 @@ def shared_schema():
         create_one_row_table(connection, f"memory.{schema}.lineitem")
         yield schema, connection
     finally:
-        for table in ("lineitem", "payroll"):
+        for table in _tables(connection, schema):
             fetch_rows(connection, f"DROP TABLE IF EXISTS memory.{schema}.{table}")
         fetch_rows(connection, f"DROP SCHEMA IF EXISTS memory.{schema}")
         connection.close()

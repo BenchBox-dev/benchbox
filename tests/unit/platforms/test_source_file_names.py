@@ -199,6 +199,7 @@ def test_native_duckdb_reads_numbered_compressed_shards(tmp_path: Path, codec: s
         benchmark = _Benchmark({"orders": files})
         adapter = DuckDBAdapter(database_path=":memory:")
         with duckdb.connect() as connection:
+            adapter.write_database_marker(connection)
             connection.execute(benchmark.get_create_tables_sql())
             stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
             assert stats == {"orders": count}

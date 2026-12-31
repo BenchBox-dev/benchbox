@@ -154,6 +154,14 @@ class TestSingleStoreFromConfig:
         assert adapter.port == 3306
         assert adapter.database == "test_db"
 
+    def test_run_database_preserves_explicit_and_environment_overrides(self, monkeypatch):
+        config = {"benchmark": "tpch", "run_benchmark_name": "tpchavoc", "scale_factor": 0.01}
+        monkeypatch.delenv("SINGLESTORE_DATABASE", raising=False)
+        assert SingleStoreAdapter.from_config(config).database == "benchbox_tpchavoc_sf001"
+        monkeypatch.setenv("SINGLESTORE_DATABASE", "configured")
+        assert SingleStoreAdapter.from_config(config).database == "configured"
+        assert SingleStoreAdapter.from_config(dict(config, database="selected")).database == "selected"
+
     def test_from_config_generates_database_name(self):
         config = {
             "benchmark": "tpch",
@@ -414,7 +422,7 @@ class TestSingleStoreDataLoading:
             Path(tmp_path).unlink(missing_ok=True)
 
         assert row_count == 1000
-        load_call = mock_cursor.execute.call_args_list[2]
+        load_call = next(call for call in mock_cursor.execute.call_args_list if "LOAD DATA" in call.args[0])
         assert "LOAD DATA LOCAL INFILE" in load_call.args[0]
         assert "`customer`" in load_call.args[0]
 
@@ -440,7 +448,7 @@ class TestSingleStoreDataLoading:
             Path(tmp_path).unlink(missing_ok=True)
 
         assert row_count == 5
-        load_call = mock_cursor.execute.call_args_list[2]
+        load_call = next(call for call in mock_cursor.execute.call_args_list if "LOAD DATA" in call.args[0])
         assert "LOAD DATA LOCAL INFILE" in load_call.args[0]
 
     def test_load_data_infile_delta_count_on_retry(self):
@@ -482,7 +490,7 @@ class TestSingleStoreDataLoading:
         source = tmp_path / "orders.tbl"
         source.write_text("1|\n", encoding="utf-8")
         mock_benchmark = self._make_benchmark({"invalid; drop": str(source)})
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
 
         with pytest.raises(ValueError, match="Invalid table identifier"):
             adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
@@ -490,7 +498,7 @@ class TestSingleStoreDataLoading:
     def test_load_data_returns_per_table_timings(self):
         adapter = SingleStoreAdapter()
 
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False, encoding="utf-8") as f:
             f.write("1,foo\n")
@@ -525,7 +533,7 @@ class TestSingleStoreDataLoading:
             table_metadata={"orders": {"csv_delimiter": "|", "csv_null_marker": ""}},
         )
         mock_benchmark = self._make_benchmark({"orders": tmp_path})
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
 
         try:
             with (
@@ -642,7 +650,7 @@ class TestSingleStoreDataLoading:
             table_metadata={"time_dim": {"csv_delimiter": "|", "csv_null_marker": ""}},
         )
         mock_benchmark = self._make_benchmark({"time_dim": tmp_path})
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
 
         try:
             with (
@@ -669,7 +677,7 @@ class TestSingleStoreDataLoading:
             table_metadata={"title": {"csv_delimiter": ",", "csv_null_marker": ""}},
         )
         mock_benchmark = self._make_benchmark({"title": tmp_path})
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
 
         try:
             with (
@@ -702,7 +710,7 @@ class TestSingleStoreDataLoading:
         mock_benchmark = self._make_benchmark({"title": tmp_path})
         mock_benchmark.csv_delimiter = ","
         mock_benchmark.csv_null_marker = ""
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
 
         try:
             with (
@@ -913,7 +921,7 @@ class TestSingleStoreConfigureBenchmark:
 
     def test_load_data_infile_skip_header_emits_ignore_lines(self):
         adapter = SingleStoreAdapter()
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [(0,), (1,)]
@@ -937,12 +945,12 @@ class TestSingleStoreConfigureBenchmark:
             Path(tmp_path).unlink(missing_ok=True)
 
         assert len(mock_cursor.execute.call_args_list) >= 2, "LOAD DATA was not called"
-        load_sql = mock_cursor.execute.call_args_list[2].args[0]
+        load_sql = next(call for call in mock_cursor.execute.call_args_list if "LOAD DATA" in call.args[0]).args[0]
         assert "IGNORE 1 LINES" in load_sql
 
     def test_load_data_infile_omits_ignore_lines_by_default(self):
         adapter = SingleStoreAdapter()
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [(0,), (1,)]
@@ -966,12 +974,12 @@ class TestSingleStoreConfigureBenchmark:
             Path(tmp_path).unlink(missing_ok=True)
 
         assert len(mock_cursor.execute.call_args_list) >= 2, "LOAD DATA was not called"
-        load_sql = mock_cursor.execute.call_args_list[2].args[0]
+        load_sql = next(call for call in mock_cursor.execute.call_args_list if "LOAD DATA" in call.args[0]).args[0]
         assert "IGNORE 1 LINES" not in load_sql
 
     def test_load_data_infile_tbl_emits_null_defined_by_empty(self):
         adapter = SingleStoreAdapter()
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [(0,), (1,)]
@@ -995,12 +1003,12 @@ class TestSingleStoreConfigureBenchmark:
             Path(tmp_path).unlink(missing_ok=True)
 
         assert len(mock_cursor.execute.call_args_list) >= 2, "LOAD DATA was not called"
-        load_sql = mock_cursor.execute.call_args_list[2].args[0]
+        load_sql = next(call for call in mock_cursor.execute.call_args_list if "LOAD DATA" in call.args[0]).args[0]
         assert "NULL DEFINED BY ''" in load_sql
 
     def test_load_data_infile_csv_omits_null_defined_by_empty(self):
         adapter = SingleStoreAdapter()
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [(0,), (1,)]
@@ -1024,12 +1032,12 @@ class TestSingleStoreConfigureBenchmark:
             Path(tmp_path).unlink(missing_ok=True)
 
         assert len(mock_cursor.execute.call_args_list) >= 2, "LOAD DATA was not called"
-        load_sql = mock_cursor.execute.call_args_list[2].args[0]
+        load_sql = next(call for call in mock_cursor.execute.call_args_list if "LOAD DATA" in call.args[0]).args[0]
         assert "NULL DEFINED BY" not in load_sql
 
     def test_load_data_infile_always_uses_optionally_enclosed(self):
         adapter = SingleStoreAdapter()
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [(0,), (1,)]
@@ -1053,12 +1061,12 @@ class TestSingleStoreConfigureBenchmark:
             Path(tmp_path).unlink(missing_ok=True)
 
         assert len(mock_cursor.execute.call_args_list) >= 2, "LOAD DATA was not called"
-        load_sql = mock_cursor.execute.call_args_list[2].args[0]
+        load_sql = next(call for call in mock_cursor.execute.call_args_list if "LOAD DATA" in call.args[0]).args[0]
         assert "OPTIONALLY ENCLOSED BY '\"'" in load_sql
 
     def test_load_data_infile_strips_trailing_delim_for_tbl(self):
         adapter = SingleStoreAdapter()
-        mock_connection = Mock()
+        mock_connection = Mock(**{"cursor.return_value.fetchall.return_value": []})
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [(0,), (2,)]
