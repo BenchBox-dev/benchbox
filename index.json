@@ -65449,9 +65449,9 @@
     },
     "spark-job-scripts-write-empty-ddl-results-20261226": {
       "claim": {
-        "expires_at": "2026-12-31T16:24:50Z",
-        "generation": "7d960d39be684aefa97780f5443dfe23",
-        "renewals": 1,
+        "expires_at": "2027-01-01T22:08:14Z",
+        "generation": "fd653ccac4a24ed0b53bd13fc77e0bd3",
+        "renewals": 0,
         "worker": "external-tables-databricks"
       },
       "needs": [
