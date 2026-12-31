@@ -44037,6 +44037,13 @@
       "status": "done",
       "title": "Refuse a table whose sources mix a Delta or Iceberg folder with loose Parquet files"
     },
+    "external-mode-default-files-fail-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make external mode work or refuse clearly with the default text files"
+    },
     "external-mode-guide-behaviour-update-20261226": {
       "claim": null,
       "needs": [
