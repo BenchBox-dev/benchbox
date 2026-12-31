@@ -87,12 +87,8 @@ class TestTPCDSBenchmarkEnhanced:
 
         dialects = ["sqlite", "postgres", "mysql", "bigquery"]
         for dialect in dialects:
-            try:
-                translated = tpcds_benchmark.translate_query(1, dialect)
-                assert len(translated) > 0
-                assert "select" in translated.lower()
-            except Exception:
-                pass
+            translated = tpcds_benchmark.translate_query(1, dialect)
+            assert "select" in translated.lower()
 
     @patch("benchbox.core.tpcds.queries.DSQGenBinary.generate")
     def test_get_queries_with_dialect_parameter(self, mock_generate, tpcds_benchmark):
@@ -175,14 +171,9 @@ class TestTPCDSBenchmarkEnhanced:
     def test_query_manager_functionality(self, tpcds_benchmark):
         query_manager = tpcds_benchmark.query_manager
 
-        assert query_manager is not None
-        assert hasattr(query_manager, "get_query")
-
-        try:
-            query = query_manager.get_query(1)
-            assert len(query) > 0
-        except Exception:
-            pass
+        query = query_manager.get_query(1)
+        assert "select" in query.lower()
+        assert "store_returns" in query.lower()
 
     def test_benchmark_inheritance(self, tpcds_benchmark):
         from benchbox.base import BaseBenchmark
@@ -221,11 +212,10 @@ class TestTPCDSBenchmarkEnhanced:
             tpcds_benchmark.get_query("invalid")
 
     def test_query_parameter_substitution(self, tpcds_benchmark):
-        try:
-            query_with_params = tpcds_benchmark.get_query(1, params={"date": "2000-01-01"})
-            assert len(query_with_params) > 0
-        except Exception:
-            pass
+        query_with_params = tpcds_benchmark.get_query(1, params={"seed": 7})
+
+        assert query_with_params == tpcds_benchmark.get_query(1, seed=7)
+        assert query_with_params != tpcds_benchmark.get_query(1, seed=8)
 
     def test_scale_factor_validation(self, temp_dir):
         benchmark_1 = TPCDSBenchmark(scale_factor=1, output_dir=temp_dir)
