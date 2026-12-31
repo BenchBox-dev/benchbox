@@ -77640,6 +77640,13 @@
       "status": "done",
       "title": "Shared .git/hooks/pre-commit points at a removed worktree's venv, silently degrading every commit in every worktree"
     },
+    "worktree-retention-triage-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Classify retained worktrees and unpublished refs without expanding cleanup authority"
+    },
     "worktree-scoped-git-identity-at-claim": {
       "claim": null,
       "needs": [
