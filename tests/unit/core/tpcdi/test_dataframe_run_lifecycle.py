@@ -9,7 +9,6 @@ from benchbox.core.tpcdi.dataframe import export_session, power
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
-duckdb = pytest.importorskip("duckdb")
 pytest.importorskip("deltalake")
 
 SETTING = "BENCHBOX_TEST_ENGINE_SETTING"
@@ -47,7 +46,7 @@ def environment(monkeypatch):
 @pytest.mark.parametrize("fail_on", ["connect", "INSTALL delta", "CREATE TABLE", "delta_scan"])
 def test_a_failed_export_session_restores_the_environment_and_closes(monkeypatch, tmp_path, environment, fail_on):
     connection = Connection(fail_on)
-    monkeypatch.setattr(duckdb, "connect", fail if fail_on == "connect" else lambda: connection)
+    monkeypatch.setattr(export_session, "open_connection", fail if fail_on == "connect" else lambda: connection)
     warehouse = export_session.DeltaWarehouse(tmp_path)
 
     with pytest.raises(RuntimeError, match="injected"):
@@ -58,7 +57,7 @@ def test_a_failed_export_session_restores_the_environment_and_closes(monkeypatch
 
 
 def test_a_failing_close_still_restores_the_environment(monkeypatch, tmp_path, environment):
-    monkeypatch.setattr(duckdb, "connect", lambda: Connection("close()"))
+    monkeypatch.setattr(export_session, "open_connection", lambda: Connection("close()"))
     session = export_session.DuckDBExportSession(export_session.DeltaWarehouse(tmp_path), environment)
 
     with pytest.raises(RuntimeError, match="injected at close"):
@@ -70,7 +69,7 @@ def test_a_failing_close_still_restores_the_environment(monkeypatch, tmp_path, e
 @pytest.mark.parametrize("step", ["DeltaWarehouse", "DuckDBExportSession", "FamilyRun"])
 def test_a_failed_run_start_leaves_no_files_and_no_environment(monkeypatch, tmp_path, environment, step):
     connection = Connection(None)
-    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    monkeypatch.setattr(export_session, "open_connection", lambda: connection)
     monkeypatch.setattr(power, step, fail)
     root = tmp_path / "delta"
 
