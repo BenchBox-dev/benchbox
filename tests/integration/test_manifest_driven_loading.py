@@ -135,18 +135,21 @@ class _PGCursor:
     def __init__(self, copies: list[str]) -> None:
         self._copies = copies
         self._result: tuple | None = None
+        self._asks_for_kind = False
 
     def copy(self, sql: str) -> _PGCopyCtx:
         return _PGCopyCtx(sql, self._copies)
 
     def execute(self, sql: str, params: Any = None) -> None:
         self._result = (2,) if "count(*)" in sql.lower() else None
+        self._asks_for_kind = sql.lstrip().startswith("SELECT c.relname, c.relkind")
 
     def fetchone(self) -> tuple | None:
         return self._result
 
-    def fetchall(self) -> list[tuple[str]]:
-        return [(_TABLE,), ("benchbox_database_marker",)]
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        names = (_TABLE, "benchbox_database_marker")
+        return [(name, True) for name in names] if self._asks_for_kind else [(name,) for name in names]
 
     def close(self) -> None:
         pass
