@@ -5,7 +5,12 @@
     "An existing dataset written the old way is reused or refused with a clear message. It is not silently regenerated, and unlisted files are never deleted.",
     "Pull request merged with required CI, hosted review and a changelog fragment, and the limit is removed from the site guide."
   ],
-  "context": "2026-12-30: fixed on branch fix/sorted-open-tables-without-text-files at b61cefbff7 (committed, not pushed; waits for the 0.6.1 release PRs). No delimited files remain for tpch, tpcds and ssb with sort, cluster and partition settings on Delta Lake and Iceberg. Old datasets are reused unchanged. 3,469 related unit tests pass. After the merge, remove the limit from docs/usage/organized-data-generation.md on the site.",
+  "acceptance_met": [
+    "Sorted, clustered and partitioned Delta Lake and Iceberg runs leave no delimited files for tpch, tpcds and ssb. A test fails on the current code.",
+    "Tables without a setting have the same rows, types and manifest entries as in a plain run of that format, and sorted tables are unchanged.",
+    "An existing dataset written the old way is reused or refused with a clear message. It is not silently regenerated, and unlisted files are never deleted."
+  ],
+  "context": "2026-12-30: fixed on branch fix/sorted-open-tables-without-text-files at b61cefbff7 (committed, not pushed; waits for the 0.6.1 release PRs). No delimited files remain for tpch, tpcds and ssb with sort, cluster and partition settings on Delta Lake and Iceberg. Old datasets are reused unchanged. 3,469 related unit tests pass. After the merge, remove the limit from docs/usage/organized-data-generation.md on the site.\n\n2026-12-31: merged as #5640 (f936591a2e) with required CI, hosted review and a changelog fragment.\n- 0: tests cover TPC-H; TPC-DS and SSB at SF 0.01 leave no text files with sort, cluster and partition settings on both formats (the old path left 23 and 4).\n- 1: in those 12 cases every other table equals a plain run, and the organized table equals the old output.\n- 2: test_an_organized_dataset_with_delimited_tables_is_reused_unchanged.\n- 3 open: remove the limit from docs/usage/organized-data-generation.md on the site. The fix is not in 0.6.1, so do that for the next release, not before.",
   "description": "Problem: a run with --table-format delta or iceberg and a sort, cluster or partition setting writes every table without a setting as delimited text, then converts it. The text files stay behind. Data is correct; time and disk are wasted. ADR adr-benchbox-datagen.md says organized output is written without intermediate delimited files, and #5271 said the same, so this is not intended.\n\nEvidence, 2026-12-30, code 42cc46a6be, benchbox-datagen 0.5.0, TPC-H SF 0.01: plain delta leaves 0 text files (2,700 KiB); delta-sorted leaves 7 (5,728 KiB); iceberg-sorted leaves 7; parquet-sorted leaves 0. All 8 delta tables have equal rows and types in the plain and sorted runs. The site blog session reported 568 MiB against 276 MiB at SF 1 with 0.5.1.\n\nCause: benchbox/utils/native_datagen.py. build_library_layout skips tables without a setting unless the config is OpenTableOutput, which only plain runs use. write_native_organized_tables then sends those tables to publish_native_tables as text.\n\nOutcome: tables without a setting go through the same direct open-table writer as a plain run. Not a 0.6.1 prerequisite unless the release session says so. The site guide states the limit until this is fixed.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5271",
@@ -36,6 +41,14 @@
       "op": "update",
       "op_id": "97cbb91d500a467ea52a84c84438134e",
       "session_id": "8bd00a83784d4e36844184cf803b9c2b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T18:17:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d74a306f02f453097307241eecbd7ef",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
