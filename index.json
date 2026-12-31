@@ -77655,7 +77655,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Resolve TypeScript and node_modules discovery in linked worktrees for JS comment syntax tests"
     },
     "worktrees-folder-loose-files-20261225": {
