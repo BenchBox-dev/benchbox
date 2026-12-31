@@ -13,6 +13,16 @@
       "recorded_at": "2026-12-19T15:56:49Z",
       "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
       "text": "For a branch that already has an open PR, should a cloud hand-off keep the current PR body, regenerate it and require local re-approval, or apply a body file carried with the hand-off?"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T22:17:42Z",
+      "session": "a2fd62f1490c429bb48962bba7fe9888",
+      "source": "Owner response in blocking question dialog, 2026-12-31",
+      "text": "Keep the current PR body unchanged on existing open PRs (session only verifies and pushes)."
     }
   ],
   "description": "For a branch that already has an open PR, step 5 of scripts/cloud_handoff_prompt.txt has the session write a fresh body from the diff, and make pr-open applies it, replacing the body the author wrote and the reviewer read. On 2026-12-19 this replaced #5129's body on both hand-offs (heads a3269d5614 and f7d5df4513) and #5105's (38a30e0025); each was restored by hand with gh pr edit. The local body file is not carried to the session.\n\nDecision gate (owner): for an existing PR, keep the current body (the session only verifies and pushes), regenerate it and require a local re-approval, or carry a body file with the hand-off.\n\nGuardrails: no change to the review, arm or merge gates; no attribution added; keep the existing body-mismatch check; the cloud-proxy footer exemption is unchanged.",
@@ -48,6 +58,14 @@
       "op": "update",
       "op_id": "300a3c7de5b64ffba506eee58a15bdef",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "at": "2026-12-31T22:17:42Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "c3000000000000000000000000000001",
+      "session_id": "a2fd62f1490c429bb48962bba7fe9888"
     }
   ]
 }
