@@ -7,7 +7,7 @@
     "Confirm on current develop, or close with the evidence.",
     "A reused Parquet-only directory is refused before loading with a clear message, or loads correctly (test with real files)."
   ],
-  "context": "2026-12-31: confirmed on develop 11e650d629, but narrower than described. benchbox run regenerates CSV when it meets a sorted, Parquet-only directory, so it is safe. A direct adapter load keeps the Parquet file, logs \"Unsupported Type: fixed_size_list\" and reports 0 rows. Fix: PR #5642 (b02a869ae4) checks the files chosen for loading and refuses before the first copy, naming file and column. Tested with real files; not run on a live PostgreSQL server. Merge only after 0.6.1 is on PyPI and the release session says develop is open (asked for on 2026-12-31).",
+  "context": "2026-12-31: confirmed on develop 11e650d629, but narrower than described. benchbox run regenerates CSV when it meets a sorted, Parquet-only directory, so it is safe. A direct adapter load keeps the Parquet file, logs \"Unsupported Type: fixed_size_list\" and reports 0 rows. Fix: PR #5642 (b02a869ae4) checks the files chosen for loading and refuses before the first copy, naming file and column. Tested with real files; not run on a live PostgreSQL server. Merge only after 0.6.1 is on PyPI and the release session says develop is open (asked for on 2026-12-31).\n\n2026-12-31: #5642 is ready to merge at 4256adfca4: CI green, hosted review approved, no open threads. Next: merge once 0.6.1 is on PyPI and develop is open, then finish this item.",
   "description": "PR 5448 refuses vector inputs that PostgreSQL cannot load, but it looks at the requested format, not at the files that will be loaded. A run that reuses a directory holding native Parquet still selects Parquet and fails later in the CSV writer, which cannot write list columns. The test lists Parquet files that do not exist next to real delimited files, so it passes. Found on the PR head and its merge; check that it still applies on develop first.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5448",
@@ -37,6 +37,14 @@
       "client": "omp",
       "op": "update",
       "op_id": "5111a450e14f47d7af0733b7332a5653",
+      "session_id": "b37a9d688c2c41d89e61b874a8ad0960"
+    },
+    {
+      "actor": "pgvector-parquet-20261231",
+      "at": "2026-12-31T17:08:38Z",
+      "client": "omp",
+      "op": "update",
+      "op_id": "fc34fd1b86c8434b8081e0d2338929c2",
       "session_id": "b37a9d688c2c41d89e61b874a8ad0960"
     }
   ]
