@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import pytest
+from click.testing import CliRunner
 
+from benchbox.cli.main import cli
 from tests.integration._cli_e2e_utils import run_cli_command
-from tests.utilities.cli_help import listed_commands
+from tests.utilities.cli_help import listed_commands, listed_options
 
 pytestmark = [
     pytest.mark.integration,
@@ -74,6 +76,35 @@ def test_platforms_setup_help():
     assert "--platform" in result.stdout
 
     assert "benchbox setup" in result.stdout
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("command", "options"),
+    [
+        ("list", {"--all", "--format"}),
+        ("status", set()),
+        ("check", {"--enabled-only"}),
+        ("enable", {"--force"}),
+        ("disable", set()),
+        ("install", {"--dry-run"}),
+    ],
+)
+def test_platforms_subcommand_help_lists_options(command, options):
+
+    result = CliRunner().invoke(cli, ["platforms", command, "--help"])
+
+    assert result.exit_code == 0
+    assert options <= listed_options(result.output)
+
+
+@pytest.mark.integration
+def test_root_help_lists_platforms():
+
+    result = CliRunner().invoke(cli, ["--help"])
+
+    assert result.exit_code == 0
+    assert any(line.split()[:1] == ["platforms"] for line in result.output.splitlines())
 
 
 @pytest.mark.integration
