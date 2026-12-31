@@ -65591,6 +65591,13 @@
       "status": "done",
       "title": "Replace wording-pinning tests from the ClickHouse sponsorship and record the all-adapter engine_version change"
     },
+    "sql-column-types-and-tpcdi-catalogue-cleanup-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Consolidate remaining SQL loaded_column_types overrides onto column_types_sql and fix TPC-DI empty-generator bug"
+    },
     "sql-compat-governance-ddl-hardening": {
       "claim": null,
       "needs": [
