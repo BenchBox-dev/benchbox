@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "v0.6.1 tag contains both corrective PRs; seed run ID and producer SHA recorded.",
+    "v0.6.1 tag contains #5435, #5436, #5571 and #5594; seed run ID and producer SHA recorded.",
     "Data PR merged with intake, results-data and hosted review passing; merge SHA recorded.",
     "All published entries meet the rubric; counts recorded per benchmark.",
     "Live files and viewer checked; result IDs recorded."
   ],
-  "blocked_reason": "Wait for the v0.6.1 tag and confirm it contains #5435 and #5436. Then check for any active seed job or PR before dispatch.",
-  "context": "Keep blocked until a live v0.6.1 tag with both corrections. Owner authorized the existing DuckDB-only path, not a release or an expanded matrix. Count TPC-DS logical query numbers and emitted lettered cases separately. Reject missing parts, bad hashes, unexpected redaction, incorrect identity or viewer/ranking failures. Preserve all legacy companions.\n\nBefore dispatch, check the owner answer on plan-unknown-steps-compare-as-identical-20261230. If that fix changes DuckDB fingerprints after publication, these plans would need publishing again.",
+  "blocked_reason": "Wait for the v0.6.1 tag and confirm it contains #5435, #5436, #5571 and #5594. Then check for any active seed job or PR before dispatch.",
+  "context": "Keep blocked until a live v0.6.1 tag with those four PRs. Owner authorized the existing DuckDB-only path, not a release or an expanded matrix. Count TPC-DS logical query numbers and emitted lettered cases separately. Reject missing parts, bad hashes, unexpected redaction, incorrect identity or viewer/ranking failures. Preserve all legacy companions.\n\nThe owner chose to include the unrecognised-steps fix in v0.6.1 (2026-12-30); it merged as #5594. All four PRs are on develop. Wait for the 0.6.1 release session to confirm the tag before dispatch.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -18,7 +18,7 @@
       "text": "Once v0.6.1 is tagged, authorize new DuckDB TPC-H and TPC-DS plans through the reviewed seed workflow only. Verify tag ancestry, avoid concurrent seed activity, check the data and live viewer, preserve history. No other platforms, paid runs or release actions."
     }
   ],
-  "description": "## Problem\nNo published plan uses fingerprint version 3. The 405 published DuckDB plans are version 2, so they cannot be compared with new captures. Many also carry the parser defects fixed in #5436: cross joins stored as Other, join conditions stored as JSON text.\n\n## Change\nPublish new DuckDB TPC-H and TPC-DS results with plans through the normal seed-corpus workflow, after v0.6.1 is released.\n\n## Decision gates\n- Start only when v0.6.1 is tagged and contains both corrective PRs.\n- No other seed run or seed PR is open when dispatching.\n- If intake or review refuses the PR, stop and fix the cause. No stand-in without the owner.\n- Withdrawing old version 2 plans needs the owner to name the paths.\n\n## Verification rubric\n- Every new plan entry has fingerprint version 3 and no capture failure.\n- TPC-H: 22 queries per captured run, distinct fingerprints. TPC-DS: 99 queries, multi-part queries included.\n- Expected base tables appear in the scans. Two-input cross products are joins. No join condition is JSON text.\n- Live files match the committed files by sha256, and one plan per benchmark opens in the viewer.\n\n## Guardrails\n- Do not rewrite or re-fingerprint old plan files.\n- Do not publish raw EXPLAIN output.\n- Do not add DataFusion or Polars plan capture: its cost is unmeasured.\n- No cloud spend.",
+  "description": "## Problem\nNo published plan uses fingerprint version 3. The 405 published DuckDB plans are version 2, so they cannot be compared with new captures. Many also carry the parser defects fixed in #5436: cross joins stored as Other, join conditions stored as JSON text.\n\n## Change\nPublish new DuckDB TPC-H and TPC-DS results with plans through the normal seed-corpus workflow, after v0.6.1 is released.\n\n## Decision gates\n- Start only when v0.6.1 is tagged and contains #5435, #5436, #5571 and #5594. The last two also change DuckDB fingerprints.\n- No other seed run or seed PR is open when dispatching.\n- If intake or review refuses the PR, stop and fix the cause. No stand-in without the owner.\n- Withdrawing old version 2 plans needs the owner to name the paths.\n\n## Verification rubric\n- Every new plan entry has fingerprint version 3 and no capture failure.\n- TPC-H: 22 queries per captured run, distinct fingerprints. TPC-DS: 99 queries, multi-part queries included.\n- Expected base tables appear in the scans. Two-input cross products are joins. No join condition is JSON text.\n- Live files match the committed files by sha256, and one plan per benchmark opens in the viewer.\n\n## Guardrails\n- Do not rewrite or re-fingerprint old plan files.\n- Do not publish raw EXPLAIN output.\n- Do not add DataFusion or Polars plan capture: its cost is unmeasured.\n- No cloud spend.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -59,6 +59,14 @@
       "op": "update",
       "op_id": "e48de3570b844e5cba3fde0bdb3a5554",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-31T01:19:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d29aee8f6d59405e99a9b3bde40b6610",
+      "session_id": "95a95330ca76418193d0482036f67812"
     }
   ]
 }
