@@ -36,7 +36,7 @@ def build_dataframe_contexts_from_specs(
     import pandas as pd
     import polars as pl
 
-    from benchbox.core.dataframe.pandas_ops import widen_decimals
+    from benchbox.core.dataframe.pandas_ops import decimals_to_float
     from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
     from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter, widen_decimals as widen_polars_decimals
 
@@ -46,7 +46,7 @@ def build_dataframe_contexts_from_specs(
         names = ", ".join(column for column, _ in columns)
         exact = fetch_duckdb_arrow_table(connection, f"SELECT {names} FROM {table_name.lower()}")
         expression_ctx.register_table(table_name, widen_polars_decimals(pl.from_arrow(exact).lazy()))
-        pandas_ctx.register_table(table_name, widen_decimals(exact.to_pandas(types_mapper=pd.ArrowDtype)))
+        pandas_ctx.register_table(table_name, decimals_to_float(exact.to_pandas(types_mapper=pd.ArrowDtype)))
     return {"expression": expression_ctx, "pandas": pandas_ctx}
 
 

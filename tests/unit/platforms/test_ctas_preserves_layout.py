@@ -84,7 +84,7 @@ def test_redshift_vacuum_sort_stays_in_place():
 
     sql = adapter._build_ctas_sort_sql("lineitem", [TuningColumn(name="l_shipdate", type="DATE", order=1)])
 
-    assert sql == "VACUUM SORT ONLY dbo.lineitem"
+    assert sql == 'VACUUM SORT ONLY "dbo".lineitem'
     assert adapter._ctas_sort_unsupported_reason("vacuum_sort") is None
 
 
