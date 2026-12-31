@@ -4,6 +4,7 @@
     "The change to queries BenchBox wrote is documented, and old and new timings are kept apart where the measured statement changed.",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "context": "2026-12-31 status refresh: Implemented in PR #5626 (`fee74a2bb1`), tracked for merge and post-merge scheduled runs in `write-primitives-update-restore-merge-20261231`. See that item for the 2026-12-31 review findings on `SavedRows.__init__` rollback, `mono_time()` invariant in `_run_operation_cleanup`, and 10-round-trip reduction.",
   "description": "#5506 made the cleanups of update_computed_column and update_conditional_multi_column restore the original prices, proven on DuckDB and ClickHouse Local. Branch fix/update-restores-original-rows (8cc2160de1, not published) restores all four price updates from saved original rows, so no cleanup has to invert a calculation. Its evidence and publication rule are in the closed item write-primitives-cleanup-leaves-changed-prices-20261228. Publish after the 0.6.1 release commit.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "482e8c2609a64c2194b10c5a28a0e493",
       "session_id": "ae134a975e0542f3acf97e0774ea77fd"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:23:51Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b2000000000000000000000000000006",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
     }
   ]
 }
