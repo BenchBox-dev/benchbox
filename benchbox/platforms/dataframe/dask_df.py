@@ -43,7 +43,7 @@ except ImportError:
     pa = None
     PANDAS_AVAILABLE = False
 
-from benchbox.core.dataframe.pandas_ops import aggregate_exactly, widen_decimals
+from benchbox.core.dataframe.pandas_ops import aggregate_exactly, decimals_to_float
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
@@ -506,7 +506,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
         if decimal_types:
-            df = widen_decimals(df.astype(decimal_types))
+            df = decimals_to_float(df.assign(**{name: df[name].astype(kind) for name, kind in decimal_types.items()}))
 
         if TRAILING_DUMMY_COLUMN in df.columns:
             df = df.drop(columns=[TRAILING_DUMMY_COLUMN])
@@ -514,9 +514,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return df
 
     def read_parquet(self, path: Path) -> DaskDF:
-        return widen_decimals(
-            dd.read_parquet(_dask_path(path), dtype_backend="pyarrow", dataset={"partitioning": None})
-        )
+        return decimals_to_float(dd.read_parquet(_dask_path(path), dataset={"partitioning": None}))
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)
@@ -548,14 +546,10 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return self._run_with_resource_diagnostics("row count", lambda: len(df))
 
     def _count_loaded_text_rows(self, df: DaskDF) -> int | None:
-        decimal_columns = [
-            name
-            for name, dtype in df.dtypes.items()
-            if isinstance(dtype, pd.ArrowDtype) and pa.types.is_decimal(dtype.pyarrow_dtype)
-        ]
-        if not decimal_columns:
+        money_columns = [name for name, dtype in df.dtypes.items() if pd.api.types.is_float_dtype(dtype)]
+        if not money_columns:
             return None
-        lengths = df[decimal_columns].map_partitions(len, meta=("rows", "int64"))
+        lengths = df[money_columns].map_partitions(len, meta=("rows", "int64"))
         return int(self._run_with_resource_diagnostics("row count", lengths.sum().compute))
 
     def _get_first_row(self, df: DaskDF) -> tuple | None:
