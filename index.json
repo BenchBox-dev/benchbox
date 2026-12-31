@@ -42554,9 +42554,9 @@
     },
     "exact-money-everywhere-20261227": {
       "claim": {
-        "expires_at": "2027-01-01T22:02:57Z",
-        "generation": "1d1fb6d9ac4a40a48f77de62c1d5f80b",
-        "renewals": 0,
+        "expires_at": "2027-01-01T22:03:25Z",
+        "generation": "35457cd290a4414ebac290e8b7b65320",
+        "renewals": 1,
         "worker": "exact-money-closeout-20261231"
       },
       "needs": [
