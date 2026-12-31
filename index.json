@@ -51156,7 +51156,7 @@
         "dataframe-loads-native-parquet-decimal-20261212"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Require 22 real TPC-H comparisons per selected nightly engine"
     },
     "nightly-liveness-diagnose-harden-20261008": {

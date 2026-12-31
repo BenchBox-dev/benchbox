@@ -6,9 +6,9 @@
   ],
   "acceptance_met": [
     "Tests cover missing, skipped, xfailed, duplicate and wrong-class reports as well as a passing inventory.",
-    "All 22 queries really compare for each of DataFusion, Polars and chDB, or a named engine failure is reported and this task stays open."
+    "All 22 queries really compare for each of DataFusion, Polars and chDB, or a named engine failure is reported and this task stays open.",
+    "Green CI, hosted review and merge; confirm 22 passes per leg from the next nightly artifacts."
   ],
-  "blocked_reason": "Waiting for the production Polars decimal loader (dataframe-loads-native-parquet-decimal-20261212, owner 1421) to land on develop. Resume local fix/nightly-cross-engine-evidence at 13498a6c8c4b. Rerun the original DECIMAL(15,2) fixture on that merged base; require 22/22 on all three engines before opening the PR. Send the tested develop SHA and PR link to the release driver. After merge verify all three scheduled reports.",
   "context": "27 December artifacts (52034866560) confirm 22 DataFusion passes and 22 expected failures each for Polars and chDB. No passes on either latter leg. Focused workflow verification passed (95 tests), including damaged, incomplete and duplicate inventories. The next hosted run must verify real results, not just the process exit code.\n\nReal SF0.01 run: DataFusion 22/22. chDB initially diverged on Q13 and Q17, then 22/22 with SQL NULL join and empty aggregate settings. Polars raised eight real scale-2 product mismatches on Q3,5,6,7,9,10,15,19; Q6 1193053.17 vs 1193053.2253. Production fix owned by dataframe-loads-native-parquet-decimal-20261212. Preserve full query coverage and decimal inputs. No widened tolerances.\n\nLocal comparison changes on fix/nightly-cross-engine-evidence. Final run of 66 real cases on native DuckDB Parquet: 22 DataFusion and 22 chDB passes, Polars 14 passes / 8 failures. The actual inventory check accepts the first two and rejects Polars. 94 workflow tests, lint, type, comment and docs inventory checks pass. Separate widened-input diagnostic: 22/22 and 625/625 exact decimal matches, not a substitute for testing native input. Wait for the production loader owned by dataframe-loads-native-parquet-decimal-20261212 (after #5427 and #5456), then rerun on original fixture before publication.\n\nLocal fix/nightly-cross-engine-evidence at 2eff557ef0f773990aaeb1234bbb5b3686603505. 94 focused workflow tests passed. With production package exported from exact-money prototype 19187ddf761b1264651e96ee9bffe450235f4f8d, all 66 actual SF0.01 comparisons and all three Q1–Q22 report gates passed with the original DECIMAL(15,2) fixtures. Not merged-develop evidence. Rerun against develop after the loader lands, publish the comparison change, then check the first relevant scheduled artifacts.\n\nLocal comparison head is now 13498a6c8c4b006170cd15e68853371e8679bd54 on develop 7fb449760c42 (#5427). Resolved the insertion overlap with #5473 by placing the comparison test before quarantine. Both workflow suites including both additions passed (95), as did Ruff, ty, comment policy and docs inventory. #5427 is only the prerequisite, not the decimal fix. No scheduled success claimed.\n\nOwner of production loader: #5506. Wait for merged develop, verify all 66 unchanged comparisons and report tested SHA, then publish and merge the nightly gate and inspect natural artifacts. Never count an all-xfail report as recovery.\n\nThe prerequisite is delivered by #5506, now owned by agent 48287 rather than 1421. On 29 December it was open at 8d5033dd66 with merge conflicts. The dependency is now recorded in needs.\n\nPull request #5593 merged as 40758eed3de9. Run 52659550788 ran the nightly comparison job on its branch, based on develop with #5506: 22 of 22 passed for each of DataFusion, Polars and ClickHouse Local with the original decimal inputs. Still needed: the same 22 passes per engine in the artifacts of a scheduled nightly run that includes this merge.",
   "description": "Nightly 51877488633 accepted all-xfail Polars and chDB legs. Read actual result rows, fail on unexpected exceptions or missing inventory and preserve diagnostic artifacts. No blanket xfail, skip or wider tolerance; report a real engine difference rather than adjusting expected results.",
   "sessions": [
@@ -126,6 +126,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "13e7f27387054462896eb98811b28fdd",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-31T02:31:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dc9792be8d1b4f07ae1ce2747ff77470",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
