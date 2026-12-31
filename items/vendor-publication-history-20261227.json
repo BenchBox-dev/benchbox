@@ -4,6 +4,7 @@
     "Exercise before/at/after 2026-11-18, missing and invalid dates, identity mismatches and replacement paths. Prevent newly contributed additions to the historical exemption through regular submission and test public CI against a changed exemption inventory.",
     "Report evidence gaps to the owner. Late sharing is not advance sharing. Require a separate decision and the existing takedown process before any retrospective contact, withdrawal or change; no evidence invented."
   ],
+  "blocked_reason": "Fix is ready in draft PR #5636. Unblock when BenchBox v0.6.1 is tagged and published, then update the branch, pass CI and hosted review, and merge.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve a closed historical inventory and a separate historical review? Existing decisions leave earlier publications unchanged.\n\n2026-12-31: draft PR https://github.com/BenchBox-dev/BenchBox/pull/5636 at 59d541c75b exempts only the 142 published files, listed by SHA-256; an old date no longer exempts a result. Status of all 142 unchanged (151 in the archived report, minus nine TPC-DI results withdrawn by #4431). Cloud preflight passed and the advisory review said SHIP. Held as a draft until BenchBox 0.6.1 is released.",
   "decisions": [
     {
@@ -138,6 +139,14 @@
       "generation": "6a591bd638ab40128a2e616fb74f7375",
       "op": "release",
       "op_id": "a4cf2c538f8b1bd9d91de01cb3255162",
+      "session_id": "42b88449978444b4a66c1fb077eb5c0b"
+    },
+    {
+      "actor": "omp-vendor-exemption-20261231",
+      "at": "2026-12-31T01:52:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b4d4bd2c58e0f9c001075625adced880",
       "session_id": "42b88449978444b4a66c1fb077eb5c0b"
     }
   ]
