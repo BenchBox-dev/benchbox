@@ -57195,6 +57195,13 @@
       "status": "open",
       "title": "PySpark DataFrame run reported `Manifest validation failed; regenerating benchmark data` for data generated minutes earlier"
     },
+    "pyspark-output-name-and-lakesail-write-cast-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Fix _pyspark_output_name CAST parsing, LakeSail BIGINT write cast, and Spark Connect materialize_rows"
+    },
     "pyspark-parquet-time-millis-false-cache-loader-compatibility": {
       "claim": null,
       "needs": [],

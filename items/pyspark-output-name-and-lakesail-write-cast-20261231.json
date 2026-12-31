@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "_pyspark_output_name inspects Spark Connect _expr._alias and uses an anchored trailing AS regex so unaliased expressions like CAST(x AS DOUBLE) never produce \"DOUBLE)\" as a column name (test fails on develop).",
+    "LakeSailAdapter._fetch_statement_rows casts only unsigned-integer columns (or casts on TypeError fallback from collect()) without casting non-integer CTAS/DML columns or adding an unconditional AnalyzePlan RPC per write, and handles FETCH_MODE_ARROW consistently (tests).",
+    "UnifiedLazyFrame exposes first_row() replacing ad-hoc _only_row in TPC-DS Q24, and dataframe_surface.materialize_rows checks hasattr(type(native), \"rows\") so LakeSail equivalence tests no longer monkeypatch materialize_rows.",
+    "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
+  ],
+  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5596 (cc978f5e0c), and #5603 (2c1466e55a) on 2026-12-30 (findings R14a, R18, S5b).",
+  "description": "## Problem\nThree Spark/LakeSail expression and execution defects landed on `origin/develop`:\n1. `_pyspark_output_name` (`benchbox/platforms/dataframe/unified_frame.py`) replaced Spark Connect's `_expr._alias` inspection with `\" AS \" in str(expr)` + `rsplit(\" AS \", 1)[-1]`. Any unaliased expression containing `CAST(x AS DOUBLE)` produces `\"DOUBLE)\"` as the column name passed to `withColumn`.\n2. `LakeSailAdapter._fetch_statement_rows` (`benchbox/platforms/lakesail.py`) unconditionally casts every column of any `is_dml_query(query)` result (including `CREATE TABLE ... AS SELECT` and `SELECT ... INTO`) to `BIGINT` and calls `result_df.columns` (an extra Spark Connect `AnalyzePlan` RPC on every write), while `FETCH_MODE_ARROW` bypasses `_fetch_statement_rows`.\n3. `#5603` put ad-hoc `_only_row` frame-type branching in TPC-DS Q24 (`benchbox/core/tpcds/dataframe_queries/queries.py`) and monkeypatched `cross_surface.materialize_rows` in `tests/integration/platforms/test_lakesail_dataframe_queries.py` because `dataframe_surface.py` still uses `hasattr(native, \"rows\")` which breaks on Spark Connect's permissive `__getattr__`.\n\n## Outcome\nPySpark/Spark Connect column-name extraction handles unaliased `CAST` expressions accurately, LakeSail write row-count fetching casts only unsigned integers without extra per-write schema RPCs or CTAS corruption, and Q24 + LakeSail equivalence tests use `UnifiedLazyFrame.first_row()` and `materialize_rows` without monkeypatches.\n\n## Prior art\nExtends `UnifiedLazyFrame` (`benchbox/platforms/dataframe/unified_frame.py`), `LakeSailAdapter` (`benchbox/platforms/lakesail.py`), and `benchbox/core/validation/dataframe_surface.py`.\n\n## Decision gates\n- Verify whether LakeSail's `FETCH_MODE_ARROW` path triggers the PySpark `uint64` row-count `TypeError` on real or simulated Arrow responses; handle it in the same narrow fallback if affected.\n- Keep `_null_for_zero` behavior consistent if touched; do not change unrelated Polars division semantics without checking existing equivalence tests.\n\n## Verification rubric\n- Pass: Unit tests reproducing `CAST(x AS DOUBLE)` in `_pyspark_output_name`, non-integer CTAS/DML results + `uint64` row counts in `LakeSailAdapter`, and Spark Connect permissive `__getattr__` in `materialize_rows` all fail on `origin/develop` and pass after the fix; LakeSail Q24 integration test runs without monkeypatching `materialize_rows`.\n- Fail: Any Spark Connect/PySpark/LakeSail write test regresses, or LakeSail still issues an unconditional extra `columns` RPC on normal writes.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Keep adapter SDK imports lazy (`pyspark` never imported at module top level); follow the comment policy (`make comment-policy-check`).\n- No live cloud spend; use unit tests and local LakeSail/Spark mocks unless a local container is explicitly run via `make heavy-run`.\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5506",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5596",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5603"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:21:45Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1000000000000000000000000000003",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    }
+  ]
+}
