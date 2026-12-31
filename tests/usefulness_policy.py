@@ -9,13 +9,15 @@ FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
 RULE_ASSERTION_FREE = "S1"
 RULE_TAUTOLOGY = "S2"
-RULES = (RULE_ASSERTION_FREE, RULE_TAUTOLOGY)
+RULE_SWALLOWED = "S3"
+RULES = (RULE_ASSERTION_FREE, RULE_TAUTOLOGY, RULE_SWALLOWED)
 HELPER_DEPTH = 4
 
 _ASSERTING_CONTEXT_CALLS = {"raises", "warns", "fail", "deprecated_call"}
 _ASSERTING_NAME_PREFIXES = ("check", "verify", "validate", "ensure", "expect", "require")
 _TEST_PREFIXES = ("test_", "benchmark_")
 _COMPARE_IDENTITY_OPS = (ast.Eq, ast.Is, ast.GtE, ast.LtE)
+_CATCHES_ASSERTION_ERROR = {"AssertionError", "Exception", "BaseException"}
 
 TreeLoader = Callable[[Path], ast.Module | None]
 
@@ -296,6 +298,47 @@ class UsefulnessAnalyzer:
         self._memo[key] = result
         return result
 
+    def _asserts_directly_or_by_helper(self, index: _ModuleIndex, node: ast.AST, receiver: ClassRef | None) -> bool:
+        if isinstance(node, ast.Assert) or (isinstance(node, ast.Raise) and _raises_assertion_error(node)):
+            return True
+        if not isinstance(node, ast.Call):
+            return False
+        return _is_asserting_call(node) or any(
+            self.has_assertion(target, helper, helper_receiver, HELPER_DEPTH - 1)
+            for target, helper, helper_receiver in self._callees(index, receiver, node)
+        )
+
+    def swallows_every_assertion(self, index: _ModuleIndex, node: FunctionNode, receiver: ClassRef | None) -> bool:
+        nodes = _scope_nodes(node.body)
+        swallowed: set[int] = set()
+        swallowed_by_base_exception: set[int] = set()
+        for child in nodes:
+            if isinstance(child, ast.Try):
+                inside = {id(inner) for statement in child.body for inner in ast.walk(statement)}
+                if _swallows(child, _CATCHES_ASSERTION_ERROR):
+                    swallowed |= inside
+                if _swallows(child, {"BaseException"}):
+                    swallowed_by_base_exception |= inside
+        if not swallowed:
+            return False
+        asserting = [child for child in nodes if self._asserts_directly_or_by_helper(index, child, receiver)]
+        return bool(asserting) and all(
+            id(child) in (swallowed_by_base_exception if _fails_outside_exception(child) else swallowed)
+            for child in asserting
+        )
+
+
+def _fails_outside_exception(node: ast.AST) -> bool:
+    return isinstance(node, ast.Call) and _call_name(node) in _ASSERTING_CONTEXT_CALLS
+
+
+def _swallows(node: ast.Try, caught: set[str]) -> bool:
+    for handler in node.handlers:
+        kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+        if any(kind is None or (isinstance(kind, ast.Name) and kind.id in caught) for kind in kinds):
+            return not any(isinstance(child, ast.Raise) for child in _scope_nodes(handler.body))
+    return False
+
 
 def _truthy_literal(node: ast.expr) -> bool:
     if isinstance(node, ast.Constant):
@@ -421,10 +464,13 @@ def find_violations(
             found.append((name, RULE_ASSERTION_FREE))
         elif is_tautological(node):
             found.append((name, RULE_TAUTOLOGY))
+        elif analyzer.swallows_every_assertion(owner, node, receiver):
+            found.append((name, RULE_SWALLOWED))
     return found
 
 
 RULE_TEXT = {
     RULE_ASSERTION_FREE: "assertion-free test",
     RULE_TAUTOLOGY: "tautological assertion",
+    RULE_SWALLOWED: "every assertion is swallowed by an except block",
 }
