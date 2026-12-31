@@ -183,6 +183,7 @@ def _firebolt(loads: _Loads, staging: str | None = None) -> Any:
     return _bare(
         FireboltAdapter,
         deployment_mode="cloud" if staging else "core",
+        core_native_load=False,
         s3_staging_url=staging,
         s3_region=None,
         _create_s3_client=lambda: client,

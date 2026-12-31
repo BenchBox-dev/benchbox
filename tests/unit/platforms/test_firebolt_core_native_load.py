@@ -31,7 +31,7 @@ def _cursor(column_types, counts):
 
     def fetchone():
         if cursor.execute.call_args.args[0] == "SELECT current_database()":
-            return ("bench",)
+            return ("benchbox",)
         return next(answers)
 
     cursor.fetchone.side_effect = fetchone
@@ -326,6 +326,18 @@ class TestSafetyChecks:
             pytest.raises(FireboltColumnCountError, match="line 2"),
         ):
             _adapter()._load_file_via_core_upload(cursor, "t", '"t"', f, TBL_DIALECT)
+        assert not post.called
+
+    def test_no_upload_when_the_connection_is_in_another_database(self, tmp_path):
+        f = tmp_path / "region.tbl"
+        f.write_text("0|AFRICA|\n")
+        connection = Mock()
+        connection.cursor.return_value = _cursor(["integer", "text"], [0, 1])
+        with (
+            patch.object(FireboltAdapter, "_post_core_upload") as post,
+            pytest.raises(RuntimeError, match="writes to database 'prod' but the connection is in 'benchbox'"),
+        ):
+            _load_into_an_empty_catalog(_adapter(database="prod"), _benchmark(f), connection, tmp_path)
         assert not post.called
 
     def test_malformed_file_is_not_reported_as_zero_row_load(self, tmp_path):
