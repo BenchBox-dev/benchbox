@@ -291,6 +291,7 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
 
         df = pd.read_csv(path, **read_kwargs, **csv_null_options(null_marker))
         df = decimals_to_float(_coerce_date_columns(df, date_columns).astype(decimal_types))
+        df = df.astype({name: "int64" for name in integer_types if not df[name].hasnans})
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
 

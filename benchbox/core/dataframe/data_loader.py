@@ -52,6 +52,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CACHE_DIR = Path("benchmark_runs") / "datagen"
 DATAFRAME_CACHE_VERSION = "v12"
+FLOAT_MONEY_CACHE_VERSION = f"{DATAFRAME_CACHE_VERSION}-float"
+FLOAT_MONEY_PLATFORMS = frozenset({"pandas", "dask"})
 DEFAULT_PARQUET_ROW_GROUP_SIZE = 1024 * 1024
 
 _KNOWN_FORMAT_DIRS = frozenset(f.value for f in DataFormat)
@@ -734,6 +736,8 @@ class DataFrameDataLoader:
     ):
         self.platform = platform.lower().replace("-df", "")
         self.cache = DataCache(cache_dir)
+        if self.platform in FLOAT_MONEY_PLATFORMS:
+            self.cache.cache_version = FLOAT_MONEY_CACHE_VERSION
         self.prefer_parquet = prefer_parquet
         self.force_regenerate = force_regenerate
         self.write_config = write_config
@@ -1266,6 +1270,8 @@ class DataFrameDataLoader:
         col_types: dict[str, str] = {}
         for column in columns:
             arrow_type = SchemaMapper.sql_type_to_pyarrow(str(get_sql_type(column)))
+            if arrow_type and arrow_type.startswith("decimal") and self.platform in FLOAT_MONEY_PLATFORMS:
+                arrow_type = "float64"
             if arrow_type:
                 col_types[get_name(column)] = arrow_type
         return col_types
