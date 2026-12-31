@@ -56745,17 +56745,12 @@
       "title": "Complete the rerun phase for published results computed with superseded SQL translations (audit and flagging are done)"
     },
     "published-trino-datafusion-plans-are-wrong-20261224": {
-      "claim": {
-        "expires_at": "2027-01-01T14:50:03Z",
-        "generation": "aab2a923c9cd442b9d5368d1ba363a35",
-        "renewals": 0,
-        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
-      },
+      "claim": null,
       "needs": [
         "archive-attribution-trusted-checker-20261228"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Wrong Trino and DataFusion plans are live on benchbox.dev"
     },
     "purge-plaintext-tokens-shell-history-20261023": {
