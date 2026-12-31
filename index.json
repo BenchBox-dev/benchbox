@@ -32615,7 +32615,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Mirror a measurement-only ClickHouse pin to GHCR without changing the production pin"
     },
     "clickhouse-multicolumn-partition-corroboration-20260801": {
