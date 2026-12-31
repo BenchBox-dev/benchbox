@@ -42554,10 +42554,10 @@
     },
     "exact-money-everywhere-20261227": {
       "claim": {
-        "expires_at": "2026-12-31T01:33:54Z",
-        "generation": "2556ca814bd644148f1b6c2e9cba1950",
+        "expires_at": "2027-01-01T22:02:57Z",
+        "generation": "1d1fb6d9ac4a40a48f77de62c1d5f80b",
         "renewals": 0,
-        "worker": "split-exact-money-20261230"
+        "worker": "exact-money-closeout-20261231"
       },
       "needs": [
         "dataframe-loads-native-parquet-decimal-20261212",
