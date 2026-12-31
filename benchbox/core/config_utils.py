@@ -173,7 +173,6 @@ def build_platform_adapter_config(
 
         cfg["memory_limit"] = get_value("datafusion_memory_limit", "16G")
         cfg["partitions"] = get_value("datafusion_partitions")
-        cfg["format"] = get_value("datafusion_format", "parquet")
         cfg["temp_dir"] = get_value("datafusion_temp_dir")
         cfg["batch_size"] = get_value("datafusion_batch_size", 8192)
         cfg["force_recreate"] = bool(get_value("force", False))

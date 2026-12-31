@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import logging
 import os
@@ -21,6 +22,7 @@ from benchbox.cli.platform_hooks import PlatformHookRegistry, PlatformOptionErro
 from benchbox.cli.shared import console, set_quiet_output
 from benchbox.cli.tpcdi_inputs import resolve_tpcdi_input_layout
 from benchbox.cli.verbose_logging import setup_verbose_logging
+from benchbox.core.benchmark_loader import get_core_benchmark_class
 from benchbox.core.benchmark_registry import (
     get_benchmark_default_scale,
     get_presort_table_configs,
@@ -741,8 +743,18 @@ def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:
         )
 
 
+def _writes_parquet_output(s: types.SimpleNamespace) -> bool:
+    if not s.benchmark:
+        return False
+    with contextlib.suppress(ValueError, ImportError):
+        get_core_benchmark_class(s.benchmark)
+    spec = BenchmarkHookRegistry.list_option_specs(s.benchmark).get("output_format")
+    chosen = s.parsed_benchmark_options.get("output_format", spec.default if spec else None)
+    return str(chosen or "").lower() == "parquet"
+
+
 def _resolve_file_compression(s: types.SimpleNamespace) -> None:
-    if s.benchmark == "tpcds_obt" and s.parsed_benchmark_options.get("output_format", "parquet").lower() == "parquet":
+    if _writes_parquet_output(s):
         if s.table_format is None and s.compression is not None:
             s.table_format = TableFormatConfig()
         if s.table_format is not None and s.table_format.format == "parquet":

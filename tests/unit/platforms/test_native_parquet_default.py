@@ -295,3 +295,28 @@ def test_dataframe_conversions_use_the_native_layout(tmp_path):
     assert converted.schema.column(1).physical_type == "INT64"
     assert converted.read().column("amount")[0].as_py() == Decimal("1.25")
     assert "rg122880-decimal-int" in str(DataCache(tmp_path).get_cache_path("tpch", SCALE, DataFormat.PARQUET))
+
+
+def test_an_mcp_run_reads_native_parquet_by_default(tmp_path, monkeypatch):
+    import json
+
+    from benchbox.mcp.tools import benchmark as benchmark_tools
+
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
+
+    benchmark_tools._run_benchmark_impl(
+        benchmark_tools.MCPRunRequest(
+            platform="datafusion",
+            benchmark="tpch",
+            scale_factor=SCALE,
+            queries="6",
+            phases="load,power",
+            results_dir=tmp_path / "results",
+            anonymize=False,
+        )
+    )
+
+    [exported] = (tmp_path / "results").glob("*.json")
+    lineitem = json.loads(exported.read_text(encoding="utf-8"))["config"]["queried_file_layout"]["lineitem"]
+    assert (lineitem["format"], lineitem["writer"]) == ("parquet", NATIVE_WRITER.decode())
+    assert list((tmp_path / "runs").rglob("tpch_sf001__format_parquet/lineitem.parquet"))

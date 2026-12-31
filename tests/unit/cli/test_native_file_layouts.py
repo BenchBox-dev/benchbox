@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -325,3 +327,33 @@ def test_a_tuning_file_that_sorts_tables_takes_a_parquet_codec(tmp_path: Path, s
         return
     assert result.exit_code == 0, result.output
     assert _manifest(tmp_path / "out")["data_organization"]["compression"] == "snappy"
+
+
+@pytest.mark.parametrize("codec", ["zstd", "snappy"])
+def test_compression_names_the_obt_parquet_codec_in_a_fresh_process(tmp_path, codec):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "benchbox.cli.main",
+            "run",
+            "--platform",
+            "duckdb",
+            "--benchmark",
+            "tpcds_obt",
+            "--scale",
+            "1",
+            "--phases",
+            "generate",
+            "--non-interactive",
+            "--compression",
+            codec,
+            "--dry-run",
+            str(tmp_path / "dry"),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr

@@ -1090,12 +1090,12 @@ def prompt_table_format(platform: str) -> tuple[str | None, str | None]:
     console.print("\n[bold cyan]Data Format Selection[/bold cyan]")
     console.print("[dim]Choose a data format for benchmark data generation.[/dim]")
 
-    if not Confirm.ask("Configure data format? (default: CSV)", default=False):
-        console.print("[dim]Using CSV format (default)[/dim]")
+    if not Confirm.ask("Configure data format? (default: the platform's format)", default=False):
+        console.print("[dim]Using the platform's default format[/dim]")
         return None, None
 
     console.print("\nAvailable formats:")
-    console.print("  1. CSV (default) - Simple, universal compatibility")
+    console.print("  1. Text - The benchmark's native delimited files")
     console.print("  2. Parquet - Columnar, compressed, excellent query performance")
     console.print("  3. Vortex - Columnar format with high compression and fast scans")
     console.print("  4. Delta Lake - ACID transactions, time travel, schema evolution")
@@ -1119,12 +1119,12 @@ def prompt_table_format(platform: str) -> tuple[str | None, str | None]:
 
     choice = Prompt.ask("Select format", choices=["1", "2", "3", "4", "5"], default=default_choice)
 
-    format_map = {"1": None, "2": "parquet", "3": "vortex", "4": "delta", "5": "iceberg"}
+    format_map = {"1": "text", "2": "parquet", "3": "vortex", "4": "delta", "5": "iceberg"}
     selected_format = format_map[choice]
 
-    if selected_format is None:
-        console.print("[green]✓ Using CSV format[/green]")
-        return None, None
+    if selected_format == "text":
+        console.print("[green]✓ Using delimited text[/green]")
+        return "text", None
 
     compression = None
     if selected_format in {"parquet", "vortex", "delta", "iceberg"}:

@@ -1214,7 +1214,7 @@ class TestPromptTableFormat:
         mock_confirm.return_value = True
         mock_prompt.return_value = "1"
         fmt, compression = prompt_table_format("duckdb")
-        assert fmt is None
+        assert fmt == "text"
         assert compression is None
 
     @patch("benchbox.cli.benchmarks.Prompt.ask")
