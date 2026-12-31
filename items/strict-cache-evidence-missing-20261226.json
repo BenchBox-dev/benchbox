@@ -3,6 +3,10 @@
     "The owner decision is recorded for each platform.",
     "Tests cover present, absent and unavailable cache evidence."
   ],
+  "acceptance_met": [
+    "The owner decision is recorded for each platform.",
+    "Tests cover present, absent and unavailable cache evidence."
+  ],
   "context": "2026-12-30, owner decision (choice dialog, external-table session): answered above; fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\n2026-12-30: PR 5615 is open at 723b0b44cc. Unarmed: BenchBox develop is in the 0.6.1 merge pause. Next: when the release session (agent 86581) ends it, merge develop in if files overlap, wait for CI and the hosted review on that head, make pr-arm, then finish this item.\n\n2026-12-31 adversarial review of #5615 (723b0b44cc) before arming:\n1. Resolve the failing `attribution` CI check on `723b0b44cc`.\n2. Minor polish: `(bundle,) = [path for path in corpus.glob(...)]` in `tests/unit/scripts/test_validate_submission.py` will crash with `ValueError` once a second Snowflake/Databricks TPC-H SF1 bundle is published (iterate over all matching bundles asserting non-empty); import `NON_POWER_PHASES` from `plans_companion.py` in `bundle.py` instead of duplicating it; check `any(hit is True ...)` instead of `True in cache_hits` in `platform_timing.py`.",
   "decisions": [
     {
@@ -118,6 +122,14 @@
       "generation": "b13b02de32504a2b9039b70f422e0da3",
       "op": "take",
       "op_id": "d037f63048924b0ca870bbcc71e63192",
+      "session_id": "6f91b02cdbbe40bbaba83cb3f82b1aa3"
+    },
+    {
+      "actor": "external-tables-cache",
+      "at": "2026-12-31T22:14:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f6fe92707d924e1db1b3a65af773bd85",
       "session_id": "6f91b02cdbbe40bbaba83cb3f82b1aa3"
     }
   ]
