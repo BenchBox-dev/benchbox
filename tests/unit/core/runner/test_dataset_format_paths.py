@@ -12,11 +12,14 @@ from benchbox.cli.main import cli
 from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.core.benchmark_loader import get_benchmark_instance
 from benchbox.core.dataframe.benchmark_suite import run_sql_vs_dataframe
+from benchbox.core.runner import qualification, runner
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.platforms.base.data_loading import DataSourceResolver
 from benchbox.platforms.datafusion import DataFusionAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 from benchbox.utils.path_utils import dataset_format_path
 
 wheel = pytest.importorskip("benchbox_datagen")
@@ -170,6 +173,84 @@ def test_layout_runs_and_whole_dataset_parquet_runs_never_replace_each_other(tmp
     assert layout_files
     assert _snapshot(layout_folder) == layout_files
     assert _snapshot(parquet_folder) == parquet_files
+
+
+@pytest.mark.parametrize("part", [(), ("--datagen-part", "1/2")], ids=["run", "part-set"])
+def test_a_layout_folder_is_not_swapped_for_a_table_format_sibling(tmp_path: Path, part: tuple[str, ...]) -> None:
+    folder = tmp_path / LAYOUT_FOLDER
+    folder.mkdir()
+    target = ["--benchmark", "tpch", "--scale", str(SCALE), "--output", str(folder)]
+    run = ["run", "--platform", "duckdb", "--phases", "generate", "--non-interactive", "--table-format", "parquet"]
+    command = ["datagen", *part, "--format", "parquet"] if part else run
+
+    refused = CliRunner().invoke(cli, [*command, *target])
+
+    assert refused.exit_code != 0
+    assert "file layout" in refused.output.replace("\n", " ")
+    assert not (tmp_path / PARQUET_FOLDER).exists()
+
+
+def test_partition_columns_of_a_table_format_select_the_layout_folder(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+
+    requested = "parquet,partition:record_source"
+    _cli_generate(
+        "--datagen-backend", "legacy", "--table-format", requested, "--output", str(out), benchmark="datavault"
+    )
+
+    assert list((out / "datavault_sf001__format_parquet_layout").glob("hub_part/record_source=*/*.parquet"))
+    assert not (out / "datavault_sf001__format_parquet").exists()
+
+
+def test_qualification_keeps_organized_data_out_of_the_text_folder(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(qualification, "QUALIFICATION_SCALE_FACTOR", SCALE)
+    monkeypatch.setattr(qualification, "qualify_dataframe", lambda **kwargs: {"data": kwargs["data_directory"]})
+    monkeypatch.setenv(
+        DATA_ORGANIZATION_ENV,
+        json.dumps({"output_format": "parquet", "table_configs": {"orders": [{"name": "o_orderdate"}]}}),
+    )
+    datagen = tmp_path / "runs" / "datagen"
+    config = _config("tpch").model_copy(update={"scale_factor": 0.1})
+    main = SimpleNamespace(output_dir=datagen / "tpch_sf01", datagen_binding=BoundDatagenBackend("native", None))
+
+    receipt = runner._run_qualification_phase(
+        benchmark=main,
+        benchmark_config=config,
+        database_config=None,
+        system_profile=None,
+        platform_config=None,
+        adapter=None,
+        is_dataframe_adapter=True,
+        validation_opts=None,
+        verbosity_settings=None,
+        table_mode="",
+    )
+
+    assert receipt["data"] == datagen / LAYOUT_FOLDER
+    assert list(receipt["data"].rglob("*.parquet"))
+    assert not (datagen / TEXT_FOLDER).exists()
+
+
+def test_converting_keeps_a_table_already_stored_in_the_target_format(tmp_path: Path) -> None:
+    _cli_generate()
+    source = tmp_path / "runs" / "datagen" / TEXT_FOLDER
+    converted = CliRunner().invoke(
+        cli, ["convert", "--input", str(source), "--format", "delta", "--output", str(source)]
+    )
+    assert converted.exit_code == 0, converted.output
+    manifest_path = source / "_datagen_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    del manifest["tables"]["nation"]["formats"]["tbl"]
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    exported = CliRunner().invoke(cli, ["convert", "--input", str(source), "--format", "delta"])
+
+    assert exported.exit_code == 0, exported.output
+    target = source.with_name(f"{TEXT_FOLDER}__format_delta")
+    tables = json.loads((target / "_datagen_manifest.json").read_text(encoding="utf-8"))["tables"]
+    assert set(tables) == set(manifest["tables"])
+    nation = target / tables["nation"]["formats"]["delta"][0]["path"]
+    assert list(nation.glob("_delta_log/*.json"))
 
 
 def test_a_layout_folder_passed_without_its_layout_is_refused(tmp_path: Path) -> None:

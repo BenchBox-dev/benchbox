@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shutil
 from contextlib import ExitStack, closing
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -120,6 +121,7 @@ def _chunk_order_key(entry: Any) -> list[str | int]:
 class FormatConversionOrchestrator:
     def __init__(self) -> None:
         self.kept_codecs: set[str] = set()
+        self.kept_entries: dict[str, list[Any]] = {}
         self._converters = {
             "parquet": ParquetConverter(),
             "delta": DeltaConverter(),
@@ -203,6 +205,7 @@ class FormatConversionOrchestrator:
         )
 
         logger.info(f"Converting {total_tables} tables to {target_format}")
+        self.kept_entries.clear()
 
         base_options = options or ConversionOptions()
         in_place = direct is None and not _exports_elsewhere(base_options, output_dir)
@@ -222,6 +225,7 @@ class FormatConversionOrchestrator:
             if source_format == target_key:
                 if source_files and not base_options.partition_cols and all(f.exists() for f in source_files):
                     self._keep_target_files(table_name, target_key, source_files, source_entries, base_options)
+                    self.kept_entries[table_name] = source_entries
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
                 raise RuntimeError(
@@ -662,8 +666,13 @@ class FormatConversionOrchestrator:
             manifest = upgrade_v1_to_v2(manifest)
         target_key = target_format.lower()
         self._add_converted_files(manifest, results, target_key, export_dir)
+        self._copy_kept_files(manifest_path.parent, export_dir)
         manifest.tables = {
-            name: TableFormats(formats={target_key: manifest.tables[name].formats[target_key]}) for name in results
+            name: TableFormats(
+                formats={target_key: self.kept_entries.get(name) or manifest.tables[name].formats[target_key]}
+            )
+            for name in manifest.tables
+            if name in results or name in self.kept_entries
         }
         manifest.format_preference = []
         for key in (*_PARQUET_STAMP_KEYS, "part_set"):
@@ -674,6 +683,19 @@ class FormatConversionOrchestrator:
         export_path = export_dir / manifest_path.name
         write_manifest(manifest, export_path)
         return export_path
+
+    def _copy_kept_files(self, source_dir: Path, export_dir: Path) -> None:
+        names = [entry.path for entries in self.kept_entries.values() for entry in entries]
+        if not names:
+            return
+        owned = owned_table_paths(export_dir, read_source_manifest(export_dir))
+        with publishing_files(export_dir, owned, names) as work:
+            for name in names:
+                (work / name).parent.mkdir(parents=True, exist_ok=True)
+                if (source_dir / name).is_dir():
+                    shutil.copytree(source_dir / name, work / name)
+                else:
+                    shutil.copy2(source_dir / name, work / name)
 
     def _update_manifest_with_results(
         self,

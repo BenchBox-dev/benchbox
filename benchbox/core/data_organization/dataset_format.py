@@ -29,4 +29,6 @@ def dataset_table_format(benchmark: Any, options: Mapping[str, Any]) -> str | No
             return f"{named or config.output_format}{DATASET_LAYOUT_SUFFIX}"
         if not named and config.output_format in OPEN_TABLE_FORMATS:
             return config.output_format
+    if named and options.get("table_format_partition_cols"):
+        return f"{named}{DATASET_LAYOUT_SUFFIX}"
     return named or None
