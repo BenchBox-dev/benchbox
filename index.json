@@ -64946,6 +64946,15 @@
       "status": "done",
       "title": "Give Snowflake external tables named columns"
     },
+    "snowflake-forced-external-late-refusals-20261231": {
+      "claim": null,
+      "needs": [
+        "external-table-replacement-rule-20261226"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Refuse unusable Snowflake external sources before a forced rebuild drops tables"
+    },
     "snowflake-locked-connector-tests-not-in-ci-20261124": {
       "claim": null,
       "needs": [],

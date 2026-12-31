@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Through the normal run entry point with a fake connection, a forced external run with each of the three problems stops before any DROP, with tests that fail before the change.",
+    "A forced run with usable sources still rebuilds as before."
+  ],
+  "description": "PR 5613 checks the staging folder before a forced external rebuild drops anything, but three problems are still found only after the tables are dropped: staged Parquet files that lack a declared column, Iceberg metadata that points to another location, and a missing iceberg_external_volume. The run then stops with the old tables gone.\n\nEvidence: reproduced with a fake Snowflake connection in a review of the external-table replacement rule. The missing column also fails late on develop; the two Iceberg cases were run on PR 5613 only. Without --force, the replacement rule refuses all three before any change.\n\nImpact: forced external runs only. Table definitions are lost; staged files are not.\n\nGuardrails: --force keeps its owner-approved behaviour for usable sources. Simulated connections only; no live Snowflake without approval. Reuse the plan step that the run without --force uses rather than adding a second check.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5613"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T23:22:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5932bfd4d93a4629a6c8f04309405bb4",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
