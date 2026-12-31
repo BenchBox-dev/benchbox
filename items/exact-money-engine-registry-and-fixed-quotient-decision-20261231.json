@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Owner decision is recorded on this item (via record_decision with source) choosing whether to keep or retire benchbox/core/dataframe/fixed_quotient.py (given #5604 reverted the 5 SQL decimal_arithmetic variants and #5635 moved pandas/Dask to float) and whether to keep or prune the dormant ~150 lines of exact-decimal pandas_ops paths until exact-money-pandas-dask-modin-20261227 resumes.",
+    "A single declarative per-engine money-mode registry defines exact vs float vs refused money support and is consumed by adapters, execution_variant.py, test_money_schemas.py (#5600 guard), and exact-money test parametrizations so adding or changing an engine mode cannot silently desynchronize guards or tests.",
+    "Stale proof branch origin/ci/float-money-proof (2116b19db9) is deleted once confirmed unneeded, and any approved pruning deletes dead code cleanly with passing unit/equivalence tests.",
+    "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
+  ],
+  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5600 (6a9de2a6b5), #5604 (553a753a10), and #5635 (7e0dfe236c) on 2026-12-30 (finding S3 & L3 reframe). Filed separately because exact-money-pandas-dask-modin-20261227 is already at the 8 KiB text cap.",
+  "description": "## Problem\nWithin 24 hours, `#5506` landed exact-decimal pandas/Dask machinery, `#5604` reverted the 5-engine SQL `decimal_arithmetic` variants back to plain `l_extendedprice / l_quantity`, and `#5635` returned pandas/Dask to floating-point money for 0.6.1. That left two architectural gaps:\n1. Per-engine money mode (exact vs float vs refused) is scattered across adapter classes, `execution_variant.py`, `tests/unit/core/test_money_schemas.py`, and `tests/unit/platforms/dataframe/test_exact_money.py`, allowing `#5635` to switch pandas/Dask assertions to `float` without tripping `#5600`'s exact-money guard and causing cross-PR breakage with `#5621`.\n2. `benchbox/core/dataframe/fixed_quotient.py` (150+ lines including Spark base-10^8 long division) exists for one Read Primitives query whose SQL counterpart `#5604` reverted, and ~150-190 lines of exact-decimal pandas/Dask paths in `pandas_ops.py` and TPC-DS Q78 are dormant in production runs (while `aggregate_exactly` still runs per-column `is_decimal` checks on every `groupby.agg`).\n\n## Outcome\nOne declarative per-engine money-mode registry drives runtime behavior, result classification, and guard tests uniformly, and an explicit owner decision resolves whether `fixed_quotient.py` and dormant `pandas_ops.py` decimal paths stay or are pruned.\n\n## Prior art\nMirrors `benchbox/platforms/base/format_capabilities.py` (`_PROFILES`), replacing scattered per-engine capability tables with one declarative source of truth.\n\n## Decision gates\n- Owner decision required before deleting `fixed_quotient.py`: Decision 3 on `exact-money-pandas-dask-modin-20261227` previously kept exact unit prices; ask the owner via blocking question whether `#5604`'s SQL revert supersedes that for DataFrames too.\n- Owner decision required before deleting dormant `pandas_ops.py` decimal paths: keep if `exact-money-pandas-dask-modin-20261227` will reuse them post-0.6.1, or prune if future exact money will use a different engine/path (e.g., Acero).\n- Coordinate with `pandas-dask-ops-correctness-and-perf-20261231` so guard changes do not conflict.\n\n## Verification rubric\n- Pass: Flipping any DataFrame engine's declared money mode in the registry updates runtime, `execution_variant`, and guard tests from one place; a test verifies that no float-mode engine can silently pass as exact-mode in `test_money_schemas.py`; any pruned code leaves zero unused imports or dangling references.\n- Fail: Any exact-money engine (Polars, DataFusion, PySpark, LakeSail, TPC-DI) loses exact decimal coverage, or `fixed_quotient.py` is deleted without a recorded owner decision.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Do not override Decision 3 on `exact-money-pandas-dask-modin-20261227` without recording a fresh owner decision (`record_decision` with source).\n- Follow the comment policy (`make comment-policy-check`).\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5506",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5600",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5604",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5635"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:26:33Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a100000000000000000000000000000e",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    }
+  ]
+}
