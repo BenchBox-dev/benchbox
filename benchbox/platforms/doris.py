@@ -216,6 +216,9 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
     connection_operation_name = "Doris connection"
     current_database_sql = "SELECT database()"
 
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        self._refuse_upload_elsewhere(connection, names, "Stream Load")
+
     def tpcdi_hooks(self) -> Any:
         if type(self) is not DorisAdapter:
             return None

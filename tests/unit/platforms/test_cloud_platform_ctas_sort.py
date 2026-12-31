@@ -147,7 +147,7 @@ def test_redshift_force_mode_supports_vacuum_sort():
     _force_sorted_ingestion(adapter, method="vacuum_sort")
 
     sql = adapter._build_ctas_sort_sql("lineitem", [_make_sort_column("l_shipdate", 1)])
-    assert sql == "VACUUM SORT ONLY public.lineitem"
+    assert sql == 'VACUUM SORT ONLY "public".lineitem'
 
 
 def test_redshift_force_mode_disables_ctas_rewrite():

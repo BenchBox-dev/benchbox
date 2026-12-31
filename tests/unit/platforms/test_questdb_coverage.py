@@ -228,6 +228,10 @@ class TestCreateSchemaBranches:
         assert "id INT" in executed
 
 
+def _empty_catalog_connection() -> Mock:
+    return Mock(**{"cursor.return_value.fetchall.return_value": []})
+
+
 class TestLoadDataBranches:
     def test_load_data_invalid_identifier_skipped(self, questdb_stubs, tmp_path):
         data_file = tmp_path / "bad;name.csv"
@@ -237,7 +241,7 @@ class TestLoadDataBranches:
         mock_benchmark = Mock()
         mock_benchmark.tables = {"bad;name": str(data_file)}
 
-        stats, duration, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
+        stats, duration, _ = adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
         assert stats.get("bad;name") == 0
 
     @staticmethod
@@ -257,7 +261,7 @@ class TestLoadDataBranches:
         mock_benchmark = self._make_benchmark({"lineitem": str(data_file)})
 
         with patch.object(adapter, "_load_table_via_rest_api", return_value=100) as mock_rest:
-            stats, duration, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            stats, duration, _ = adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert mock_rest.call_count == 1
         assert mock_rest.call_args.args[:2] == ("lineitem", data_file)
@@ -272,7 +276,7 @@ class TestLoadDataBranches:
         mock_benchmark.csv_normalize_booleans = True
 
         with patch.object(adapter, "_load_table_via_rest_api", return_value=1) as mock_rest:
-            adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert mock_rest.call_args.args[2].normalize_booleans is False
 
@@ -290,7 +294,7 @@ class TestLoadDataBranches:
             patch.object(adapter, "_ilp_table_row_count", return_value=0),
             patch.object(adapter, "_await_ilp_row_count"),
         ):
-            adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert mock_ilp.call_args.args[2].normalize_booleans is True
 
@@ -301,7 +305,7 @@ class TestLoadDataBranches:
         adapter = QuestDBAdapter(loading_method="rest")
         adapter.CONNECTION_KEEPALIVE_SECONDS = 0.01
         mock_benchmark = self._make_benchmark({"lineitem": str(data_file)})
-        connection = Mock()
+        connection = _empty_catalog_connection()
         pinged = threading.Event()
         connection.execute.side_effect = lambda sql: pinged.set() or Mock()
 
@@ -352,7 +356,7 @@ class TestLoadDataBranches:
             patch.object(adapter, "_ilp_table_row_count", return_value=0),
             patch.object(adapter, "_await_ilp_row_count"),
         ):
-            stats, duration, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            stats, duration, _ = adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert mock_ilp.call_count == 1
         assert mock_ilp.call_args.args[:2] == ("lineitem", data_file)
@@ -375,7 +379,7 @@ class TestLoadDataBranches:
             patch.object(adapter, "_ilp_table_row_count", return_value=5),
             patch.object(adapter, "_await_ilp_row_count") as mock_await,
         ):
-            stats, _, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            stats, _, _ = adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert mock_open.call_count == 1
         assert [call.args[3] for call in mock_ilp.call_args_list] == [shared] * 3
@@ -397,7 +401,7 @@ class TestLoadDataBranches:
             patch("benchbox.platforms.questdb._ILP_VERIFY_TIMEOUT_SECONDS", 0.0),
             pytest.raises(RuntimeError, match="lost rows: sent 10, table holds 7"),
         ):
-            adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
     def test_load_data_ilp_send_failure_is_not_swallowed(self, questdb_stubs, tmp_path):
         data_file = tmp_path / "partsupp.tbl"
@@ -413,7 +417,7 @@ class TestLoadDataBranches:
             patch.object(adapter, "_ilp_table_row_count", return_value=0),
             pytest.raises(RuntimeError, match="partsupp: broken pipe"),
         ):
-            adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         sock.close.assert_called_once()
 
@@ -441,7 +445,7 @@ class TestLoadDataBranches:
             patch.object(adapter, "_await_ilp_row_count"),
             pytest.raises(RuntimeError, match="1 table.*lineitem: rejected"),
         ):
-            adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert loaded == ["region"]
 
@@ -510,7 +514,7 @@ class TestLoadDataBranches:
                 RuntimeError, match=r"QuestDB REST load failed for 1 table\(s\): lineitem: chunk lineitem.csv: HTTP 500"
             ),
         ):
-            adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
 
 class TestPopulateTransactionalStagingTables:
@@ -1318,7 +1322,7 @@ class TestLoadDataMultiChunk:
         mock_benchmark.tables = {"lineitem": [str(chunk_a), str(chunk_b)]}
 
         with patch.object(adapter, "_load_table_via_rest_api", side_effect=[30, 70]) as mock_rest:
-            stats, _, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            stats, _, _ = adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert mock_rest.call_count == 2
         assert stats["lineitem"] == 100
@@ -1339,7 +1343,7 @@ class TestLoadDataMultiChunk:
             patch.object(adapter, "_ilp_table_row_count", return_value=0),
             patch.object(adapter, "_await_ilp_row_count"),
         ):
-            stats, _, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            stats, _, _ = adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert mock_ilp.call_count == 2
         assert stats["orders"] == 12
@@ -1362,7 +1366,7 @@ class TestLoadDataMultiChunk:
             ),
             pytest.raises(RuntimeError, match=r"lineitem: chunk lineitem_1.csv: HTTP 500"),
         ):
-            adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
     def test_a_failing_chunk_skips_the_rest_of_its_table_but_not_other_tables(self, questdb_stubs, tmp_path):
         files = {name: tmp_path / f"{name}.csv" for name in ("lineitem_0", "lineitem_1", "orders_0")}
@@ -1386,7 +1390,7 @@ class TestLoadDataMultiChunk:
                 RuntimeError, match=r"QuestDB REST load failed for 1 table\(s\): lineitem: chunk lineitem_0.csv"
             ),
         ):
-            adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert [call.args[0] for call in mock_rest.call_args_list] == ["lineitem", "orders"]
 
@@ -1399,7 +1403,7 @@ class TestLoadDataMultiChunk:
         mock_benchmark.tables = {"region": str(data_file)}
 
         with patch.object(adapter, "_load_table_via_rest_api", return_value=5):
-            stats, _, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
+            stats, _, _ = adapter.load_data(mock_benchmark, _empty_catalog_connection(), tmp_path)
 
         assert stats["region"] == 5
 
