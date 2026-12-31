@@ -63439,13 +63439,18 @@
       "title": "Share the DuckDB-dialect ownership checks between DuckDB, GizmoSQL, Hardcharger and MotherDuck"
     },
     "share-path-and-plan-helpers-20261229": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-01T23:01:11Z",
+        "generation": "322cedb6dab74386813052fbf6427848",
+        "renewals": 0,
+        "worker": "share-helpers-20261231"
+      },
       "needs": [
         "release-v0-6-1-decision-20261220",
         "public-plan-diagnostic-migration-parity-20261228"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Share the duplicated path-safety, file-suffix and public-plan checks"
     },
     "share-tpch-datagen-with-primitives": {
