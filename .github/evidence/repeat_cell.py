@@ -27,9 +27,9 @@ def query_times(node: object, found: dict[str, list[float]]) -> None:
             query_times(value, found)
 
 
-def main(label: str, benchmark: str, scale: float) -> int:
+def main(label: str, benchmark: str, scale: float, platform: str = "dask-df") -> int:
     result = run_cell(
-        platform="dask-df",
+        platform=platform,
         benchmark=benchmark,
         scale=scale,
         timeout_s=2400,
@@ -42,6 +42,7 @@ def main(label: str, benchmark: str, scale: float) -> int:
         f"REPEAT {label} {benchmark}@{scale:g} status={result.status} seconds={result.elapsed_s:.0f} cpu={cpu_model()}",
         flush=True,
     )
+    print(f"DETAIL {result}", flush=True)
     if result.result_path:
         found: dict[str, list[float]] = defaultdict(list)
         query_times(json.loads(Path(result.result_path).read_text(encoding="utf-8")), found)
@@ -51,4 +52,4 @@ def main(label: str, benchmark: str, scale: float) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1], sys.argv[2], float(sys.argv[3])))
+    sys.exit(main(sys.argv[1], sys.argv[2], float(sys.argv[3]), *sys.argv[4:]))
