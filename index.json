@@ -54251,7 +54251,9 @@
     },
     "plan-guide-nested-engines-outdated-20261230": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "plan-evidence-table-missing-live-checks-20261231"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Update the query plan guide for Citus and embedded DuckDB plans"

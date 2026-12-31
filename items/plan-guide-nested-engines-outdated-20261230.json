@@ -4,6 +4,7 @@
     "The page lists the known plan-comparison limits of the release it documents.",
     "The site pull request is merged to next."
   ],
+  "context": "Order: merge to next before the site release pull request for 0.6.1 if possible. That pull request publishes the guide, and next still has the outdated row (checked 2026-12-31). The limits to list are on plan-evidence-table-missing-live-checks-20261231.",
   "description": "The guide on the benchbox-site next branch says the PostgreSQL parser does not read Citus worker plans or embedded DuckDB plans, and lists pg-duckdb, pg-mooncake, Citus, ParadeDB and TimescaleDB as unverified. #5553 changed that, and local checks on 2026-12-29 covered all five. The page is not live yet.\n\nWhere: docs/features/query-plan-analysis.md, line 103, in BenchBox-dev/benchbox-site. Use tests/fixtures/query_plans/PROVENANCE.md as the source.\n\nLimits: change by pull request, no manual deployment, and leave the published blog post unchanged. MotherDuck stays unverified.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/pull/562"
@@ -16,6 +17,14 @@
       "op": "create",
       "op_id": "f87b8cdea5d24127b37062c6c78fd99b",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-31T01:19:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bc6298ec6d254ace913f0edede31b87a",
+      "session_id": "95a95330ca76418193d0482036f67812"
     }
   ]
 }
