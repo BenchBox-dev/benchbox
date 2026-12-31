@@ -249,88 +249,74 @@ class FormatConverter:
         column_types: dict[str, str] | None = None,
         null_marker: str | None = "",
         has_header: bool = False,
-        raise_errors: bool = False,
         money_as_float: bool = False,
     ) -> tuple[ConversionStatus, int]:
-        try:
-            import pyarrow.csv as pv
-        except ImportError as e:
-            logger.error(f"PyArrow not installed: {e}")
-            if raise_errors:
-                raise
-            return ConversionStatus.FAILED, 0
+        import pyarrow.csv as pv
 
-        try:
-            format_type = detect_data_format(source_path)
-            is_tbl_file = format_type == "tbl"
-            has_trailing = (
-                is_tbl_file and bool(column_names) and has_trailing_delimiter(source_path, delimiter, column_names)
-            )
+        format_type = detect_data_format(source_path)
+        is_tbl_file = format_type == "tbl"
+        has_trailing = (
+            is_tbl_file and bool(column_names) and has_trailing_delimiter(source_path, delimiter, column_names)
+        )
 
-            actual_column_names = column_names
+        actual_column_names = column_names
+        if is_tbl_file and column_names and has_trailing:
+            actual_column_names = column_names + [TRAILING_DUMMY_COLUMN]
+
+        read_options = pv.ReadOptions(
+            column_names=actual_column_names if actual_column_names else None,
+            skip_rows=1 if (has_header and actual_column_names) else 0,
+        )
+        parse_options = pv.ParseOptions(delimiter=delimiter)
+        arrow_column_types = FormatConverter._resolve_arrow_types(column_types)
+
+        from benchbox.core.dataframe.csv_dialect import dialect_preserves_empty_strings
+
+        convert_options = pv.ConvertOptions(
+            auto_dict_encode=True,
+            null_values=[""] if not null_marker else ["", null_marker],
+            strings_can_be_null=not dialect_preserves_empty_strings(null_marker),
+            column_types=arrow_column_types,
+        )
+
+        float_array_columns = [
+            name for name, arrow_type in (column_types or {}).items() if arrow_type == FLOAT_ARRAY_ARROW_TYPE
+        ]
+        float_array_widths: dict[str, int] = {}
+
+        def finalize(table: Any) -> Any:
             if is_tbl_file and column_names and has_trailing:
-                actual_column_names = column_names + [TRAILING_DUMMY_COLUMN]
+                table = table.select(column_names)
+            table = convert_float_array_columns(table, float_array_columns, float_array_widths)
+            if null_marker and dialect_preserves_empty_strings(null_marker):
+                table = FormatConverter._null_marker_strings_to_null(table, null_marker)
+            if money_as_float:
+                table = FormatConverter._decimals_to_nearest_float(table)
+            return FormatConverter._coerce_time_columns_to_string(table)
 
-            read_options = pv.ReadOptions(
-                column_names=actual_column_names if actual_column_names else None,
-                skip_rows=1 if (has_header and actual_column_names) else 0,
+        if write_config:
+            if write_config.compression != "zstd":
+                compression = write_config.compression
+
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        logger.debug(f"Reading {source_path}")
+
+        if write_config and write_config.sort_by:
+            table = FormatConverter._read_csv_source(source_path, read_options, parse_options, convert_options, pv)
+            row_count = FormatConverter._write_with_layout(finalize(table), target_path, write_config, compression)
+        else:
+            row_count = FormatConverter._stream_csv_to_parquet(
+                source_path,
+                target_path,
+                (read_options, parse_options, convert_options),
+                finalize,
+                compression,
+                write_config,
             )
-            parse_options = pv.ParseOptions(delimiter=delimiter)
-            arrow_column_types = FormatConverter._resolve_arrow_types(column_types)
 
-            from benchbox.core.dataframe.csv_dialect import dialect_preserves_empty_strings
+        logger.info(f"Converted {source_path.name} → {target_path.name}: {row_count:,} rows")
 
-            convert_options = pv.ConvertOptions(
-                auto_dict_encode=True,
-                null_values=[""] if not null_marker else ["", null_marker],
-                strings_can_be_null=not dialect_preserves_empty_strings(null_marker),
-                column_types=arrow_column_types,
-            )
-
-            float_array_columns = [
-                name for name, arrow_type in (column_types or {}).items() if arrow_type == FLOAT_ARRAY_ARROW_TYPE
-            ]
-            float_array_widths: dict[str, int] = {}
-
-            def finalize(table: Any) -> Any:
-                if is_tbl_file and column_names and has_trailing:
-                    table = table.select(column_names)
-                table = convert_float_array_columns(table, float_array_columns, float_array_widths)
-                if null_marker and dialect_preserves_empty_strings(null_marker):
-                    table = FormatConverter._null_marker_strings_to_null(table, null_marker)
-                if money_as_float:
-                    table = FormatConverter._decimals_to_nearest_float(table)
-                return FormatConverter._coerce_time_columns_to_string(table)
-
-            if write_config:
-                if write_config.compression != "zstd":
-                    compression = write_config.compression
-
-            target_path.parent.mkdir(parents=True, exist_ok=True)
-            logger.debug(f"Reading {source_path}")
-
-            if write_config and write_config.sort_by:
-                table = FormatConverter._read_csv_source(source_path, read_options, parse_options, convert_options, pv)
-                row_count = FormatConverter._write_with_layout(finalize(table), target_path, write_config, compression)
-            else:
-                row_count = FormatConverter._stream_csv_to_parquet(
-                    source_path,
-                    target_path,
-                    (read_options, parse_options, convert_options),
-                    finalize,
-                    compression,
-                    write_config,
-                )
-
-            logger.info(f"Converted {source_path.name} → {target_path.name}: {row_count:,} rows")
-
-            return ConversionStatus.SUCCESS, row_count
-
-        except Exception as e:
-            logger.error(f"Conversion failed for {source_path}: {e}")
-            if raise_errors:
-                raise
-            return ConversionStatus.FAILED, 0
+        return ConversionStatus.SUCCESS, row_count
 
     @staticmethod
     def rewrite_parquet(
@@ -1114,7 +1100,6 @@ class DataFrameDataLoader:
                         null_marker=dialect.null_marker,
                         has_header=(file_headers or {}).get(source_entry.name, dialect.has_header)
                         and format_type == "csv",
-                        raise_errors=True,
                         money_as_float=self.platform in FLOAT_MONEY_PLATFORMS,
                     )
                 except WriteLayoutError:
