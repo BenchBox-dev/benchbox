@@ -27129,6 +27129,15 @@
       "status": "done",
       "title": "Introduce adapter capability protocols behind the PlatformAdapter facade"
     },
+    "adapter-ownership-centralization-and-n-plus-one-20261231": {
+      "claim": null,
+      "needs": [
+        "direct-loads-add-rows-to-user-tables-20261228"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Eliminate N+1 schema/load catalog round-trips and centralize adapter ownership boilerplate after #5583"
+    },
     "adapter-run-context-and-reuse-contract": {
       "claim": null,
       "needs": [
