@@ -75895,7 +75895,7 @@
       "needs": [],
       "priority": "medium-high",
       "status": "open",
-      "title": "Keep object_type_check_error on view-only schemas and fix #5594 plan signature and Spark scan regex gaps"
+      "title": "Keep object_type_check_error on view-only schemas when relation_kinds() fails (#5601)"
     },
     "validator-override-required-output-when-satisfied": {
       "claim": null,
