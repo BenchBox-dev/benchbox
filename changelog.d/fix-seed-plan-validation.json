@@ -1,4 +1,0 @@
-{
-  "schema": 1,
-  "internal": "Seed corpus intake, staging and corpus CI apply stricter checks to plans and companions, and the Explorer shows a redacted engine version as unavailable; no change to BenchBox behaviour."
-}
