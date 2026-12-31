@@ -54221,6 +54221,13 @@
       "status": "done",
       "title": "Stop reporting different query plans as identical"
     },
+    "plan-evidence-table-missing-live-checks-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Add the December 2026 live engine checks to the query plan evidence table"
+    },
     "plan-fields-missing-for-unpublished-engines-20261224": {
       "claim": null,
       "needs": [

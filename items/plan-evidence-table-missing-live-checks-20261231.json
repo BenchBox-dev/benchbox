@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The ParadeDB and TimescaleDB row no longer says there is no live verification, and each engine above shows its version, date and result.",
+    "The details that engines do not print are listed, separate from parser gaps.",
+    "No engine is described as live verified beyond the checks listed here."
+  ],
+  "context": "The same limits were sent to the 0.6.1 release session for the release notes. Code: #5571, #5586, #5594.",
+  "description": "## Problem\ntests/fixtures/query_plans/PROVENANCE.md does not show the live checks run on 29 and 30 December 2026. It still says ParadeDB and TimescaleDB have \"No current live adapter verification\". The public guide uses this file as its source.\n\n## Results to record\nEach engine ran 12 kinds of query change plus an unchanged repeat. No repeat was unstable in the final runs.\n- All 12 detected: PostgreSQL 18.6, TimescaleDB and ParadeDB on PostgreSQL 18.6, pg_mooncake on PostgreSQL 18.0, Trino 484, Presto 0.297, DataFusion 55.0.0, PySpark 4.2.0 (ordinary, cached and v2 scans), LakeSail, Databend 1.2.925, and chDB on external Parquet.\n- CedarDB: 11 of 12. A changed column inside UNION ALL is missed by our parser.\n- SQLite: 4 step changes, all detected.\n\n## Details the engine does not print\n- DuckDB: named calculations, and which external file a scan reads.\n- ClickHouse server 26.8.46.6: a null-safe join looks the same as an ordinary join. Constant output values are not printed.\n- Polars DataFrame: the columns of unique(), and null-safe joins.\n- QuestDB 10.4.0: output columns, including inside joins and set operations.\n\n## Limits\n- These were one-off local checks of small tables on one Mac, not a benchmark run or a CI job. Say so in the table. The raw output was not kept, so rerun an engine rather than add detail that is not listed here.\n- No hosted engine was checked. Databricks shares the Spark parser and stays unverified.",
+  "links": [
+    "tests/fixtures/query_plans/PROVENANCE.md",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5594"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-31T01:19:31Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "695a03d7fa0145bdbb483591500705de",
+      "session_id": "95a95330ca76418193d0482036f67812"
+    }
+  ]
+}
