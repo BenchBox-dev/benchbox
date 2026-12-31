@@ -34,6 +34,7 @@ from benchbox.core.contracts import (
     as_sql_benchmark_executor,
     as_statistics_phase_runner,
 )
+from benchbox.core.data_organization.dataset_format import dataset_table_format
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
 from benchbox.core.library_synthetic import holds_synthetic_fallback, settle_source_binding
 from benchbox.core.loaded_tables import require_loaded_tables
@@ -105,7 +106,6 @@ from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, gene
 from benchbox.utils.native_datagen import (
     DELIMITED_FORMATS,
     bind_requested_output,
-    dataset_table_format,
     recorded_parquet_output,
     validate_generation_layout,
 )

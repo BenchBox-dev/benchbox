@@ -61,7 +61,6 @@ from benchbox.utils.organized_publication import (
     staged_output,
 )
 from benchbox.utils.part_publication import require_writable_dataset
-from benchbox.utils.path_utils import DATASET_LAYOUT_SUFFIX
 
 if TYPE_CHECKING:
     pass
@@ -1737,36 +1736,11 @@ def requested_open_table_format(benchmark: Any) -> str | None:
     return next((name for name in formats if name in OPEN_TABLE_FORMATS), None)
 
 
-def _requested_layouts(benchmark: Any) -> Iterator[Any]:
+def requested_layouts(benchmark: Any) -> Iterator[Any]:
     for target in (benchmark, _instance_component(benchmark, "_impl")):
         yield from native_organization_configs(target)
     environment = os.getenv(DATA_ORGANIZATION_ENV)
     yield json.loads(environment) if environment else None
-
-
-def dataset_table_format(benchmark: Any, options: Mapping[str, Any]) -> str | None:
-    named = str(options.get("table_format") or "").strip().lower()
-    from benchbox.core.data_organization.config import DataOrganizationConfig
-
-    for config in _requested_layouts(benchmark):
-        if isinstance(config, Mapping):
-            config = DataOrganizationConfig.from_dict(dict(config))
-        if not isinstance(config, DataOrganizationConfig) or config.output_format == "text":
-            continue
-        if any(
-            (
-                config.sort_columns,
-                config.partition_by,
-                config.cluster_by,
-                config.table_configs,
-                config.table_partition_configs,
-                config.table_cluster_configs,
-            )
-        ):
-            return f"{named or config.output_format}{DATASET_LAYOUT_SUFFIX}"
-        if not named and config.output_format in OPEN_TABLE_FORMATS:
-            return config.output_format
-    return named or None
 
 
 def bind_requested_output(benchmark: Any, name: str, options: Mapping[str, Any], scale_factor: float) -> None:
