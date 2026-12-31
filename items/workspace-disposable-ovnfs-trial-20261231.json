@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Pre-register workload, steady-state versus cold costs, limits and stopping rules with owner. Suggest >=2 min saved per representative task or >=10 GiB at actual peak, <=10% median Git/test regression and zero integrity failures. Suggestions only. Stop if baseline cannot support the threshold.",
+    "Use approved heavy lock, capacity floor and watchdog. Checksum a pinned executable outside PATH and configured discovery. Use disposable same-revision clones, separate mount, daemon and backing store, no source remotes integration, inherited secrets or production writes. Verify no OMP discovery, changes to unrelated harnesses, Git config or hooks. No broad cleanup, expiry or guard bypass.",
+    "Counterbalance at least five paired trials with equivalent preconditions and observed concurrency. Split wrapper vs raw Git, environment setup and native vs mounted uv clone fallback. Compare search, 1/10/100 edits, status/diff, isolated Git operations, lint/types, focused tests and disposable database integrity under OMP and an independent harness. Report failed and interrupted runs, latency, daemon memory and peak/private disk, background trash drain and snapshot effects; no p95 from five runs.",
+    "Exercise normal exit, command failure, interruption, abandoned checkout, bounded daemon restart and independent Git export/restore of committed and unpublished fixtures. Confirm no hangs, orphan mounts, source mutations or lost state. Stop on corruption or insufficient headroom; clean only trial resources.",
+    "Publish a no-go or disposable-test-only recommendation. Private Git directories do not satisfy linked-worktree controls. Any implementation use needs separate owner approval and new proof of identity, hooks, preflight, ownership, publication, recovery and fallback. No backend abstraction in this trial."
+  ],
+  "description": "Trial only if worktree-cost-and-retirement-baseline-20261231 and worktree-closeout-disposition-20261231 show material remaining source checkout cost. First rule out smaller fixes: defer unnecessary creation and environment setup, isolate wrapper costs and measure retirement separately. Sparse checkout only if materialization dominates and discovery/verification remain complete. No migration prerequisite or global install; Git and Make remain standard. The owner stopped at the previous cleanup preview. This task does not authorize resuming the earlier benchmark.",
+  "links": [
+    "https://github.com/stencil-hq/ovnfs/tree/v0.13.7/docs",
+    "scripts/agent_write_preflight.sh",
+    "docs/agent/heavy-work.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T20:10:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "59965e7dd8d4400e8b9aa337ddb7abef",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

@@ -77439,6 +77439,16 @@
       "status": "done",
       "title": "No guard prevents a job-level 'if' from referencing the matrix context (startup failure)"
     },
+    "workspace-disposable-ovnfs-trial-20261231": {
+      "claim": null,
+      "needs": [
+        "worktree-cost-and-retirement-baseline-20261231",
+        "worktree-closeout-disposition-20261231"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Conditional disposable ovnfs trial against native Git with two independent harnesses"
+    },
     "worktree-and-primary-clone-guard-residual-gaps-20261118": {
       "claim": null,
       "needs": [],
