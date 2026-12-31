@@ -513,12 +513,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return df
 
     def read_parquet(self, path: Path) -> DaskDF:
-        variant = os.environ["FLOAT_PROOF_VARIANT"]
-        backend = {"dtype_backend": "pyarrow"} if variant == "arrow" else {}
-        df = dd.read_parquet(_dask_path(path), dataset={"partitioning": None}, **backend)
-        money = [name for name in df.columns if "decimal" in str(df.dtypes[name])]
-        df = decimals_to_float(df)
-        return df.assign(**{name: df[name].astype("float64") for name in money}) if variant == "numpy" else df
+        return decimals_to_float(dd.read_parquet(_dask_path(path), dataset={"partitioning": None}))
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)
