@@ -7,6 +7,7 @@ services:
     build:
       context: ../..
       dockerfile: docker/velox/Dockerfile
+      target: server
       args:
         GLUTEN_VERSION: ${GLUTEN_VERSION:-1.8.0}
     command: ["connect"]
@@ -31,11 +32,12 @@ services:
 
   velox-runner:
     profiles: [runner]
-    image: benchbox-velox:${VELOX_IMAGE_TAG:-dev}
+    image: benchbox-velox-runner:${VELOX_IMAGE_TAG:-dev}
     platform: ${VELOX_DOCKER_PLATFORM:-linux/amd64}
     build:
       context: ../..
       dockerfile: docker/velox/Dockerfile
+      target: runner
       args:
         GLUTEN_VERSION: ${GLUTEN_VERSION:-1.8.0}
     command: ["run", "--benchmark", "tpch", "--scale", "0.01"]

@@ -2,7 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from importlib import metadata
 from pathlib import Path
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
+from benchbox.core.loaded_data import sql_money_type
 from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.status import (
@@ -112,6 +113,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._source_staging_dir: Optional[Path] = None
         self._staging_manifest: dict[str, Any] | None = None
         self._table_statistics: dict[str, int] = {}
+        self._money_type: Optional[str] = None
         self._initialization: Optional[PhaseRecord] = None
         self._measured_phases: (
             tuple[PhaseRecord, tuple[PhaseRecord, PhaseRecord, PhaseRecord], VisibilityRunner] | None
@@ -170,6 +172,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._measured_phases = None
         self._power_evidence = None
         self._table_statistics = {}
+        self._money_type = None
         self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
         self._prepare_input_layout()
         self._initialization = run_initialization(connection, runtime=runtime)
@@ -187,6 +190,33 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     ) -> None:
         self._measured_phases = (initialization, phases, visibility)
 
+    def measured_money_type(self) -> Optional[str]:
+        return self._money_type
+
+    def _sql_warehouse_money_type(self, adapter: Any, runtime: TPCDIRuntime, connection: Any) -> str:
+        def column_types(connection: Any, table: str) -> Iterable[tuple[str, str]]:
+            stored = adapter.resolve_physical_table(table, connection)
+            return adapter.loaded_column_types(connection, stored) or [
+                (row[0], row[1]) for row in runtime.hooks.execute(connection, f"DESCRIBE {table}").fetchall()
+            ]
+
+        return sql_money_type(
+            self, "tpcdi", connection, tuple(TABLES), column_types, adapter.declared_decimal_money_type
+        )
+
+    def _delta_warehouse_money_type(self) -> str:
+        from deltalake import DeltaTable
+
+        from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWarehouse
+        from benchbox.core.tpcdi.dataframe.power import DELTA_DIRECTORY
+
+        warehouse = DeltaWarehouse(Path(self.config.warehouse_dir) / DELTA_DIRECTORY)
+
+        def column_types(_connection: Any, table: str) -> Iterable[tuple[str, str]]:
+            return [(field.name, str(field.type.type)) for field in DeltaTable(warehouse.path(table)).schema().fields]
+
+        return sql_money_type(self, "tpcdi", None, DELTA_TABLES, column_types)
+
     def complete_power_test(self, adapter: Any, connection: Any) -> Optional[tuple[str, str, int]]:
         runtime = tpcdi_runtime(adapter)
         return self.finish_power_test(
@@ -196,6 +226,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             audit_engine=TPCDI_AUDIT_ROLE_SUT,
             row_count=lambda name: int(adapter.get_table_row_count(connection, name)),
             tables=tuple(TABLES),
+            read_money_type=lambda: self._sql_warehouse_money_type(adapter, runtime, connection),
         )
 
     def finish_power_test(
@@ -207,6 +238,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         audit_engine: str,
         row_count: Callable[[str], int],
         tables: tuple[str, ...],
+        read_money_type: Optional[Callable[[], str]] = None,
     ) -> Optional[tuple[str, str, int]]:
         if self._measured_phases is None:
             return None
@@ -237,6 +269,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         if not unchanged:
             validity = replace(validity, reasons=(*validity.reasons, "TPC-DI source staging changed after loading"))
         self._table_statistics = {name: row_count(name) for name in tables}
+        self._money_type = (read_money_type or self._delta_warehouse_money_type)()
         self.record_power_phases(
             initialization, phases, outcome, validity, staging_unchanged=unchanged, audit_engine=audit_engine
         )
@@ -406,6 +439,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._measured_phases = None
         self._power_evidence = None
         self._table_statistics = {}
+        self._money_type = None
         self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
         self._prepare_input_layout()
         return self._staging_manifest

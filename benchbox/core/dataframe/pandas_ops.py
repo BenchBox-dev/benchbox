@@ -54,6 +54,29 @@ def materialize(*values: Any) -> Any:
     return resolved if len(resolved) > 1 else resolved[0]
 
 
+def materialize_result(result: Any) -> Any:
+    import dask
+    import pandas as pd
+    from dask.base import is_dask_collection
+
+    if isinstance(result, pd.Series):
+        (values,) = dask.compute(result.tolist())
+        return pd.Series(values, index=result.index, name=result.name) if result.dtype == object else result
+    if not isinstance(result, pd.DataFrame):
+        return dask.compute(result)[0]
+    lazy = {
+        position: result.iloc[:, position].tolist()
+        for position, dtype in enumerate(result.dtypes)
+        if dtype == object and any(map(is_dask_collection, result.iloc[:, position]))
+    }
+    if not lazy:
+        return result
+    result = result.copy(deep=False)
+    for position, values in dask.compute(lazy)[0].items():
+        result.isetitem(position, values)
+    return result
+
+
 def to_datetime(series: Any) -> Any:
     if is_lazy_frame(series):
         import dask.dataframe as dd
@@ -187,6 +210,14 @@ def to_units(values: Any) -> Any:
     return (values * 10**values.dtype.pyarrow_dtype.scale).astype("int64[pyarrow]")
 
 
+def from_units(units: Any, dtype: Any) -> Any:
+    import pandas as pd
+    import pyarrow as pa
+
+    wide = units.astype(pd.ArrowDtype(pa.decimal256(19, 0)))
+    return (wide * Decimal(1).scaleb(-dtype.pyarrow_dtype.scale)).astype(dtype)
+
+
 def _accumulate(values: Any, keys: Any, how: str) -> Any:
     if keys is None:
         return getattr(values, how)()
@@ -196,12 +227,8 @@ def _accumulate(values: Any, keys: Any, how: str) -> Any:
 def _exact_accumulate(values: Any, keys: Any, how: str) -> Any:
     if not is_decimal(values):
         return _accumulate(values, keys, how)
-    import pandas as pd
-    import pyarrow as pa
-
-    scale = values.dtype.pyarrow_dtype.scale
-    totals = _accumulate(to_units(values.fillna(Decimal(0))), keys, how).astype(pd.ArrowDtype(pa.decimal256(19, 0)))
-    return (totals * Decimal(1).scaleb(-scale)).astype(values.dtype).where(values.notna())
+    totals = _accumulate(to_units(values.fillna(Decimal(0))), keys, how)
+    return from_units(totals, values.dtype).where(values.notna())
 
 
 def running_total(values: Any, keys: Any = None) -> Any:

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS Q50 and Q83 on pandas and Dask DataFrames now treat missing values as SQL does. Version 0.6.0 could return wrong values for both.",
+      "details": [
+        "Q50 matched a sale without a customer to a return without a customer, so some counts were too high.",
+        "Q83 reported 0 instead of no value for an item whose return quantities were all missing. Its share and average columns were wrong too.",
+        "The number of rows was right, so a row-count check did not show either fault."
+      ],
+      "platforms": ["pandas-df", "dask-df"]
+    }
+  ]
+}

@@ -5,7 +5,9 @@ import glob
 import json
 import sys
 
+from benchbox.core.execution_variant import EXACT_MONEY
 from benchbox.core.results import corpus_rule
+from benchbox.core.results.execution_variant import money_state
 
 
 def audited_result(output_dir: str) -> tuple[dict, dict]:
@@ -17,6 +19,7 @@ def audited_result(output_dir: str) -> tuple[dict, dict]:
     assert audit["tests_ok"] == audit["tests_total"] and not audit["excluded"] and not audit["failed"], (path, audit)
     assert block["validity"]["valid"] is True, (path, block["validity"])
     assert not corpus_rule.tpcdi_native_scan_problems(data), (path, data["platform"].get("execution_engine"))
+    assert money_state(data) == EXACT_MONEY, (path, data["config"].get("money_type"))
     return data, block
 
 
