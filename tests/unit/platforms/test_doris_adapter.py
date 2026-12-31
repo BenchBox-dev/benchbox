@@ -1985,6 +1985,12 @@ CREATE TABLE vectors (
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [("DimCustomer",)]
 
+        def reject_unknown_name(sql: str) -> None:
+            if "`dimcustomer`" in sql:
+                raise LookupError("Unknown table 'dimcustomer'")
+
+        mock_cursor.execute.side_effect = reject_unknown_name
+
         status, details = adapter._validate_data_integrity(
             None,
             mock_connection,
