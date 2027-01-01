@@ -68465,6 +68465,13 @@
       "status": "done",
       "title": "Enforce Delta/Iceberg table-format integration coverage in CI"
     },
+    "table-format-partition-columns-every-table-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Apply --table-format partition columns only to tables that have them"
+    },
     "table-mode-external": {
       "claim": null,
       "needs": [],
