@@ -12,7 +12,6 @@ from benchbox.core.runner.runner import _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_manifest import read_source_manifest
 from benchbox.utils.datagen_version import PARQUET_WRITER
-from benchbox.utils.format_converters import base as format_base
 from benchbox.utils.format_converters.base import ConversionOptions
 from benchbox.utils.format_converters.parquet_converter import ParquetConverter
 from benchbox.utils.native_datagen import PARQUET_WRITER_METADATA_KEY
@@ -50,7 +49,7 @@ def local_tlc(tmp_path, monkeypatch):
 
 
 def test_row_groups_span_months(tmp_path, local_tlc, monkeypatch):
-    monkeypatch.setattr(format_base, "DEFAULT_ROW_GROUP_SIZE", 4)
+    monkeypatch.setattr(module, "PARQUET_ROW_GROUP_ROWS", 4)
     monkeypatch.setattr(module, "PARQUET_SLICE_ROWS", 2)
     downloader = module.NYCTaxiDataDownloader(months=[1, 2, 3], output_dir=tmp_path / "out", scale_factor=100.0)
     downloader.parquet_codec = "zstd"
@@ -133,6 +132,21 @@ def test_second_parquet_run_reuses_the_download(tmp_path, local_tlc, compress_da
     assert manifest["parquet_compression"] == "zstd"
     assert manifest["parquet_data_generation_identity_hash"]
     assert run() == (False, True)
+
+
+def test_money_is_stored_as_integers(tmp_path, local_tlc):
+    downloader = module.NYCTaxiDataDownloader(months=[1], output_dir=tmp_path / "out", scale_factor=100.0)
+    downloader.parquet_codec = "zstd"
+
+    schema = pq.read_metadata(downloader.download()["trips"]).schema
+    decimals = [
+        column.physical_type
+        for column in (schema.column(index) for index in range(len(schema)))
+        if column.logical_type.type == "DECIMAL"
+    ]
+
+    assert decimals
+    assert set(decimals) <= {"INT32", "INT64"}
 
 
 def test_parquet_from_another_writer_is_not_reusable(tmp_path, local_tlc):
