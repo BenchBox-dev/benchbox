@@ -168,7 +168,7 @@ def test_no_shard_starts_unless_the_release_gate_images_build():
         assert "needs.images.result == 'success'" in jobs[stage]["if"]
     steps = _jobs(WORKFLOWS / "uat-images.yml")["build"]["steps"]
     prepare = next(i for i, step in enumerate(steps) if step.get("uses") == "./.github/actions/release-uat-env")
-    build = next(i for i, step in enumerate(steps) if "tests.uat.early_checks images" in step.get("run", ""))
+    build = next(i for i, step in enumerate(steps) if "tests.uat._cli build-images" in step.get("run", ""))
     assert prepare < build
 
 

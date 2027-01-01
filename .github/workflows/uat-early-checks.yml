@@ -101,7 +101,8 @@ jobs:
         env:
           BENCHBOX_HEAVY_MEMORY_BUDGET_GIB: '13'
           PLATFORM: ${{ matrix.platform }}
-        run: .venv/bin/python -m tests.uat.early_checks dataframes --platform "$PLATFORM"
+          UV_NO_SYNC: '1'
+        run: uv run --no-sync -- python -m tests.uat.early_checks --platform "$PLATFORM"
 
       - name: Upload the cell logs
         if: always()

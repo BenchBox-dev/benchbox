@@ -95,15 +95,9 @@ def run_dataframes(platform: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run the checks that precede a full release UAT run.")
-    checks = parser.add_subparsers(dest="check", required=True)
-    checks.add_parser("images", help="Build every image the release gate builds from a Dockerfile")
-    dataframes = checks.add_parser("dataframes", help="Run the heaviest cells of one DataFrame platform")
-    dataframes.add_argument("--platform", required=True)
-    args = parser.parse_args(argv)
-    if args.check == "images":
-        return build_images(gate_images())
-    return run_dataframes(args.platform)
+    parser = argparse.ArgumentParser(description="Run the heaviest cells of one DataFrame platform before a full run.")
+    parser.add_argument("--platform", required=True)
+    return run_dataframes(parser.parse_args(argv).platform)
 
 
 if __name__ == "__main__":
