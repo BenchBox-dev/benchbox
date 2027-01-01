@@ -9,6 +9,7 @@
     "A list of worktrees created after 2026-12-01T17:30Z outside ~/Developer/worktrees is recorded, even if empty.",
     "Distinguish directory birth from actual creation or migration; give provenance/confidence for each, including missing metadata. Only confirmed post-cutoff BenchBox creations trigger a caller or refusal choice."
   ],
+  "closing_note": "Three BenchBox worktrees were created outside the shared folder after the cut-off, all on 2 December; none was found later. The owner chose no refusal and no caller fix (decision on this item), so the refusal tests do not apply. All three are now removed: amplab-memory and verified-seed with their branches kept, and validate-submission-parity, which was detached on a commit already in develop.",
   "context": "Filed 2026-12-01. Deferred refusal recorded in the adversarial review of the worktree-relocation plan on 2026-11-28.\n\n2026-12-31: Seven BenchBox sibling worktrees were registered. Three directory birth times postdate the cutoff: amplab-memory 2026-12-02T17:28:23Z, validate-submission-parity 2026-12-02T14:39:11Z, verified-seed 2026-12-02T21:58:32Z. Verify provenance against creation metadata before attributing to a caller. Check other repositories separately; do not move any worktree. No new refusal until owner chooses.\n\nReported three sibling creations on 2 December. Verify creation versus migration before requesting a targeted caller decision. No automatic location refusal.\n\nThree surviving siblings: validate-submission-parity, amplab-memory and verified-seed. Directory birth, admin directory and first HEAD record agree on 2 Dec. The parity task is identifiable, but not the exact commands. No later surviving BenchBox example was found. Already-removed paths are unknown. Open question: Keep the existing defaults and guidance, fix a demonstrated caller, or require a path refusal with an explicit override?\n\n2027-01-01: amplab-memory was later removed with its branch kept, under decision 6 on worktree-retention-triage-20261231. Two of the three confirmed siblings remain: validate-submission-parity and verified-seed. The open question is unchanged.",
   "decisions": [
     {
@@ -109,6 +110,15 @@
       "generation": "56b64770e6be4177b13133126d4f2141",
       "op": "take",
       "op_id": "688882c57abb401985009e054a75c1fd",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-01T22:20:32Z",
+      "client": "omp-coding-agent",
+      "generation": "56b64770e6be4177b13133126d4f2141",
+      "op": "finish",
+      "op_id": "e5cdb5ba3a8241a4a41198e1fbcf5d56",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
