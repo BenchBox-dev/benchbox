@@ -587,7 +587,7 @@ class ResultDatabase:
             )
             result_id = cursor.lastrowid or 0
 
-            for execution in _timed_query_executions(result):
+            for run_order, execution in enumerate(_timed_query_executions(result), start=1):
                 cursor.execute(
                     """
                     INSERT INTO queries (
@@ -599,7 +599,7 @@ class ResultDatabase:
                         result_id,
                         execution.query_id,
                         execution.stream_id,
-                        execution.execution_order,
+                        run_order,
                         execution.execution_time_ms,
                         execution.status,
                         execution.rows_returned,

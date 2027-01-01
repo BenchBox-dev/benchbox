@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -7,6 +8,7 @@ import pytest
 
 from benchbox.core.cost.integration import add_cost_estimation_to_results
 from benchbox.core.cost.pricing import resolve_snowflake_credit_price
+from benchbox.core.results.database import ResultDatabase
 from benchbox.core.results.platform_timing import (
     DeferredPlatformTiming,
     DeferredPlatformTimingEntry,
@@ -137,6 +139,19 @@ def test_combined_run_charges_every_execution_once_in_its_own_phase(second_power
     assert {phase["phase_name"]: phase["query_count"] for phase in summary["phase_costs"]} == dict.fromkeys(expected, 2)
     assert summary["total_cost"] == pytest.approx(sum(row["cost"] for row in rows))
     assert summary["total_cost"] == pytest.approx(sum(map(sum, expected.values())) * price)
+
+
+@pytest.mark.parametrize("second_power", [True, False], ids=["six-phases", "single-power"])
+def test_stored_queries_of_a_combined_run_keep_the_order_of_the_phases(second_power: bool, tmp_path: Path) -> None:
+    phases, rows = _combined_phases(second_power=second_power)
+    database = ResultDatabase(tmp_path / "results.db")
+
+    stored = database.get_queries(
+        database.store_result(make_benchmark_results(query_results=rows, execution_phases=phases))
+    )
+
+    assert [query.query_id for query in stored] == [row["query_id"] for row in rows]
+    assert [query.execution_order for query in stored] == list(range(1, len(rows) + 1))
 
 
 def test_maintenance_rounds_stay_apart_when_the_throughput_test_between_them_returns_no_rows() -> None:
