@@ -6,6 +6,17 @@
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "Whether 0.6.0 also loses the added row is not tested: the run was refused because the disk was nearly full. On 0.6.0 a normal run did replace an unmarked user DuckDB file at the generated path (3 of 3 runs that got that far); develop c23d58decd refused all 16 such runs.\n\n2027-01-01: the worker load-safety-20261229 has agreed to do this next and will claim it when share-duckdb-dialect-ownership-checks-20261231 closes. Build it on clickhouse-server-repeat-write-primitives-refused-20261230, which is changing RowCountValidator in platforms/base/validation.py. Since #5651 (4e522f7dbf) a database that cannot be inspected stops the run, so this notice is only for a marked database that was inspected and did not match.",
+  "decisions": [
+    {
+      "actor": "load-safety-20261229",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T21:48:32Z",
+      "session": "63af485814f1495cb5e24c20dd0f5e91",
+      "source": "Owner, answer in the decision form, 2027-01-01, about 21:47 UTC",
+      "text": "Question: a database BenchBox made holds more rows than it loaded, for example rows you added; what should a normal run do? Answer: \"Stop, name the table and change nothing; --force rebuilds\". Shown with the question: running a smaller scale against the same database also stops, and the check allows 0.5% for lineitem and 20% for many TPC-DS and SSB tables, so a few added rows there can go unnoticed."
+    }
+  ],
   "description": "When a database that carries the BenchBox marker fails validation, a normal run deletes and rebuilds it and exits 0. Any rows the user added are lost. Normal output shows only \"Table orders: expected ~15,000-15,000 rows, found 15,001\"; it never says the database was rebuilt. Seen on develop c23d58decd with benchbox run, DuckDB, TPC-H SF 0.01, for the default, load, generate+load and power phases. For after 0.6.1.",
   "sessions": [
     {
@@ -22,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "acbfe536be884e7db87d286a9cb47e7c",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T21:48:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9a6daa3c26054264bac2c56431350733",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
