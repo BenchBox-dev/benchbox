@@ -32970,6 +32970,13 @@
       "status": "done",
       "title": "Prove which Claude model a cloud hand-off session runs after the 5.6 release"
     },
+    "cloud-builder-explicit-draft-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Allow reviewed cloud pilot PRs to request draft creation explicitly"
+    },
     "cloud-builder-reports-model-20261222": {
       "claim": null,
       "needs": [],

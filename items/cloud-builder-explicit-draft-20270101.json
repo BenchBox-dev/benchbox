@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "DRAFT=1 requests draft creation with the existing publication helper and never arms. Reject ambiguous inputs with READY or evidence before pushing. Reuse leaves draft state unchanged and says so.",
+    "Preflight, trunk gate, local review and protected-branch checks remain required. Verify the normal, draft and conflicting modes in the existing test fixture. Land with ordinary CI, hosted review and merge before live smoke or cloud-authored pilot."
+  ],
+  "description": "Ordinary make pr-open selects ready on green develop, conflicting with the required unarmed draft for the disposable gateway smoke and independent Codex pilot. Extend the existing draft option in make/pr-landing.mk, without changing ordinary local behavior.",
+  "sessions": [
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T14:24:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "736649dee66feb8a2618558ca2958c1f",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    }
+  ]
+}
