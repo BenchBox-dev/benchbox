@@ -77764,6 +77764,13 @@
       "status": "done",
       "title": "Pool FORCE=1 aborts on a dirty tree and omits the discard actions it promises (worktree-release, worktree-pool-reset)"
     },
+    "worktree-release-ref-refresh-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Refresh rewritten remote release refs before proving detached integration"
+    },
     "worktree-removal-leaves-dangling-pre-commit-hook": {
       "claim": null,
       "needs": [],
