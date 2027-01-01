@@ -4,7 +4,7 @@
     "Run make cloud-verify LEVEL=tests on final tree; capture coverage map, actual durations and costs or unknown. Observe entry point, self-review and independent local verdict. Publish draft via make pr-open only, with matching receipt and no attribution.",
     "Local closer independently verifies exact reviewed head, uses remote close-out through merge, records PR and SHA. Hand genuine findings back to builder and reverify. No native Create PR shortcut."
   ],
-  "context": "2026-12-08: blocked. The owner paused the Codex work after the 403 push result and has not chosen a publication option (a, b or c in the description). Also waits on cloud-builder-review-gateway-access-20261119 for the gateway step.\n\n2026-12-14: Owner resumed pilot via CLI. New access probe owns 403 resolution. This item owns separate real cloud-built PR.",
+  "context": "2026-12-08: blocked. The owner paused the Codex work after the 403 push result and has not chosen a publication option (a, b or c in the description). Also waits on cloud-builder-review-gateway-access-20261119 for the gateway step.\n\n2026-12-14: Owner resumed pilot via CLI. New access probe owns 403 resolution. This item owns separate real cloud-built PR.\n\nLive Codex check of make pr-open on green develop selected ready, not draft. Stopped before preflight and publication. Use explicit DRAFT=1 after the prerequisite lands. Do not repeat the denied-port probe; see accepted evidence on gateway smoke.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -129,6 +129,14 @@
       "op": "decide",
       "op_id": "5e340aca52e72f4ddbee71f7ae4d9cb3",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T14:25:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "90173bbaec97874f65f7eeb050a84254",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
 }

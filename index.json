@@ -33545,12 +33545,13 @@
     "codex-cloud-builder-push-access-20261208": {
       "claim": null,
       "needs": [
+        "cloud-builder-explicit-draft-20270101",
         "cloud-codex-access-probe-20261214",
-        "oracle-gateway-cloud-builder-smoke-20261031",
-        "cloud-verify-raw-logs-unredacted-20261208",
         "cloud-gateway-status-reports-stale-marker-20261208",
-        "preflight-receipt-passes-when-killed-20261125",
-        "cloud-handoff-codex-dispatch-20261214"
+        "cloud-handoff-codex-dispatch-20261214",
+        "cloud-verify-raw-logs-unredacted-20261208",
+        "oracle-gateway-cloud-builder-smoke-20261031",
+        "preflight-receipt-passes-when-killed-20261125"
       ],
       "priority": "medium",
       "status": "open",
