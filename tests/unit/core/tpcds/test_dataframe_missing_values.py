@@ -237,3 +237,31 @@ def test_q16_reports_no_shipping_cost_when_every_cost_is_missing(adapter, tmp_pa
         actual, expected = _rows(adapter, tmp_path, "Q16", tables, sql)
 
     assert actual == expected == [(1, None, 10.0)]
+
+
+def test_q54_never_matches_an_address_and_a_store_that_both_lack_a_county(adapter, tmp_path: Path) -> None:
+    tables = {
+        "item": "SELECT 1 AS i_item_sk, 'Women' AS i_category, 'maternity' AS i_class",
+        "date_dim": "SELECT * FROM (VALUES (1, 1998, 12, 12), (2, 1999, 1, 13)) t(d_date_sk, d_year, d_moy, d_month_seq)",
+        "catalog_sales": """
+            SELECT 1 AS cs_sold_date_sk, i AS cs_bill_customer_sk, 1 AS cs_item_sk FROM range(1, 3) t(i)
+        """,
+        "web_sales": "SELECT 9 AS ws_sold_date_sk, 1 AS ws_bill_customer_sk, 1 AS ws_item_sk",
+        "customer": "SELECT i AS c_customer_sk, i AS c_current_addr_sk FROM range(1, 3) t(i)",
+        "customer_address": "SELECT * FROM (VALUES (1, 'c', 's'), (2, NULL, 's')) t(ca_address_sk, ca_county, ca_state)",
+        "store": "SELECT * FROM (VALUES (1, 'c', 's'), (2, NULL, 's')) t(s_store_sk, s_county, s_state)",
+        "store_sales": """
+            SELECT i AS ss_customer_sk, 2 AS ss_sold_date_sk, 100.0::DOUBLE AS ss_ext_sales_price FROM range(1, 3) t(i)
+        """,
+    }
+    sql = """
+        SELECT CAST(SUM(ss_ext_sales_price) / 50 AS BIGINT), COUNT(DISTINCT ca_address_sk), 100
+        FROM customer_address JOIN store ON ca_county = s_county AND ca_state = s_state
+        JOIN store_sales ON ss_customer_sk = ca_address_sk
+    """
+    parameters = {"year": 1998, "month": 12, "category": "Women", "class": "maternity"}
+
+    with parameter_overrides({54: parameters}):
+        actual, expected = _rows(adapter, tmp_path, "Q54", tables, sql)
+
+    assert actual == expected == [(2, 1, 100)]
