@@ -243,6 +243,8 @@ pr-open: override TITLE := $(value TITLE)
 pr-open: export PR_OPEN_TITLE := $(TITLE)
 pr-open: override PR_BODY_FILE := $(value PR_BODY_FILE)
 pr-open: export PR_OPEN_BODY_FILE := $(PR_BODY_FILE)
+pr-open: override DRAFT := $(value DRAFT)
+pr-open: export PR_OPEN_DRAFT := $(DRAFT)
 pr-open: override PARENT := $(value PARENT)
 pr-open: export PR_OPEN_PARENT := $(PARENT)
 pr-open: override BASE := $(value BASE)
@@ -260,6 +262,13 @@ pr-open:
 		echo "Refusing: this is a batch member worktree. Members never open pull requests; the leader lands the member with batch-land and opens the final PR." >&2; \
 		exit 1; \
 	fi; \
+	case "$$PR_OPEN_DRAFT" in \
+		""|0) ;; \
+		1) if [ "$${READY:-}" = 1 ] || [ -n "$${EVIDENCE:-}" ]; then \
+			echo "DRAFT=1 cannot be combined with READY=1 or EVIDENCE." >&2; exit 2; \
+		fi ;; \
+		*) echo "DRAFT must be 0 or 1." >&2; exit 2 ;; \
+	esac; \
 	if [ -n "$(PR_OPEN_TITLE_IGNORED)" ]; then \
 		echo "Refusing: PR_OPEN_TITLE is set in the environment but pr-open reads TITLE and would ignore it; pass TITLE=<title> instead." >&2; \
 		exit 2; \
@@ -345,7 +354,7 @@ pr-open:
 	python3 scripts/preflight_receipt.py verify --head "$$REVIEWED" --allowlist "$$ALLOW_FILE" --base-ref "$$STACK_BASE" || { echo "Refusing to open PR: no passing preflight receipt matches the tree being pushed. Nothing was pushed." >&2; exit 1; }; \
 	TRUNK_MODE=$$(uv run -- python scripts/trunk_revert.py gate --branch "$$CURRENT" --repo "$$REPOSITORY"); \
 	DRAFT_FLAG=; \
-	if [ "$$TRUNK_MODE" = "draft" ] || [ -n "$$PR_OPEN_PARENT" ]; then DRAFT_FLAG=--draft; fi; \
+	if [ "$$TRUNK_MODE" = "draft" ] || [ -n "$$PR_OPEN_PARENT" ] || [ "$$PR_OPEN_DRAFT" = 1 ]; then DRAFT_FLAG=--draft; fi; \
 	RECORD_FILE=$$(mktemp); \
 	UNAVAILABLE_FILE=$$(mktemp); \
 	trap 'rm -f "$$RECORD_FILE" "$$UNAVAILABLE_FILE" "$$ALLOW_FILE"' EXIT; \
@@ -386,6 +395,9 @@ pr-open:
 		echo "The local review was unavailable ($$UNAVAILABLE_CAUSE), so this PR is not armed and the hosted review-verdict decides. Mark it ready and arm it only after review-gate passes for this head."; \
 	elif [ "$$TRUNK_MODE" = "draft" ] && [ "$$REUSED_PR" != "1" ]; then \
 		echo "Opened as a draft because develop is red: mark it ready and arm it only after the owner authorizes this head (see docs/agent/merge-authority.md), or after develop is green."; \
+	elif [ "$$PR_OPEN_DRAFT" = 1 ]; then \
+		if [ "$$REUSED_PR" = 1 ]; then echo "DRAFT=1 only affects new pull requests. The existing PR's draft state is unchanged."; \
+		else echo "Opened as a draft. Auto-merge is off."; fi; \
 	elif [ "$${READY:-}" != "1" ]; then \
 		echo "Next: make pr-arm once the review fixes are pushed; auto-merge merges it when the required checks pass."; \
 	elif [ -n "$${EVIDENCE:-}" ]; then \

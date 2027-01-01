@@ -237,41 +237,6 @@ class BenchmarkManager:
 
         console.print(Panel(preview_text, title=f"Preview: {benchmark_id}", border_style="cyan"))
 
-    def _show_benchmark_selection_help(self) -> None:
-        help_text = Text()
-        help_text.append("Benchmark Selection Help\n\n", style="bold cyan")
-
-        help_text.append("Available Commands:\n", style="bold yellow")
-        help_text.append("  [c] Category filter", style="white")
-        help_text.append(
-            " - Filter benchmarks by category (TPC, Academic, Industry, Primitives, Experimental)\n", style="dim"
-        )
-
-        help_text.append("  [s] Search", style="white")
-        help_text.append(" - Search benchmarks by name, description, or category\n", style="dim")
-
-        help_text.append("  [a] All (clear filters)", style="white")
-        help_text.append(" - Remove all active filters and show all benchmarks\n", style="dim")
-
-        help_text.append("  [p] Preview", style="white")
-        help_text.append(" - View detailed information about a benchmark before selecting\n", style="dim")
-
-        help_text.append("  [#] Select by number", style="white")
-        help_text.append(" - Enter a benchmark number to select it\n", style="dim")
-
-        help_text.append("  [?] Help", style="white")
-        help_text.append(" - Show this help message\n\n", style="dim")
-
-        help_text.append("Tips:\n", style="bold yellow")
-        help_text.append("  • Start with TPC-H for general OLAP testing\n", style="dim")
-        help_text.append("  • Use preview (p) to see query counts and resource requirements\n", style="dim")
-        help_text.append("  • Filter by category (c) to focus on specific benchmark types\n", style="dim")
-        help_text.append("  • Search (s) to quickly find benchmarks by name\n", style="dim")
-
-        console.print()
-        console.print(Panel(help_text, title="Help", border_style="blue"))
-        console.print()
-
     def _show_sample_queries(self, benchmark_id: str, limit: int = 3) -> None:
         try:
             from benchbox.core.benchmark_loader import get_core_benchmark_class
