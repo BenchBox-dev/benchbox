@@ -59825,15 +59825,10 @@
       "title": "Remove the unreachable --describe-platform-options code path"
     },
     "remove-document-wording-tests-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T15:34:41Z",
-        "generation": "caab4f6bd35349219ce828aa7115b6e5",
-        "renewals": 0,
-        "worker": "test-audit-session"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Remove tests that pin document wording"
     },
     "remove-excessive-adjective-adverb-usage": {
