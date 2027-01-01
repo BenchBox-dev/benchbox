@@ -32,6 +32,15 @@
       "op": "release",
       "op_id": "9eefc24ae3ff4ce1a59300d797f55877",
       "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T18:01:28Z",
+      "client": "omp-coding-agent",
+      "generation": "554ed634624c43c182141bf361a3af8c",
+      "op": "take",
+      "op_id": "b00467d7b0fe40539b1bef38e62f05fd",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]
 }
