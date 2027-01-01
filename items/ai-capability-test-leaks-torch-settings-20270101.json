@@ -4,7 +4,7 @@
     "The leak check still fails a test that sets an unrelated environment variable"
   ],
   "context": "[INFERENCE] The cause is the import of torch inside AIModelCapabilities.detect(); the variable names point to it. Confirm before fixing.",
-  "description": "tests/unit/core/test_dataframe_query_execution.py::TestAIPrimitivesDataFrameOperations::test_ai_model_capabilities_detect passes and then errors at teardown in an environment with the ai-primitives extra: 'test leaked process state past teardown: env[KMP_DUPLICATE_LIB_OK], env[KMP_INIT_AT_FORK], env[TORCHINDUCTOR_CACHE_DIR]'. Importing PyTorch sets these variables. Seen on macOS on develop 30204a67df and on a branch. Not seen in CI.",
+  "description": "tests/unit/core/test_dataframe_query_execution.py::TestAIPrimitivesDataFrameOperations::test_ai_model_capabilities_detect passes and then errors at teardown in an environment with the ai-primitives extra: 'test leaked process state past teardown: env[KMP_DUPLICATE_LIB_OK], env[KMP_INIT_AT_FORK], env[TORCHINDUCTOR_CACHE_DIR]'. Importing PyTorch sets these variables. Seen on macOS on the develop tip of 2027-01-01, about 16:15 UTC, and on a branch. Not seen in CI.",
   "sessions": [
     {
       "actor": "test-audit-session",
@@ -12,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "af89174bd09e48eba857146bda2eff8b",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T18:18:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "751b5ea6da7b43c09c0cbcb02dd2d07f",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
