@@ -5,6 +5,7 @@
     "git worktree list shows none of the removed worktrees",
     "Confirm ignored and unpublished evidence is independently recoverable before any destructive operation. Report dispositions and proof, not raw logs, file contents or private paths."
   ],
+  "closing_note": "Owner accepted the incomplete records (decision on this item): the 38-path inventory, the mirror and detached review identities, the seventh round-three member and the ignored contents cannot be reconstructed, so criteria 0, 1 and 3 close on that acceptance. None of the listed worktrees is still registered. All remaining branches are kept, including staging commit f59e1df2db and both explorer-data backups.",
   "context": "Inventory taken 2026-11-26 with git worktree list from the primary clone.\n\n2026-11-27: removed 38 clean corpus-rule worktrees with git worktree remove (all commits remain on their branches): the corpus-rule-r2 and r3 round worktrees, the crr-fix-*, crr-gate-*, crr-legacy-*, crr-review-*, crr-rankings-fix, crr-mirror-workflow and crr-batch1-review worktrees, every staging-crr-* worktree (branches kept as sources for later batches), the aborted explorer-data batch worktrees, and /tmp/bb-dev. Still registered: /private/tmp/benchbox-crr-readers-test, whose directory no longer exists; it was not pruned because git worktree prune would also act on other sessions' entries. No branch was deleted; deleting the merged or aborted branches remains for this item.\n\n2026-12-31: Current registrations no longer show the old corpus worktrees or the obsolete readers-test entry. Historical inventory and remaining branch refs are separate: inspect each original ref against the kept sources; branch name matches also include backups. Keep backups, locks, active and ambiguous refs. No prune, mass deletion or automatic permission from a missing directory.\n\nReported checkouts are gone. Reconcile all 38 removals with the retained refs before closure; leave retained refs untouched.\n\nNo active older corpus or readers-test registration identified. #4521 head fec5c5a28f substitutes for r4. Keep all refs, especially unique staging commit f59e1df2db and both explorer-data backups. These facts do not reconstruct the deleted paths. Open question: Accept the missing 38-path inventory, unresolved mirror and detached review identities, missing seventh round-three member and uncheckable ignored contents, or keep investigating?",
   "decisions": [
     {
@@ -115,6 +116,15 @@
       "generation": "199fe874f1274fdb997c18d04c5d8735",
       "op": "take",
       "op_id": "46c81d982ce64cd2a4ce697f53a9d795",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-01T22:20:16Z",
+      "client": "omp-coding-agent",
+      "generation": "199fe874f1274fdb997c18d04c5d8735",
+      "op": "finish",
+      "op_id": "d8528ac7d8f549c0b64dbaa4259c6b28",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
