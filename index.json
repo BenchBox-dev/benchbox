@@ -57312,9 +57312,9 @@
     },
     "pyspark-dataframe-timed-count-may-skip-work-20261227": {
       "claim": {
-        "expires_at": "2027-01-01T23:00:36Z",
+        "expires_at": "2027-01-02T14:24:38Z",
         "generation": "b68a722db5e64c7c8d5a1781cdcff6e7",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "pyspark-timing-20261231"
       },
       "needs": [],
