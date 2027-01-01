@@ -77814,7 +77814,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Identify the intermittent Windows xdist stall if it recurs"
     },
     "wire-plan-capture-for-dataframe-execution-path-in-benchbox-c": {
