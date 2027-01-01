@@ -40495,6 +40495,16 @@
       "status": "done",
       "title": "Stop direct loads that add rows to a table BenchBox did not make"
     },
+    "direct-python-runs-skip-parquet-default-20270101": {
+      "claim": null,
+      "needs": [
+        "datafusion-text-conversion-small-row-groups-20261230",
+        "dataframe-native-parquet-default-20261230"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Give direct Python adapter runs and compare --run the native Parquet default"
+    },
     "direct-unsorted-open-table-writes-20261227": {
       "claim": null,
       "needs": [],

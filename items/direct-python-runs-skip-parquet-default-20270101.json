@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "DataFusion through run_with_platform reads native Parquet by default, or the public documentation states why it does not (test).",
+    "compare --run on a DataFrame engine uses the same default as benchbox run (test).",
+    "An explicit text choice still works on both paths (test).",
+    "Merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Found on 2027-01-01 by an independent review of feat/native-parquet-default at b6c0182f31. That change states it as a known limit.",
+  "description": "## Problem\nThe default input format is chosen in run_benchmark_lifecycle. Two paths do not use it: run_with_platform and adapter.run_benchmark in Python, and benchbox compare --run on DataFrame engines. They still read delimited text, or Parquet converted from it, unless a Parquet folder already exists. Their timings can therefore differ from a CLI run of the same benchmark.\n\n## Change\nDecide whether each path should use the same rule, and apply it through the existing function in benchbox/core/default_format.py. Do not add a second rule.",
+  "links": [
+    "benchbox/base.py",
+    "benchbox/core/default_format.py",
+    "benchbox/core/comparison/suite.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T23:30:55Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e816c55fe6db445ab89ca55ef675fb29",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
