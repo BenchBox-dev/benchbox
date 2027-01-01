@@ -5,7 +5,7 @@
     "The failure message says to raise the version, and says why.",
     "The item records whether the normalized fingerprint is covered."
   ],
-  "context": "Local finding draft: 2026-12-31-012000-plan-fingerprints-change-without-a-new-version. Parser items that will change fingerprints: cedardb-set-operation-columns-not-compared-20261230, redshift-plan-annotation-counted-as-step-20261230, and possibly firebolt-plan-limit-and-window-fields-unverified-20261230 and fixes found by plan-ignored-details-not-reported-20261230.",
+  "context": "Local finding draft: 2026-12-31-012000-plan-fingerprints-change-without-a-new-version. Parser items that will change fingerprints: cedardb-set-operation-columns-not-compared-20261230, redshift-plan-annotation-counted-as-step-20261230, and possibly firebolt-plan-limit-and-window-fields-unverified-20261230 and fixes found by plan-ignored-details-not-reported-20261230.\n\nPR #5665 (4ca74176ab), open 2026-12-31. 262 recorded plans, every registered parser, exact and literal-free fingerprints, values equal to v0.6.1. Shown with a deliberate source change: the check fails and the recorder refuses under version 3; both pass under version 4. Limit: editing the recorded file by hand without raising the version is caught only in review.",
   "description": "## Problem\nPlan comparison refuses two plans only when their fingerprint versions differ. A parser fix can change an engine's fingerprints while FINGERPRINT_VERSION stays the same, and no test notices. After v0.6.1 is released, a user's saved plan would then look different from a new capture of the same query, when only BenchBox changed.\n\n## Evidence\n#5571, #5586 and #5594 changed fingerprints for several engines. None changed FINGERPRINT_VERSION (3 since #5326), and all required checks passed. That was safe only because no release had used version 3. No plan test records an expected fingerprint (develop bbe8f5d796).\n\n## Change\nRecord the fingerprints of the recorded plans for the released version, and fail when one changes without a new version. Start from the existing conformance fixtures.\n\n## Order\nStart after v0.6.1 is tagged, from the parsers in that tag. Land it before the next parser fix that changes fingerprints. Prefer to group those fixes under one new version, because each new version makes older saved plans not comparable on every engine.\n\n## Limits\n- Do not re-fingerprint published or saved plans.\n- Keep the added fast-test time small; that tier has little room.",
   "links": [
     "benchbox/core/results/query_plan_models.py",
@@ -45,6 +45,14 @@
       "generation": "5963a4043ded4a68a48bc0f74f24f6d0",
       "op": "release",
       "op_id": "7cc4585a943349c8a2058d46d3fe9c24",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-01T01:03:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "830566f9c30c44959107bd9950047cfb",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
