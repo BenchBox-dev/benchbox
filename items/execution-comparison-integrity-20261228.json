@@ -9,6 +9,7 @@
     "SQL comparison marks a query as failed (or explicitly partial-failure) when any measured iteration fails, and ensures aggregate platform success rates and comparison eligibility reflect partial failures rather than reporting SUCCESS or successful-only performance claims.",
     "SQL comparison preserves benchmark-canonical query IDs (including Q-prefixed IDs for ClickBench, SSB, and H2ODB) and propagates configured warmup_iterations to the runner."
   ],
+  "closing_note": "Merged in https://github.com/BenchBox-dev/BenchBox/pull/5687 as 2684e9371557. DataFrame comparisons run the requested benchmark and its data directory, load the files the data manifest lists and refuse to run when one is missing, and use the parameters a normal run generates for the scale. SQL comparisons honor iterations and warmup, and accept Q-prefixed query IDs for ClickBench, SSB and H2ODB. A query with any failed measured iteration counts as failed; a platform with failed queries is not ranked or charted, shows no overall time, and the command exits with status 1. Independent and hosted reviews approved the merged head, and CI passed.",
   "context": "Parent umbrella: execution-architecture-20261228. Coordinate compare.py edits with open held PR #5517 without lifting its hold. Verified at origin/develop e03d26d4c9e8: core/comparison/suite.py:238-252 and core/dataframe/benchmark_suite.py:305-310,339,402 hardcode TPC-H queries/tables/data_dir; suite.py:174-226,296-307 reports 1 SUCCESS + 2 FAILED as status=SUCCESS with 100% platform success_rate; suite.py:155-171 and cli/commands/compare.py:963-987 strip leading Q unconditionally and drop warmup_iterations.",
   "description": "Fix benchmark selection, failed-iteration accounting, canonical query-ID preservation, and warmup propagation in the SQL and DataFrame comparison suite.",
   "links": [
@@ -54,6 +55,15 @@
       "generation": "5241fedce49b4a0db0f39a8b30e25ef7",
       "op": "take",
       "op_id": "b6544eab9004443999055e634fa51de9",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T15:24:21Z",
+      "client": "omp-coding-agent",
+      "generation": "5241fedce49b4a0db0f39a8b30e25ef7",
+      "op": "finish",
+      "op_id": "f4fadfd19c2e47319eb8876a63e084e9",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
