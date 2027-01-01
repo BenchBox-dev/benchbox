@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The five tests control the clock, or compare times recorded in the same run, so a pause of several seconds anywhere in the test cannot fail them",
+    "Each test still fails when the setup or capture time is counted in the execution time; show this by making that change temporarily"
+  ],
+  "context": "Files: tests/unit/platforms/test_timing_contract_warehouse_adapters.py, tests/unit/platforms/dataframe/test_df_timing_contract.py, tests/unit/platforms/test_embedded_timing_contract.py, tests/unit/platforms/databricks/test_databricks_df_plan_capture.py, tests/unit/platforms/dataframe/test_plan_contract_parity.py. Product code measures with benchbox.utils.clock. Line-by-line review of other tests/unit assertions below 0.5 s is part of this item.",
+  "description": "Tests that check setup or plan capture is left out of execution_time_seconds do it by asserting a small real elapsed time. A slow runner breaks them: TestDatabricksTimingContract::test_session_setup_is_excluded_from_outer_and_inner_timers measured 2.35 s against its limit of 0.05 s on a pull request that did not touch it. Four tests share the pattern: test_df_timing_contract.py (0.05 s), test_embedded_timing_contract.py (0.1 s), test_databricks_df_plan_capture.py (0.1 s) and test_plan_contract_parity.py (0.1 s). Only the first has been seen to fail.",
+  "sessions": [
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T18:17:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "51e0be4ebfdb407d859f171b46b932de",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    }
+  ]
+}

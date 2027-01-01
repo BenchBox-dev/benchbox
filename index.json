@@ -69802,6 +69802,13 @@
       "status": "done",
       "title": "Establish centralized clock module and fix timing correctness bugs"
     },
+    "timing-exclusion-tests-real-time-limits-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop timing-exclusion tests from failing when a runner is slow"
+    },
     "timing-full-repo-audit-and-allowlist-enforcement": {
       "claim": null,
       "needs": [
