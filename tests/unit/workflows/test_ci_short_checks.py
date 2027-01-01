@@ -84,11 +84,12 @@ def test_every_test_path_a_workflow_passes_to_pytest_exists() -> None:
         for step in job.get("steps", [])
         for command in step.get("run", "").replace("\\\n", " ").splitlines()
         if " pytest " in command
-        for path in re.findall(r"(?<=\s)tests/[\w./*-]+", command)
+        for path in re.findall(r"""(?<=[\s"'])tests/[\w./*-]+""", command)
     }
     assert {
         ("ci.yml", "tests/unit/publication"),
         ("ci.yml", "tests/integration/platforms/test_lakesail_dataframe_queries.py"),
+        ("nightly-v2.yml", "tests/integration/validation/test_cross_platform.py"),
     } <= passed
     assert sorted((name, path) for name, path in passed if not any(ROOT.glob(path.rstrip("/")))) == []
 
