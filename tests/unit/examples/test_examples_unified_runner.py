@@ -92,29 +92,6 @@ class TestUnifiedRunner:
                 assert any("tpcds" in call for call in calls)
                 assert any("Available benchmarks" in call for call in calls)
 
-    def test_auto_detect_databricks_config_no_sdk(self):
-
-        from benchbox.platforms.databricks import DatabricksAdapter
-
-        with patch("benchbox.platforms.databricks.DatabricksAdapter._auto_detect_databricks_config") as mock_detect:
-            mock_detect.return_value = None
-            result = DatabricksAdapter._auto_detect_databricks_config()
-            assert result is None
-
-    def test_auto_detect_databricks_config_with_sdk(self):
-
-        from benchbox.platforms.databricks import DatabricksAdapter
-
-        with patch("benchbox.platforms.databricks.DatabricksAdapter._auto_detect_databricks_config") as mock_detect:
-            mock_detect.return_value = {
-                "server_hostname": "test.cloud.databricks.com",
-                "http_path": "/sql/1.0/warehouses/test",
-                "access_token": "test_token",
-            }
-            result = DatabricksAdapter._auto_detect_databricks_config()
-            assert result is not None
-            assert "server_hostname" in result
-
     def test_get_platform_adapter_config_duckdb(self):
 
         args = Namespace(
