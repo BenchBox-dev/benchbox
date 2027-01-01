@@ -987,13 +987,15 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             **connection_config,
         )
 
-        if self.wlm_query_queue_name:
-            cursor = connection.cursor()
-            try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(f'SET search_path TO "{self.schema}"')
+            if self.wlm_query_queue_name:
                 queue_name_escaped = self.wlm_query_queue_name.replace("'", "''")
                 cursor.execute(f"SET query_group TO '{queue_name_escaped}'")
-            finally:
-                cursor.close()
+        finally:
+            cursor.close()
+        connection.commit()
 
         return connection
 
@@ -2397,8 +2399,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         finally:
             cursor.close()
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
+    creation_target_sql = "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()"
 
     def _native_tables(self, cursor: Any) -> list[str]:
         cursor.execute(

@@ -16,7 +16,6 @@ from urllib.parse import unquote, urlparse
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
-from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import DatabricksVolumeAdapter
@@ -303,6 +302,7 @@ class DatabricksAdapter(PlatformAdapter):
     supports_external_tables = True
     physical_identifier_case = "lower"
     post_load_connection_recording = False
+    column_types_sql = "DESCRIBE TABLE {table}"
 
     def __init__(self, **config):
         super().__init__(**config)
@@ -1109,9 +1109,6 @@ class DatabricksAdapter(PlatformAdapter):
             }
         )
 
-    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
-        return [(row[0], row[1]) for row in read_rows(self, connection, f"DESCRIBE TABLE {table}")]
-
     def get_target_dialect(self) -> str:
         return "databricks"
 
@@ -1240,9 +1237,10 @@ class DatabricksAdapter(PlatformAdapter):
             cursor.fetchall()
             self.log_very_verbose("Databricks connection test successful")
 
-            if not (getattr(self, "create_catalog", False) and not getattr(self, "database_was_reused", False)):
+            exists = getattr(self, "database_was_reused", False) or getattr(self, "_validating_database", False)
+            if exists or not getattr(self, "create_catalog", False):
                 cursor.execute(f"USE CATALOG {self.catalog}")
-                if not getattr(self, "database_was_reused", False) and not getattr(self, "_validating_database", False):
+                if not exists:
                     cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.catalog}.{self.schema}")
                 cursor.execute(f"USE SCHEMA {self.schema}")
             self.log_very_verbose(f"Set schema context to {self.catalog}.{self.schema}")
@@ -2939,8 +2937,7 @@ class DatabricksAdapter(PlatformAdapter):
             self.log_very_verbose(f"Output alias and division rewrites skipped (unparseable Databricks SQL): {e}")
             return query
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT current_catalog(), current_schema()")
+    creation_target_sql = "SELECT current_catalog(), current_schema()"
 
     def _schema_ddl_options(self, schema_sql: str) -> dict[str, Any]:
         options: dict[str, Any] = {
@@ -3130,6 +3127,14 @@ class DatabricksAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
+    def _lacks_information_schema(self, error: Exception) -> bool:
+        if self.catalog.lower() in ("hive_metastore", "spark_catalog"):
+            return True
+        message = str(error).lower()
+        return "information_schema" in message and any(
+            condition in message for condition in ("table_or_view_not_found", "schema_not_found")
+        )
+
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         cursor = connection.cursor()
         try:
@@ -3141,6 +3146,8 @@ class DatabricksAdapter(PlatformAdapter):
                 )
                 rows = cursor.fetchall()
             except Exception as e:
+                if not self._lacks_information_schema(e):
+                    raise
                 self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
                 cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
                 rows = [(row[1], "MANAGED") for row in cursor.fetchall() if not row[2]]

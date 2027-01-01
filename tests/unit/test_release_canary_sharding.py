@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
 import re
 import subprocess
 import sys
@@ -23,6 +24,7 @@ from scripts.release_canary_sharding import (
     verify_medium_shards,
     write_shard,
 )
+from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -326,7 +328,7 @@ def test_release_canary_workflow_uses_collection_artifact_and_six_single_threade
     assert 'exit "$rc"' in shard_text
 
 
-def test_release_canary_aggregation_fails_closed_and_preserves_summary_contract():
+def test_release_canary_aggregation_fails_closed_and_preserves_summary_contract(tmp_path):
     workflow = _workflow()
     result_job = workflow["jobs"]["release-canary-result"]
     assert result_job["if"] == "always()"
@@ -336,20 +338,42 @@ def test_release_canary_aggregation_fails_closed_and_preserves_summary_contract(
         "ruleset-drift",
         "pypi-latest-installability",
     }
-    result_text = _run_text("release-canary-result")
-    for field in (
-        '"checked_ref": "${RELEASE_CANARY_REF}"',
-        '"commit_sha": "${CHECKED_SHA}"',
-        '"non_fast_result": "${NON_FAST_RESULT}"',
-        '"ruleset_drift_result": "${RULESET_DRIFT_RESULT}"',
-        '"pypi_latest_installability_result": "${PYPI_LATEST_RESULT}"',
-        '"non_fast_collected_count": "${NON_FAST_COUNT}"',
-    ):
-        assert field in result_text
-    for result_name in ("COLLECTION_RESULT", "NON_FAST_RESULT", "RULESET_DRIFT_RESULT", "PYPI_LATEST_RESULT"):
-        assert f"${result_name}" in result_text
-    assert 'if [ "$result" != "success" ]' in result_text
-    assert "Release canary passed." in result_text
+    skip_without_posix_shell()
+    steps = {step.get("name"): step for step in result_job["steps"]}
+    results = dict.fromkeys(
+        ("COLLECTION_RESULT", "NON_FAST_RESULT", "RULESET_DRIFT_RESULT", "PYPI_LATEST_RESULT"), "success"
+    )
+
+    def run(step_name: str, env: dict[str, str]) -> subprocess.CompletedProcess:
+        return run_posix_shell(
+            steps[step_name]["run"], cwd=tmp_path, env={**os.environ, **env}, capture_output=True, encoding="utf-8"
+        )
+
+    assert run("Aggregate release canary result", results).returncode == 0
+    for name in results:
+        for outcome in ("failure", "cancelled", "skipped", ""):
+            assert run("Aggregate release canary result", {**results, name: outcome}).returncode != 0, (name, outcome)
+
+    summary_env = {
+        **results,
+        "RELEASE_CANARY_REF": "the-ref",
+        "CHECKED_SHA": "the-sha",
+        "RULESET_DRIFT_RESULT": "drift",
+        "PYPI_LATEST_RESULT": "pypi",
+        "NON_FAST_COUNT": "12",
+    }
+    assert run("Write release canary summary", summary_env).returncode == 0
+    summary = json.loads(
+        (tmp_path / "release-canary-artifacts" / "release-canary-summary.json").read_text(encoding="utf-8")
+    )
+    assert {
+        "checked_ref": "the-ref",
+        "commit_sha": "the-sha",
+        "non_fast_result": "success",
+        "ruleset_drift_result": "drift",
+        "pypi_latest_installability_result": "pypi",
+        "non_fast_collected_count": "12",
+    }.items() <= summary.items()
 
 
 def _durations_file(path: Path, tests: dict[str, float], default_seconds: float = 1.0) -> Path:
