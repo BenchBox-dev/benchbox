@@ -1,13 +1,13 @@
 {
   "acceptance": [
     "An upstream issue with a minimal reproduction (two Parquet files with different shredding of one Variant column) is filed after owner approval, or an existing one is linked here.",
-    "When a datafusion-variant release reads mixed shredding: the pin is bumped, the gap ValueError is removed, DataFusion validates all 20 queries on the mixed layout against the oracle, and the site guide (docs/benchmarks/semi-structured.md in benchbox-site) and a changelog fragment say so.",
+    "The DataFusion binding reads all files of a table as one listing table with VariantExprAdapterFactory, which the pinned datafusion-variant 56.0.0 already has. The gap ValueError is removed, and DataFusion validates all 20 queries on the mixed layout against the oracle. The site guide (docs/benchmarks/semi-structured.md in benchbox-site) and a changelog fragment say so, and the guide says that mixed timings include converting some files while reading.",
     "Until then, a test pins the named ValueError on the mixed layout."
   ],
   "acceptance_met": [
     "An upstream issue with a minimal reproduction (two Parquet files with different shredding of one Variant column) is filed after owner approval, or an existing one is linked here."
   ],
-  "context": "Related: benchbox-site tracker item parquet-variant-post-measurements-v061 (blog post 28) must keep any DataFusion mixed-layout claim consistent with this item.\n\nOn 2026-12-29 the owner chose to remove the README semi-structured section. Its content, including this gap, is in the site guide; do not add it back to the README.\n\n2026-12-31: no new upstream issue is needed. datafusion-variant issue 148 already reported this gap. PR 149 fixed it with VariantExprAdapterFactory, and that fix is in 56.0.0, the version BenchBox pins. Issue 177 (open, milestone 56.1.0) covers only tables that do not use the factory. BenchBox still fails because bindings/datafusion_variant registers each file as its own table with register_parquet and joins them with UNION ALL. Next step: register all files as one listing table that uses the factory, then remove the named ValueError for DataFusion and validate all 20 queries on the mixed layout. No pin change is needed. This needs a local Rust build of DataFusion, which heavy-work admission refused on 2026-12-31 because free disk was below 50 GiB.",
+  "context": "Related: benchbox-site tracker item parquet-variant-post-measurements-v061 (blog post 28) must keep any DataFusion mixed-layout claim consistent with this item.\n\nOn 2026-12-29 the owner chose to remove the README semi-structured section. Its content, including this gap, is in the site guide; do not add it back to the README.\n\n2026-12-31: no new upstream issue is needed. datafusion-variant issue 148 already reported this gap. PR 149 fixed it with VariantExprAdapterFactory, and that fix is in 56.0.0, the version BenchBox pins. Issue 177 (open, milestone 56.1.0) covers only tables that do not use the factory. BenchBox still fails because bindings/datafusion_variant registers each file as its own table with register_parquet and joins them with UNION ALL. Next step: register all files as one listing table that uses the factory, then remove the named ValueError for DataFusion and validate all 20 queries on the mixed layout. No pin change is needed. This needs a local Rust build of DataFusion, which heavy-work admission refused on 2026-12-31 because free disk was below 50 GiB.\n\n2027-01-01: the fix is written on local branch fix/datafusion-mixed-variant-layout (1f4fb0d14a): one listing table with VariantExprAdapterFactory. It is not compiled, tested or pushed. Next: build it when this Mac admits heavy work again, run all 20 queries on every layout, and show that the new test fails on the old binding. Keep the refusal if any query differs. Mixed-layout timings include converting some files while reading; the site guide must say so.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -99,6 +99,14 @@
       "op": "update",
       "op_id": "f290f29ff25c497d9f17ff6746be3bcb",
       "session_id": "230810c91d5b45ffa94eeeb7a844554f"
+    },
+    {
+      "actor": "variant-upstream-20261231",
+      "at": "2027-01-01T18:18:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "19e23ba7829341b19daa93ed14e04988",
+      "session_id": "c6b26f2d037e4bb5a29e0da2dc08272a"
     }
   ]
 }
