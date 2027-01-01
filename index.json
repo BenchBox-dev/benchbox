@@ -58829,7 +58829,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Land the redaction of secrets quoted in database errors (#5617)"
     },
     "rederive-corpus-to-single-pass": {
