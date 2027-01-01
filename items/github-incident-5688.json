@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The stand-in lists only tables the run created, and a hosted integration-smoke run on the fix branch passes on Linux and Windows.",
+    "The fix is merged.",
+    "A scheduled nightly passes integration-smoke and issue #5688 closes."
+  ],
+  "context": "Fix committed locally on fix/starrocks-smoke-table-list (28915eee79). Push and hosted run after 08:00 UTC on 1 January, when the runner limits end.",
+  "description": "Nightly T3 integration-smoke fails on Linux and Windows in test_starrocks_smoke_full_workflow. The StarRocks stand-in always lists a lineitem table, so the protection from PR #5583 correctly refuses a table BenchBox did not create. Test fault, not product fault.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/issues/5688"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T03:18:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1eeb6375f06a4c4395a299f052cdd927",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    }
+  ]
+}

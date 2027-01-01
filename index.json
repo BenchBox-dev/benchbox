@@ -46156,6 +46156,13 @@
       "status": "done",
       "title": "Stop CedarDB runs failing when they drop a database too soon after closing a connection"
     },
+    "github-incident-5688": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Investigate scheduled incident #5688"
+    },
     "github-org-transfer-00-decision-and-runbook": {
       "claim": null,
       "needs": [],
