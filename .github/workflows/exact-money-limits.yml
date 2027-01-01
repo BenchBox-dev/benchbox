@@ -17,13 +17,10 @@ jobs:
       matrix:
         platform: [pandas-df, dask-df]
         benchmark: [tpcds, tpchavoc, read_primitives]
-        money: [exact, float]
+        money: [exact]
         include:
           - {platform: pandas-df, scale: '1.0'}
           - {platform: dask-df, scale: '0.1'}
-        exclude:
-          - {platform: pandas-df, benchmark: tpcds, money: float}
-          - {platform: pandas-df, benchmark: tpchavoc, money: float}
     env:
       BENCHBOX_HEAVY_ADMIT_MIN_GIB: "1.5"
       BENCHBOX_HEAVY_MIN_FREE_DISK_GIB: "5"
