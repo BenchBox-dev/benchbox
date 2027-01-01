@@ -13,6 +13,8 @@ VECTOR_SEARCH_BENCHMARK_ID = "vector_search"
 READ_PRIMITIVES_BENCHMARK_ID = "read_primitives"
 READ_PRIMITIVES_UNIT_PRICE_QUERY_ID = "decimal_arithmetic"
 READ_PRIMITIVES_UNIT_PRICE_REVISION_PLAIN = "plain-division"
+READ_PRIMITIVES_UNIT_PRICE_REVISION_FIXED = "fixed-quotient"
+_FIXED_QUOTIENT_ENGINES = frozenset({"polars", "datafusion", "pyspark", "lakesail"})
 VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
 VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
 VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE = "not-supported"
@@ -207,7 +209,7 @@ def current_query_revisions(
     mode: str | None = None,
 ) -> dict[str, str] | None:
     normalized = _normalize_benchmark_id(benchmark_id)
-    mode_revisions = DATAFRAME_QUERY_REVISIONS if mode == "dataframe" else {}
+    mode_revisions = DATAFRAME_QUERY_REVISIONS if mode == "dataframe" and _had_fixed_quotient(platform) else {}
     revisions = mode_revisions.get(normalized) or CURRENT_QUERY_REVISIONS.get(normalized)
     if not revisions:
         return None
@@ -275,7 +277,7 @@ def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, 
     if not revisions:
         return None
     normalized = _normalize_benchmark_id(benchmark_id)
-    legacy = LEGACY_QUERY_REVISIONS.get(normalized, {})
+    legacy = LEGACY_QUERY_REVISIONS.get(normalized) or DATAFRAME_QUERY_REVISIONS.get(normalized, {})
     changed = [
         f"{query_id.lower()}-{revision}"
         for query_id, revision in sorted(revisions.items())
@@ -367,6 +369,52 @@ def _havoc_coverage(rows: Iterable[Any]) -> set[str] | None:
     return keys or None
 
 
+def _had_fixed_quotient(platform: object) -> bool:
+    return str(platform or "").lower().removesuffix("-df") in _FIXED_QUOTIENT_ENGINES
+
+
+def _compared_revisions(
+    benchmark_id: str,
+    recorded: object,
+    platform: object,
+    dataframe: bool,
+) -> tuple[dict[str, str], set[str]]:
+    revisions, inferred = _effective_revisions_for(benchmark_id, recorded)
+    if benchmark_id != READ_PRIMITIVES_BENCHMARK_ID:
+        return revisions, inferred
+    stamp = revisions.pop(READ_PRIMITIVES_UNIT_PRICE_QUERY_ID, None)
+    if stamp is None and dataframe and _had_fixed_quotient(platform):
+        revisions[READ_PRIMITIVES_UNIT_PRICE_QUERY_ID] = READ_PRIMITIVES_UNIT_PRICE_REVISION_FIXED
+        inferred.add(READ_PRIMITIVES_UNIT_PRICE_QUERY_ID)
+    return revisions, inferred
+
+
+def compared_bundle_revisions(data: Mapping[str, Any], benchmark_id: str) -> tuple[dict[str, str], set[str]]:
+    benchmark = data.get("benchmark")
+    platform = data.get("platform")
+    platform = platform if isinstance(platform, Mapping) else {}
+    config = data.get("config")
+    config = config if isinstance(config, Mapping) else {}
+    mode = config.get("execution_mode") or config.get("mode")
+    return _compared_revisions(
+        benchmark_id,
+        benchmark.get("query_revisions") if isinstance(benchmark, Mapping) else None,
+        platform.get("name"),
+        mode == "dataframe" or str(platform.get("variant", "")).endswith("-df"),
+    )
+
+
+def _compared_result_revisions(result: Any, benchmark_id: str) -> dict[str, str]:
+    info = getattr(result, "platform_info", None) or {}
+    mode = (getattr(result, "execution_metadata", None) or {}).get("mode") or info.get("execution_mode")
+    return _compared_revisions(
+        benchmark_id,
+        getattr(result, "query_revisions", None),
+        getattr(result, "platform", None),
+        mode == "dataframe" or str(info.get("variant", "")).endswith("-df"),
+    )[0]
+
+
 def find_query_revision_transitions(
     baseline: Mapping[str, Any],
     current: Mapping[str, Any],
@@ -376,16 +424,8 @@ def find_query_revision_transitions(
     if baseline_benchmark and current_benchmark and baseline_benchmark != current_benchmark:
         return {}
     benchmark_id = baseline_benchmark or current_benchmark
-    baseline_section = baseline.get("benchmark") if isinstance(baseline, Mapping) else None
-    current_section = current.get("benchmark") if isinstance(current, Mapping) else None
-    base_revs, base_inferred = _effective_revisions_for(
-        benchmark_id,
-        baseline_section.get("query_revisions") if isinstance(baseline_section, Mapping) else None,
-    )
-    curr_revs, curr_inferred = _effective_revisions_for(
-        benchmark_id,
-        current_section.get("query_revisions") if isinstance(current_section, Mapping) else None,
-    )
+    base_revs, base_inferred = compared_bundle_revisions(baseline, benchmark_id)
+    curr_revs, curr_inferred = compared_bundle_revisions(current, benchmark_id)
     transitions: dict[str, dict[str, Any]] = {}
     candidates = base_revs.keys() | curr_revs.keys()
     if benchmark_id == "tpchavoc":
@@ -416,7 +456,7 @@ def find_results_query_revision_transitions(results: Sequence[Any]) -> dict[str,
     if len(benchmark_ids) > 1:
         return {}
     benchmark_id = next(iter(benchmark_ids), "")
-    per_result = [effective_results_query_revisions(result)[0] for result in results]
+    per_result = [_compared_result_revisions(result, benchmark_id) for result in results]
     candidates = {key for revisions in per_result for key in revisions}
     if benchmark_id == "tpchavoc":
         for result in results:

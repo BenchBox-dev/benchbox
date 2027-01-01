@@ -74,7 +74,8 @@ and drops anything below one cent.
 In DataFrame mode, every engine returns the unit price in floating point.
 BenchBox 0.6.1 returned `DECIMAL(38,23)` on Polars, DataFusion, PySpark and
 LakeSail, so `decimal_arithmetic` timings from those results are not compared
-directly with newer ones.
+directly with newer ones on the same engines, or with SQL, pandas or Dask
+results.
 
 ## pandas and Dask DataFrames use floating-point money
 

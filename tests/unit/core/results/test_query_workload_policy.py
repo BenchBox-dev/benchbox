@@ -23,6 +23,7 @@ from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_Q5_QUERY_ID,
     VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN,
     VECTOR_SEARCH_Q5_REVISION_HNSW,
+    bundle_query_workload_tag,
     current_query_revisions,
     effective_query_revisions,
     find_query_revision_transitions,
@@ -644,10 +645,38 @@ def test_detect_regressions_separates_transitioned_q43(tmp_path: Path):
     assert result["separated_queries"][0]["current_revision"] == CLICKBENCH_Q43_REVISION_LIMIT_OFFSET
 
 
-def test_only_the_dataframe_unit_price_query_is_separated_from_earlier_results() -> None:
-    earlier = {"benchmark": {"id": "read_primitives"}}
-    dataframe = current_query_revisions("read_primitives", mode="dataframe")
-    current = {"benchmark": {"id": "read_primitives", "query_revisions": dataframe}}
+def _unit_price_run(platform: str, mode: str, *, released: bool) -> dict:
+    revisions = None if released else current_query_revisions("read_primitives", platform=platform, mode=mode)
+    return {
+        "benchmark": {"id": "read_primitives", "query_revisions": revisions},
+        "platform": {"name": platform},
+        "config": {"mode": mode},
+    }
 
-    assert list(find_query_revision_transitions(earlier, current)) == ["decimal_arithmetic"]
-    assert current_query_revisions("read_primitives", mode="sql") is None
+
+@pytest.mark.parametrize(
+    ("baseline", "current", "separated"),
+    [
+        (("Polars", "dataframe", True), ("Polars", "dataframe", False), True),
+        (("Polars", "dataframe", False), ("DataFusion", "sql", False), False),
+        (("Pandas", "dataframe", True), ("Pandas", "dataframe", False), False),
+        (("DataFusion", "sql", True), ("DataFusion", "sql", False), False),
+    ],
+    ids=["old-polars-new", "new-polars-new-sql", "old-pandas-new", "old-sql-new"],
+)
+def test_only_released_fixed_quotient_results_are_kept_apart(baseline, current, separated) -> None:
+    runs = [_unit_price_run(platform, mode, released=released) for platform, mode, released in (baseline, current)]
+    results = [
+        SimpleNamespace(
+            benchmark_id="read_primitives",
+            platform=run["platform"]["name"],
+            execution_metadata={"mode": run["config"]["mode"]},
+            query_revisions=run["benchmark"]["query_revisions"],
+        )
+        for run in runs
+    ]
+    expected = ["decimal_arithmetic"] if separated else []
+
+    assert list(find_query_revision_transitions(*runs)) == expected
+    assert list(find_results_query_revision_transitions(results)) == expected
+    assert [bundle_query_workload_tag(run) for run in runs] == [None, None]
