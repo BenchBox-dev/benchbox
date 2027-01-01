@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "The cause is confirmed on a real CedarDB server: dropping at once after closing a connection is refused, and succeeds after a short wait. If that does not reproduce, look for a connection left open.",
-    "The fix is merged. It never ends a connection that BenchBox did not open."
+    "The fix is merged. It never ends a connection that BenchBox did not open.",
+    "A scheduled nightly passes throughput-cedardb and issue #5637 closes."
   ],
   "context": "Likely cause, not yet reproduced: a timing race. CedarDBAdapter.drop_database connects to remove the tables, closes and drops at once. That code has not changed since the last passing nightly (0bf9059c23), and the TPC-DS CedarDB job passed on the same commit.\n\nFix ready on local branch fix/cedardb-drop-open-connections: retry for up to 10 seconds, no WITH (FORCE), because that would cut off other sessions. 6,475 related unit tests pass. Publish after 0.6.1, or sooner if an acceptance run shows the same message.\n\nPR #5656 merged as d1c0f6babe. Run 53040434365 on CedarDB v2026-12-02: 150 of 150 drops sent right after a close were refused and all worked 0.5 s later; a session that stayed connected was not ended. Next: a scheduled nightly run that includes this commit passes throughput-cedardb.",
   "description": "Nightly run 52881551220 failed the TPC-H SF1 throughput job on CedarDB. The load succeeded, then dropping the qualification database failed: Cannot drop database because connections rely on it. Incident #5637.",
@@ -45,6 +46,14 @@
       "generation": "7382f83bd6264a7b9d0336246a77e15a",
       "op": "take",
       "op_id": "3480e78a034743959d9d841d1ab6acae",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T03:17:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4823aaebb5654e0988ee5a0830fe33d7",
       "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]
