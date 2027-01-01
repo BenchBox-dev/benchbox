@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The benchmarks with nullable columns and a DataFrame implementation are listed here.",
+    "Every Dask gate query is recorded here as equal, different or failing with tables in at least three partitions.",
+    "Every listed benchmark is recorded here as equal or different for 3% and 60% missing values, three seeds, on pandas, Dask and Polars.",
+    "Each confirmed fault has its own item, and a permanent check is either added or rejected with its measured run time."
+  ],
+  "description": "## Problem\nThe equivalence gates compare DataFrame queries with DuckDB on small, complete data. Two kinds of data that real runs have are never tested:\n- Dask tables in several partitions. DaskDataFrameAdapter loads inputs up to 64 MiB as one partition, so every gate table at SF 0.01 is one partition.\n- Missing values in nullable columns. TPC-DS returned wrong results on pandas and Dask for about 20 queries while its gate passed.\n\n## Evidence\n- With exact-money tables forced into three partitions, TPC-DS Q10, Q12, Q14, Q20, Q33, Q35, Q46, Q56 and Q60 stopped with errors in a local run. Whether the current release does the same is being measured (run 53171825266).\n- Review found eight more TPC-DS queries with missing-value faults that 3 to 20% random damage had not reached.\n- Other benchmarks have not been tested either way. They are not known to be wrong.\n\n## Investigation\n1. List the benchmarks whose schema has nullable columns and that have a DataFrame implementation.\n2. Run every Dask query of every gate with each table in at least three partitions, on complete data.\n3. Run the listed benchmarks with 3% and 60% of the nullable values missing, three seeds each, on pandas, Dask and Polars.\n4. Compare with DuckDB. The script .github/evidence/missing_values.py on branch ci/missing-values-check does this for TPC-DS.\n\n## Decision gate\nFix each confirmed fault in its own item. Propose a permanent check only with its measured run time; the fast tier is at its ceiling.\n\n## Related\npolars-sum-all-null-group-returns-zero-20261222 covers sums on Polars.",
+  "sessions": [
+    {
+      "actor": "exact-money-pandas-20270101",
+      "at": "2027-01-01T17:54:09Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3f11965c9d224561a70aa87dd3dfeaff",
+      "session_id": "7fa28a07048c45a2a8aa34b6418bceb0"
+    }
+  ]
+}
