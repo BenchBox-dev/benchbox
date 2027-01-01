@@ -51990,7 +51990,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Decide the next omp pin upgrade (now 19.9.0, PR 5608)"
+      "title": "Land the omp 19.9.1 pin (PR 5639) and prove it in all four repositories"
     },
     "omp-pin-workflow-refresh-and-ci-20261226": {
       "claim": null,

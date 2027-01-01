@@ -9,9 +9,10 @@
   ],
   "acceptance_met": [
     "Decision gate: the owner chooses one: qualify the current proposal now; first adopt the stronger check (adopt-theseus-0-3-16-20261230), which is recommended; or stay on 19.8.9 and close it. Take no step before that.",
+    "Verify, before merge: the candidate check passes on the owner's Mac on the exact head, every other platform's build matches its pinned hash, and the unedited evidence line uses the contract version the gate asks for. The owner starts the required CI with Approve workflows to run.",
     "Verify, before merge: with the new omp, one local review in which Claude's quota error is simulated is answered by Astra. The candidate check uses a stub for the backup, so it does not test the real Codex protocol."
   ],
-  "context": "30 December 2026: the independent reviewer of Theseus 0.3.16 ran its three quota scenarios on the real omp 19.9.0 with BenchBox model settings and local stubs. All passed: Claude refused, then the backup answered. This is a good early sign, not the full candidate check.\n\n31 December 2026: BenchBox runs Theseus 0.3.16 (PR 5622), so the condition in the owner decision is met. The open proposal is PR 5639 (omp 19.9.1). On this Mac the candidate check passed 33 of 33 on head 0baac9e399, including live-quota-fallback-answer; both Linux builds match their pinned hashes and the line says contract=4 result=releasable. make exits 1 because the report stays partial; that is normal. The line is not posted: that is the owner step. Still to do before merge: the owner posts the line and starts CI with Approve workflows to run, and one local review on 19.9.1 with a simulated Claude quota error is answered by the real Astra.\n\n31 December 2026, 22:43 UTC: the real-Astra test passed on omp 19.9.1. A local Theseus 0.3.16 review used the omp section and model overlay of PR 5639 in a throwaway repository, with one Claude Opus 5.6 call answered by an injected quota error. The real openai-codex/gpt-6.3-astra answered (five calls, all 200) and gave a valid verdict in 49 seconds with the planted High defect found. The build that ran hashes to a4653c878286, the pinned darwin-arm64 value. Not tested: a normal Claude review on 19.9.1, and either Linux build with a real model. Waiting on the owner: post the evidence line on PR 5639, then Approve workflows to run.",
+  "context": "30 December 2026: the independent reviewer of Theseus 0.3.16 ran its three quota scenarios on the real omp 19.9.0 with BenchBox model settings and local stubs. All passed: Claude refused, then the backup answered. This is a good early sign, not the full candidate check.\n\n31 December 2026: BenchBox runs Theseus 0.3.16 (PR 5622), so the condition in the owner decision is met. The open proposal is PR 5639 (omp 19.9.1). On this Mac the candidate check passed 33 of 33 on head 0baac9e399, including live-quota-fallback-answer; both Linux builds match their pinned hashes and the line says contract=4 result=releasable. make exits 1 because the report stays partial; that is normal. The line is not posted: that is the owner step. Still to do before merge: the owner posts the line and starts CI with Approve workflows to run, and one local review on 19.9.1 with a simulated Claude quota error is answered by the real Astra.\n\n31 December 2026, 22:43 UTC: the real-Astra test passed on omp 19.9.1. A local Theseus 0.3.16 review used the omp section and model overlay of PR 5639 in a throwaway repository, with one Claude Opus 5.6 call answered by an injected quota error. The real openai-codex/gpt-6.3-astra answered (five calls, all 200) and gave a valid verdict in 49 seconds with the planted High defect found. The build that ran hashes to a4653c878286, the pinned darwin-arm64 value. Not tested: a normal Claude review on 19.9.1, and either Linux build with a real model. Waiting on the owner: post the evidence line on PR 5639, then Approve workflows to run.\n\n1 January 2027: the owner posted the evidence line at 15:35 UTC (contract=4, head 0baac9e399, not edited). review-gate passes, the hosted review says SHIP, and required CI run 52971862066 finished green at 17:08 UTC. At 18:14 UTC the pull request was open and NOT armed: the local script that was to arm it had stopped. Next: make pr-arm at that exact head, then acceptance 3. Theseus 0.3.17 is being adopted at the same time (remove-review-app-id-fallback-20261224, Theseus tracker). Do not change both in one repository between two proofs, or a failure will have two possible causes.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
@@ -32,7 +33,7 @@
       "text": "Adopt Theseus 0.3.16 with the stronger backup check before qualifying the open omp proposal. Do not merge or close PR 5608 until BenchBox runs 0.3.16; then qualify the proposal that is open at that time."
     }
   ],
-  "description": "PR 5608 proposes omp 19.9.0. Its hosted review says SHIP. The review gate refuses it because the owner's candidate evidence is missing, which is correct. The workflow closed the 19.8.15 proposal (PR 5515) and opened this one, and it will replace this one when a newer version is out. This item covers the upgrade, not one PR number. The BenchBox pin applies to all four repositories. omp 19.8.9 supports every model in use.",
+  "description": "PR 5639 proposes omp 19.9.1, replacing the closed 19.9.0 proposal (PR 5608). The live pin is 19.8.9. The owner decided on 30 December to adopt Theseus 0.3.16 first and then qualify the proposal open at that time; both are done. One pin serves all four repositories, so the merge changes every repository's reviews at once. What is left is the merge, one gateway restart and proof of ordinary reviews.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5639"
   ],
@@ -84,6 +85,14 @@
       "op": "update",
       "op_id": "5af9f8ef5bc74b628f402ad38efca0eb",
       "session_id": "18dbd2a6d5624877866b381f5a473e93"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:13094a816d7a42e30ebfa62e",
+      "at": "2027-01-01T18:15:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1d3729e0861949299f68174bb01ee027",
+      "session_id": "0e2a5845d7284616afce71021dbdad1b"
     }
   ]
 }
