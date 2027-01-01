@@ -62939,15 +62939,10 @@
       "title": "Bring the sampling guide and post 11 up to date with merged analysis changes"
     },
     "say-when-a-database-is-rebuilt-20261229": {
-      "claim": {
-        "expires_at": "2027-01-02T23:45:34Z",
-        "generation": "6280f7205f0d4c3b81ca92e126cd29c1",
-        "renewals": 1,
-        "worker": "load-safety-20261229"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Stop a normal run that would delete rows added to a BenchBox database, and announce other rebuilds first"
     },
     "scaffold-results-explorer-frontend": {
