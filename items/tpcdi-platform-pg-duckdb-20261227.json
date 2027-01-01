@@ -5,6 +5,17 @@
     "If refused: the refusal message and the scope table give the reason."
   ],
   "blocked_reason": "The owner has paused new TPC-DI engines; needs an owner decision to start.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T23:58:10Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner, decision form in the TPC-DI lead session, 2027-01-01",
+      "text": "Add both Spark (--platform spark) and pg_duckdb before the TPC-DI workstream closes. Lifts the pause on new engines for these two."
+    }
+  ],
   "description": "pg_duckdb passed TPC-DI at SF0.01 on the PostgreSQL profile, and DuckDB really does part of the work: 68 of the 121 statements checked ran in DuckDB (run 51985155143). It is therefore not a repeat of PostgreSQL, unlike Citus, TimescaleDB, ParadeDB and pg_mooncake, which are refused.\n\nThe share was measured on a temporary branch that has been deleted; the run remains. One statement failed inside PGDuckDB/CreatePlan when duckdb.force_execution was on, which is the adapter's default.\n\n## Decision gate\n- The owner has paused new TPC-DI engines. Do not start until the owner lifts that.",
   "sessions": [
     {
@@ -21,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1d2ee8ea4a54496ebea7020094f46efd",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T23:58:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1dd7370d6fd9488687a5541daf5e77cb",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
