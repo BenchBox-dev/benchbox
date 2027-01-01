@@ -159,6 +159,7 @@ def timed_primitive(request, tmp_path, monkeypatch):
             platform_overrides={},
             validation_queries=[],
             cleanup_sql=None,
+            restore_key_span=None,
         )
         monkeypatch.setattr(benchmark.operations_manager, "get_operation", lambda _operation_id: operation)
         return benchmark.execute_operation(operation.id, connection, platform_key="clickhouse")

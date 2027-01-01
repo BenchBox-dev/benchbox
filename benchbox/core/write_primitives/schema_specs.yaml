@@ -133,6 +133,38 @@ tables:
       type: INTEGER
     - name: o_comment
       type: VARCHAR(79)
+- id: UPDATE_OPS_ORDERS_PRE_WRITE
+  key: update_ops_orders_pre_write
+  schema:
+    name: update_ops_orders_pre_write
+    columns:
+    - name: o_orderkey
+      type: INTEGER
+      primary_key: true
+    - name: o_custkey
+      type: INTEGER
+      nullable: true
+    - name: o_orderstatus
+      type: VARCHAR(1)
+      nullable: true
+    - name: o_totalprice
+      type: DECIMAL(15,2)
+      nullable: true
+    - name: o_orderdate
+      type: DATE
+      nullable: true
+    - name: o_orderpriority
+      type: VARCHAR(15)
+      nullable: true
+    - name: o_clerk
+      type: VARCHAR(15)
+      nullable: true
+    - name: o_shippriority
+      type: INTEGER
+      nullable: true
+    - name: o_comment
+      type: VARCHAR(79)
+      nullable: true
 - id: DELETE_OPS_ORDERS
   key: delete_ops_orders
   schema:
@@ -497,6 +529,7 @@ staging_tables:
 - insert_ops_orders_summary
 - insert_ops_lineitem_enriched
 - update_ops_orders
+- update_ops_orders_pre_write
 - delete_ops_orders
 - delete_ops_lineitem
 - delete_ops_supplier
@@ -518,6 +551,7 @@ create_order:
 - insert_ops_orders_summary
 - insert_ops_lineitem_enriched
 - update_ops_orders
+- update_ops_orders_pre_write
 - delete_ops_orders
 - delete_ops_lineitem
 - delete_ops_supplier

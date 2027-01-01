@@ -5,6 +5,13 @@ from pathlib import Path
 from typing import Any
 
 FILE_HEADERS_KEY = "csv_file_headers"
+_TABLE_WIDE_SETTINGS = (
+    "csv_delimiter",
+    "csv_quote",
+    "csv_encoding",
+    "csv_null_marker",
+    "csv_normalize_booleans",
+)
 
 
 def merge_entry_metadata(entries: Sequence[Any]) -> dict[str, Any] | None:
@@ -19,6 +26,15 @@ def merge_entry_metadata(entries: Sequence[Any]) -> dict[str, Any] | None:
     if len(set(headers.values())) > 1:
         merged[FILE_HEADERS_KEY] = headers
     return merged
+
+
+def conflicting_settings(entries: Sequence[Any]) -> list[str]:
+    declared = [entry.metadata or {} for entry in entries]
+    return [
+        key
+        for key in _TABLE_WIDE_SETTINGS
+        if len({(key in metadata, repr(metadata.get(key))) for metadata in declared}) > 1
+    ]
 
 
 def partition_files_by_header(files: Sequence[Path], metadata: Mapping[str, Any] | None) -> list[list[Path]]:
