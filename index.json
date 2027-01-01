@@ -63771,9 +63771,9 @@
     },
     "share-duckdb-dialect-ownership-checks-20261231": {
       "claim": {
-        "expires_at": "2027-01-02T06:23:07Z",
-        "generation": "1c7365bcc7a64f39b168a146b15fef2f",
-        "renewals": 0,
+        "expires_at": "2027-01-02T22:02:41Z",
+        "generation": "09c9758b8529406c8de7825b337efe95",
+        "renewals": 1,
         "worker": "load-safety-20261229"
       },
       "needs": [],
