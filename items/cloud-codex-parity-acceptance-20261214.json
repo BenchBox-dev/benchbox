@@ -5,7 +5,7 @@
     "Demonstrate interrupted session recovery or safe refusal without duplicate publication, two isolated handoffs, stale report and wrong-head rejection, gateway failure and safe diagnostics. Use deterministic tests for unsafe failure injection, clearly separate from live proof.",
     "Require successful long-running progress, existing-PR preservation, distinct safe failure evidence and independent cloud-built work. Report unmet live gates, never infer them from tests."
   ],
-  "context": "Committed handoff evidence, not the separate cloud-authored pilot: #5521 merged 92848d69fdc8a15bde27264b3f557229b1cf18c2. Codex opened #5647 via make pr-open. At e2b40ae6367d2dd37f14dc6c0b8df03e240dd366 live authenticated gateway, independent local SHIP and wait=0. Hosted D1/D2 found conflicting guidance; corrected locally and handed back with make cloud-handoff PROVIDER=codex on 0d0b1204c73c19eb28ae8c0f920f74a14684b5d4, same PR, unarmed. Full history and pinned reviewer. Setup 322 s, preflight 1016 s (14 steps passed, Linux, 2514 pytest + 10 marker tests), publication 119 s reused current SHIP. Cost unknown. Receipt tree ad4ef910c3a28e9488ae880a15af9823487c04d6 matched GitHub. Wait=0, CI 53035343654 passed, hosted 53035341225 confirmed both fixed; no unresolved threads. Armed exact head and merged #5647 at 3d3794cb1bf92292d6b12995c80ab17a630926bb. No automatic routing enabled.",
+  "context": "Committed handoff evidence, not the separate cloud-authored pilot: #5521 merged 92848d69fdc8a15bde27264b3f557229b1cf18c2. Codex opened #5647 via make pr-open. At e2b40ae6367d2dd37f14dc6c0b8df03e240dd366 live authenticated gateway, independent local SHIP and wait=0. Hosted D1/D2 found conflicting guidance; corrected locally and handed back with make cloud-handoff PROVIDER=codex on 0d0b1204c73c19eb28ae8c0f920f74a14684b5d4, same PR, unarmed. Full history and pinned reviewer. Setup 322 s, preflight 1016 s (14 steps passed, Linux, 2514 pytest + 10 marker tests), publication 119 s reused current SHIP. Cost unknown. Receipt tree ad4ef910c3a28e9488ae880a15af9823487c04d6 matched GitHub. Wait=0, CI 53035343654 passed, hosted 53035341225 confirmed both fixed; no unresolved threads. Armed exact head and merged #5647 at 3d3794cb1bf92292d6b12995c80ab17a630926bb. No automatic routing enabled.\n\nClaude opened #5705 at 29ed6509acbda8e507c275f522995047925446ad. Two genuine hosted Codex findings and one local Medium fixed on be71964a0a26b12800fdecdd038ad6c959a2b275 and handed to Codex while unarmed. Checkout 11.403s, bootstrap 226.137s, preflight 255.223s (one attempt, 406 pytest on Linux, receipt tree 4da3583b68825c30c13c5067408c4b79296a7e4c matches GitHub), publication 354.272s reused same PR. Title and human text unchanged; automatic footer removal failed strict comparison. Local reviewer served Sonnet 5.6 and found two Mediums. Nonzero result, fixes committed 236b2f441f. Cost unknown. Prior same-thread recovery on f27cf07800 published only the missing terminal refusal after verifying exact branch, SHA, attempt and thread. No stale-ref deletion or duplicate PR.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -83,6 +83,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b1afcb22e4d010b33fddad3f261a7671",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T15:08:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1f62c42e224053a166bf207a7070d2fa",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
