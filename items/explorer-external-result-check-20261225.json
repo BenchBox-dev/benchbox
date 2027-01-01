@@ -13,6 +13,7 @@
     "Unavailable scan and cost figures are shown as unavailable, not as zero.",
     "Read model 27 becomes the default only after the live site reads it."
   ],
+  "closing_note": "Delivered. Read model 27 is the default since BenchBox PR 5654 (d93d457a4c) and is live on benchbox.dev since 2027-01-01 (site deploy 53158234106). The site could read it before the switch (benchbox-site PRs 580 and 581). The deploy gate held the new data file until the owner approved its digest change on 2027-01-01. Checked on the live file: 684 results, 401 ranks, every ranking row identical to read model 26, and the Explorer opens. No external result is published yet, so the external ranking has been seen only with test data.",
   "context": "Recorded as not proven when redshift-trust-results closed. Confirmed on 2026-12-26 with synthetic bundles: an external run was ranked beside native ones without a label.\n\nState on 2026-12-30 (earlier history is in this item's revisions):\n- BenchBox half merged: PR 5605 (79a5b91770). Read model 27 is selectable; 26 stays the default. No published rank changed: the certified bundles f81f37b9 and 79a5b917 are identical in all 184,478 rows, with ranks present. Earlier comparisons used options that leave every result unranked and do not count.\n- Site half: benchbox-site PR 581 (draft), stacked on PR 580, the live-site repair (live-site-deploys-refused-read-model-26-20261230).\n- Order: PR 580 merges and deploys; PR 581 moves to main, is rechecked on current data, merges and deploys; then compare all 684 published results between read models 26 and 27 with default settings and ranks present; then make 27 the default (local branch feat/explorer-read-model-27-default, abd35a81cb).\n- Do not publish an external result before that switch: read model 26 ranks it beside native ones.\n- Keep the worktree BenchBox.wt-feat-explorer-external-ranking until the switch is done; the comparison scripts in /Users/joe/Developer/benchmark_runs/site-money-repair and pr5605-check use it. The full comparison is a heavy job and needs 50 GB of free disk.\n- The rules for publishing external results were decided on external-result-publication-rules-20261230: one shared minimum of three identities, and Find runs lists both kinds with labels.\n- Screenshots: /Users/joe/Developer/benchmark_runs/explorer-external-ranking-shots/v27/.\n\n2026-12-30, later: benchbox-site PR 581 merged as fa8c112848 and is live; site main reads 17 to 27. The full comparison is done with default settings and ranks present: all 684 results, 18 tables and 184,432 rows are identical between read models 26 and 27 in shared columns, with 401 ranked rows on both sides.\nRemaining: make 27 the default. Local branch feat/explorer-read-model-27-default at 3ac9b3336e, not pushed. Open it after the 0.6.1 merge pause; merge develop in first and drop its changelog edit if the release has consumed that fragment. Visible effect on the site: the snapshot digest and read model number, two more optional columns in Find runs, and the leaderboard starter query limited to native tables (same rows).",
   "decisions": [
     {
@@ -295,6 +296,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "778d3256c02ffa5f6de40a8f3f92cbce",
+      "session_id": "900d30a10bc241979908faf66eafa5ba"
+    },
+    {
+      "actor": "external-tables-explorer",
+      "at": "2027-01-01T15:47:22Z",
+      "client": "omp-coding-agent",
+      "generation": "853c4206fea94e4f96960aeef2de86bb",
+      "op": "finish",
+      "op_id": "26b42a06ad521caf325bd153f09a9c0a",
       "session_id": "900d30a10bc241979908faf66eafa5ba"
     }
   ]
