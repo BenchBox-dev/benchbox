@@ -77591,15 +77591,10 @@
       "title": "Conditional disposable ovnfs trial against native Git with two independent harnesses"
     },
     "worktree-and-primary-clone-guard-residual-gaps-20261118": {
-      "claim": {
-        "expires_at": "2027-01-02T13:56:08Z",
-        "generation": "caf12c175334477f917a9355b096f7d6",
-        "renewals": 0,
-        "worker": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Protect ignored data and live owners on all worktree retirement paths"
     },
     "worktree-build-artifact-not-ignored-20261018": {

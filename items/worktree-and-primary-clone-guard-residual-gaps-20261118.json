@@ -194,6 +194,15 @@
       "op": "update",
       "op_id": "70a6d8d7a2a04e718b53a970ca2dd97b",
       "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T14:01:06Z",
+      "client": "omp-coding-agent",
+      "generation": "caf12c175334477f917a9355b096f7d6",
+      "op": "release",
+      "op_id": "1106a1fa0ea545eab0bc32db7461ac9d",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
 }
