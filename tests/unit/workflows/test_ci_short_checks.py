@@ -80,11 +80,16 @@ def test_every_test_path_a_workflow_passes_to_pytest_exists() -> None:
     passed = {
         (workflow.name, path)
         for workflow in WORKFLOW.parent.glob("*.yml")
-        for command in workflow.read_text(encoding="utf-8").replace("\\\n", " ").splitlines()
+        for job in yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"].values()
+        for step in job.get("steps", [])
+        for command in step.get("run", "").replace("\\\n", " ").splitlines()
         if " pytest " in command
         for path in re.findall(r"(?<=\s)tests/[\w./*-]+", command)
     }
-    assert ("ci.yml", "tests/unit/publication") in passed
+    assert {
+        ("ci.yml", "tests/unit/publication"),
+        ("ci.yml", "tests/integration/platforms/test_lakesail_dataframe_queries.py"),
+    } <= passed
     assert sorted((name, path) for name, path in passed if not any(ROOT.glob(path.rstrip("/")))) == []
 
 
