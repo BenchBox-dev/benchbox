@@ -800,7 +800,10 @@ def test_codex_vpn_requires_configured_gateway(tmp_path: Path, missing: str) -> 
     assert result.returncode == 1
     assert "gateway=unavailable" in _status(repo)
     assert "gateway_proxy=" not in _status(repo)
-    _assert_no_secrets(result.stdout, result.stderr, _status(repo))
+    status = _run(GATEWAY, "status", cwd=repo, env=env)
+    assert "gateway=reachable" not in status.stdout
+    assert not (tmp_path / "stubs" / "tailscaled.log").exists()
+    _assert_no_secrets(result.stdout, result.stderr, _status(repo), status.stdout, status.stderr)
 
 
 @pytest.mark.parametrize("models", ["200", "401"])
