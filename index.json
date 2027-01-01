@@ -52070,15 +52070,10 @@
       "title": "Let a bot-opened omp proposal get the required verify check"
     },
     "omp-pin-upgrade-decision-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T22:49:01Z",
-        "generation": "6b1180e4b4a749229f15a5bda131b3c1",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:13094a816d7a42e30ebfa62e"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Land the omp 19.9.1 pin (PR 5639) and prove it in all four repositories"
     },
     "omp-pin-workflow-refresh-and-ci-20261226": {
