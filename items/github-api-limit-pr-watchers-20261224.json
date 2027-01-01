@@ -5,7 +5,7 @@
     "Verify: a test shows an API error or limit response is never read as a pass, a failure or a run number.",
     "Guardrail: the command only reads. Arming and merging stay with make pr-arm."
   ],
-  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
+  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.\n\n2027-01-01: after the account limit ran out at about 02:30 UTC, gh stored the error in its local cache (~/.cache/gh) and replayed it on every gh pr merge from this Mac until about 03:26 UTC, although gh api rate_limit showed thousands of calls left. Three sessions reported refused merges. Deleting the one cache file fixed it (grep -rl graphql_rate_limit ~/.cache/gh, after its X-Ratelimit-Reset time). pr-arm could detect this by comparing the error with the live rate_limit answer. Reported by the test-audit session; the cause was not reproduced separately.",
   "description": "On 24 December the account's hourly GitHub REST limit ran out and every session's calls failed for some minutes. Sessions poll with separate REST loops, several calls per pull request per minute. One GraphQL query can read the state of several pull requests and uses a separate limit.",
   "sessions": [
     {
@@ -15,6 +15,14 @@
       "op": "create",
       "op_id": "ea55fdd358164854831dc4ebfec1d828",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:21:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7d29501d35346d38803206584b97c82c",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
