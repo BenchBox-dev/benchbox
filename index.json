@@ -77296,10 +77296,15 @@
       "title": "Make Iceberg vacuum recognize Windows local table locations before it deletes files"
     },
     "windows-medium-tests-never-run-20261229": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T16:34:06Z",
+        "generation": "d66c3856cba64c82bd1d806f8978ab82",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Fix 17 medium tests that fail on Windows and run them there regularly"
     },
     "windows-nightly-bash-resolves-to-wsl-stub": {
