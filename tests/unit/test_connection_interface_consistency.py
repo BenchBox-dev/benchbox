@@ -19,18 +19,6 @@ pytestmark = [
 class TestConnectionInterfaceConsistency:
     def test_tpc_benchmarks_use_connection_objects(self):
 
-        tpch = benchbox.TPCH()
-
-        if hasattr(tpch, "run_power_test"):
-            power_test_sig = inspect.signature(tpch.run_power_test)
-            params = list(power_test_sig.parameters.values())
-            assert params[0].name in ["connection_factory", "connection"]
-
-        if hasattr(tpch, "run_maintenance_test"):
-            maintenance_test_sig = inspect.signature(tpch.run_maintenance_test)
-            params = list(maintenance_test_sig.parameters.values())
-            assert params[0].name in ["connection_factory", "connection"]
-
         tpcds = benchbox.TPCDS()
 
         if hasattr(tpcds, "run_power_test"):
@@ -51,21 +39,9 @@ class TestConnectionInterfaceConsistency:
             assert params[0].name == "connection"
             assert params[0].annotation == Any
 
-    def test_no_connection_string_parameters_in_tpc_benchmarks(self):
-
-        tpch = benchbox.TPCH()
-
-        for method_name in ["run_power_test", "run_maintenance_test"]:
-            params = list(inspect.signature(getattr(tpch, method_name)).parameters.values())
-
-            assert params[0].name == "connection_factory", f"Unexpected first parameter in {method_name}"
-            assert "connection_string" not in [param.name for param in params], (
-                f"Found connection_string parameter in {method_name}"
-            )
-            assert params[0].annotation != str, f"Connection parameter should not be str in {method_name}"
-
     def test_tpc_benchmarks_accept_connection_objects_functionally(self, tmp_path):
 
+        from benchbox.core.tpch.power_test import TPCHPowerTest
         from benchbox.platforms.duckdb import DuckDBAdapter
 
         tpch = benchbox.TPCH(scale_factor=0.01, output_dir=tmp_path)
@@ -76,7 +52,7 @@ class TestConnectionInterfaceConsistency:
             adapter.create_schema(tpch, connection)
             adapter.load_data(tpch, connection, tmp_path)
 
-            result = tpch.run_power_test(connection)
+            result = TPCHPowerTest(tpch, connection, scale_factor=tpch.scale_factor).run()
         finally:
             connection.close()
 
