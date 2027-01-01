@@ -6,12 +6,12 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, HookSession, unwrap
+from benchbox.platforms.base.cloud_spark.external_tables import spark_quoting_options
 from benchbox.platforms.spark_sql_tpcdi import SparkSQLTPCDIHooks
+from benchbox.utils.file_format import delimited_quote
 
 if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
-
-NO_QUOTE_CHARACTER = ""
 
 
 class PySparkTPCDIHooks(SparkSQLTPCDIHooks):
@@ -32,8 +32,7 @@ class PySparkTPCDIHooks(SparkSQLTPCDIHooks):
             raw.read.csv,
             schema=", ".join(f"{self.quoted(name)} STRING" for name in names),
             sep=spec.delimiter,
-            quote=spec.quote or NO_QUOTE_CHARACTER,
-            escape=spec.escape or spec.quote or None,
+            **spark_quoting_options(delimited_quote(paths[0], spec.quote), spec.escape),
             header=spec.header,
             nullValue=spec.null_string or "",
             emptyValue=spec.null_string or "",

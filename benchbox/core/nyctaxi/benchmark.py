@@ -435,6 +435,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                     "csv_has_header": True,
                     "csv_null_marker": "",
                     "csv_normalize_booleans": False,
+                    "csv_quote": '"',
                 },
             )
 

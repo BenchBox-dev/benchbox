@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Format conversion now reads the declared file encoding and refuses tables whose files declare different delimiter, quote, encoding or null settings, and Spark external CSV tables no longer treat quote characters in .tbl and .dat files as quoting."
+    }
+  ]
+}

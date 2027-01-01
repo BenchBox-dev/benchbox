@@ -39,6 +39,7 @@ from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, compute_entry_siz
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
 from benchbox.utils.file_format import (
+    delimited_null_marker,
     get_column_names_with_trailing,
     get_data_extension,
     get_delimiter_for_file,
@@ -196,7 +197,7 @@ def resolve_csv_dialect(
     ext = get_data_extension(file_path)
     is_tpc = ext in (".tbl", ".dat")
     format_delimiter = "|" if is_tpc else get_delimiter_for_file(file_path)
-    format_null_marker = "" if is_tpc else None
+    format_null_marker = delimited_null_marker(file_path)
 
     meta = data_source.table_metadata.get(name_lower)
     if meta is not None:

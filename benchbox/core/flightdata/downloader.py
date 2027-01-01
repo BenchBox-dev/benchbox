@@ -804,6 +804,7 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
             "csv_delimiter": ",",
             "csv_has_header": True,
             "csv_null_marker": "",
+            "csv_quote": '"',
         }
         for table_name, paths_or_path in table_files.items():
             paths = paths_or_path if isinstance(paths_or_path, list) else [paths_or_path]
