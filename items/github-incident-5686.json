@@ -3,6 +3,7 @@
     "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open.",
     "Link a verified recovery or reviewed correction with regression evidence. A deferral is not a pass."
   ],
+  "context": "2027-01-01: issue #5686 closed at 15:44 UTC. The site had refused the bundle for core commit 00066a1af3 (class snapshot-digest, site run 53077034638); a later deploy for f7b06f7933 succeeded (site run 53158234106). The reason for the digest mismatch is not recorded here. Ready to close if the site owner confirms it needs no further work.",
   "description": "Response owner: joeharris76. Respond on #5686 within 24 hours of opening or reopening. Inspect the linked producer evidence and isolate the cause. No threshold changes, blanket skips or unverified closure. Review gaps require a linked disposition under merge-and-trunk governance.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/issues/5686"
@@ -15,6 +16,14 @@
       "op": "create",
       "op_id": "98bf124c50ec48299f9ad0037c21dabb",
       "session_id": "b3a0196f6b684204837e91bdb9c2ad65"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T18:17:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "20f8bc6e3d1647dd80b9bb5910fe4031",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]
 }
