@@ -369,6 +369,8 @@ def test_refused_run_records_causes_without_private_paths(
         cpu_count=4,
         disks=(rl.DiskReading("output", "/private-evidence", free_disk),),
     )
+    monkeypatch.delenv(hl.RUNS_FILE_ENV, raising=False)
+    monkeypatch.setattr(rl, "admission_policy_from_env", lambda env, *, need_gib: POLICY)
     monkeypatch.setattr(rl, "read_host_pressure", lambda: pressure)
     monkeypatch.setattr(local_snapshots, "describe_local_snapshots", lambda: None)
     with pytest.raises(hl.AdmissionRefused):

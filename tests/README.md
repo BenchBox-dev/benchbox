@@ -517,8 +517,9 @@ machine-need --machine <m> --fallback-gib $CI_LINUX_NEED_GIB` as `--need-gib`. F
 the configured memory (3 GiB at 6G), because guest pages fault in gradually and the full size is rarely resident at
 boot; with the VM stopped, a 16 GiB Mac showed 4.2-4.4 GiB available at pressure 1, so neither the full 8 nor 6 GiB
 would admit. It prints the fallback (default 2) when the machine is already running, absent, unmeasured or
-`container` is missing. The documented machine is `--memory 6G`. `make pr-preflight` reports a Linux admission
-refusal (exit 76) as `Linux not verified -- admission refused` and does not fail; `make ci-linux` still exits 76.
+`container` is missing. The documented machine is `--memory 6G`. By default, `make pr-preflight` reports a Linux
+admission refusal as `Linux not verified -- admission refused`. An explicit `HEAVY_ADMIT_WAIT` makes host admission
+timeout fail the Linux step with exit 76. A guest refusal remains unverified. `make ci-linux` still exits 76.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

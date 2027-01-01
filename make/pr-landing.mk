@@ -69,6 +69,10 @@ pr-preflight:
 	exec 3> ".benchbox-preflight-receipt.$$$$"; \
 	mv -f ".benchbox-preflight-receipt.$$$$" .benchbox-preflight-receipt; \
 	python3 scripts/preflight_receipt.py invalidate; \
+	case "$${HEAVY_ADMIT_WAIT:-}" in \
+		""|[1-9]|[1-5][0-9]|60) ;; \
+		*) echo "pr-preflight: HEAVY_ADMIT_WAIT must be a whole number of minutes from 1 to 60" >&2; exit 2 ;; \
+	esac; \
 	sh scripts/check_primary_clone_clean.sh report; \
 	PREFLIGHT_BASE="$${PR_LANDING_BASE:-origin/develop}"; \
 	case "$${PR_LANDING_BASE:-}" in \

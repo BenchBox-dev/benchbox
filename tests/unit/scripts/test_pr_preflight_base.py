@@ -149,7 +149,7 @@ def _run_preflight(
     env = {
         key: value
         for key, value in os.environ.items()
-        if key not in ("BASE", "BENCHBOX_TEST_SESSION_OWNER") and not key.startswith("GIT_")
+        if key not in ("BASE", "BENCHBOX_TEST_SESSION_OWNER", "HEAVY_ADMIT_WAIT") and not key.startswith("GIT_")
     }
     env["BENCHBOX_PREFLIGHT_RECEIPT_DIR"] = str(tmp_path / "receipts")
     env.update(extra_env or {})
@@ -185,6 +185,15 @@ def test_pr_preflight_refuses_to_run_inside_a_lock_holder(tmp_path: Path) -> Non
 
     assert selections == []
     assert "never wrap the whole pipeline" in stderr
+    assert not (tmp_path / "uv.log").exists()
+
+
+@pytest.mark.parametrize("value", ["0", "61", "1.5"])
+def test_invalid_admission_wait_cannot_mint_a_receipt_without_mapped_tests(tmp_path: Path, value: str) -> None:
+    _, stderr = _run_preflight(tmp_path, "HEAD", {"HEAVY_ADMIT_WAIT": value}, expect_code=2)
+
+    assert "HEAVY_ADMIT_WAIT" in stderr
+    assert not (tmp_path / "work" / ".benchbox-preflight-receipt").read_bytes()
     assert not (tmp_path / "uv.log").exists()
 
 
