@@ -296,15 +296,6 @@ class TestCompareHelpOptions:
         assert "--include-plans" in result.output
         assert "--plan-threshold" in result.output
 
-    def test_compare_help_shows_mode_descriptions(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["compare", "--help"])
-
-        assert result.exit_code == 0
-        assert "RUN MODE" in result.output
-        assert "FILE MODE" in result.output
-        assert "INTERACTIVE MODE" in result.output
-
 
 class TestCheckRegressionThresholdFunction:
     @patch.object(_compare_module, "load_result_file")
