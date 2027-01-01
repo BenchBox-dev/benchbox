@@ -24,12 +24,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Normalized cost estimated from execution time is unavailable when query streams overlap or the cluster count is not recorded, and for Databricks without a recorded warehouse size (no default size is priced any more) or tier (set `--platform-option tier=...`). Non-standard and generation 2 Snowflake warehouses are not estimated. The pricing version is now 2026.12."
-    },
-    {
-      "category": "fixed",
-      "breaking": false,
-      "text": "Normalized cost is withheld when any executed query has no cost, when refresh functions ran, and for Snowflake warehouses with query acceleration. Databricks DataFrame runs are no longer priced from the SQL warehouse, multi-statement Snowflake queries are costed over all statements, the warehouse is matched by exact name, and re-exporting a reloaded result keeps its recorded cost."
+      "text": "On Snowflake, Databricks and Firebolt, normalized cost is withheld when query streams overlap, a query has no cost, refresh functions ran, or an input such as the cluster count, warehouse size or Databricks tier (`--platform-option tier=...`) is not recorded. Databricks DataFrame runs and Snowflake generation 2, non-standard or query-accelerated warehouses have no normalized cost. Multi-statement Snowflake queries are costed over all statements, and re-exporting a reloaded result keeps its recorded cost."
     }
   ]
 }
