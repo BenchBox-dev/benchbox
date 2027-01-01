@@ -61,6 +61,8 @@ class FakeRedshift:
     autocommit = True
 
     def __init__(self, s3: FakeS3 | None = None):
+        self.columns: dict = {}
+        self.part_keys = 0
         self.s3 = s3
         self.db = duckdb.connect()
         self.schemas: dict[str, str] = {}
@@ -107,6 +109,15 @@ class FakeRedshift:
             files = f"{self.s3.path(location)}/*.parquet"
             delta = {"table_type": "DELTA"} if "'table_type'='DELTA'" in sql else {}
             self.register(schema, table, location, PARQUET_INPUT, delta, f"SELECT * FROM read_parquet('{files}')")
+            definitions = sql[sql.index("(") + 1 : sql.rindex(") STORED AS")]
+            self.columns[schema, table] = re.findall(r'"?(\w+)"? ([A-Z ]+(?:\([\d, ]+\))?)', definitions)
+        elif "svv_external_columns" in sql:
+            self.rows = [
+                (table, column, column_type.lower(), self.part_keys)
+                for (schema, table), columns in self.columns.items()
+                if (schema,) == args and (schema, table) in self.catalog
+                for column, column_type in columns
+            ]
         elif match := re.fullmatch(r'DROP TABLE "(\w+)"\."(\w+)"', sql):
             del self.catalog[match.groups()]
         elif sql.startswith("SET ") or "current_setting" in sql or "version()" in sql:
@@ -376,15 +387,29 @@ def test_create_refuses_a_table_it_did_not_upload(creating, tmp_path):
     creating.session.schemas["lake"] = "dev_external"
     creating.session.register("lake", "orders", "s3://owner/orders", PARQUET_INPUT, {}, "SELECT 1")
     benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
-    with pytest.raises(ValueError, match="orders in lake do not point at a BenchBox upload"):
+    with pytest.raises(ValueError, match="orders.*They are in lake"):
         creating.adapter.create_external_tables(benchmark, creating.session, tmp_path)
     assert creating.s3.uploaded == []
     assert creating.session.catalog["lake", "orders"][0] == "s3://owner/orders"
 
 
-@pytest.mark.parametrize("other", [{"name": "ssb"}, {"scale_factor": 10.0}], ids=["benchmark", "scale"])
+def test_a_failed_table_lookup_names_the_tables_and_changes_nothing(creating, tmp_path):
+    error = RuntimeError("catalog unavailable")
+    benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
+
+    with (
+        patch.object(creating.adapter, "_external_tables", side_effect=error),
+        pytest.raises(ValueError, match="orders, so no table was changed: catalog unavailable") as refused,
+    ):
+        creating.adapter.create_external_tables(benchmark, creating.session, tmp_path)
+
+    assert refused.value.__cause__ is error
+    assert creating.s3.uploaded == []
+    assert not [sql for sql in creating.session.writes if "TABLE" in sql]
+
+
 @pytest.mark.parametrize("iceberg", [False, True], ids=["parquet", "iceberg"])
-def test_create_never_takes_a_table_from_another_dataset(creating, tmp_path, other, iceberg):
+def test_create_never_takes_a_table_from_another_benchmark(creating, tmp_path, iceberg):
     adapter, session = creating.adapter, creating.session
 
     def source(directory, value):
@@ -397,9 +422,9 @@ def test_create_never_takes_a_table_from_another_dataset(creating, tmp_path, oth
     adapter.create_external_tables(Orders({"orders": [source(tmp_path / "a", 17)]}), session, tmp_path)
     catalog, uploads = dict(session.catalog), len(creating.s3.uploaded)
     different = Orders({"orders": [source(tmp_path / "b", 23)]})
-    vars(different).update(other)
+    different.name = "ssb"
 
-    with pytest.raises(ValueError, match="this benchmark and scale"):
+    with pytest.raises(ValueError, match="will not replace the external table.*orders"):
         adapter.create_external_tables(different, session, tmp_path)
     assert (session.catalog, len(creating.s3.uploaded)) == (catalog, uploads)
 
@@ -695,3 +720,167 @@ def test_a_cte_named_after_a_table_stays_unqualified(make_adapter):
     )
     assert result["status"] == "SUCCESS", result
     assert result["first_row"] == (18,)
+
+
+def test_create_replaces_a_table_of_this_benchmark_at_another_scale(creating, tmp_path):
+    adapter, session = creating.adapter, creating.session
+    adapter.create_external_tables(Orders({"orders": [_parquet(tmp_path / "a", 17)]}), session, tmp_path)
+    before = session.catalog["lake", "orders"][0]
+    scaled = Orders({"orders": [_parquet(tmp_path / "b", 23)]})
+    scaled.scale_factor = 10.0
+
+    adapter.create_external_tables(scaled, session, tmp_path)
+
+    assert session.catalog["lake", "orders"][0] != before
+
+
+def test_create_refuses_an_upload_folder_that_has_no_manifest(creating, tmp_path):
+    adapter, session = creating.adapter, creating.session
+    adapter.create_external_tables(Orders({"orders": [_parquet(tmp_path / "a", 17)]}), session, tmp_path)
+    for path in creating.s3.root.rglob("_benchbox.json"):
+        path.unlink()
+    catalog, uploads = dict(session.catalog), len(creating.s3.uploaded)
+
+    with pytest.raises(ValueError, match="will not replace the external table.*orders"):
+        adapter.create_external_tables(Orders({"orders": [_parquet(tmp_path / "b", 23)]}), session, tmp_path)
+
+    assert (session.catalog, len(creating.s3.uploaded)) == (catalog, uploads)
+
+
+def test_bare_text_gets_the_length_redshift_reports_for_it():
+    assert RedshiftAdapter._map_external_column_type("VARCHAR") == "VARCHAR(256)"
+    assert RedshiftAdapter._map_external_column_type("VARCHAR(25)") == "VARCHAR(25)"
+
+
+def test_create_repoints_an_iceberg_table_whose_metadata_location_is_stale(creating, tmp_path):
+    adapter, session = creating.adapter, creating.session
+    source = tmp_path / "a"
+    source.mkdir()
+    _make_real_iceberg_table(source / "orders")
+    benchmark = Orders({"orders": [source / "orders"]})
+    adapter.create_external_tables(benchmark, session, tmp_path)
+    properties = creating.glue.tables["orders"]["Parameters"]
+    current = properties["metadata_location"]
+    properties["metadata_location"] = current.replace(".metadata.json", "-old.metadata.json")
+    session.register("lake", "orders", session.catalog["lake", "orders"][0], "", properties, "SELECT 17 AS o_orderkey")
+
+    adapter.create_external_tables(benchmark, session, tmp_path)
+
+    assert creating.glue.updates == ["orders"]
+    assert creating.glue.tables["orders"]["Parameters"]["metadata_location"] == current
+
+
+def test_create_registers_nothing_when_the_second_table_has_no_columns(creating, tmp_path):
+    tables = {name: [_parquet(tmp_path / name, 17)] for name in ("lineitem", "orders")}
+    benchmark = Orders(tables)
+    columns = benchmark.get_schema()["orders"]
+    benchmark.get_schema = lambda: {"lineitem": columns}
+
+    with pytest.raises(ValueError, match="orders"):
+        creating.adapter.create_external_tables(benchmark, creating.session, tmp_path)
+
+    assert creating.session.catalog == {}
+
+
+def _run_fresh_or_reused(creating, benchmark) -> None:
+    adapter, drop = creating.adapter, Mock()
+    adapter.__dict__.update(
+        check_server_database_exists=lambda **_: True,
+        _create_direct_connection=lambda **_: creating.session,
+        close_connection=lambda *_: None,
+        _get_existing_tables=lambda *_: [],
+        relation_objects=lambda *_: [],
+        unlisted_objects_in_database=lambda *_: [],
+        _validate_database_tunings=lambda **_: SimpleNamespace(is_valid=True, errors=[], warnings=[]),
+        drop_database=drop,
+        reset_database_in_place=drop,
+    )
+    adapter.benchmark_instance = benchmark
+    adapter.handle_existing_database()
+    if adapter.database_was_reused:
+        adapter._setup_reused_database_phases(benchmark, creating.session)
+    else:
+        adapter._setup_fresh_database_phases(benchmark, creating.session, None)
+    drop.assert_not_called()
+
+
+def test_an_external_run_keeps_a_matching_table_and_refuses_a_foreign_one(creating, tmp_path):
+    session, s3 = creating.session, creating.s3
+    benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
+    benchmark.output_dir = tmp_path / "a"
+
+    _run_fresh_or_reused(creating, benchmark)
+    created, uploads = dict(session.catalog), len(s3.uploaded)
+    _run_fresh_or_reused(creating, benchmark)
+    assert (session.catalog, len(s3.uploaded)) == (created, uploads)
+
+    session.register("lake", "orders", "s3://owner/orders", PARQUET_INPUT, {}, "SELECT 1")
+    foreign = dict(session.catalog)
+    with pytest.raises(ValueError, match="(?i)orders"):
+        _run_fresh_or_reused(creating, benchmark)
+    assert (session.catalog, len(s3.uploaded)) == (foreign, uploads)
+
+
+@pytest.mark.parametrize("setting", ["row handling", "partitioned"])
+def test_a_redshift_table_read_another_way_is_replaced_only_with_proof(creating, tmp_path, setting):
+    session, s3 = creating.session, creating.s3
+    benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+
+    def change():
+        if setting == "partitioned":
+            session.part_keys = 1
+            return
+        location, input_format, parameters = session.catalog["lake", "orders"]
+        changed = json.dumps(json.loads(parameters) | {"invalid_char_handling": "DROP_ROW"})
+        session.catalog["lake", "orders"] = (location, input_format, changed)
+
+    executed = len(session.writes)
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+    assert not any("TABLE" in sql for sql in session.writes[executed:])
+
+    change()
+    executed = len(session.writes)
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+    assert any(sql.startswith("DROP TABLE") for sql in session.writes[executed:])
+    session.part_keys = 0
+
+    change()
+    for path in (s3.root).rglob("_benchbox.json"):
+        path.unlink()
+    catalog, executed = dict(session.catalog), len(session.writes)
+    with pytest.raises(ValueError, match="(?i)orders"):
+        creating.adapter.create_external_tables(benchmark, session, tmp_path)
+    assert session.catalog == catalog
+    assert not any("TABLE" in sql for sql in session.writes[executed:])
+
+
+def _redshift_files(form: str, root: Path) -> list:
+    folder = root / "orders"
+    if form == "one file":
+        return [_parquet(folder, 17)]
+    if form == "shards":
+        first, second = _parquet(folder, 17), folder / "orders_2.parquet"
+        shutil.copyfile(first, second)
+        return [first, second]
+    if form == "delta folder":
+        import deltalake
+        import pyarrow as pa
+
+        deltalake.write_deltalake(str(folder), pa.table({"o_orderkey": pa.array([17], pa.int64())}))
+        return [folder]
+    _make_real_iceberg_table(folder)
+    return [folder]
+
+
+@pytest.mark.parametrize("form", ["one file", "shards", "delta folder", "iceberg folder"])
+def test_an_unchanged_redshift_rerun_keeps_the_table_for_every_source_form(creating, tmp_path, form):
+    session = creating.session
+    benchmark = Orders({"orders": _redshift_files(form, tmp_path)})
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+    writes, updates = len(session.writes), len(creating.glue.updates)
+
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+
+    assert not any("TABLE" in sql for sql in session.writes[writes:])
+    assert len(creating.glue.updates) == updates

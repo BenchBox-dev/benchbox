@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import re
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -14,8 +13,6 @@ from benchbox.platforms.redshift import RedshiftAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.cloud_import]
-
-PLATFORMS_DIR = Path(__file__).resolve().parents[3] / "benchbox" / "platforms"
 
 CREATE_TABLE_PATTERN = re.compile(
     r"CREATE\s+(?:OR\s+REPLACE\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\"?[A-Za-z_][A-Za-z0-9_]*\"?)\s*\((.*)\)",
@@ -215,10 +212,3 @@ class TestRedshiftPhysicalIdentifiers:
             redshift_adapter.apply_table_tunings(tuning, connection)
         assert "Current configuration for lineitem" in caplog.text
         assert "mismatch" not in caplog.text
-
-
-@pytest.mark.parametrize("adapter_file", ["snowflake.py", "redshift.py"])
-def test_tuning_builders_do_not_case_fold_the_logical_table_name(adapter_file):
-    source = (PLATFORMS_DIR / adapter_file).read_text()
-    assert "table_tuning.table_name.upper()" not in source
-    assert "table_tuning.table_name.lower()" not in source

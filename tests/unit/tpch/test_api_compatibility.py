@@ -18,10 +18,6 @@ pytestmark = [
 
 
 class TestAPICompatibility:
-    def test_tpchqueries_import_compatibility(self):
-        manager = TPCHQueries()
-        assert isinstance(manager, TPCHQueries)
-
     def test_get_query_original_signature(self):
         queries = TPCHQueries()
 

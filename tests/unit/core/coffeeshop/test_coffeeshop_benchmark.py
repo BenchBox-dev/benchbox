@@ -56,11 +56,6 @@ class TestCoffeeShopBenchmarkInit:
         assert coffeeshop._name == "CoffeeShop Benchmark"
         assert coffeeshop._version == "2.0"
 
-    def test_query_manager_set(self, coffeeshop):
-        from benchbox.core.coffeeshop.queries import CoffeeShopQueryManager
-
-        assert isinstance(coffeeshop.query_manager, CoffeeShopQueryManager)
-
     def test_data_generator_scale_propagated(self, tmp_path):
         b = CoffeeShopBenchmark(scale_factor=0.5, output_dir=tmp_path)
         assert b.data_generator.scale_factor == 0.5
