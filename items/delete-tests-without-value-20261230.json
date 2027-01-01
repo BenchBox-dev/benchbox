@@ -9,6 +9,7 @@
     "Each deletion without a covering test states in the PR why nothing is lost",
     "_project/inert-doc-readers.json is regenerated where needed"
   ],
+  "closing_note": "Delivered by #5713, merged 2027-01-01 as 9db688ee22. 107 tests removed, 13 ClickBench generator tests among them. Every named covering test exists on develop; all are in the fast or medium tier except one live Doris test. The reasons for the 29 removals without a covering test are in a comment on #5713; five are small checks given up on purpose. The eight repository-rule guards and the decision-recording tests stay.",
   "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch test/remove-tests-without-value at 00d2cc8085, not pushed. 93 tests deleted. Rows 309 and 312 wait for #5591. The row for test_cloudpath_without_cloudpathlib_installed is repaired instead. Per-row evidence is beside the proposal: test-deletions.csv. No deletion relies on a test that a sibling branch removes. tests/unit/core/test_connection.py conflicts with test/relax-help-text-tests; resolve by applying both deletions. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. PR not open yet. Branch head a00e9d2c94.\n\n2027-01-01: the branch now removes 105 tests: 92 register rows plus 13 ClickBench tests that only look for attributes the generator does not have. test_query_manager_functionality is kept because #5653 repaired it. Opens after #5663, which shares eight files.\n\n2027-01-01: #5591 and #5663 have merged, so nothing blocks this any more. The branch now also covers rows 309 and 312: 107 tests removed in total. It opens after 08:00 UTC because CI is saturated.\n\n2027-01-01: #5713 is open at 0fe27d6088. Rebased on #5678 and #5697; the conflict in test_connection.py was resolved by applying both deletions. Every covering test named in test-deletions.csv still exists. Its earlier head failed only verify-fast-duration, because the old baseline covered 94.8% of ids against a minimum of 95%; #5716 refreshed the baseline. Rows 309 and 312 are included. Close when #5713 merges.",
   "decisions": [
     {
@@ -94,6 +95,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "94822d22f4a046c88384bf96aaf208a5",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T20:02:39Z",
+      "client": "omp-coding-agent",
+      "generation": "826ad2003ce346aea828c48df237c560",
+      "op": "finish",
+      "op_id": "1e4ee6cba22d4b8c910932f297e9306f",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]

@@ -39262,17 +39262,12 @@
       "title": "Delete `benchbox/core/runner/dataframe_runner.py` completely"
     },
     "delete-tests-without-value-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T20:02:31Z",
-        "generation": "826ad2003ce346aea828c48df237c560",
-        "renewals": 0,
-        "worker": "test-audit-session"
-      },
+      "claim": null,
       "needs": [
         "test-repair-hidden-failures-20261230"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Delete tests that add no detection"
     },
     "delete-unused-query-plan-code-20261224": {
