@@ -32,7 +32,7 @@ from benchbox.core.analysis.statistics import (
 from benchbox.core.cost.models import published_total_cost
 from benchbox.core.results.comparison_modes import results_mode_differences, results_storage_warning
 from benchbox.core.results.execution_variant import read_table_mode
-from benchbox.core.results.models import BenchmarkResults
+from benchbox.core.results.models import QUERY_RUN_TYPE_WARMUP, BenchmarkResults
 from benchbox.core.results.query_execution import (
     DURATION_CONSISTENCY_TOLERANCE_MS,
     query_execution_from_legacy_dict,
@@ -744,11 +744,19 @@ def _is_comparable(execution) -> bool:
 
 def _comparable_samples(result: BenchmarkResults) -> Iterator[tuple[str, float]]:
     havoc = getattr(result, "benchmark_id", None) == "tpchavoc"
+    samples: list[tuple[str, float]] = []
+    failed: set[str] = set()
     for row in chain(result.query_results or (), result.per_query_timings or ()):
         execution = query_execution_from_legacy_dict(row)
-        if execution.query_id and _is_comparable(execution) and execution.execution_time_ms is not None:
-            key = normalize_query_id(execution.query_id) if havoc else execution.query_id
-            yield key, execution.execution_time_ms
+        if not execution.query_id:
+            continue
+        key = normalize_query_id(execution.query_id) if havoc else execution.query_id
+        if not _is_comparable(execution):
+            if execution.run_type != QUERY_RUN_TYPE_WARMUP:
+                failed.add(key)
+        elif execution.execution_time_ms is not None:
+            samples.append((key, execution.execution_time_ms))
+    return ((key, time_ms) for key, time_ms in samples if key not in failed)
 
 
 def _extract_query_ids(result: BenchmarkResults) -> list[str]:
