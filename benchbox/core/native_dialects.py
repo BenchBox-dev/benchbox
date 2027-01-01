@@ -10,6 +10,8 @@ _PIPE_PLAIN: dict[str, Any] = {
 }
 _COMMA_NULL_EMPTY: dict[str, Any] = {"csv_delimiter": ",", "csv_null_marker": "", "csv_normalize_booleans": False}
 
+DATAVAULT_VALUE_DIALECT: dict[str, Any] = {"csv_null_marker": "", "csv_quote": '"'}
+
 _FIRST_PART_HEADER: dict[str, tuple[dict[str, Any], bool | None]] = {
     "amplab": ({**_PIPE_PLAIN, "csv_null_marker": ""}, False),
     "clickbench": ({**_PIPE_PLAIN, "csv_null_marker": "__NULL__", "csv_quote": '"'}, False),
@@ -20,6 +22,14 @@ _FIRST_PART_HEADER: dict[str, tuple[dict[str, Any], bool | None]] = {
     "nyctaxi": (_COMMA_NULL_EMPTY, True),
     "flightdata": (_COMMA_NULL_EMPTY, True),
 }
+
+
+def declared_value_dialect(benchmark: str) -> dict[str, Any]:
+    name = benchmark.strip().lower()
+    if name == "datavault":
+        return DATAVAULT_VALUE_DIALECT
+    dialect = _FIRST_PART_HEADER.get("joinorder_synthetic" if name == "joinorder" else name)
+    return dialect[0] if dialect else {}
 
 
 def native_entry_metadata(benchmark: str, part: int) -> dict[str, Any] | None:

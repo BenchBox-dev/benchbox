@@ -231,8 +231,8 @@ class IcebergConverter(BaseFormatConverter):
             importlib.import_module("pyiceberg.catalog.sql")
         except ImportError as e:
             raise ConversionError(
-                "Iceberg support requires the 'pyiceberg' package. "
-                "Install it with: uv add pyiceberg --optional table-formats"
+                "Iceberg conversion requires the 'pyiceberg' package with its SQLite catalog. "
+                "Install it with: uv add 'pyiceberg[sql-sqlite]'"
             ) from e
 
         opts = options or ConversionOptions()
