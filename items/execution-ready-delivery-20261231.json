@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Every member item is closed against a merged pull request, or released with its reservation removed and the reason recorded here."
+  ],
+  "context": "The owner authorized implementation of the unblocked items, in parallel where possible. Pull request groups: results (execution-preserve-fetch-and-engine, execution-phase-result-fidelity); TPC timing (execution-tpc-clock-cleanup, execution-tpc-measurement-boundaries); adapters (execution-adapter-result-contract, execution-adapter-safety); one each for execution-dataframe-skip-evidence, execution-power-stream-instrumentation, execution-comparison-integrity and execution-lifecycle-conformance. These follow once the files they share have merged: execution-public-entrypoints, execution-query-identity, execution-production-value-parity, execution-datafusion-fetch-representation. Consolidation items are not covered.",
+  "description": "Coordinates and reserves the 13 correctness items and the SQL lifecycle conformance item of execution-architecture-20261228 while one session delivers them as several pull requests grouped by shared files. Each member needs this item so that no other session starts the same work.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:25:31Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c89914cb98bb49e9905cbfacc18b5e55",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

@@ -42916,6 +42916,13 @@
       "status": "open",
       "title": "Preserve qualification submitted-SQL hashes, query identity, emit grouping, and multipart results"
     },
+    "execution-ready-delivery-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Deliver the 14 unblocked execution-architecture items"
+    },
     "execution-results-dataframe-routing-and-query-resolution": {
       "claim": null,
       "needs": [
