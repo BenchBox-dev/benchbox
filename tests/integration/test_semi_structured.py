@@ -107,7 +107,7 @@ _EXTERNAL = pytest.mark.skipif(
 
 @_EXTERNAL
 @pytest.mark.parametrize("engine", ["datafusion", "spark"])
-@pytest.mark.parametrize("layout", ["unshredded", "deep", "mixed"])
+@pytest.mark.parametrize("layout", ["unshredded", "envelope", "deep", "mixed"])
 def test_external_reader_runs_every_supported_query(tmp_path: Path, engine: str, layout: str) -> None:
     pytest.importorskip("duckdb", minversion="2.0.0")
     pytest.importorskip("benchbox_datafusion_variant" if engine == "datafusion" else "pyspark")
