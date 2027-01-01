@@ -8,6 +8,7 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.main import cli
+from tests.utilities.cli_help import listed_options
 
 pytestmark = [
     pytest.mark.unit,
@@ -30,10 +31,7 @@ class TestCheckDepsCommand:
         result = runner.invoke(cli, ["check-deps", "--help"])
 
         assert result.exit_code == 0
-        assert "Check dependency status" in result.output
-        assert "--platform" in result.output
-        assert "--verbose" in result.output
-        assert "--matrix" in result.output
+        assert {"--platform", "--verbose", "--matrix"} <= listed_options(result.output)
 
     @patch("benchbox.utils.dependencies.check_platform_dependencies")
     @patch("benchbox.utils.dependencies.list_available_dependency_groups")

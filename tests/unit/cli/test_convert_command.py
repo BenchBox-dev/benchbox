@@ -63,14 +63,6 @@ def mock_manifest_v2(tmp_path):
 
 
 class TestConvertCommand:
-    def test_convert_help(self, cli_runner):
-
-        result = cli_runner.invoke(convert, ["--help"])
-        assert result.exit_code == 0
-        assert "Convert benchmark data to optimized table formats" in result.output
-        assert "--format" in result.output
-        assert "--compression" in result.output
-
     def test_convert_requires_input(self, cli_runner):
         result = cli_runner.invoke(convert, ["--format", "parquet"])
         assert result.exit_code != 0

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
-from functools import cache
+from functools import cache, partial
 from typing import Any
 
 import numpy as np
@@ -13,6 +13,7 @@ _SQL_DECIMAL_DIGITS = 38
 _FLOAT_EXACT_DIGITS = 15
 _FLOAT_NOISE_DIGITS = 6
 _HALF_REVENUE_UNIT = 0.00005
+_EXACT_REDUCTIONS = ("sum", "min", "max")
 
 
 def is_lazy_frame(value: Any) -> bool:
@@ -156,42 +157,45 @@ def _group_codes(groups: Any) -> Any:
     return groups.ngroup().fillna(-1).to_numpy("int64")
 
 
-def _totals_by_code(groups: Any) -> Any:
+def _reduce_by_code(groups: Any, function: str) -> Any:
     import pandas as pd
     import pyarrow as pa
     import pyarrow.compute as pc
 
     amounts = groups.obj
     rows = pa.table({"group": _group_codes(groups), "amount": pa.array(amounts.array)})
-    summed = rows.group_by("group").aggregate([("amount", "sum")]).sort_by("group")
-    totals = summed.filter(pc.greater_equal(summed["group"], 0))["amount_sum"]
-    exact = pc.fill_null(totals, pa.scalar(Decimal(0), totals.type)).cast(amounts.dtype.pyarrow_dtype)
-    return pd.Series(pd.arrays.ArrowExtensionArray(exact), name=amounts.name)
+    reduced = rows.group_by("group").aggregate([("amount", function)]).sort_by("group")
+    values = reduced.filter(pc.greater_equal(reduced["group"], 0))[f"amount_{function}"]
+    if function == "sum":
+        values = pc.fill_null(values, pa.scalar(Decimal(0), values.type))
+    return pd.Series(pd.arrays.ArrowExtensionArray(values.cast(amounts.dtype.pyarrow_dtype)), name=amounts.name)
 
 
-def exact_group_sum(groups: Any) -> Any:
-    totals = _totals_by_code(groups)
+def exact_group_reduction(groups: Any, function: str) -> Any:
+    values = _reduce_by_code(groups, function)
     sizes = groups.size()
     counts = sizes["size"] if sizes.ndim == 2 else sizes
-    totals.index = np.flatnonzero(counts.to_numpy())
-    return totals.reindex(range(len(sizes)), fill_value=Decimal(0)).set_axis(sizes.index)
+    values.index = np.flatnonzero(counts.to_numpy())
+    empty = Decimal(0) if function == "sum" else None
+    return values.reindex(range(len(sizes)), fill_value=empty).set_axis(sizes.index)
 
 
 @cache
-def _lazy_exact_group_sum() -> Any:
+def _lazy_exact_group_reduction(function: str) -> Any:
     import dask.dataframe as dd
 
-    return dd.Aggregation("exact_sum", chunk=exact_group_sum, agg=exact_group_sum)
+    reduce = partial(exact_group_reduction, function=function)
+    return dd.Aggregation(f"exact_{function}", chunk=reduce, agg=reduce)
 
 
 def _group_totals(groups: Any, *, transform: bool = False) -> Any:
     if not _is_pandas(groups.obj):
         return groups.transform("sum") if transform else groups.sum()
     if not transform:
-        return exact_group_sum(groups)
+        return exact_group_reduction(groups, "sum")
     import pandas as pd
 
-    totals = _totals_by_code(groups).array
+    totals = _reduce_by_code(groups, "sum").array
     return pd.Series(totals.take(_group_codes(groups), allow_fill=True), index=groups.obj.index)
 
 
@@ -204,18 +208,18 @@ def aggregate_groups(frame: Any, by: str | list[str], agg_spec: dict[str, Any], 
     lazy = is_lazy_frame(frame)
     one_function_each = all(isinstance(spec, str | tuple) for spec in agg_spec.values())
     named = _named_aggregates(agg_spec) if one_function_each and (lazy or _is_pandas(frame)) else {}
-    sums = {
-        name: column
+    exact = {
+        name: (column, function)
         for name, (column, function) in named.items()
-        if isinstance(function, str) and function == "sum" and is_decimal(frame[column])
+        if isinstance(function, str) and function in _EXACT_REDUCTIONS and is_decimal(frame[column])
     }
-    if sums and lazy:
-        lazy_sums = {name: (column, _lazy_exact_group_sum()) for name, column in sums.items()}
-        return groups.agg(**{**named, **lazy_sums})
-    if sums:
-        placeholders = {name: (column, "size") for name, column in sums.items()}
-        totals = {name: exact_group_sum(groups[column]).array for name, column in sums.items()}
-        return groups.agg(**{**named, **placeholders}).assign(**totals)
+    if exact and lazy:
+        lazy_exact = {name: (column, _lazy_exact_group_reduction(how)) for name, (column, how) in exact.items()}
+        return groups.agg(**{**named, **lazy_exact})
+    if exact:
+        placeholders = {name: (column, "size") for name, (column, _) in exact.items()}
+        values = {name: exact_group_reduction(groups[column], how).array for name, (column, how) in exact.items()}
+        return groups.agg(**{**named, **placeholders}).assign(**values)
     if any(isinstance(spec, tuple) for spec in agg_spec.values()):
         return groups.agg(**agg_spec)
     return groups.agg(agg_spec)
