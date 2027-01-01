@@ -1,9 +1,11 @@
 {
   "acceptance": [
-    "When a marked database fails validation and is rebuilt, normal (non-verbose) output says so, names the table that did not match, and says that rows not made by BenchBox are lost (test on DuckDB).",
-    "The same notice appears for a server database that is reset or dropped and rebuilt (test).",
-    "A run that reuses a valid database, or creates a new one, does not print the notice (test).",
-    "Pull request merged with required CI, hosted review and a changelog fragment."
+    "DuckDB, TPC-H: with one extra row in orders, a normal run stops, exits non-zero, names the table and both counts, and the row is still there. With --force datagen it rebuilds. The test fails on develop before the change.",
+    "A server database, and one that is reset in place, also stop before any drop or reset when a table holds more rows than expected (test).",
+    "A table with fewer rows than expected is still rebuilt without --force, and normal output gives the reason and the warning about lost rows before the deletion (test on a file database and a server database).",
+    "A reused valid database and a new database print neither message (test).",
+    "docs/operations/run-safety.md and the changelog fragment state the rule and what the row-count ranges cannot see.",
+    "Pull request merged with required CI and hosted review."
   ],
   "context": "Whether 0.6.0 also loses the added row is not tested: the run was refused because the disk was nearly full. On 0.6.0 a normal run did replace an unmarked user DuckDB file at the generated path (3 of 3 runs that got that far); develop c23d58decd refused all 16 such runs.\n\n2027-01-01: the worker load-safety-20261229 has agreed to do this next and will claim it when share-duckdb-dialect-ownership-checks-20261231 closes. Build it on clickhouse-server-repeat-write-primitives-refused-20261230, which is changing RowCountValidator in platforms/base/validation.py. Since #5651 (4e522f7dbf) a database that cannot be inspected stops the run, so this notice is only for a marked database that was inspected and did not match.",
   "decisions": [
@@ -17,7 +19,7 @@
       "text": "Question: a database BenchBox made holds more rows than it loaded, for example rows you added; what should a normal run do? Answer: \"Stop, name the table and change nothing; --force rebuilds\". Shown with the question: running a smaller scale against the same database also stops, and the check allows 0.5% for lineitem and 20% for many TPC-DS and SSB tables, so a few added rows there can go unnoticed."
     }
   ],
-  "description": "When a database that carries the BenchBox marker fails validation, a normal run deletes and rebuilds it and exits 0. Any rows the user added are lost. Normal output shows only \"Table orders: expected ~15,000-15,000 rows, found 15,001\"; it never says the database was rebuilt. Seen on develop c23d58decd with benchbox run, DuckDB, TPC-H SF 0.01, for the default, load, generate+load and power phases. For after 0.6.1.",
+  "description": "When a database that carries the BenchBox marker fails validation, a normal run deletes and rebuilds it and exits 0. Rows the user added are lost. Normal output shows only \"Table orders: expected ~15,000-15,000 rows, found 15,001\" and, on servers, \"Dropped database\"; it never gives the reason or says that rows are lost. Seen on develop c23d58decd with benchbox run, DuckDB, TPC-H SF 0.01, for the default, load, generate+load and power phases.\n\nExpected:\n1. If a table holds more rows than the benchmark loads, a normal run stops before it changes anything. The message names the database, the table, and the expected and found row counts, and says that --force datagen deletes and rebuilds it. An interrupted load leaves fewer rows, so it can still be repaired without --force.\n2. If a marked database is rebuilt for another reason, normal output says so before the deletion, gives the reason, and warns that rows BenchBox did not load are lost.\n\nLimits: the check can only see what the row-count ranges show. It allows 0.5% for TPC-H lineitem and 20% for many TPC-DS and SSB tables, and tables without an expected count are only checked for being empty. Document this. Do not tighten the ranges here. A run at a smaller scale against the same database also stops; the message must fit that case too. Databases changed by refresh functions keep their existing rule.\n\nCode: RowCountValidator in platforms/base/validation.py and the rebuild path in platforms/base/connection_lifecycle.py. Databases reset in place (Snowflake, Databricks) and ClickHouse follow the same rule. #5726 changes the same validator, so build on it once it has merged.",
   "sessions": [
     {
       "actor": "load-safety-20261229",
@@ -41,6 +43,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9a6daa3c26054264bac2c56431350733",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T21:48:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e913cd6d3a22438382dcc8e44d4fc66d",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]

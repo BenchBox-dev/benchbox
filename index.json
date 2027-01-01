@@ -62932,7 +62932,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Tell the user when a BenchBox database is rebuilt and why"
+      "title": "Stop a normal run that would delete rows added to a BenchBox database, and announce other rebuilds first"
     },
     "scaffold-results-explorer-frontend": {
       "claim": null,
