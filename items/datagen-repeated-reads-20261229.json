@@ -13,6 +13,16 @@
       "recorded_at": "2027-01-01T21:47:54Z",
       "session": "41b333c95b784f939847b3fe43f903dd",
       "text": "May the deletion part of #5728 be removed, and with it the criterion that removal reads a file at most twice? It saves one read, its time saving was not measured, and it weakens the protection of files that someone edits during removal. Recommended: yes."
+    },
+    {
+      "actor": "datagen-repeated-reads-20270101",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T21:49:17Z",
+      "session": "41b333c95b784f939847b3fe43f903dd",
+      "source": "Owner answer in the native data generation session, 2027-01-01: \"Yes, including the deletion change removal\"",
+      "text": "Remove the deletion change from #5728 and drop the criterion that removing a table reads each file at most twice. Keep the single read of control files and the faster compression."
     }
   ],
   "description": "## Problem\n- Removing a superseded or stale organized table hashes each file three times. Reading 10 GB three times to delete it is wasteful. Cached runs are not affected.\n- Bulk-load generation compresses gzip and bzip2 files line by line. On 150,000 rows, block copies took gzip from 1.41 s to 0.94 s and bzip2 from 2.19 s to 1.42 s.\n\n## Limits\n- Keep one hash after a file is moved. Without it, an edit that restores the modification time would be deleted.\n- Keep the hash used for crash recovery.\n- Do not cache digests by file times.",
@@ -84,6 +94,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d06677973cd4b8ac3f44e4aed807085c",
+      "session_id": "41b333c95b784f939847b3fe43f903dd"
+    },
+    {
+      "actor": "datagen-repeated-reads-20270101",
+      "at": "2027-01-01T21:49:17Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8f02c1f7b93414c4cbc325ff7201dd92",
       "session_id": "41b333c95b784f939847b3fe43f903dd"
     }
   ]
