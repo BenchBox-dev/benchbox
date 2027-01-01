@@ -15,9 +15,13 @@
     "Use isolated fixtures to demonstrate the prior defect and verify branch and detached paths for finish, reap and explicit removal, plus any batch removal that bypasses them. Preview and apply agree. Newly added ignored content between preview and apply prevents removal; approved cache-only work remains retireable.",
     "Recheck exact OID, provenance, locks, active ownership and dirty/untracked files. Include failed enumeration and interrupted apply: no loss, no deletion of an unrelated branch, nonzero refusal and recovery instructions. Verify behavior with multiple repositories and no global prune.",
     "Refuse live foreign, ambiguous or malformed ownership; no automatic takeover. Warn for an unregistered harness. Isolate session variables and cover same-process parent/child, completed child, unrelated live session, PID reuse and audited takeover. Do not infer child completion or change parent-sharing policy without a reliable liveness signal and separate owner choice.",
-    "After removal failure inspect remaining path, registration and ref. Report partial or unknown state, do not continue branch deletion. Test interruption, failed listing and stray files introduced after preview. Ensure DuckDB fuzz writes stay in test-owned temporary paths."
+    "After removal failure inspect remaining path, registration and ref. Report partial or unknown state, do not continue branch deletion. Test interruption, failed listing and stray files introduced after preview. Ensure DuckDB fuzz writes stay in test-owned temporary paths.",
+    "Gap 6: preserve the existing same-repository override exception per the recorded disposition. Any future change requires separate owner approval and override tests.",
+    "Gap 7: worktree-finish and worktree-remove refuse when the caller's real working folder is inside the target, and still work from outside it (test both in a scratch repository); or record why the documentation is enough.",
+    "Guardrails: never remove a worktree with --force; never unlock a worktree someone else locked; BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 still bypasses the primary-clone checks; snapshot format stays readable by the current check.",
+    "Use focused lifecycle and direct-entry tests on isolated fixtures. Retain documented decisions for other guard gaps. Gap 2 is tracked independently at worktree-release-ref-refresh-20261231."
   ],
-  "context": "26 December review: ignored-file loss reproduced in an isolated fixture, no known user loss. Detached logic also blocked ordinary packaging output. The January owner choice permits recognized generated files only. Replaces worktree-ignored-data-policy-20261231 and worktree-ownership-in-process-subagent-session-20261205. Preserve manual takeover, same-PID policy and magic edits (still supported in OMP 19.8.14). Investigate primary reflog resets from Dec 20 only on recurrence. Release-line fetch gap reproduced on Apple Git 2.54.0: no + fails with status 1, + succeeds. See worktree-release-ref-refresh-20261231.\n1c101b928f on fix/worktree-removal-safety; 34 focused checks passed, including ignored state, partial unregister, active owners and DuckDB. Cloud handoff session_01XSrqkDqqDTGXMUkKess519. No live removals. Verify gates before closing.\n\nReview on #5682 accepted: serialize all supported removals with session claims through Git removal; also isolate targeted DuckDB writes and reduce function complexity. Pushed 4fedacc9f4. 52 focused checks passed, complexity, Ruff, mapped typecheck, changelog, comment and duplicate gates passed. Hosted review and CI pending; do not close yet.",
+  "context": "Ignored loss reproduced in a fixture only. Absorbs ignored-file policy and same-PID ownership. Retain magic, same-repo override and outside-checkout guidance; self-removal is tested. Revisit reflog resets only on recurrence. #5682 D1/D2 resolved (4fedacc9f4). 9d1b9b0195 fixes CI length (99 lines); 51 focused tests and static gates passed. No live removal.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -219,6 +223,14 @@
       "generation": "4805122cbc3b4d89ab308008f48a74a9",
       "op": "take",
       "op_id": "8901c9837a2a4355ad125394a56689b5",
+      "session_id": "a995fd4e12c7441686496e383ad0463e"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T16:04:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e6f8cbef492b445ba3bfa224483cbc02",
       "session_id": "a995fd4e12c7441686496e383ad0463e"
     }
   ]
