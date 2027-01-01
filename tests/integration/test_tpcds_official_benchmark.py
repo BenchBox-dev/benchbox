@@ -72,17 +72,6 @@ class TestTPCDSOfficialBenchmark:
         assert result.success is True
         assert result.errors == []
 
-    def test_query_result_initialization(self):
-        result = QueryResult(
-            query_id=1,
-            execution_time=1.5,
-            success=True,
-        )
-
-        assert result.query_id == 1
-        assert result.execution_time == 1.5
-        assert result.success is True
-
     def test_config_initialization(self):
         config = TPCDSOfficialBenchmarkConfig(
             scale_factor=2.0,

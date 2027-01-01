@@ -28,7 +28,9 @@ stops part way, BenchBox reports how far it got; run the same command again to f
 needs the dataset finds the missing files and uploads it again. Do not delete a dataset while a benchmark is using it.
 
 External tables may still use a folder. BenchBox does not check or change catalogs or databases, so drop or repoint
-those tables yourself.
+those tables yourself. If you leave such a table in place, BenchBox can no longer show that it made it: a later external
+run that needs a different table stops until you drop it. The exception is an AWS Glue table marked `benchbox_managed`,
+which can still be replaced unless it records another benchmark.
 
 ## How BenchBox detects a changed file
 

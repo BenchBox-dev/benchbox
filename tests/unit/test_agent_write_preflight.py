@@ -435,7 +435,9 @@ def _skills_receipt(primary: Path, revs: list[str] | None, linked: Path) -> None
 def test_report_warns_when_the_primary_agents_skills_copy_is_not_at_the_pinned_revisions(
     tmp_path: Path, revs: list[str] | None, stale: bool
 ) -> None:
-    primary, linked = _linked_worktree(tmp_path)
+    root = tmp_path / "owner's clones"
+    root.mkdir()
+    primary, linked = _linked_worktree(root)
     _skills_receipt(primary, revs, linked)
     _run_check_in(linked, primary, "snapshot")
     before = sorted((primary / ".agents").rglob("*")) if revs else []
@@ -444,7 +446,9 @@ def test_report_warns_when_the_primary_agents_skills_copy_is_not_at_the_pinned_r
 
     assert result.returncode == 0
     assert ("not at the catalog revisions" in result.stderr) is stale
-    assert ("make skill-sync" in result.stderr) is stale
+    commands = [shlex.split(line) for line in result.stderr.splitlines() if line.startswith("  make ")]
+    assert commands == ([["make", "-C", str(primary.resolve()), "skill-sync"]] if stale else [])
+    assert ("Agents may not refresh it." in result.stderr) is stale
     assert (sorted((primary / ".agents").rglob("*")) if revs else []) == before
 
 
