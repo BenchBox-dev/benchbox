@@ -23,6 +23,7 @@
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review.",
     "Pass: LakeSail DataFrame is checked separately, because LakeSailDataFrameAdapter inherits the same count-only collect(). On its own engine, for the same three queries, compare the executed plan of the timed count with the plan that returns all rows. If nothing is left out, record the plans. If work is left out, include LakeSail in the fix and ask the owner how to treat published LakeSail DataFrame timings; the recorded decision covers PySpark only."
   ],
+  "closing_note": "Merged in #5708 (3686fcdb05) with a changelog entry, required CI and hosted review.\n\nPySpark and LakeSail DataFrame queries now time one run that returns the complete result. Row count, first row and size come from it, so the query does not run again. The fix is in the shared adapter.\n\nNew results record timing method 2. Old ones count as method 1, stay readable, and are not compared or ranked with new ones. No published file was changed.\n\nLimits: a result larger than spark.driver.maxResultSize (1 GB by default) now fails. LakeSail was measured on TPC-H Q1 and Q6 only, because Vector Search refuses it. PySpark 3.5 was checked by hand only; see pyspark-3-5-minimum-not-run-in-ci-20270101.",
   "context": "Finding F15 of the external Vector Search review (vector-search-adversarial-review-20261226).\n\n2026-12-28: a read-only check on PySpark 4.2.0 confirmed that the timed count left out sums, averages and sorting for TPC-H Q1 and the revenue sum for Q6.\n\nRelease disclosure agreed with 1409 on 2026-12-28: v0.6.0 already times count(), which may omit actual output calculations, projections or sort. Two published PySpark DataFrame TPC-H results (42abb28d, 14cd3451; schema 2.2) are potentially affected, not proven: producer SHA unknown. Do not change either file. TPC-DI historical runs use separate step timers. Release stage-1 pyspark-df shard alone proves neither timing nor full-value parity. 1421 uses fully materialized Arrow values and types against DuckDB and will repeat on final head. Keep timing correction and cohort separation out of 0.6.1; coordinate with #5506 on CSV/decimal work and #5417 on local attempts.\n\n2026-12-31: the owner approved the timing fix (answer given in the 0.6.1 release session and passed on): old results stay readable in a separate group, LakeSail is included, and published LakeSail DataFrame results are checked. None exists; all five LakeSail results are SQL.\n\nMeasured once on a GitHub runner, 2027-01-01, run 53149752772 (owner approved; branch deleted). Medians of 3 after a warm-up, TPC-H SF 0.1, old ms to new ms (Spark jobs):\n- PySpark: Q1 866 to 622 (8 to 4); Q6 244 to 98 (6 to 2); Vector Search Q1 941 to 831 (7 to 3).\n- LakeSail 0.8.0: Q1 76 to 44; Q6 18 to 14. Vector Search refuses LakeSail, so it was not run.\nAnswers were equal in all five cases. The largest result was 424 bytes; Spark's default 1 GB result limit applies.\nThe old timer ran each query several times (two counts and a first row), so old times were higher here. Its counts still skipped work: LakeSail's Q1 count had no sums or sort, and its Q6 count did not read the table.\n",
   "decisions": [
     {
@@ -182,6 +183,15 @@
       "client": "omp",
       "op": "update",
       "op_id": "77d9c1f4191e41f18879f897927222b3",
+      "session_id": "57d9e3061cb945b29af8c2e7301c5012"
+    },
+    {
+      "actor": "pyspark-timing-20261231",
+      "at": "2027-01-01T22:36:10Z",
+      "client": "omp",
+      "generation": "b68a722db5e64c7c8d5a1781cdcff6e7",
+      "op": "finish",
+      "op_id": "d3da1a57b17340e5a15291845e4fb34b",
       "session_id": "57d9e3061cb945b29af8c2e7301c5012"
     }
   ]
