@@ -30,6 +30,7 @@ _COLLECT_SECONDS = 15
 _SETTLE_ATTEMPTS = 20
 _SETTLE_SECONDS = 0.5
 _START_CANDIDATES = 50
+_MARKER_CANDIDATES = 3
 UNREADABLE = (HTTPException, OSError, ValueError)
 
 Fetch = Callable[[str], Any]
@@ -247,7 +248,8 @@ class ExecutionLog:
             phase = self._expected[token]
             if phase in self.marks:
                 return
-        for number in sorted(listed, reverse=True)[:_START_CANDIDATES]:
+        candidates = _START_CANDIDATES if phase == "etl" else _MARKER_CANDIDATES
+        for number in sorted(listed, reverse=True)[:candidates]:
             if number <= self._through or number in self._pending or listed[number][0] != "COMPLETED":
                 continue
             execution = self._read(number, deadline)

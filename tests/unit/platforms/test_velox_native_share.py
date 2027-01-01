@@ -343,6 +343,28 @@ def test_a_marker_whose_record_failed_fails_the_run(settled):
     log.close()
 
 
+def test_a_marker_behind_many_newer_statements_is_found_without_spending_the_tick(settled, monkeypatch):
+    ui = SparkUI()
+    clock = SimpleNamespace(now=0.0, read_seconds=0.0)
+    monkeypatch.setattr(share, "mono_time", lambda: clock.now)
+
+    def fetch(path):
+        if "/sql/" in path:
+            clock.now += clock.read_seconds
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(*(execution(n, "Filter") for n in range(3, 43)))
+    ui.running = set(range(3, 43))
+    clock.read_seconds = 0.6
+
+    marked(ui, log, 2, "audit")
+    log.close()
+
+    assert log.marks["audit"] == 2
+
+
 def test_a_poll_failure_after_a_slow_burst_still_fails_the_run(settled):
     ui, failed = SparkUI(), Event()
     broken = False
