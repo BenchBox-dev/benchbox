@@ -5,7 +5,7 @@
     "Every listed benchmark is recorded here as equal or different for 3% and 60% missing values, three seeds, on pandas, Dask and Polars.",
     "Each confirmed fault has its own item, and a permanent check is either added or rejected with its measured run time."
   ],
-  "context": "2027-01-01, TPC-DS SF 0.01 on Dask with every table split in three partitions, floating-point money, compared with DuckDB. On undamaged data develop fails 10 queries: Q14, Q14b, Q33, Q56, Q60 (a Dask Series passed to isin), Q10 and Q69 (missing cnt or cnt1 column), Q35 (metadata inference failed in min), Q46 (divisions calculation failed on c_last_name), Q50 (missing diskshuffle dependency). With 3% of nullable values removed Q79 also fails, as Q46 does. The missing-values fix (PR 5729) and exact money neither cause nor fix these. Only these 11 queries were rerun this way. With one partition they run. When comparing exact money, set treat_nan_as_null: Dask marks missing integers as NaN, and a strict comparison wrongly reports Q35, Q76, Q89 and Q98.",
+  "context": "2027-01-01, TPC-DS SF 0.01 on Dask with every table split in three partitions, floating-point money, compared with DuckDB. On undamaged data develop fails 10 queries: Q14, Q14b, Q33, Q56, Q60 (a Dask Series passed to isin), Q10 and Q69 (missing cnt or cnt1 column), Q35 (metadata inference failed in min), Q46 (divisions calculation failed on c_last_name), Q50 (missing diskshuffle dependency). With 3% of nullable values removed Q79 also fails, as Q46 does. The missing-values fix (PR 5729) and exact money neither cause nor fix these. Only these 11 queries were rerun this way. With one partition they run. When comparing exact money, set treat_nan_as_null: Dask marks missing integers as NaN, and a strict comparison wrongly reports Q35, Q76, Q89 and Q98.\n\n2027-01-01, hosted run 53171825266, the same setup on undamaged data, adds three queries: Q12 and Q20 (item columns not in index, floating-point money only) and Q54 (missing groupby-aggregation dependency). That makes 13, plus Q79 on damaged data. The floating-point jobs hit their time limit after Q60, so later queries were not all reached. Separately, Dask Q75 took about 87 minutes unsplit at SF 0.01 in this script, also on develop (over 45 s locally); full benchmark runs do not show it. Cause unknown.",
   "description": "## Problem\nThe equivalence gates compare DataFrame queries with DuckDB on small, complete data. Two kinds of data that real runs have are never tested:\n- Dask tables in several partitions. DaskDataFrameAdapter loads inputs up to 64 MiB as one partition, so every gate table at SF 0.01 is one partition.\n- Missing values in nullable columns. TPC-DS returned wrong results on pandas and Dask for about 20 queries while its gate passed.\n\n## Evidence\n- With exact-money tables forced into three partitions, TPC-DS Q10, Q12, Q14, Q20, Q33, Q35, Q46, Q56 and Q60 stopped with errors in a local run. Whether the current release does the same is being measured (run 53171825266).\n- Review found eight more TPC-DS queries with missing-value faults that 3 to 20% random damage had not reached.\n- Other benchmarks have not been tested either way. They are not known to be wrong.\n\n## Investigation\n1. List the benchmarks whose schema has nullable columns and that have a DataFrame implementation.\n2. Run every Dask query of every gate with each table in at least three partitions, on complete data.\n3. Run the listed benchmarks with 3% and 60% of the nullable values missing, three seeds each, on pandas, Dask and Polars.\n4. Compare with DuckDB. The script .github/evidence/missing_values.py on branch ci/missing-values-check does this for TPC-DS.\n\n## Decision gate\nFix each confirmed fault in its own item. Propose a permanent check only with its measured run time; the fast tier is at its ceiling.\n\n## Related\npolars-sum-all-null-group-returns-zero-20261222 covers sums on Polars.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bdacbf50107a9f6dbc02959969d10c73",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T20:26:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "efd171af71252cf9774a111ac3d68221",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
