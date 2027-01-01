@@ -41,6 +41,14 @@
       "session": "c394785f9be44f05899f25cefdbeabc2",
       "source": "Joe, form in the 0.6.1 release session, 2026-12-31, relayed by that session (agent 22929); matches Joe's earlier answer to start step 2 in this session",
       "text": "Start now on making native Parquet the default input for DataFusion and DataFrames, with one session in charge: the omp session delivering the Parquet input items."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 4,
+      "kind": "question",
+      "recorded_at": "2027-01-01T18:20:20Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "text": "Criterion 5 asks for matching TPC-H answers on each DataFrame engine, and cuDF needs a GPU this Mac does not have. May cuDF be recorded as not tested? It keeps its current default. Recommended: yes."
     }
   ],
   "description": "Problem: DataFrame runs generate text, then convert it to a private Parquet cache with 1,048,576-row groups and byte-array decimals. The loader already passes native Parquet through unchanged, but the default never supplies it. Polars and pandas refuse --table-format parquet, because they have no format entry; cuDF has none either. The cache key does not include the default layout, so a layout change would reuse old files.\n\nOutcome: DataFrame engines read native Parquet by default. The remaining conversions use the standard layout.\n\nOwner decision, 2026-12-30: make this change together with the DataFusion SQL default. Deliver both items in one pull request.\n\nConstraint: databricks-df has no registered DataFrame adapter, so it is out of scope. Changing integer column types can change pandas timings.",
@@ -111,6 +119,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d134880d104849ef8e4e6b3dded1a28e",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:20:20Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6c8f5672cf374fb7b77a0afc14a4aa9b",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
