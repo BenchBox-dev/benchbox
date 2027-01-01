@@ -71757,12 +71757,17 @@
       "title": "TPC-DI: timing breakdowns, truthful audit proofs and one shared publication contract test"
     },
     "tpcdi-review-c-simplify-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T01:10:54Z",
+        "generation": "be198db97a584403b7c8f1df12666536",
+        "renewals": 0,
+        "worker": "tpcdi-lead-d9702bed-098a-4d47-892c-b7107112ccbb"
+      },
       "needs": [
         "tpcdi-admit-lakesail-df-20261228"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: one DataFrame hook class, no dead profile fields, and two small defect fixes"
     },
     "tpcdi-review-d-performance-20261226": {
