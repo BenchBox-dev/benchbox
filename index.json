@@ -27830,6 +27830,13 @@
       "status": "open",
       "title": "Make benchbox aggregate read current result files instead of reporting zero timings"
     },
+    "ai-capability-test-leaks-torch-settings-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Stop the AI capability test from failing where PyTorch is installed"
+    },
     "ai-ml-primitives-benchmark": {
       "claim": null,
       "needs": [],
