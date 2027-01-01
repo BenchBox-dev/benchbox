@@ -1,22 +1,25 @@
 import logging
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 import yaml
 
 from benchbox.core.cost.estimate_gate import (
+    RUNTIME_ESTIMATE_PLATFORMS,
     has_concurrent_runtime_estimates,
     has_runtime_estimate,
     judge_publication,
     judge_runtime_estimate,
 )
+from benchbox.core.cost.estimate_text import runtime_estimate_assumptions, runtime_estimate_method
 from benchbox.core.cost.models import BenchmarkCost, DeploymentMetadata, NormalizedCost, PhaseCost, QueryCost
 from benchbox.core.cost.pricing import (
     CURRENCY,
     PRICING_VERSION,
     PriceResolution,
     get_pricing_age_days,
+    get_table_provenance,
     get_table_unit,
     resolve_athena_price_per_tb,
     resolve_bigquery_price_per_tb,
@@ -188,6 +191,62 @@ def _runtime_estimate_warnings(
     return [f"normalized cost unavailable: {reason}" for reason in reasons]
 
 
+def _pricing_tables(platform_lower: str, platform_config: dict[str, Any]) -> tuple[str, ...]:
+    return {
+        "snowflake": ("snowflake_credit_prices",),
+        "bigquery": ("bigquery_on_demand_prices",),
+        "redshift": ("redshift_node_prices",),
+        "databricks": ("databricks_dbu_prices",),
+        "databricks-df": ("databricks_dbu_prices",),
+        "athena": ("athena_price_per_tb",),
+        "synapse": (
+            "synapse_dedicated_dwu_prices"
+            if str(platform_config.get("mode") or "serverless").lower() == "dedicated"
+            else "synapse_serverless_price_per_tb",
+        ),
+        "fabric_dw": ("fabric_cu_prices", "fabric_sku_cu_map"),
+        "firebolt": ("firebolt_node_fbu_rates", "firebolt_fbu_price"),
+    }.get(platform_lower, ())
+
+
+def _publishable_cost(
+    platform_lower: str,
+    benchmark_cost: BenchmarkCost,
+    platform_config: dict[str, Any],
+    *,
+    billing_unit: str,
+    pricing_region: str,
+    deployment: DeploymentMetadata,
+) -> NormalizedCost:
+
+    amount = Decimal(str(benchmark_cost.total_cost))
+    published = {
+        "cost_model_version": PRICING_VERSION,
+        "cost_model_source": _COST_MODEL_SOURCE,
+        "cost_scope": "compute_only",
+        "billing_unit": billing_unit,
+        "pricing_region": pricing_region,
+        "deployment": deployment,
+    }
+    if not any(has_runtime_estimate(phase.query_costs or []) for phase in benchmark_cost.phase_costs or []):
+        return NormalizedCost(normalized_cost_usd=amount, cost_status="normalized", **published)
+
+    provenance = {table: get_table_provenance(table) for table in _pricing_tables(platform_lower, platform_config)}
+    retrieved = {table: str(entry["retrieved"]) for table, entry in provenance.items()}
+    return NormalizedCost(
+        normalized_cost_usd=None,
+        cost_status="estimated",
+        estimated_cost_usd=amount.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP),
+        cost_estimate_method=runtime_estimate_method(platform_lower),
+        cost_estimate_source="; ".join(dict.fromkeys(str(entry["source"]) for entry in provenance.values())),
+        cost_estimate_pricing_date=min(retrieved.values()),
+        cost_estimate_assumptions=runtime_estimate_assumptions(
+            platform_config, retrieved, overlap_checked=platform_lower in RUNTIME_ESTIMATE_PLATFORMS
+        ),
+        **published,
+    )
+
+
 def redshift_nodes(platform_config: dict[str, Any]) -> tuple[str, int] | None:
     node_type, node_count = platform_config.get("node_type"), platform_config.get("node_count")
     if node_type and type(node_count) is int and node_count > 0:
@@ -308,12 +367,10 @@ class CostCalculator:
             )
 
         return (
-            NormalizedCost(
-                normalized_cost_usd=Decimal(str(benchmark_cost.total_cost)),
-                cost_model_version=PRICING_VERSION,
-                cost_model_source=_COST_MODEL_SOURCE,
-                cost_scope="compute_only",
-                cost_status="normalized",
+            _publishable_cost(
+                platform_lower,
+                benchmark_cost,
+                platform_config,
                 billing_unit=billing_unit,
                 pricing_region=pricing_region,
                 deployment=deployment,
@@ -416,21 +473,7 @@ class CostCalculator:
                 warnings.append(f"normalized cost unavailable: fallback pricing used for {table} ({reason})")
             else:
                 warnings.append(f"normalized cost unavailable: fallback pricing used for {table}")
-        pricing_tables = {
-            "snowflake": ("snowflake_credit_prices",),
-            "bigquery": ("bigquery_on_demand_prices",),
-            "redshift": ("redshift_node_prices",),
-            "databricks": ("databricks_dbu_prices",),
-            "databricks-df": ("databricks_dbu_prices",),
-            "athena": ("athena_price_per_tb",),
-            "synapse": (
-                "synapse_dedicated_dwu_prices"
-                if str(platform_config.get("mode") or "serverless").lower() == "dedicated"
-                else "synapse_serverless_price_per_tb",
-            ),
-            "fabric_dw": ("fabric_cu_prices", "fabric_sku_cu_map"),
-            "firebolt": ("firebolt_node_fbu_rates", "firebolt_fbu_price"),
-        }.get(platform_lower, ())
+        pricing_tables = _pricing_tables(platform_lower, platform_config)
         unknown_tables = [table for table in pricing_tables if get_pricing_age_days(table) is None]
         stale_tables = [table for table in pricing_tables if (get_pricing_age_days(table) or 0) > 90]
         if unknown_tables:
@@ -608,6 +651,7 @@ class CostCalculator:
 
         details = {
             "execution_time_seconds": execution_time_seconds,
+            "is_estimated": True,
             "node_type": node_type,
             "node_count": node_count,
             "price_per_node_hour": price_per_node_hour,
@@ -757,6 +801,7 @@ class CostCalculator:
 
             details = {
                 "mode": "dedicated",
+                "is_estimated": True,
                 "execution_time_seconds": execution_time_seconds,
                 "dwu_level": dwu_level,
                 "price_per_hour": price_per_hour,

@@ -261,6 +261,7 @@ class TestDatabricksDFAlias:
         resource_usage = {"dbu_consumed": 1.0}
         platform_config = {
             "cloud": "aws",
+            "region": "us-east-1",
             "tier": "premium",
             "workload_type": "sql_warehouse",
         }
@@ -268,7 +269,7 @@ class TestDatabricksDFAlias:
         cost = calculator.calculate_query_cost("databricks-df", resource_usage, platform_config)
 
         assert isinstance(cost, QueryCost)
-        expected_price = resolve_databricks_dbu_price("aws", "premium", "sql_warehouse").value
+        expected_price = resolve_databricks_dbu_price("aws", "premium", "sql_warehouse", "us-east-1").value
         assert cost.compute_cost == expected_price
         assert cost.pricing_details["price_per_dbu"] == expected_price
 

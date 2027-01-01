@@ -802,6 +802,7 @@ redshift|external_table_action|With --table-mode external: attach reads tables t
 redshift|iam_role|IAM role ARN Redshift COPY assumes to read from S3|{}
 redshift|s3_bucket|S3 bucket for data staging|{}
 redshift|staging_root|S3 path for staging data (e.g., s3://bucket/path)|{}
+snowflake|edition|Snowflake edition used for cost estimates (standard, enterprise, business_critical)|{'choices': ('standard', 'enterprise', 'business_critical')}
 snowflake|staging_root|Cloud storage path for staging data|{}
 snowflake|iceberg_external_volume|Snowflake EXTERNAL VOLUME for Iceberg tables; STORAGE_BASE_URL must be the bucket or container root|{}
 snowflake|iceberg_catalog|Snowflake catalog integration for Iceberg files in object storage; required for Iceberg external mode|{}

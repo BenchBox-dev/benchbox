@@ -56,7 +56,7 @@ def test_every_lookup_strips_whitespace():
     assert resolve_firebolt_fbu_rate(" m ", " storage_optimized ").fallback_used is False
     assert resolve_redshift_node_price(" dc2.large ", " us-east-1 ").fallback_used is False
     assert resolve_snowflake_credit_price(" standard ", " aws ", " us-east-1 ").fallback_used is False
-    assert resolve_databricks_dbu_price(" aws ", " premium ", " all_purpose ").fallback_used is False
+    assert resolve_databricks_dbu_price(" aws ", " premium ", " all_purpose ", "us-east-1").fallback_used is False
     assert resolve_bigquery_price_per_tb(" us ").fallback_used is False
     assert resolve_athena_price_per_tb(" us-east-1 ").fallback_used is False
     assert resolve_synapse_serverless_price_per_tb(" eastus ").fallback_used is False
@@ -88,7 +88,7 @@ def test_valid_non_us_regions_stay_available():
     assert resolve_bigquery_price_per_tb("europe-west1").fallback_used is False
     assert resolve_synapse_dedicated_price("dw100c", "brazilsouth").fallback_used is False
     assert resolve_fabric_cu_price("westeurope").fallback_used is False
-    assert resolve_databricks_dbu_price("aws", "premium", "serverless_sql").fallback_used is False
+    assert resolve_databricks_dbu_price("aws", "premium", "serverless_sql", "us-east-1").fallback_used is False
 
 
 def test_unknown_keys_are_flagged():
@@ -281,3 +281,10 @@ def test_known_keys_leave_no_unavailable_marker():
     )
     assert fabric is not None
     assert "price_unavailable" not in fabric.pricing_details
+
+
+def test_databricks_without_a_recorded_region_has_no_price() -> None:
+    resolution = resolve_databricks_dbu_price("aws", "premium", "serverless_sql")
+
+    assert resolution.value is None
+    assert resolution.fallback_used is True and resolution.reason

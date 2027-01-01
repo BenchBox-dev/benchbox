@@ -670,7 +670,8 @@ class TestMultiPlatformIntegration:
 
         reasons = normalized.get("unavailability_reasons", [])
         assert ["Redshift Spectrum" in reason for reason in reasons] == ([True] if disclosed else [])
-        assert (normalized["normalized_cost_usd"] is None) is disclosed
+        assert (normalized.get("estimated_cost_usd") is None) is disclosed
+        assert normalized["normalized_cost_usd"] is None
 
     def test_databricks_integration(self):
         results = create_test_results(
@@ -680,6 +681,7 @@ class TestMultiPlatformIntegration:
             platform_info={
                 "platform_type": "databricks",
                 "tier": "premium",
+                "region": "us-east-1",
                 "configuration": {
                     "server_hostname": "abc.cloud.databricks.com",
                     "warehouse_size": "2X-Small",
@@ -695,7 +697,7 @@ class TestMultiPlatformIntegration:
 
         updated_results = add_cost_estimation_to_results(results)
 
-        expected_cost = 0.5 * 4.0 * resolve_databricks_dbu_price("aws", "premium", "all_purpose").value
+        expected_cost = 0.5 * 4.0 * resolve_databricks_dbu_price("aws", "premium", "all_purpose", "us-east-1").value
         assert abs(updated_results.query_results[0]["cost"] - expected_cost) < 0.001
         assert abs(updated_results.cost_summary["total_cost"] - expected_cost) < 0.001
 

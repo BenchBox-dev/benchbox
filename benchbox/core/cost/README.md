@@ -260,7 +260,7 @@ and multi-cluster scaling are excluded.
 **Configuration Required**:
 - `edition` - standard | enterprise | business_critical. The edition is
   not queryable from the service, so the operator must set it
-  (`--platform-option edition=...`); normalized cost stays `unavailable`
+  (`--platform-option edition=...`); the cost stays `unavailable`
   without it.
 - `cloud` - aws | azure | gcp
 - `region` - e.g., us-east-1, eu-west-1
@@ -271,7 +271,7 @@ and multi-cluster scaling are excluded.
 [`pricing_data.yaml`](./pricing_data.yaml). Standard, Enterprise and Business
 Critical are priced; VPS is not published and has no estimate. A region the
 price list does not publish (including a missing region) has no cost estimate,
-and normalized cost is `unavailable` with the reason. Government regions publish
+and the cost is `unavailable` with the reason. Government regions publish
 Business Critical only.
 
 **Example**:
@@ -328,6 +328,16 @@ counts come from
 `--platform-option edition=standard|enterprise`. `node_family` and `region`
 options override the engine metadata. An unknown or missing family, type,
 count, region or edition has no cost estimate. Firebolt Core has no list price.
+
+### Cost status
+
+`normalized_cost.cost_status` is `normalized` for a cost from metered usage
+(bytes scanned, or credits, DBUs, FBUs and capacity seconds the engine reported).
+A cost worked out from run time (Snowflake, Databricks, Firebolt, Redshift,
+dedicated Synapse and Fabric) is `estimated`, because it leaves out idle and
+startup time: `normalized_cost_usd` is empty, `estimated_cost_usd` carries the
+amount with its method, source, pricing date and assumptions, and the bundle has
+no `cost.total_usd`.
 
 ### Billing units (`NormalizedCost.billing_unit`)
 
@@ -398,12 +408,12 @@ estimate from execution time has no value when the count can vary
 (`min_cluster_count` differs from `max_cluster_count`); this also applies to
 Snowflake warehouses and Firebolt engines.
 
-Normalized cost from execution time is `unavailable` when streams overlap, or
+A cost from execution time is `unavailable` when streams overlap, or
 when the result does not record the cluster count (and, for Snowflake, the
 warehouse type and generation). Only standard generation 1 Snowflake warehouses
 are estimated. Databricks also needs a recorded warehouse size and tier
 (`--platform-option tier=...`), and only Serverless SQL warehouses have a
-normalized cost: for every other compute type the cloud provider bills the
+cost estimate: for every other compute type the cloud provider bills the
 machines separately, and DBU prices do not include them.
 
 **Pricing** (AWS Premium tier; full per-cloud table in

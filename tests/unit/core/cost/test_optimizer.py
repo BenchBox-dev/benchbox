@@ -518,6 +518,7 @@ class TestCostOptimizer:
             "platform": "databricks",
             "tier": "enterprise",
             "cloud": "aws",
+            "region": "us-east-1",
             "workload_type": "all_purpose",
         }
 

@@ -422,7 +422,7 @@ def resolve_databricks_dbu_price(cloud: str, tier: str, workload_type: str, regi
     value = DATABRICKS_DBU_PRICES.get(cloud, {}).get(tier, {}).get(workload_type)
     if value is None:
         return _unpriced(table, key, f"databricks publishes no list price for '{cloud}/{tier}/{workload_type}'")
-    if region and region not in PRICE_TABLE_PROVENANCE[table]["verified_regions"]:
+    if region not in PRICE_TABLE_PROVENANCE[table]["verified_regions"]:
         return _unpriced(table, key, f"databricks region '{region}' has no verified list price")
     return PriceResolution(value=value, table=table, resolved_key=key, fallback_used=False)
 

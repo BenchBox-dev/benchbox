@@ -44,6 +44,12 @@ from _project.scripts.explorer_pipeline.models import (
 )
 from benchbox.core.benchmark_registry import get_benchmark_support_status
 from benchbox.core.cost.estimate_gate import judge_runtime_estimate, recorded_cluster_inputs
+from benchbox.core.cost.estimate_text import (
+    CONCURRENCY_ASSUMPTION,
+    CURRENT_RATE_ASSUMPTION,
+    EXCLUDED_CHARGES_ASSUMPTION,
+    NOT_A_BILL_ASSUMPTION,
+)
 from benchbox.core.cost.models import CostScope, CostStatus, DeploymentMetadata, NormalizedCost
 from benchbox.core.cost.pricing import (
     PRICING_VERSION,
@@ -1184,11 +1190,11 @@ def _snowflake_reference_assumptions(
     observed_region: str | None,
 ) -> list[str]:
     assumptions = [
-        "This timing-derived reference scenario is not metered usage, an actual cost, or a bill estimate.",
+        NOT_A_BILL_ASSUMPTION,
         "One median runtime per query is summed, so iteration and stream multiplicity does not scale the estimate.",
-        "Concurrent query runtimes are summed independently, so overlap can overstate single-warehouse wall-clock consumption.",
-        "Startup, minimum billing, idle/auto-stop time, scaling overhead, discounts, and non-compute charges are excluded.",
-        "Historical rates are not reconstructed; the selected reference rate is applied to this run's recorded timings.",
+        CONCURRENCY_ASSUMPTION,
+        EXCLUDED_CHARGES_ASSUMPTION,
+        CURRENT_RATE_ASSUMPTION,
     ]
     if observed_size is None:
         assumptions.append(f"Warehouse size is assumed to be {size} because the bundle does not record it.")
@@ -1250,11 +1256,11 @@ def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedC
         runtime * Decimal(str(size_rate.value)) * verdict.cluster_count * _DATABRICKS_ESTIMATE_DBU_USD / Decimal("3600")
     ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
     assumptions = [
-        "This timing-derived reference scenario is not metered usage, an actual cost, or a bill estimate.",
+        NOT_A_BILL_ASSUMPTION,
         "One median runtime per query is summed, so iteration and stream multiplicity does not scale the estimate.",
-        "Concurrent query runtimes are summed independently, so overlap can overstate single-warehouse wall-clock consumption.",
-        "Startup, minimum billing, idle/auto-stop time, scaling overhead, discounts, and non-compute charges are excluded.",
-        "Historical rates are not reconstructed; the selected reference rate is applied to this run's recorded timings.",
+        CONCURRENCY_ASSUMPTION,
+        EXCLUDED_CHARGES_ASSUMPTION,
+        CURRENT_RATE_ASSUMPTION,
         f"Warehouse size {observed_size} comes from bundle metadata.",
         _cluster_assumption(cluster_inputs),
         f"Databricks SQL Serverless {observed_size} rate is {size_rate.value} DBU/hour.",

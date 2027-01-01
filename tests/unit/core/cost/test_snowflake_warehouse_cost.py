@@ -254,9 +254,9 @@ class TestSnowflakeNormalizedGate:
         add_cost_estimation_to_results(results)
 
         normalized = (results.cost_summary or {})["normalized_cost"]
-        assert normalized["cost_status"] == "normalized"
+        assert normalized["cost_status"] == "estimated"
         expected = (60.0 / 3600.0) * 1.0 * resolve_snowflake_credit_price("standard", "aws", "us-east-1").value
-        assert float(normalized["normalized_cost_usd"]) == pytest.approx(expected)
+        assert float(normalized["estimated_cost_usd"]) == pytest.approx(expected, abs=1e-6)
         assert normalized["pricing_region"] == "us-east-1"
         assert normalized["deployment"]["warehouse_size"] == "X-Small"
 
@@ -396,5 +396,5 @@ class TestSnowflakeNestedEditionShape:
         add_cost_estimation_to_results(results)
 
         normalized = (results.cost_summary or {})["normalized_cost"]
-        assert normalized["cost_status"] == "normalized"
+        assert normalized["cost_status"] == "estimated"
         assert normalized["deployment"]["warehouse_size"] == "Large"

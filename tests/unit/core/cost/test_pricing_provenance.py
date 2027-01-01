@@ -101,7 +101,7 @@ def test_golden_snowflake_standard_us():
 
 
 def test_golden_databricks_sql_serverless():
-    assert resolve_databricks_dbu_price("aws", "premium", "serverless_sql").value == 0.70
+    assert resolve_databricks_dbu_price("aws", "premium", "serverless_sql", "us-east-1").value == 0.70
 
 
 def test_golden_athena_regional_rates():

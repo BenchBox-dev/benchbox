@@ -428,6 +428,7 @@ class TestConfigValidationIntegration:
             platform_info={
                 "platform_type": "databricks",
                 "tier": "premium",
+                "region": "us-east-1",
                 "host": "abc.cloud.databricks.com",
                 "compute_configuration": {
                     "warehouse_size": "Large",

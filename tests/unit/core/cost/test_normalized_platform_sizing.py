@@ -146,10 +146,10 @@ class TestDatabricksSizingFromNormalizedCompute:
         add_cost_estimation_to_results(results)
 
         normalized = (results.cost_summary or {})["normalized_cost"]
-        assert normalized["cost_status"] == "normalized"
-        price = resolve_databricks_dbu_price("aws", "premium", "serverless_sql").value
+        assert normalized["cost_status"] == "estimated"
+        price = resolve_databricks_dbu_price("aws", "premium", "serverless_sql", "us-east-1").value
         assert price is not None
-        assert float(normalized["normalized_cost_usd"]) == pytest.approx((60.0 / 3600.0) * 4.0 * price)
+        assert float(normalized["estimated_cost_usd"]) == pytest.approx((60.0 / 3600.0) * 4.0 * price, abs=1e-6)
 
 
 class TestSnowflakeSizingFromNormalizedCompute:

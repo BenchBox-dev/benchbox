@@ -189,7 +189,7 @@ def test_verified_regions_stay_normalized() -> None:
             "region": "us-east-1",
         },
     )
-    assert databricks_norm.cost_status == "normalized"
+    assert databricks_norm.cost_status == "estimated"
     assert databricks_warnings == []
 
 

@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 
+from _project.scripts.explorer_pipeline.transformer import _normalized_cost, _parse_bundle
+from benchbox.cli.platform_hooks import PlatformHookRegistry
+from benchbox.core.cost.calculator import CostCalculator
 from benchbox.core.cost.integration import add_cost_estimation_to_results
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import load_result_file
@@ -13,6 +17,7 @@ from benchbox.platforms.databricks.adapter import DatabricksAdapter
 from benchbox.platforms.databricks.dataframe_adapter import DatabricksDataFrameAdapter
 from benchbox.platforms.firebolt import FireboltAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
+from benchbox.validation.bundle import ValidationResult, _validate_normalized_cost_block
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.usefixtures("fresh_pricing")]
 
@@ -55,7 +60,7 @@ def _snowflake(warehouses=None, acceleration="false"):
     return adapter, adapter.get_platform_info, _connection(answer)
 
 
-def _firebolt():
+def _firebolt(edition="standard"):
     answers = iter([[("3.0",)], [("engine", "M", "COMPUTE_OPTIMIZED", 2, "RUNNING", 1, 1)]])
     adapter = FireboltAdapter(
         account_name="acct",
@@ -64,19 +69,19 @@ def _firebolt():
         compute_resource="engine",
         database="DB",
         region="us-east-1",
-        edition="standard",
+        edition=edition,
     )
     return adapter, adapter.get_platform_info, _connection(lambda _sql: next(answers, []))
 
 
-def _databricks(adapter_class=DatabricksAdapter, warehouse_type="PRO", serverless=True, **options):
+def _databricks(adapter_class=DatabricksAdapter, warehouse_type="PRO", serverless=True, tier="premium", **options):
     with patch("benchbox.platforms.databricks.adapter.databricks_sql"):
         adapter = adapter_class(
             server_hostname="dbc.cloud.databricks.com",
             http_path="/sql/1.0/warehouses/wh",
             access_token="token",
             region="us-east-1",
-            tier="premium",
+            tier=tier,
             **options,
         )
     warehouse = SimpleNamespace(
@@ -200,15 +205,16 @@ MODES = {
 
 @pytest.mark.parametrize("platform", PLATFORMS)
 @pytest.mark.parametrize("mode", MODES)
-def test_live_run_is_normalized_only_when_its_costed_queries_did_not_overlap(platform, mode) -> None:
+def test_live_run_is_estimated_only_when_its_costed_queries_did_not_overlap(platform, mode) -> None:
     setup, price_per_query = PLATFORMS[platform]
     rows = MODES[mode]()
 
     cost = _live_cost(setup(), mode, rows)
 
     if mode in ("standard", "power"):
-        assert cost["cost_status"] == "normalized", cost.get("unavailability_reasons")
-        assert float(cost["normalized_cost_usd"]) == pytest.approx(len(rows) * price_per_query)
+        assert cost["cost_status"] == "estimated", cost.get("unavailability_reasons")
+        assert cost["normalized_cost_usd"] is None
+        assert float(cost["estimated_cost_usd"]) == pytest.approx(len(rows) * price_per_query, abs=1e-6)
     else:
         assert cost["cost_status"] == "unavailable"
         assert cost["normalized_cost_usd"] is None
@@ -262,7 +268,7 @@ def test_live_snowflake_sizing_comes_from_the_warehouse_with_the_exact_name() ->
 
     cost = _live_cost(_snowflake(warehouses), "power", _rows("power", [None]))
 
-    assert float(cost["normalized_cost_usd"]) == pytest.approx(2.0 / 60)
+    assert float(cost["estimated_cost_usd"]) == pytest.approx(2.0 / 60, abs=1e-6)
 
 
 def test_reexporting_a_reloaded_result_keeps_its_recorded_cost(tmp_path) -> None:
@@ -285,7 +291,14 @@ def test_reexporting_a_reloaded_result_keeps_its_recorded_cost(tmp_path) -> None
     reloaded = load_result_file(first)[0]
     second = ResultExporter(output_dir=tmp_path / "second").export_result(reloaded, ["json"])["json"]
 
-    assert load_result_file(second)[0].cost_summary == load_result_file(first)[0].cost_summary
+    recorded = json.loads(first.read_text(encoding="utf-8"))["normalized_cost"]
+    assert recorded["cost_status"] == "estimated"
+    assert json.loads(second.read_text(encoding="utf-8"))["normalized_cost"] == recorded
+    validation = ValidationResult(str(second))
+    _validate_normalized_cost_block(recorded, validation)
+    assert validation.errors == []
+    published = _normalized_cost(_parse_bundle(json.loads(second.read_text(encoding="utf-8"))))
+    assert published.to_dict() == recorded
 
 
 @pytest.mark.parametrize(
@@ -357,3 +370,51 @@ def test_reexport_without_a_normalized_verdict_recalculates(tmp_path) -> None:
     exported = ResultExporter(output_dir=tmp_path).export_result(result, ["json"])["json"]
 
     assert load_result_file(exported)[0].cost_summary.get("total_cost") != 123.0
+
+
+@pytest.mark.parametrize(
+    ("platform", "pairs", "price_per_query"),
+    [
+        ("snowflake", [("edition", "enterprise")], 3.0 / 60),
+        ("databricks", [("tier", "enterprise")], 4 * 0.70 / 60),
+        ("firebolt", [("edition", "enterprise")], 16 * 0.35 / 60),
+    ],
+)
+def test_parsed_platform_option_reaches_the_estimate(platform, pairs, price_per_query) -> None:
+    parsed = PlatformHookRegistry.parse_options(platform, pairs)
+    options = {key: parsed[key] for key, _value in pairs}
+    if platform == "snowflake":
+        adapter = SnowflakeAdapter.from_config(
+            {"account": "a", "username": "u", "password": "p", "benchmark": "tpch", "scale_factor": 1.0, **options}
+            | {"compute_resource": "WH", "database": "DB"}
+        )
+        _, _, connection = _snowflake()
+        setup = (adapter, adapter.get_platform_info, connection)
+    elif platform == "databricks":
+        setup = _databricks(**options)
+    else:
+        setup = _firebolt(**options)
+
+    cost = _live_cost(setup, "power", _rows("power", [None]))
+
+    assert cost["cost_status"] == "estimated", cost.get("unavailability_reasons")
+    assert float(cost["estimated_cost_usd"]) == pytest.approx(price_per_query, abs=1e-6)
+
+
+@pytest.mark.parametrize("platform", ["redshift", "synapse"])
+def test_dedicated_compute_priced_from_run_time_is_estimated(platform) -> None:
+    config = {
+        "redshift": {"cloud": "aws", "region": "us-east-1", "node_type": "ra3.xlplus", "node_count": 2},
+        "synapse": {"cloud": "azure", "region": "eastus", "mode": "dedicated", "dwu_level": "dw100c"},
+    }[platform]
+    calculator = CostCalculator()
+    query_cost = calculator.calculate_query_cost(platform, {"execution_time_seconds": SECONDS}, config)
+    benchmark_cost = calculator.calculate_benchmark_cost(
+        [calculator.calculate_phase_cost("power_test", [query_cost])], {"platform": platform}
+    )
+
+    cost, warnings = calculator.calculate_normalized_benchmark_cost(platform, benchmark_cost, config)
+
+    assert cost.cost_status == "estimated", warnings
+    assert cost.normalized_cost_usd is None
+    assert float(cost.estimated_cost_usd) == pytest.approx(query_cost.compute_cost, abs=1e-6)
