@@ -72636,6 +72636,15 @@
       "status": "done",
       "title": "Add an exact per-query row-count reference for TPC-DS below SF 1"
     },
+    "tpcds-throughput-2-stream-generation-in-gap-20270101": {
+      "claim": null,
+      "needs": [
+        "execution-tpc-measurement-boundaries-20261228"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Generate Throughput Test 2 query streams before Data Maintenance Test 1"
+    },
     "tpcds-throughput-failed-queries-counted-success": {
       "claim": null,
       "needs": [],

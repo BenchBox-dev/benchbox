@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "In a combined official TPC-DS run, the query streams of Throughput Test 2 are generated before Data Maintenance Test 1 starts, and no stream is generated between its end and the first query of Throughput Test 2.",
+    "Stream contents, stream numbering and query parameters are identical to the current ones for the same seed.",
+    "The measured boundary and the summary.tpc_metrics.throughput_test_2_start marker do not change, and docs/internal/tpc-measured-intervals.md records the new order.",
+    "A before and after run at SF1 on DuckDB reports how much the gap shrank; the result states whether earlier schema 2.18 scores remain comparable."
+  ],
+  "context": "Recorded as a known cost in the description of #5689, which introduces the boundary. Needs that change first. Do not move the boundary itself.",
+  "description": "TPC-DS Throughput Test 2 is timed from the end of Data Maintenance Test 1, as clause 7.4.7.7 requires. BenchBox generates the query streams for that test inside this gap, so its own preparation time counts against QphDS@Size. Generating the streams earlier keeps the specified boundary and removes that cost.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5689"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T17:53:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "16c6cbe3d40b45d4a464751b600b4053",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
