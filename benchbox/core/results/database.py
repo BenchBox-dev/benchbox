@@ -40,6 +40,7 @@ from benchbox.core.results.fetch_mode import MIXED_FETCH_MODE, parse_fetch_mode
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
+from benchbox.core.results.query_execution import iter_phase_query_executions
 from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_COUNT_METADATA_KEY,
     effective_results_query_revisions,
@@ -581,8 +582,10 @@ class ResultDatabase:
             )
             result_id = cursor.lastrowid or 0
 
-            if result.execution_phases and result.execution_phases.power_test:
-                for execution in result.execution_phases.power_test.query_executions:
+            for _, _, executions in iter_phase_query_executions(result.execution_phases):
+                for execution in executions:
+                    if execution.execution_time_ms is None:
+                        continue
                     cursor.execute(
                         """
                         INSERT INTO queries (

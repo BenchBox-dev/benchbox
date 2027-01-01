@@ -1465,7 +1465,7 @@ class ResultCaptureMixin:
         )
 
     def _create_maintenance_phase(
-        self, maintenance_result: Mapping[str, Any], query_executions: list[QueryExecution]
+        self, maintenance_result: Mapping[str, Any], query_executions: Sequence[QueryExecution] = ()
     ) -> MaintenanceTestPhase:
         operations = [
             MaintenanceOperation(
@@ -1488,7 +1488,7 @@ class ResultCaptureMixin:
             end_time=self._format_timestamp(maintenance_result.get("end_time")),
             duration_ms=int(float(maintenance_result.get("total_time") or 0.0) * 1000),
             maintenance_operations=operations,
-            query_executions=query_executions,
+            query_executions=list(query_executions),
             seed=maintenance_result.get("seed"),
             maintenance_method=maintenance_result.get("maintenance_method"),
             success=bool(maintenance_result.get("success", False)),

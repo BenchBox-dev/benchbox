@@ -4,12 +4,12 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Exported results now record each query's fetch mode and observed execution engine, so `benchbox compare` refuses to compare rows-mode with Arrow-mode runs."
+      "text": "Exported results now record the fetch mode of each query, so `benchbox compare` refuses to compare rows-mode with Arrow-mode runs. DataFrame power tests also record the engine that ran each query."
     },
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Combined runs now charge each query once, in the phase that ran it, and include the second power, throughput and maintenance phases in the cost summary. A run with no power queries no longer reports a completed power test."
+      "text": "Combined runs now charge each query once, in the phase that ran it, and include the second power, throughput and maintenance phases in the cost summary. A TPC-DS maintenance-only run no longer reports a completed power test."
     },
     {
       "category": "fixed",
