@@ -3,6 +3,7 @@
     "Decision gate: load a result JSON written by the current release CLI into /results/local and record whether it is refused.",
     "If refused: the viewer accepts every schema version the current core release writes, driven by the schema contract core already exports to the site rather than a hand-kept list, with a test using a real current bundle."
   ],
+  "context": "Checked 2027-01-01 on benchbox-site main: explorer/src/lib/localResult.ts no longer holds a hand-kept version list. SUPPORTED_RESULT_SCHEMA_VERSIONS comes from the build constant __RESULT_SCHEMA_VERSIONS__, and explorer/test-fixtures/local-preview/result-schema-2.17.json exists. The second criterion looks met from source; this was not confirmed in a browser. Load a result from the current release in /results/local, then close or narrow this item.",
   "description": "Site work (BenchBox-dev/benchbox-site; move to that repository's tracker when scheduled). explorer/src/lib/localResult.ts line 7 on benchbox-site main (checked 2026-12-17) accepts result schemas 2.0-2.4 only, but the BenchBox CLI wrote result_schema_version 2.6 at 0.5.1. Read from source only; not reproduced in a browser.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "op": "create",
       "op_id": "43c11ad39cf7487383c341d26b6de7e9",
       "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T21:50:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "21cc870a82794217ad28c17ee334d83f",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
