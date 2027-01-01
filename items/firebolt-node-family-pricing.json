@@ -59,6 +59,15 @@
       "op": "decide",
       "op_id": "c3000000000000000000000000000002",
       "session_id": "a2fd62f1490c429bb48962bba7fe9888"
+    },
+    {
+      "actor": "pricing-firebolt-20261231",
+      "at": "2027-01-01T00:21:17Z",
+      "client": "omp-coding-agent",
+      "generation": "9b9654f7b9314ee2beffcfcc3826f7ca",
+      "op": "take",
+      "op_id": "3f1761a5590d41dc96c712a026a6525e",
+      "session_id": "a8ce5a9d54ee47cf9bba5e5f304d2d5e"
     }
   ]
 }
