@@ -790,7 +790,10 @@ class TestPrestoAdapter:
             mock_tuning_type.PARTITIONING = "partitioning"
             mock_tuning.get_columns_by_type.return_value = [mock_col]
 
-            adapter.apply_table_tunings(mock_tuning, mock_connection)
+            with patch.object(adapter.logger, "info") as info:
+                adapter.apply_table_tunings(mock_tuning, mock_connection)
+
+        info.assert_any_call("Partitioning for orders: date_col")
 
     def test_extract_table_name(self, presto_stubs):
 

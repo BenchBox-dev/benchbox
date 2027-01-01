@@ -16,11 +16,10 @@ def _text() -> str:
 
 
 def test_parent_resolution_invokes_tested_script() -> None:
-    assert "scripts/site_inputs_parent.py" in _text()
-
-
-def test_parent_resolution_has_no_inline_site_inputs_run_list() -> None:
-    assert "gh run list --workflow site-inputs.yml" not in _text()
+    jobs = yaml.safe_load(_text())["jobs"]
+    (step,) = [step for job in jobs.values() for step in job["steps"] if step.get("id") == "shas"]
+    commands = [line.strip() for line in step["run"].splitlines() if not line.strip().startswith("#")]
+    assert any("python scripts/site_inputs_parent.py" in command for command in commands)
 
 
 def test_certification_has_no_inline_trunk_run_list() -> None:

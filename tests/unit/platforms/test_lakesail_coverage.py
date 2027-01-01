@@ -638,7 +638,10 @@ class TestLakeSailCloseConnection:
         mock_session.stop.side_effect = RuntimeError("stop error")
 
         adapter = LakeSailAdapter()
-        adapter.close_connection(mock_session)
+        with patch.object(adapter.logger, "warning") as warning:
+            adapter.close_connection(mock_session)
+
+        warning.assert_called_once_with("Error closing LakeSail session: stop error")
 
 
 class TestLakeSailTestConnection:
