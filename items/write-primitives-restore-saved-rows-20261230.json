@@ -4,7 +4,7 @@
     "The change to queries BenchBox wrote is documented, and old and new timings are kept apart where the measured statement changed.",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "2026-12-31 status refresh: Implemented in PR #5626 (`fee74a2bb1`), tracked for merge and post-merge scheduled runs in `write-primitives-update-restore-merge-20261231`. See that item for the 2026-12-31 review findings on `SavedRows.__init__` rollback, `mono_time()` invariant in `_run_operation_cleanup`, and 10-round-trip reduction.",
+  "context": "2026-12-31 status refresh: Implemented in PR #5626 (`fee74a2bb1`), tracked for merge and post-merge scheduled runs in `write-primitives-update-restore-merge-20261231`. See that item for the 2026-12-31 review findings on `SavedRows.__init__` rollback, `mono_time()` invariant in `_run_operation_cleanup`, and 10-round-trip reduction.\n\n2027-01-01: done by #5626 (6f8c1f8cb9) for eight updates, including the four named here; eight engines passed in run 53040244181. This overlaps write-primitives-update-restore-merge-20261231, which tracks the last scheduled check. Before closing, confirm the second criterion: that old and new timings are kept apart where the measured statement changed.",
   "description": "#5506 made the cleanups of update_computed_column and update_conditional_multi_column restore the original prices, proven on DuckDB and ClickHouse Local. Branch fix/update-restores-original-rows (8cc2160de1, not published) restores all four price updates from saved original rows, so no cleanup has to invert a calculation. Its evidence and publication rule are in the closed item write-primitives-cleanup-leaves-changed-prices-20261228. Publish after the 0.6.1 release commit.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "op": "update",
       "op_id": "b2000000000000000000000000000006",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T18:17:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "39cd124f7e484962b026817fe42811cd",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]
 }
