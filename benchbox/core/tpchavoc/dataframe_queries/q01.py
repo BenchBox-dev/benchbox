@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
+from benchbox.core.dataframe.pandas_ops import wide_decimal
 from benchbox.core.tpch.dataframe_queries import (
     get_tpch_parameters,
     q1_expression_impl as _q1_expr_base,
@@ -169,7 +170,7 @@ def _q1_pandas_derive(frame: Any, *, alternate_formula: bool = False) -> Any:
         frame["disc_price"] = frame["l_extendedprice"] - frame["l_extendedprice"] * frame["l_discount"]
     else:
         frame["disc_price"] = frame["l_extendedprice"] * (1 - frame["l_discount"])
-    frame["charge"] = frame["disc_price"] * (1 + frame["l_tax"])
+    frame["charge"] = wide_decimal(frame["disc_price"]) * (1 + frame["l_tax"])
     return frame
 
 

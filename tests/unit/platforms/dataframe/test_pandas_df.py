@@ -187,7 +187,7 @@ class TestPandasDataLoading:
             column_types=["BIGINT", "BIGINT", "DECIMAL(15,2)"],
         )
 
-        assert [str(kind) for kind in frame.dtypes] == ["int64", "int64", "decimal256(17, 2)[pyarrow]"]
+        assert [str(kind) for kind in frame.dtypes] == ["int64", "int64", "decimal128(15, 2)[pyarrow]"]
         assert frame["line"].tolist() == [9007199254740993, 2]
 
     def test_read_csv_with_delimiter(self, tmp_path):
