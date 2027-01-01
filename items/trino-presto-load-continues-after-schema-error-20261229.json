@@ -4,6 +4,7 @@
     "Rows already inserted from earlier shards are not left behind as a usable table, or the error says so.",
     "The changelog text matches the behaviour."
   ],
+  "context": "2027-01-01: still present on develop c575d7fbcb. presto_trino_adapter_base.py logs 'Failed to load' and records 0 rows for ordinary files; only table folders raise. #5627 (d8ae846741) made failed loads stop the run for DataFrame Parquet conversion and the PostgreSQL family only.",
   "description": "PR 5499 makes a mismatched Parquet shard raise an error, and its changelog says the load stops. load_data in presto_trino_adapter_base.py catches the error for ordinary files, records 0 rows and returns normally, so a benchmark can run on a partly loaded table. Checked by a probe: one good and one bad shard sent one insert, recorded 0 rows and returned. Still on develop at 0d8d65568. Decide first whether other load errors that are swallowed the same way should also stop.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5499"
@@ -16,6 +17,14 @@
       "op": "create",
       "op_id": "191dd7b4b72444b39bd288c792131649",
       "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:20:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "50e478f9a59343c68e681edc64828d6e",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
