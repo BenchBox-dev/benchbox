@@ -10,7 +10,7 @@
     "Distinguish directory birth from actual creation or migration; give provenance/confidence for each, including missing metadata. Only confirmed post-cutoff BenchBox creations trigger a caller or refusal choice."
   ],
   "blocked_reason": "Three post-cutoff BenchBox sibling creations are confirmed; decide the enforcement scope.",
-  "context": "Filed 2026-12-01. Deferred refusal recorded in the adversarial review of the worktree-relocation plan on 2026-11-28.\n\n2026-12-31: Seven BenchBox sibling worktrees were registered. Three directory birth times postdate the cutoff: amplab-memory 2026-12-02T17:28:23Z, validate-submission-parity 2026-12-02T14:39:11Z, verified-seed 2026-12-02T21:58:32Z. Verify provenance against creation metadata before attributing to a caller. Check other repositories separately; do not move any worktree. No new refusal until owner chooses.\n\nReported three sibling creations on 2 December. Verify creation versus migration before requesting a targeted caller decision. No automatic location refusal.\n\nThree surviving siblings: validate-submission-parity, amplab-memory and verified-seed. Directory birth, admin directory and first HEAD record agree on 2 Dec. The parity task is identifiable, but not the exact commands. No later surviving BenchBox example was found. Already-removed paths are unknown. Open question: Keep the existing defaults and guidance, fix a demonstrated caller, or require a path refusal with an explicit override?",
+  "context": "Filed 2026-12-01. Deferred refusal recorded in the adversarial review of the worktree-relocation plan on 2026-11-28.\n\n2026-12-31: Seven BenchBox sibling worktrees were registered. Three directory birth times postdate the cutoff: amplab-memory 2026-12-02T17:28:23Z, validate-submission-parity 2026-12-02T14:39:11Z, verified-seed 2026-12-02T21:58:32Z. Verify provenance against creation metadata before attributing to a caller. Check other repositories separately; do not move any worktree. No new refusal until owner chooses.\n\nReported three sibling creations on 2 December. Verify creation versus migration before requesting a targeted caller decision. No automatic location refusal.\n\nThree surviving siblings: validate-submission-parity, amplab-memory and verified-seed. Directory birth, admin directory and first HEAD record agree on 2 Dec. The parity task is identifiable, but not the exact commands. No later surviving BenchBox example was found. Already-removed paths are unknown. Open question: Keep the existing defaults and guidance, fix a demonstrated caller, or require a path refusal with an explicit override?\n\n2027-01-01: amplab-memory was later removed with its branch kept, under decision 6 on worktree-retention-triage-20261231. Two of the three confirmed siblings remain: validate-submission-parity and verified-seed. The open question is unchanged.",
   "decisions": [
     {
       "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
@@ -76,6 +76,14 @@
       "op": "update",
       "op_id": "7eb1c81f08e74921b79462dc8f97593a",
       "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T17:53:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "22b9c39502f34814b854fb2003848b1b",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
