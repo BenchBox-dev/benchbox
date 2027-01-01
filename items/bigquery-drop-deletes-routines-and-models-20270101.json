@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Unit tests: a dataset with a user routine or model and no tables is not marked, and is not dropped after a failed validation without --force. The test fails on develop before the change.",
+    "A denied listing stops the run and names the cause (test).",
+    "The result for Redshift and Synapse functions is recorded.",
+    "docs/operations/run-safety.md matches the new behaviour.",
+    "Merged pull request with required CI and hosted review."
+  ],
+  "description": "The BigQuery adapter does not override unlisted_objects_in_database, so a dataset that holds only the user's routines or models looks empty and gets the BenchBox marker. If validation fails later, drop_database calls delete_dataset(delete_contents=True) without --force, which deletes them too. docs/operations/run-safety.md lists routines and models as \"Not checked\", so this is a documented limit. Found by reading the code; not run live.\n\nExpected: BenchBox does not mark, and does not drop without --force, a dataset that holds routines or models it did not make.\n\nCheck in the same item whether Redshift and Synapse have the same gap for functions, and either fix it or record why not. Spark already does this check for functions and can serve as the pattern.\n\nConstraint: no cloud run without owner approval. If the listing is denied, stop rather than assume the dataset is empty.",
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T21:49:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9abfd5910d0e4bd7a3a92739067545da",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}

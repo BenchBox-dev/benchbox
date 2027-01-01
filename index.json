@@ -30123,6 +30123,13 @@
       "status": "open",
       "title": "BigQuery cost estimation loses the configured location on some result paths (seen on timed-out runs)"
     },
+    "bigquery-drop-deletes-routines-and-models-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Do not drop a BigQuery dataset that holds routines or models BenchBox did not make"
+    },
     "bigquery-per-region-price-capture": {
       "claim": null,
       "needs": [
