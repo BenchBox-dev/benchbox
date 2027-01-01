@@ -152,7 +152,7 @@ def dim_company(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableChange]:
 def _join_company(ctx: FamilyContext, rows: Any) -> Any:
     col, lit = ctx.col, ctx.lit
     key = col("companyref")
-    numeric = key.str.regex_find(r"^[+-]?[0-9]{1,18}$").is_not_null()
+    numeric = key.str.regex_find(r"^[0-9]{1,18}$").is_not_null()
     cik = ctx.when(numeric).then(key).otherwise(lit(None)).cast_int64()
     keyed = rows.with_columns(
         numeric.alias("numeric_key"), ctx.when(numeric).then(cik.cast_string()).otherwise(key).alias("company_key")

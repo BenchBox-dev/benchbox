@@ -207,7 +207,6 @@ def test_ci_step_runs_only_when_an_input_of_an_admitted_cell_changes() -> None:
         "benchbox/core/tpcdi/hooks.py",
         "benchbox/core/tpcdi/dataframe/export_session.py",
         "benchbox/core/dataframe/window_spec.py",
-        "benchbox/platforms/dataframe/polars_tpcdi.py",
         "benchbox/platforms/dataframe/shared_loading.py",
         "benchbox/platforms/polars_platform.py",
         "benchbox/platforms/cedardb.py",

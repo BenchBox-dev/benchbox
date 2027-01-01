@@ -2117,7 +2117,7 @@ class TestBuildCtasSortSql:
         adapter = _make_adapter()
         with patch.object(adapter, "resolve_sorted_ingestion_strategy", return_value=("on", "vacuum_sort")):
             result = adapter._build_ctas_sort_sql("lineitem", [])
-        assert result == "VACUUM SORT ONLY public.lineitem"
+        assert result == 'VACUUM SORT ONLY "public".lineitem'
 
     def test_ctas_is_disabled(self):
         adapter = _make_adapter()

@@ -26,8 +26,16 @@ duckdb: Any = None
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
-from .base.data_loading import parquet_loader_files
-from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views, _duckdb_external_sources
+from .base.connection_lifecycle import DATABASE_MARKER, duckdb_names_written_elsewhere
+from .base.data_loading import parquet_loader_files, validate_sql_identifier
+from .duckdb import (
+    _build_duckdb_ctas_sort_sql,
+    _create_duckdb_external_views,
+    _duckdb_external_sources,
+    current_schema_holds,
+    duckdb_namespace,
+    relations_outside_current_schema,
+)
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import TuningColumn
@@ -61,6 +69,8 @@ class MotherDuckAdapter(PlatformAdapter):
     supports_external_tables = True
     reads_duckdb_path_patterns = True
     previews_external_views = True
+    marks_server_database = True
+    manual_drop_hint = "Delete the database manually via the MotherDuck UI"
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     applied_system_defaults = frozenset({"memory_limit"})
@@ -155,7 +165,7 @@ class MotherDuckAdapter(PlatformAdapter):
         self.fail_closed_on_force_recreate(
             platform_label="MotherDuck",
             database=self.database,
-            manual_hint="Delete the database manually via the MotherDuck UI",
+            manual_hint=self.manual_drop_hint,
         )
         if self.connection is not None:
             return self.connection
@@ -327,24 +337,48 @@ class MotherDuckAdapter(PlatformAdapter):
         start_time = time.perf_counter()
 
         schema_sql = benchmark.get_create_tables_sql(dialect="duckdb")
+        statements = schema_sql.split(";")
+        self.claim_database_for_schema(benchmark, self._raw_schema_connection(connection))
+        before = self.tables_before_create(connection, statements)
 
-        for statement in schema_sql.split(";"):
+        for statement in statements:
             statement = statement.strip()
             if statement:
                 connection.execute(statement)
-                self._record_primitive_ddl(benchmark, connection, statement)
+                self._record_primitive_ddl(benchmark, connection, statement, before=before)
 
         return time.perf_counter() - start_time
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        return duckdb_namespace(connection) or super()._creation_target(connection)
+
+    def _proves_ownership(self, connection: Any, existing: set[str]) -> bool:
+        return current_schema_holds(connection, {DATABASE_MARKER})
+
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        self._refuse_elsewhere(
+            duckdb_names_written_elsewhere(lambda sql: connection.execute(sql).fetchall(), names),
+            "an unqualified insert would write to a temporary or attached table, or to another schema",
+        )
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        return relations_outside_current_schema(connection)
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        return [row[0].lower() for row in connection.execute("SHOW TABLES").fetchall()]
 
     def load_data(self, benchmark, connection, data_dir: Path) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         start_time = time.perf_counter()
         row_counts: dict[str, int] = {}
         effective_tuning = self.unified_tuning_configuration if self.tuning_enabled else None
 
-        tables = parquet_loader_files("motherduck", data_dir, ())
+        tables = parquet_loader_files("motherduck", data_dir, ()) or {}
         missing = sorted(table for table, files in tables.items() if not files)
         if missing:
             raise ValueError(f"MotherDuck loads only Parquet files, and {data_dir} has none for: {', '.join(missing)}")
+        for table_name in tables:
+            validate_sql_identifier(table_name, "table name")
+        self.require_ownership_to_load(benchmark, connection, tables)
 
         for table_name, table_files in tables.items():
             logger.info(f"Loading {table_name} from {len(table_files)} file(s)")

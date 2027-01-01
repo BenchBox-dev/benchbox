@@ -294,6 +294,7 @@ class TestWritePrimitivesFailedPayload:
 
     def test_is_setup_returns_false_when_nonempty_probe_fails(self, wp_benchmark):
         conn = MockDatabaseConnection()
+        conn.query_responses['SELECT 1 FROM "update_ops_orders_pre_write" LIMIT 1'] = MockOkCursor(rows=[])
         digest = wp_benchmark._staging_source_digest(conn, ["orders", "lineitem"])
         _, scale, version = wp_benchmark._staging_provenance_key()
         conn.query_responses["SELECT source_digest"] = MockOkCursor(
@@ -301,6 +302,17 @@ class TestWritePrimitivesFailedPayload:
         )
         assert wp_benchmark.is_setup(conn) is True
         conn.query_responses['SELECT 1 FROM "update_ops_orders" LIMIT 1'] = MockFailedCursor("Timeout reading staging")
+        assert wp_benchmark.is_setup(conn) is False
+
+    @pytest.mark.parametrize("saved_rows", [MockOkCursor(rows=[(1,)]), MockFailedCursor("Timeout reading saved rows")])
+    def test_is_setup_returns_false_unless_the_saved_rows_table_is_known_to_be_empty(self, wp_benchmark, saved_rows):
+        conn = MockDatabaseConnection()
+        digest = wp_benchmark._staging_source_digest(conn, ["orders", "lineitem"])
+        _, scale, version = wp_benchmark._staging_provenance_key()
+        conn.query_responses["SELECT source_digest"] = MockOkCursor(
+            rows=[(digest, scale, version, "2026-08-05T00:00:00Z")]
+        )
+        conn.query_responses['SELECT 1 FROM "update_ops_orders_pre_write" LIMIT 1'] = saved_rows
         assert wp_benchmark.is_setup(conn) is False
 
     def test_run_operation_cleanup_sets_cleanup_warning_on_failed_cursor(self, wp_benchmark):

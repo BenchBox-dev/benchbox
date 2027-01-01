@@ -263,6 +263,8 @@ time, and refuses otherwise:
    until `core` uploads it the arm refuses.
 7. Labels, draft state, and thread state match the observation stored with the
    record, or the owner has explained the change in the current request.
+8. The newest `CI` run for the head passes the stale base guard that
+   `make pr-arm` applies (`docs/agent/merge-authority.md`).
 
 Before arming, the target prints the reviewer's family, model, and run ID. It
 flags an `anthropic:` run as less independent for Claude-built code, without

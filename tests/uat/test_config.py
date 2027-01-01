@@ -624,7 +624,7 @@ def test_release_gate_stage1_prunes_measured_runtime_envelopes():
     eligible = sum(1 for scales in by_pair.values() if set(stage1.scales.rungs).issubset(scales))
     for platform in ("datafusion", "clickhouse-local"):
         assert by_pair[platform, "tpcdi"] == set(stage1.scales.rungs)
-    assert stage1.report.cross_scale_coverage_min_pairs == max(99, int(0.8 * eligible))
+    assert stage1.report.cross_scale_coverage_min_pairs == int(0.8 * eligible)
 
 
 def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
@@ -650,8 +650,6 @@ def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
 
         assert floor_value >= minimum, f"{config_name}: floor {floor_value} below absolute minimum {minimum}"
         expected = math.floor(0.8 * eligible)
-        if config_name == "release-gate-01-native-dataframe.yaml":
-            expected = max(99, expected)
         assert floor_value == expected, (
             f"{config_name}: floor {floor_value} does not match {expected} for eligible pairs ({eligible}); re-run the w4 derivation"
         )

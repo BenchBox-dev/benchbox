@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import codecs
 import logging
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -14,10 +15,12 @@ from urllib.parse import urlparse
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.mixins import SparkTableFormat
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
+from benchbox.platforms.base.data_loading import CsvDialect, DataSource, DataSourceResolver, resolve_csv_dialect
 from benchbox.platforms.base.dataset_upload import is_upload_location
+from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.file_format import get_data_extension
+from benchbox.utils.file_format import get_data_extension, has_trailing_delimiter
 from benchbox.utils.iceberg_layout import is_iceberg_directory
 
 logger = logging.getLogger(__name__)
@@ -34,6 +37,27 @@ _ICEBERG_REFUSAL = (
 _REGISTRABLE_FORMATS = frozenset({member.value for member in SparkTableFormat} | {"csv"})
 
 
+def _data_files(sources: Iterable[Path]) -> Iterator[Path]:
+    for source in sources:
+        for path in source.rglob("*") if source.is_dir() else [source]:
+            if not path.is_dir() and not path.name.startswith((".", "_")):
+                yield path
+
+
+def _spark_column_type(column_type: str) -> str:
+    normalized = column_type.strip().upper()
+    if normalized.startswith(("TIMESTAMP", "DATETIME")):
+        return "TIMESTAMP"
+    if normalized.startswith(("VARCHAR", "CHAR")):
+        return "STRING"
+    mapped = map_external_column_type(normalized, text="STRING")
+    return "DOUBLE" if mapped == "REAL" else mapped
+
+
+def _spark_literal(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
 def _source_formats(sources: Iterable[Path]) -> set[str]:
     formats: set[str] = set()
     for source in sources:
@@ -46,8 +70,7 @@ def _source_formats(sources: Iterable[Path]) -> set[str]:
         else:
             formats.update(
                 (get_data_extension(path) or path.suffix.lower()).lstrip(".") or "unrecognized"
-                for path in (source.rglob("*") if source.is_dir() else [source])
-                if not path.is_dir() and not path.name.startswith((".", "_"))
+                for path in _data_files([source])
             )
     return formats
 
@@ -115,6 +138,9 @@ class SparkTableRegistrationMixin:
         if not tables:
             return {}, {}
         self._refuse_unreadable_sources(source_dir, tables, file_format, table_format.lower(), data_files)
+        self._csv_definitions = (
+            self._prepare_csv_tables(benchmark, source_dir, tables, data_files) if table_format.lower() == "csv" else {}
+        )
         table_uris = self._require_staging().stage_dataset(
             tables,
             source_dir,
@@ -128,16 +154,108 @@ class SparkTableRegistrationMixin:
         return table_uris, self.register_spark_tables(connection, table_uris, table_format)
 
     @staticmethod
+    def _table_sources(
+        source_dir: Path,
+        table: str,
+        file_format: str,
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
+    ) -> list[Path]:
+        if data_files is None:
+            return resolve_table_source_files(source_dir, table, file_format)
+        entry = data_files.get(table) or []
+        return [Path(path) for path in ([entry] if isinstance(entry, (str, Path)) else entry)]
+
     def _table_source_formats(
+        self,
         source_dir: Path,
         table: str,
         file_format: str,
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
     ) -> set[str]:
-        if data_files is None:
-            return _source_formats(resolve_table_source_files(source_dir, table, file_format))
-        entry = data_files.get(table) or []
-        return _source_formats(map(Path, [entry] if isinstance(entry, (str, Path)) else entry))
+        return _source_formats(self._table_sources(source_dir, table, file_format, data_files))
+
+    def _known_csv_dialects(
+        self,
+        benchmark: Any,
+        source_dir: Path,
+        tables: list[str],
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
+    ) -> Iterator[tuple[str, list[Path], CsvDialect]]:
+        resolver = DataSourceResolver(platform_name=self.platform_name, table_mode="external", requested_format="csv")
+        data_source = resolver.locate(benchmark, source_dir) or DataSource(source_type="none", tables={})
+        declared_by_benchmark = isinstance(getattr(benchmark, "csv_delimiter", None), str) or isinstance(
+            getattr(benchmark, "csv_has_header", None), bool
+        )
+        for table in tables:
+            files = sorted(_data_files(self._table_sources(source_dir, table, "csv", data_files)))
+            if not files:
+                continue
+            metadata = data_source.table_metadata.get(table.lower())
+            declared = metadata is not None and any(key.startswith("csv_") for key in metadata)
+            if not declared and not declared_by_benchmark:
+                raise self._csv_refusal(table, "BenchBox does not know their delimiter or whether they have a header")
+            if conflicting := data_source.conflicting_settings.get(table.lower()):
+                raise self._csv_refusal(table, f"its files differ in {', '.join(conflicting)}")
+            dialects = [resolve_csv_dialect(data_source, table, path, benchmark) for path in files]
+            if any(dialect != dialects[0] for dialect in dialects[1:]):
+                raise self._csv_refusal(
+                    table, "its files differ in delimiter or header, and one table cannot declare both"
+                )
+            yield table, files, dialects[0]
+
+    def _csv_refusal(self, table: str, reason: str) -> ConfigurationError:
+        return ConfigurationError(
+            f"Cannot load CSV table '{table}' on {self.platform_name}: {reason}. Nothing was uploaded. "
+            f"Run again with {self._readable_format_options('parquet')}."
+        )
+
+    def _refuse_extra_fields(self, table: str, files: list[Path], dialect: CsvDialect, names: list[str]) -> None:
+        if any(
+            has_trailing_delimiter(
+                path, dialect.delimiter, names, quotechar=dialect.quote or '"', encoding=dialect.encoding
+            )
+            for path in files
+        ):
+            raise self._csv_refusal(
+                table, "its rows have more fields than the table has columns, such as a trailing delimiter"
+            )
+
+    def _prepare_csv_tables(
+        self,
+        benchmark: Any,
+        source_dir: Path,
+        tables: list[str],
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
+    ) -> dict[str, tuple[list[tuple[str, str]], str]]:
+        definitions = {}
+        for table, files, dialect in self._known_csv_dialects(benchmark, source_dir, tables, data_files):
+            try:
+                columns = external_columns(benchmark, table, self.platform_name)
+            except ValueError as e:
+                raise self._csv_refusal(table, f"its column names and types are unknown ({e})") from e
+            types = [(name, _spark_column_type(column_type)) for name, column_type in columns]
+            if dialect.normalize_booleans and any(column_type == "BOOLEAN" for _, column_type in types):
+                raise self._csv_refusal(table, "Spark cannot read the way its boolean values are written")
+            self._refuse_extra_fields(table, files, dialect, [name for name, _ in types])
+            quote = dialect.quote or '"'
+            options = {
+                "header": str(dialect.has_header).lower(),
+                "delimiter": dialect.delimiter,
+                "quote": quote,
+                "escape": quote,
+                "mode": "FAILFAST",
+            }
+            if dialect.has_header:
+                options["enforceSchema"] = "false"
+            if dialect.null_marker is not None:
+                options["nullValue"] = dialect.null_marker
+            if codecs.lookup(dialect.encoding).name != "utf-8":
+                options["encoding"] = codecs.lookup(dialect.encoding).name
+            definitions[table] = (
+                types,
+                ", ".join(f"{key} {_spark_literal(value)}" for key, value in options.items()),
+            )
+        return definitions
 
     def _refuse_unreadable_sources(
         self,
@@ -212,12 +330,14 @@ class SparkTableRegistrationMixin:
                 current is not None
                 and _location_key(current.get("Location", "")) == _location_key(uri)
                 and current.get("Provider", "").lower() == file_format.lower()
+                and file_format.lower() != "csv"
             )
             if not unchanged:
+                location = self._escape_external_location(uri)
+                create = self._create_table_statement(names[table], table, location, file_format)
                 if current is not None:
                     self._run_spark_ddl(f"DROP TABLE {names[table]}")
-                location = self._escape_external_location(uri)
-                self._run_spark_ddl(self._create_table_statement(names[table], table, location, file_format))
+                self._run_spark_ddl(create)
                 logger.info(f"Registered table {names[table]}")
             timings[table] = {"total_ms": elapsed_seconds(start_time) * 1000}
         return timings
@@ -255,7 +375,9 @@ class SparkTableRegistrationMixin:
             qualified = f"{database}.{table_name}"
         else:
             qualified = table_name
-        return f"SELECT COUNT(*) AS row_count FROM {qualified}"
+        types, _ = getattr(self, "_csv_definitions", {}).get(table_name, ([], ""))
+        parsed = "".join(f", COUNT(`{name}`)" for name, _ in types)
+        return f"SELECT COUNT(*) AS row_count{parsed} FROM {qualified}"
 
     def _external_count_rows(self, connection: Any, table_name: str) -> list[Any]:
         result = self.execute_query(
@@ -307,7 +429,16 @@ class SparkTableRegistrationMixin:
         raise RuntimeError(f"External table row count returned no parseable integer for '{table_name}': {rows!r}")
 
     def _create_table_statement(self, qualified_name: str, table: str, location: str, file_format: str) -> str:
-        return f"CREATE TABLE {qualified_name} USING {file_format.upper()} LOCATION '{location}'"
+        if file_format.lower() != "csv":
+            return f"CREATE TABLE {qualified_name} USING {file_format.upper()} LOCATION '{location}'"
+        definition = getattr(self, "_csv_definitions", {}).get(table)
+        if definition is None:
+            raise ConfigurationError(
+                f"Cannot register CSV table '{table}' without its columns, delimiter and header setting."
+            )
+        types, options = definition
+        columns = ", ".join(f"`{name}` {column_type}" for name, column_type in types)
+        return f"CREATE TABLE {qualified_name} ({columns}) USING CSV OPTIONS ({options}) LOCATION '{location}'"
 
     def _run_spark_ddl(self, statement: str) -> None:
         raise NotImplementedError(f"{type(self).__name__} must implement _run_spark_ddl() to register tables.")
@@ -396,7 +527,7 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
         if only == "csv":
             raise ConfigurationError(
                 "External table sources are CSV; pass --table-format csv explicitly to register "
-                "them (headers required), or stage Parquet sources instead."
+                "them, or stage Parquet sources instead."
             )
         raise ConfigurationError(
             f"External table sources are {only.upper()} files, which Spark cannot register; "

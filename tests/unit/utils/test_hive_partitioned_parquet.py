@@ -592,6 +592,7 @@ def test_motherduck_loads_every_recorded_part_and_refuses_partitions(tmp_path, p
     split = layout(table_configs=order, table_partition_configs={}, physical_partitioning=False, parts=parts)
     generate(tmp_path / "split", split)
     with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE benchbox_database_marker (id INTEGER)")
         for table in TABLES:
             source = tmp_path / "split" / table
             files = [str(p) for p in source.rglob("*.parquet")] or [str(source.with_suffix(".parquet"))]

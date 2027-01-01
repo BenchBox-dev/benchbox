@@ -272,8 +272,10 @@ def test_enqueue_refuses_moved_head() -> None:
 @pytest.fixture(autouse=True)
 def combined_tree_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     import pr_combined_tree
+    import pr_stale_base
 
     monkeypatch.setattr(pr_combined_tree, "combined_tree_refusals", lambda *_args: [])
+    monkeypatch.setattr(pr_stale_base, "stale_base_refusals", lambda *_args: [])
 
 
 LIVE_PR = {"number": 3, "headRefOid": HEAD, "title": "fix: x", "body": "States what changed."}
@@ -1410,6 +1412,8 @@ if "scripts/changelog_fragments.py" in sys.argv and os.environ.get("REAL_ROOT"):
     sys.exit(subprocess.call([sys.executable, os.environ["REAL_ROOT"] + "/scripts/changelog_fragments.py", *rest]))
 if "--verify-parent" in sys.argv:
     sys.exit(int(os.environ.get("VERIFY_EXIT", "0")))
+if "cloud-gateway" in sys.argv:
+    sys.exit(int(os.environ.get("GATEWAY_EXIT", "0")))
 if "scripts/local_review.py" in sys.argv:
     if os.environ.get("LOCAL_REVIEW_CAUSE"):
         with open(sys.argv[sys.argv.index("--unavailable-out") + 1], "w", encoding="utf-8") as handle:
@@ -1473,6 +1477,7 @@ def _run_pr_open_result(
         "CALLS": str(calls),
         "GIT_LOG": str(git_log),
         "PUBLISH": publish,
+        "BENCHBOX_CODEX_VPN": "0",
         "LOCAL_REVIEW_EXIT": str(local_review_exit),
         "HEAD_MOVES": "1" if head_moves else "",
         "VERIFY_EXIT": os.environ.get("VERIFY_EXIT", "0"),
@@ -1726,6 +1731,25 @@ def test_pr_open_runs_the_local_oracle_review_before_any_push(tmp_path: Path) ->
     } <= set(zip(review, review[1:], strict=False))
     assert ("--head", "1111111111111111111111111111111111111111") in set(zip(review, review[1:], strict=False))
     assert len(pushes) == 1
+
+
+@requires_posix_make
+@pytest.mark.parametrize("gateway_exit", [0, 1])
+def test_pr_open_requires_a_fresh_codex_gateway_before_review(tmp_path: Path, gateway_exit: int) -> None:
+    result, calls, pushes = _run_pr_open_result(
+        tmp_path, "created", 0, "BENCHBOX_CODEX_VPN=1", f"GATEWAY_EXIT={gateway_exit}"
+    )
+    gateway = next(i for i, (_, args) in enumerate(calls) if "cloud-gateway" in args)
+    assert "ACTION=up" in calls[gateway][1]
+    reviews = [i for i, (_, args) in enumerate(calls) if "scripts/local_review.py" in args]
+    if gateway_exit:
+        assert result.returncode != 0
+        assert not reviews
+        assert not pushes
+    else:
+        assert result.returncode == 0, result.stderr
+        assert reviews == [gateway + 1]
+        assert len(pushes) == 1
 
 
 @requires_posix_make

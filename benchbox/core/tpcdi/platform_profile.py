@@ -50,6 +50,7 @@ class TPCDIPlatformProfile:
     split_audit: bool = False
     table_format: str = ""
     sql_engine: str | None = None
+    minimum_native_scan_percent: int | None = None
 
     def __post_init__(self) -> None:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]
