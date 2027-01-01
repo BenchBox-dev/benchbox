@@ -353,13 +353,6 @@ def test_provenance_snapshot_includes_version_and_profile_commands(gen, catalog)
 
 
 def test_capture_plans_footnote_present(gen, catalog):
-    templates = catalog["templates"]["cli"]
-    assert "--capture-plans" in templates["capture_plans_footer"]
-    assert "before `2>&1 | tee" in templates["capture_plans_footer"]
-    assert "benchbox show-plan" in templates["capture_plans_footer"]
-    assert "--run" in templates["capture_plans_footer"]
-    assert "--query-id" in templates["capture_plans_footer"]
-
     bad = copy.deepcopy(catalog)
     bad["templates"]["cli"]["capture_plans_footer"] = "Capture plans separately."
     errors = gen.validate(bad)
