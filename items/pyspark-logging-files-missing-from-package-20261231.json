@@ -7,6 +7,7 @@
     "Close when the PR is merged with a changelog entry, required CI and hosted review."
   ],
   "acceptance_met": [
+    "Before the fix, run a small local PySpark benchmark from an installed wheel and record what Spark prints and whether results or timings differ. If more than logging is affected, stop and report to the owner.",
     "The wheel and the source distribution contain both files.",
     "A check fails when a tracked file under benchbox/ is missing from the wheel, apart from a short list of intended exclusions. Extend an existing packaging check if there is one.",
     "With the fixed wheel, a quiet run and a verbose run each use their own settings file.",
@@ -60,6 +61,14 @@
       "client": "omp",
       "op": "update",
       "op_id": "d376ba43fbb64616be5afb425d19deb3",
+      "session_id": "57d9e3061cb945b29af8c2e7301c5012"
+    },
+    {
+      "actor": "pyspark-timing-20261231",
+      "at": "2027-01-01T19:43:37Z",
+      "client": "omp",
+      "op": "update",
+      "op_id": "67e3bc22fe724292b275917224e4dc6d",
       "session_id": "57d9e3061cb945b29af8c2e7301c5012"
     }
   ]
