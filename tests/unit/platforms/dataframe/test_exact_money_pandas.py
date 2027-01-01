@@ -181,6 +181,23 @@ def test_a_category_without_rows_totals_exactly_zero(as_index: bool) -> None:
     }
 
 
+def test_exact_totals_mix_with_ordinary_averages_and_counts_across_partitions() -> None:
+    table = _money([1, 2, 1, 2, 1, 3], [Decimal("1.01"), LARGE, None, Decimal("0.01"), Decimal("2.02"), None])
+    table = table.append_column("n", pa.array([4, None, 1, 8, 1, None], pa.int64()))
+    grouped = (
+        _context("dask", table)
+        .get_table("t")
+        .groupby("k", as_index=False)
+        .agg(total=("v", "sum"), average=("v", "mean"), known=("v", "count"), rows=("k", "size"), typical=("n", "mean"))
+    )
+
+    assert sorted(materialize_rows(grouped)) == [
+        (1, Decimal("3.03"), 1.515, 2, 3, 2.0),
+        (2, LARGE + Decimal("0.01"), float(LARGE + Decimal("0.01")) / 2, 2, 2, 8.0),
+        (3, Decimal("0.00"), None, 0, 1, None),
+    ]
+
+
 @pytest.mark.parametrize("function", ["min", "max"])
 def test_a_category_without_rows_has_no_smallest_or_largest_amount(function: str) -> None:
     from benchbox.core.dataframe.pandas_ops import aggregate_groups

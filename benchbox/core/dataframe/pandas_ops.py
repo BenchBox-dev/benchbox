@@ -13,10 +13,11 @@ _SQL_DECIMAL_DIGITS = 38
 _FLOAT_NOISE_DIGITS = 6
 _HALF_REVENUE_UNIT = 0.00005
 _EXACT_REDUCTIONS = ("sum", "min", "max")
+_COMBINED_BY = {"sum": "sum", "min": "min", "max": "max", "count": "sum", "size": "sum"}
 
 
 def is_lazy_frame(value: Any) -> bool:
-    return hasattr(value, "dask") and hasattr(value, "npartitions")
+    return hasattr(type(value), "npartitions") or hasattr(value, "npartitions")
 
 
 def _partition_where(condition: Any, if_true: Any, if_false: Any) -> Any:
@@ -217,6 +218,29 @@ def _named_aggregates(agg_spec: dict[str, Any]) -> dict[str, tuple[str, Any]]:
     return {name: spec if isinstance(spec, tuple) else (name, spec) for name, spec in agg_spec.items()}
 
 
+def _partial_groups(part: Any, by: list[str], named: dict[str, tuple[str, Any]], **kwargs: Any) -> Any:
+    return aggregate_groups(part, by, named, **kwargs).reset_index()
+
+
+def _can_combine(by: list[str], named: dict[str, tuple[str, Any]]) -> bool:
+    functions = [function for _, function in named.values()]
+    return not set(by) & set(named) and all(isinstance(how, str) and how in _COMBINED_BY for how in functions)
+
+
+def _combine_partitions(frame: Any, by: list[str], named: dict[str, tuple[str, Any]], **kwargs: Any) -> Any:
+    columns = list(dict.fromkeys([*by, *(column for column, _ in named.values())]))
+    combined = {name: (name, _COMBINED_BY[function]) for name, (_, function) in named.items()}
+    return frame[columns].reduction(
+        chunk=_partial_groups,
+        combine=_partial_groups,
+        aggregate=aggregate_groups,
+        meta=aggregate_groups(frame._meta[columns], by, named, **kwargs),
+        chunk_kwargs={"by": by, "named": named, **kwargs},
+        combine_kwargs={"by": by, "named": combined, **kwargs},
+        aggregate_kwargs={"by": by, "agg_spec": combined, **kwargs},
+    )
+
+
 def aggregate_groups(frame: Any, by: str | list[str], agg_spec: dict[str, Any], **kwargs: Any) -> Any:
     groups = frame.groupby(by, **kwargs)
     lazy = is_lazy_frame(frame)
@@ -227,6 +251,9 @@ def aggregate_groups(frame: Any, by: str | list[str], agg_spec: dict[str, Any], 
         for name, (column, function) in named.items()
         if isinstance(function, str) and function in _EXACT_REDUCTIONS and is_decimal(frame[column])
     }
+    keys = [by] if isinstance(by, str) else list(by)
+    if exact and lazy and _can_combine(keys, named):
+        return _combine_partitions(frame, keys, named, **kwargs)
     if exact and lazy:
         lazy_exact = {name: (column, _lazy_exact_group_reduction(how)) for name, (column, how) in exact.items()}
         return groups.agg(**{**named, **lazy_exact})
@@ -260,10 +287,13 @@ def aggregate_exactly(frame: Any, agg_spec: dict[str, Any], aggregate: Callable[
     if not all(isinstance(spec, str | tuple) for spec in agg_spec.values()):
         return aggregate(frame, agg_spec)
     named = _named_aggregates(agg_spec)
+    decimals = {column for column, _ in named.values() if is_decimal(frame[column])}
+    lazy = is_lazy_frame(frame)
     exact = {
         name: (column, function)
         for name, (column, function) in named.items()
-        if function in ("mean", "std") and is_decimal(frame[column])
+        if decimals
+        and (function == "mean" and (lazy or column in decimals) or function == "std" and column in decimals)
     }
     if not exact:
         return aggregate(frame, agg_spec)
@@ -371,7 +401,6 @@ def cast_columns(frame: Any, types: dict[str, Any]) -> Any:
 
 
 def widen_decimals(frame: Any) -> Any:
-    types = {
-        name: loaded_decimal(dtype.pyarrow_dtype) for name, dtype in frame.dtypes.items() if is_decimal(frame[name])
-    }
-    return cast_columns(frame, types)
+    decimals = {name: dtype for name, dtype in frame.dtypes.items() if is_decimal(frame[name])}
+    types = {name: loaded_decimal(dtype.pyarrow_dtype) for name, dtype in decimals.items()}
+    return cast_columns(frame, {name: dtype for name, dtype in types.items() if dtype != decimals[name]})
