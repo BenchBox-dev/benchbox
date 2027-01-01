@@ -418,6 +418,14 @@ def test_empty_plan_query_scope_captures_every_query() -> None:
     assert result.captured == len(_TPCH_PLAN_QUERIES)
 
 
+def test_run_without_a_query_scope_keeps_the_adapter_scope() -> None:
+    adapter = DummyAdapter(capture_plans=True, parser=_QuickParser(), plan_queries="Q5")
+
+    adapter._apply_run_plan_flags({"plan_queries": None})
+
+    assert adapter.plan_query_filter == {"Q5"}
+
+
 def test_run_config_plan_queries_scope_applies_and_restores() -> None:
     adapter = DummyAdapter(capture_plans=True, parser=_QuickParser())
 
