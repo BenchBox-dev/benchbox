@@ -161,7 +161,11 @@ class TestDuckLakeConversion:
 
         ducklake_path = result.output_files[0]
         assert (ducklake_path / "metadata.ducklake").exists()
-        assert (ducklake_path / "data").exists()
+        with duckdb.connect() as conn:
+            conn.execute("LOAD ducklake")
+            conn.execute(f"ATTACH 'ducklake:{ducklake_path / 'metadata.ducklake'}' AS lake (READ_ONLY)")
+            rows = conn.execute("SELECT id, name, amount::DOUBLE FROM lake.main.test ORDER BY id").fetchall()
+        assert rows == [(1, "Alice", 100.5), (2, "Bob", 200.75), (3, "Charlie", 300.0)]
 
     def test_convert_sharded_files(self, temp_dir, sample_schema):
 
