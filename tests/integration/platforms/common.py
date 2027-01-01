@@ -1867,18 +1867,7 @@ class StarRocksStubState:
     row_counts: dict[str, int] = field(default_factory=lambda: {"lineitem": 2})
     inserts: list[tuple[str, Any]] = field(default_factory=list)
     stream_loads: list[StarRocksStreamLoadRequest] = field(default_factory=list)
-
-    @property
-    def tables(self) -> list[str]:
-        tables: dict[str, None] = {}
-        for statement in self.statements:
-            change = re.match(r"\s*(create|drop) table (?:if (?:not )?exists )?([`\w.]+)", statement, re.IGNORECASE)
-            if change:
-                name = change[2].replace("`", "").split(".")[-1].lower()
-                tables.pop(name, None)
-                if change[1].lower() == "create":
-                    tables[name] = None
-        return list(tables)
+    tables: set[str] = field(default_factory=set)
 
 
 class _StarRocksStreamLoadResponse:
@@ -1914,6 +1903,7 @@ class _StarRocksCursor:
     def execute(self, sql: str, args: Any = None) -> None:
         self._state.statements.append(sql)
         lowered = sql.strip().lower()
+        _track_tables(self._state.tables, sql)
 
         if lowered == "select 1":
             self._results = [(1,)]
@@ -1930,7 +1920,7 @@ class _StarRocksCursor:
         elif lowered.startswith("show databases"):
             self._results = [(self._state.database,)]
         elif lowered.startswith("show tables"):
-            self._results = [(name,) for name in self._state.tables]
+            self._results = [(name,) for name in sorted(self._state.tables)]
         elif lowered.startswith("insert into"):
             self._state.inserts.append((sql, args))
             self._results = []
