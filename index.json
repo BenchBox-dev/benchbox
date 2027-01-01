@@ -43032,15 +43032,10 @@
       "title": "Preserve qualification submitted-SQL hashes, query identity, emit grouping, and multipart results"
     },
     "execution-ready-delivery-20261231": {
-      "claim": {
-        "expires_at": "2027-01-02T22:29:22Z",
-        "generation": "71d091a9341e45b3983d8b596ebfe0d0",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Deliver the 14 unblocked execution-architecture items"
     },
     "execution-results-dataframe-routing-and-query-resolution": {
