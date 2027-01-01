@@ -68461,15 +68461,10 @@
       "title": "Repair tests that pass or skip when the product is broken"
     },
     "test-rule-swallowed-assertions-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T03:28:54Z",
-        "generation": "1ba2ddd65e304a2883f0a23d3d2fe9e6",
-        "renewals": 0,
-        "worker": "test-audit-session"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Block new tests whose assertions all sit inside a try that swallows or skips"
     },
     "test-spark-adapter-session-pollution": {
