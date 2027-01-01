@@ -44076,7 +44076,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Keep the BenchBox version that ran the benchmark when a result is exported again"
     },
     "export-text-plan-result-fails-loader-query-plan-raw-20261108": {
