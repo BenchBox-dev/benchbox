@@ -23,6 +23,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner answer to a decision form in the delivery session, 1 January 2027",
       "text": "Release benchbox-sqlglot #311 as 30.41.0.16 once 30.41.0.15 is released and adopted by BenchBox, and only if the checks and hosted review of #311 pass."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T18:16:25Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner in chat with the SQLGlot release session (agent 27852) on 1 January 2027, about 16:44 UTC, relayed by that session: \"We should skip .15 adoption for BenchBox since we already have .16 in flight\"",
+      "text": "BenchBox skips benchbox-sqlglot 30.41.0.15 and adopts 30.41.0.16 directly from 30.41.0.14. This replaces the condition in the earlier decision that 30.41.0.15 be adopted before #311 is released. The conditions on checks and hosted review stand."
     }
   ],
   "description": "Fix ClickHouse direct dry-run execution, Athena Spark swallowed result-retrieval errors, and SQL string-literal corruption in BigQuery, ClickHouse, and Databend rewrites.",
@@ -68,6 +77,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5f9db2a564f94a05a50b29bf2161cfff",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:16:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "18ae6db0be984e43b21ca82143c09295",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
