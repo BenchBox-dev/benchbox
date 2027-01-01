@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The firebolt job runs test_firebolt_core_live.py against its container and passes, including test_execute_query_via_adapter",
+    "test_doris_live.py runs in a Docker or scheduled job, or the repository states that it is run by hand",
+    "A check fails when a workflow path filter lists a test file that the workflow does not run, or the other workflows are checked once and the result is recorded"
+  ],
+  "context": "Checked on develop on 2027-01-01 with the log of docker-integration run 53185066399, where the firebolt job reported 2 passed from the native load file. Whether another selection, such as a marker run, reaches these files on a release was not checked.",
+  "description": "docker-integration.yml starts when tests/integration/platforms/test_firebolt_core_live.py changes, but its firebolt job runs only test_firebolt_core_native_load_live.py. No workflow or make target names test_doris_live.py. A broken test or adapter in either area can go unnoticed. test_execute_query_via_adapter in the Firebolt file now asserts status SUCCESS and has never run with that assertion.",
+  "sessions": [
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T20:02:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8c89431d00bd4aedb599d663e6a2bb08",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    }
+  ]
+}

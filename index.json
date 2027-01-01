@@ -48675,6 +48675,13 @@
       "status": "open",
       "title": "Run and publish first live corpus on Redshift Serverless (TPC-H SF 0.1/1/10)"
     },
+    "live-firebolt-doris-tests-never-run-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run the live Firebolt Core and Doris test files in CI, or stop listing them as covered"
+    },
     "live-integration-tests-with-starburst-galaxy-w22-w24": {
       "claim": null,
       "needs": [],
