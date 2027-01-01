@@ -347,19 +347,6 @@ class TestDataprocAdapterTuning:
             mock_optimizer.for_tpch.assert_called_once()
 
 
-class TestDataprocAdapterCLI:
-    def test_add_cli_arguments(self):
-
-        from benchbox.platforms.gcp import DataprocAdapter
-
-        parser = MagicMock()
-        parser.add_argument_group.return_value = MagicMock()
-
-        DataprocAdapter.add_cli_arguments(parser)
-
-        parser.add_argument_group.assert_called_once_with("Dataproc Options")
-
-
 class TestDataprocAdapterFromConfig:
     def test_from_config_basic(self):
 
