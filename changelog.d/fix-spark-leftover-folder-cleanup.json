@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Local Spark no longer deletes warehouse folders left by an earlier run when database management is skipped or tables are external, and it looks for a database-qualified table in that database's folder. A plain file no longer counts as BenchBox's ownership marker."
+      "text": "Local Spark now refuses to load over a warehouse folder that is a link, or is reached through one, instead of deleting what the link points to or keeping its rows. It looks for a database-qualified table in that database's folder, and a plain file or a link no longer counts as BenchBox's ownership marker."
     }
   ]
 }

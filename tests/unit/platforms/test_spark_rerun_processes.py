@@ -188,6 +188,98 @@ def test_a_colliding_folder_is_left_alone_when_database_management_is_skipped(
     assert (database / "orders" / "part-0.parquet").exists()
 
 
+def _linked_warehouse(root: Path, link: str, target: str, *, rows: bool = True) -> tuple[Path, Path]:
+    warehouse = root / "warehouse"
+    (warehouse / "bench.db" / DATABASE_MARKER).mkdir(parents=True)
+    kept = root / target
+    kept.mkdir(parents=True)
+    if rows:
+        (kept / "mine.txt").write_text("mine", encoding="utf-8")
+    (warehouse / link).symlink_to(kept, target_is_directory=True)
+    return warehouse, kept
+
+
+@pytest.mark.parametrize(
+    ("link", "target", "rows"),
+    [
+        ("bench.db/orders", "warehouse/prod.db/orders", True),
+        ("bench.db/orders", "elsewhere", True),
+        ("bench.db/orders", "elsewhere", False),
+        ("orders", "warehouse/prod.db/orders", True),
+    ],
+    ids=["inside-warehouse", "outside-warehouse", "empty-target", "default-database"],
+)
+def test_a_linked_table_folder_is_refused_and_its_target_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: str, target: str, rows: bool
+) -> None:
+    warehouse, kept = _linked_warehouse(tmp_path, link, target, rows=rows)
+    session = _session(warehouse, set())
+    if "/" not in link:
+        session.catalog.currentDatabase = lambda: "default"
+
+    with pytest.raises(RuntimeError, match="is a link or is reached through one"):
+        _adapter(monkeypatch, force=True)._clear_own_orphaned_tables(session, ["orders"])
+
+    assert (warehouse / link).is_symlink()
+    assert (kept / "mine.txt").exists() is rows
+
+
+def test_a_linked_database_folder_is_not_cleared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mine = tmp_path / "prod.db" / "orders" / "mine.txt"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("mine", encoding="utf-8")
+    (tmp_path / "bench.db").symlink_to(tmp_path / "prod.db", target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="is a link or is reached through one"):
+        _adapter(monkeypatch, force=True)._clear_own_orphaned_tables(_session(tmp_path, set()), ["orders"])
+
+    assert mine.exists()
+
+
+def test_a_linked_marker_folder_proves_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database = _leftover_warehouse(tmp_path, marked=False)
+    (tmp_path / "theirs").mkdir()
+    (database / DATABASE_MARKER).symlink_to(tmp_path / "theirs", target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="refusing to replace table"):
+        _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
+
+    assert (database / "orders" / "part-0.parquet").exists()
+
+
+def test_publishing_the_marker_does_not_delete_through_a_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    warehouse, kept = _linked_warehouse(tmp_path, f"bench.db/{TUNING_METADATA_TABLE}", "elsewhere")
+    (warehouse / "bench.db" / DATABASE_MARKER).rmdir()
+    (warehouse / "bench.db" / DATABASE_MARKER).symlink_to(kept, target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="is a link or is reached through one"):
+        _adapter(monkeypatch)._publish_server_marker(_session(warehouse, set()), False)
+
+    assert (kept / "mine.txt").exists()
+
+
+@pytest.mark.parametrize("name", ["bench.", ".", "..", "bench..", "orders/.."])
+def test_a_name_without_a_table_part_names_no_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+
+    _adapter(monkeypatch, force=True)._clear_own_orphaned_tables(_session(tmp_path, set()), [name])
+
+    assert (database / "orders" / "part-0.parquet").exists()
+
+
+def test_leftovers_are_cleared_when_the_warehouse_path_is_a_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = _leftover_warehouse(tmp_path / "real", marked=True)
+    (tmp_path / "warehouse").symlink_to(tmp_path / "real", target_is_directory=True)
+
+    _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path / "warehouse", set()), _CREATED)
+
+    assert not (database / "orders").exists()
+
+
 def test_tables_without_a_format_are_not_hive_tables_unless_the_user_asks(monkeypatch: pytest.MonkeyPatch) -> None:
     setting = "spark.sql.legacy.createHiveTableByDefault"
     adapter = _adapter(monkeypatch)

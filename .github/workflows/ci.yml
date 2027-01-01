@@ -1672,7 +1672,7 @@ jobs:
         if: ${{ !cancelled() && matrix.partition == 'b' }}
         timeout-minutes: 15
         run: >
-          uv run --with 'pyspark==4.1.*' -- python -m pytest
+          uv run -- python -m pytest
           tests/integration/platforms/test_spark_rerun_processes_live.py
           -m "" -n 0 -v --timeout=600
 
