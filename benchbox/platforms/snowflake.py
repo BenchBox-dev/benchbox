@@ -1982,6 +1982,17 @@ class SnowflakeAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
+    def unlisted_views(self, connection: Any) -> set[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = CURRENT_SCHEMA() AND table_type LIKE '%VIEW'"
+            )
+            return {row[0].lower() for row in cursor.fetchall()}
+        finally:
+            cursor.close()
+
     def _validate_data_integrity(
         self, benchmark, connection: Any, table_stats: dict[str, int]
     ) -> tuple[str, dict[str, Any]]:
