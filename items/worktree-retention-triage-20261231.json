@@ -10,7 +10,7 @@
     "Reconcile one dated population including primary, registered, duplicate, missing, legacy siblings, detached, stale, batches, unknown, active, locked and unmanaged directories. Classify each once; report coverage gaps, GitHub pagination, forks and uncertain identities. Reconcile counts to the raw registration total."
   ],
   "blocked_reason": "Await #5682 and reconciliation with the separate idle-retirement implementation. Decision 6 covers only verified clean idle worktrees with branches retained.",
-  "context": "Absorbs closeout disposition and checkout triage from datagen-workspace-cleanup. Retain oracle and unmerged gates. Earlier survey counts are historical; the decisions list each removal. Rerun before any decision; check the owner and ignored contents at apply, not just preview. Coordinate the separate idle-worktree change with #5682; directory names alone do not prove all contents disposable.\n\nOff-branch commits in removed worktrees were not checked: no git gc or prune in the primary clone. Details: worktree-idle-retirement-20270101.",
+  "context": "Absorbs closeout disposition and checkout triage from datagen-workspace-cleanup. Retain oracle and unmerged gates. Earlier survey counts are historical; the decisions list each removal. Rerun before any decision; check the owner and ignored contents at apply, not just preview.\n\nOff-branch commits in removed worktrees were not checked: no git gc or prune in the primary clone. Details: worktree-idle-retirement-20270101.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -75,7 +75,7 @@
       "text": "May each idle worktree with uncommitted changes be saved as an unfinished-work commit on its own local branch, not pushed, and its folder then removed? On 2027-01-01 there were 42, one of them edited that day and excluded. In 30, at least 80% of the added lines were already on develop or another branch. Worktrees with unknown ignored files or off-branch commits would stay."
     }
   ],
-  "description": "Reconcile a current inventory, not an expired preview. Include scratch, no-PR, dirty, legacy and aborted work. Age is not proof. Keep per-target details private. Decision 6 supersedes the earlier no-standing-rule answer only for eligible idle worktrees.",
+  "description": "Reconcile a current inventory, not an expired preview. Include scratch, no-PR, dirty, legacy and aborted work. Age is not proof. Keep per-target details private.",
   "links": [
     "aborted-batch-worktrees-have-no-cleanup-path-20261107",
     "retire-legacy-sibling-worktrees-20261201",
@@ -217,6 +217,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "512e7fa18a6d44009638ca67deb87297",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:22:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1bf1e56da0c34697a4e0e2b799b06f0e",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
