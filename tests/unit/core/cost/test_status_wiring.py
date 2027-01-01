@@ -230,6 +230,7 @@ def test_runtime_estimate_without_a_recorded_input_is_not_normalized(missing, pl
         "region": "us-east-1",
         "edition": "standard",
         "tier": "premium",
+        "workload_type": "serverless_sql",
         "warehouse_size": "X-Small",
         "cluster_size_dbu_per_hour": 4.0,
         "cluster_count": 1,

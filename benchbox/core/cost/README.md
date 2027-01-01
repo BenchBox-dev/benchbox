@@ -402,7 +402,9 @@ Normalized cost from execution time is `unavailable` when streams overlap, or
 when the result does not record the cluster count (and, for Snowflake, the
 warehouse type and generation). Only standard generation 1 Snowflake warehouses
 are estimated. Databricks also needs a recorded warehouse size and tier
-(`--platform-option tier=...`).
+(`--platform-option tier=...`), and only Serverless SQL warehouses have a
+normalized cost: for every other compute type the cloud provider bills the
+machines separately, and DBU prices do not include them.
 
 **Pricing** (AWS Premium tier; full per-cloud table in
 [`pricing_data.yaml`](./pricing_data.yaml), the source of truth). The prices

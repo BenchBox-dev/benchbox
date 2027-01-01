@@ -69,7 +69,7 @@ def _firebolt():
     return adapter, adapter.get_platform_info, _connection(lambda _sql: next(answers, []))
 
 
-def _databricks(adapter_class=DatabricksAdapter, **options):
+def _databricks(adapter_class=DatabricksAdapter, warehouse_type="PRO", serverless=True, **options):
     with patch("benchbox.platforms.databricks.adapter.databricks_sql"):
         adapter = adapter_class(
             server_hostname="dbc.cloud.databricks.com",
@@ -83,8 +83,8 @@ def _databricks(adapter_class=DatabricksAdapter, **options):
         id="wh",
         name="wh",
         cluster_size="2X-Small",
-        warehouse_type=SimpleNamespace(value="PRO"),
-        enable_serverless_compute=False,
+        warehouse_type=SimpleNamespace(value=warehouse_type),
+        enable_serverless_compute=serverless,
         enable_photon=True,
         channel=None,
         min_num_clusters=1,
@@ -102,7 +102,7 @@ def _databricks(adapter_class=DatabricksAdapter, **options):
 
 PLATFORMS = {
     "snowflake": (_snowflake, 2.0 / 60),
-    "databricks": (_databricks, 4 * 0.55 / 60),
+    "databricks": (_databricks, 4 * 0.70 / 60),
     "firebolt": (_firebolt, 16 * 0.23 / 60),
 }
 
@@ -236,6 +236,15 @@ def test_live_databricks_dataframe_run_is_not_priced_from_the_sql_warehouse() ->
 
     assert cost["cost_status"] == "unavailable"
     assert any("DataFrame runs use a cluster" in reason for reason in cost["unavailability_reasons"])
+
+
+@pytest.mark.parametrize("warehouse_type", ["CLASSIC", "PRO"])
+def test_live_databricks_run_with_separate_machine_charges_is_not_normalized(warehouse_type) -> None:
+    cost = _live_cost(_databricks(warehouse_type=warehouse_type, serverless=False), "power", _rows("power", [None]))
+
+    assert cost["cost_status"] == "unavailable"
+    assert cost["normalized_cost_usd"] is None
+    assert any("bills the machines" in reason for reason in cost["unavailability_reasons"])
 
 
 def test_live_snowflake_run_with_query_acceleration_is_not_normalized() -> None:

@@ -70,6 +70,9 @@ def judge_publication(platform: str, config: Mapping[str, Any]) -> tuple[str, ..
         reasons.append("refresh functions ran and are not costed")
     if platform == "snowflake" and str(config.get("query_acceleration")).strip().lower() == "true":
         reasons.append("Snowflake query acceleration is billed separately and is not included")
+    serverless = config.get("workload_type") in ("serverless_sql", "sql_serverless")
+    if RUNTIME_ESTIMATE_PLATFORMS[platform] == "Databricks" and not serverless:
+        reasons.append("the cloud provider bills the machines of this Databricks compute type separately")
     return tuple(reasons)
 
 
