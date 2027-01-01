@@ -1085,15 +1085,12 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
 
                 from benchbox.core.results.result_digest import compute_emitted_result_digest, result_digest_enabled
 
-                if result_digest_enabled() and not is_throughput_stream_active():
+                in_stream = is_throughput_stream_active()
+                if result_digest_enabled() and not in_stream:
                     result_digest = compute_emitted_result_digest(fetched.rows)
 
             timing_fields = self.timing_fields_for(
-                connection,
-                ledger,
-                rows=fetched.rows,
-                elapsed_seconds=execution_time,
-                is_throughput=is_throughput_stream_active(),
+                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, is_throughput=in_stream
             )
 
             result = self._build_query_result_with_validation(

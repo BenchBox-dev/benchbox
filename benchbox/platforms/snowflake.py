@@ -1772,10 +1772,9 @@ class SnowflakeAdapter(PlatformAdapter):
         start_time = mono_time()
         ledger = RequestLedger()
 
-        own_cursor = False
-        if hasattr(connection, "cursor"):
+        own_cursor = hasattr(connection, "cursor")
+        if own_cursor:
             cursor = connection.cursor()
-            own_cursor = True
             stats_connection = connection
         else:
             cursor = connection
@@ -1835,12 +1834,9 @@ class SnowflakeAdapter(PlatformAdapter):
                 query_stats = self._get_query_statistics(
                     stats_connection, final_statement_ids[-1] if final_statement_ids else None
                 )
+                in_stream = is_throughput_stream_active()
                 timing_fields = self.timing_fields_for(
-                    stats_connection,
-                    ledger,
-                    rows=result,
-                    elapsed_seconds=execution_time,
-                    is_throughput=is_throughput_stream_active(),
+                    stats_connection, ledger, rows=result, elapsed_seconds=execution_time, is_throughput=in_stream
                 )
 
                 if validate_row_count and benchmark_type:

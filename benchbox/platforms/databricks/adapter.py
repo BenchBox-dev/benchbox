@@ -2731,6 +2731,7 @@ class DatabricksAdapter(PlatformAdapter):
 
             execution_time = elapsed_seconds(start_time)
             actual_row_count = len(result) if result else 0
+            in_stream = is_throughput_stream_active()
 
             validation_result = None
             if validate_row_count and benchmark_type:
@@ -2746,11 +2747,7 @@ class DatabricksAdapter(PlatformAdapter):
                 validation_result=validation_result,
                 materialized_rows=result,
                 timing_fields=self.timing_fields_for(
-                    connection,
-                    ledger,
-                    rows=result,
-                    elapsed_seconds=execution_time,
-                    is_throughput=is_throughput_stream_active(),
+                    connection, ledger, rows=result, elapsed_seconds=execution_time, is_throughput=in_stream
                 ),
             )
 
