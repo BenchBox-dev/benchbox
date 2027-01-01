@@ -6,6 +6,7 @@
     "Guardrail: reuse the rule from PR 5466, not a second list of files. The gate's own evidence rules do not change.",
     "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
   ],
+  "context": "1 January 2027: a counter-example. Scheduled bump run 53147296926 (13:48 UTC) left PR 5639 at head 0baac9e399, the head of 31 December, although develop had moved. So a ready proposal is not discarded on every run. Before changing anything, find which condition replaced the earlier proposals.",
   "description": "omp-pin-bump.yml refuses to open its pull request if develop has any new commit since the candidate was tested. On 29 December 2026 omp 19.8.16 passed the tests and its proposal was then dropped for that reason (run 52533420069). Three runs reached that step from 28 to 30 December and one was dropped. The daily run tries again, so the cost is a red run and a day's delay. PR 5466 already ignores unrelated changes when it refreshes an open proposal.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/52533420069"
@@ -18,6 +19,14 @@
       "op": "create",
       "op_id": "2c3a9f9edc4747bfb605e70e28221ffc",
       "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:13094a816d7a42e30ebfa62e",
+      "at": "2027-01-01T18:15:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "74144940e5354fbd828bcddf783d03a0",
+      "session_id": "0e2a5845d7284616afce71021dbdad1b"
     }
   ]
 }
