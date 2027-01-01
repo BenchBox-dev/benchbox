@@ -44111,9 +44111,9 @@
     },
     "external-mode-default-files-fail-20261231": {
       "claim": {
-        "expires_at": "2027-01-01T23:00:13Z",
+        "expires_at": "2027-01-02T15:47:38Z",
         "generation": "32b28376bf934f3aa3b8ce3b26ad915b",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "external-tables-cache"
       },
       "needs": [],
