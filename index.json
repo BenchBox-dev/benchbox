@@ -44482,6 +44482,13 @@
       "status": "open",
       "title": "Prevent stale PR heads from being mistaken for fast-baseline refreshes"
     },
+    "fast-baseline-staleness-blocks-pull-requests-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Stop an outdated fast-test baseline from blocking every pull request"
+    },
     "fast-duration-baseline-scheduled-refresh-never-lands-20261119": {
       "claim": null,
       "needs": [],

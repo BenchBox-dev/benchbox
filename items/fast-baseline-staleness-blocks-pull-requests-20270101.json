@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "The owner decision on both calculations is recorded on this item.",
+    "A warning or an automatic refresh request appears before the 95% limit is reached, shown by a test with a shrinking baseline.",
+    "A refresh built from the 20 source runs of run 53155412415 passes, and a baseline that really is too low is still refused. Both are tests.",
+    "The ceiling, the ratio limits and the minimum coverage are unchanged."
+  ],
+  "context": "The refusal was reproduced exactly (1,628.3 s against 1,832.5 s) from the same 20 runs, using the 40 most recently created merged pull requests as the workflow does. All 20 runs already had the December speed-ups. Run totals were 0% to 23% above the sum of medians for the same tests. The next scheduled refresh is Monday 4 January, 06:17 UTC; it may be refused for the same reason. Closed history: github-incident-5525.",
+  "description": "On 1 January 2027 the committed fast-test baseline blocked pull requests in two ways, and the first attempt to refresh it was refused.\n1. Tests deleted on develop stay in the baseline until the next refresh. When under 95% of its ids still exist, core fails on every pull request. This happened from about 17:30 UTC (CI run 53161021906 on #5711; #5713 at 94.8%). Nothing warned before the block.\n2. The refresh check compares the sum of per-test medians with the median of whole-run totals and allows 10%. Slow moments only add time, so the first number is always lower. Run 53155412415 was refused at 0.8886 with 20 valid source runs. Run 53160411836 passed at 0.9025, close to the limit.\n\nDecision gate: this is a protected check. Bring the owner the measured options before changing how either number is calculated. Do not widen the 10% or 95% limits as the fix.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5716",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/53155412415"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T18:17:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "474be3d499f645c69c17e685200133d3",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    }
+  ]
+}
