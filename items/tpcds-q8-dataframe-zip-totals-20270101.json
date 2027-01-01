@@ -13,6 +13,15 @@
       "op": "create",
       "op_id": "ce372892830da0ebedd0dfb42222a64e",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "tpcds-q8-zip-totals-20270101",
+      "at": "2027-01-01T21:55:53Z",
+      "client": "omp-coding-agent",
+      "generation": "98516d1fa9b647aa938826694e8b4ea6",
+      "op": "take",
+      "op_id": "c76dd5d227504aa5ae71a1a9294c5f87",
+      "session_id": "4b9cbac6e96343a4b63f063c65639097"
     }
   ]
 }

@@ -72748,10 +72748,15 @@
       "title": "Fix the TPC-DS Q57 expression-backend ORDER BY check failing on a last-digit float tie"
     },
     "tpcds-q8-dataframe-zip-totals-20270101": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T21:55:53Z",
+        "generation": "98516d1fa9b647aa938826694e8b4ea6",
+        "renewals": 0,
+        "worker": "tpcds-q8-zip-totals-20270101"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Count Q8 store sales once per matching zip code in the TPC-DS DataFrame queries"
     },
     "tpcds-q9-generation-above-sf5000-owner-decision-20261120": {
