@@ -659,9 +659,6 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         mode_str = "Core" if self.deployment_mode == "core" else "Cloud"
         self.log_operation_start(f"Firebolt {mode_str} connection")
 
-        if self.deployment_mode == "core" and not (self.dry_run or getattr(self, "_validating_database", False)):
-            self._create_core_database(connection_config.get("database") or self.database)
-
         self.handle_existing_database(**connection_config)
 
         params = self._get_connection_params()
@@ -698,20 +695,14 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             self.logger.error(f"Failed to connect to Firebolt: {e}")
             raise
 
-    def _create_core_database(self, database: str) -> None:
-        params = self._get_connection_params()
-        del params["database"]
+    def _create_database_container(self, connection: Any) -> None:
+        if self.deployment_mode != "core":
+            return
+        cursor = connection.cursor()
         try:
-            server = firebolt_connect(**params)
-            try:
-                cursor = server.cursor()
-                cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self._quote_identifier(database)}")
-                cursor.close()
-            finally:
-                server.close()
-        except Exception as e:
-            self.logger.error(f"Failed to create Firebolt Core database '{database}': {e}")
-            raise
+            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self._quote_identifier(self.database)}")
+        finally:
+            cursor.close()
 
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()

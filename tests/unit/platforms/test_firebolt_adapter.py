@@ -186,15 +186,11 @@ class TestFireboltConnection:
         ):
             connection = adapter.create_connection()
 
-        server_kwargs, call_kwargs = (call.kwargs for call in mock_connect.call_args_list)
-        assert "database" not in server_kwargs
+        call_kwargs = mock_connect.call_args.kwargs
         assert call_kwargs["url"] == "http://localhost:3473"
         assert call_kwargs["database"] == "test_db"
         assert "auth" in call_kwargs
-        assert [call.args[0] for call in mock_cursor.execute.call_args_list] == [
-            'CREATE DATABASE IF NOT EXISTS "test_db"',
-            "SELECT 1",
-        ]
+        mock_cursor.execute.assert_called_once_with("SELECT 1")
 
         connection.commit()
         mock_connection.commit.assert_not_called()
@@ -302,6 +298,8 @@ class TestFireboltSchemaOperations:
 
             adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
+
+        assert mock_cursor.execute.call_args_list[0].args == ('CREATE DATABASE IF NOT EXISTS "benchbox"',)
 
         assert isinstance(schema_time, float)
         assert schema_time >= 0
