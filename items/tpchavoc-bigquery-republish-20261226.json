@@ -53,6 +53,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe, choice dialog and the message 'publish the bigquery results as 0.6.1', 2026-12-31 to 2027-01-01 UTC",
       "text": "Publish the three results. BenchBox lists these exact files by hash as run with a development build and repeatable with 0.6.1. Nobody else can use the exception. Keep the variance caveat and make no speed-up claim."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T18:15:44Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe, choice dialog on the platform minimum for #5662, 2027-01-01 UTC",
+      "text": "Add BigQuery to the documented exceptions to the three-platform minimum at SF 0.1, 1 and 10, with the reason in the corpus notes."
     }
   ],
   "description": "The three published results omit 1_v7 and carry defective address data. Expected: 219 passing variants per scale, only 2_v2 skipped. Gates: one more SF 0.1 attempt, two each for SF 1 and SF 10; keep a 20% reserve of the campaign cost cap; stop on any failed query, unexpected coverage or an unexplained timing change over 25%. Publish all three together. Keep the _bak20261226 datasets until the new results are accepted. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
@@ -242,6 +251,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d5fe328b37d84b5f9b4aeb1ced0acfd3",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:15:44Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2d118686925c4afaac313422706db8e6",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
