@@ -60,7 +60,7 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert not calls.exists()
 
     monkeypatch.setattr(handoff, "_usage_reset", lambda: pytest.fail("Codex must not check Claude usage"))
-    assert handoff.main(["start", "--provider", "codex", "--model", "gpt-x"]) == 0
+    assert handoff.main(["start", "--provider", "codex", "--model", "gpt-x"]) == 2
     args = calls.read_text(encoding="utf-8").splitlines()
     assert args[:7] == ["exec", "--cloud", "--json", "--env", "configured-env", "--model", "gpt-x"]
     sent_prompt = "\n".join(args[7:])
@@ -82,7 +82,9 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert report is not None
     assert report[1].startswith("pending: Codex ")
     assert THREAD in report[1]
-    assert f"ACTION=wait SHA={sha}" in capsys.readouterr().out
+    output = capsys.readouterr()
+    assert f"ACTION=wait SHA={sha}" in output.out
+    assert "ended with a pending report" in output.err
 
     handoff.push_report(sha, "pending: Codex preflight running", report[0])
     pending = handoff.read_report(sha)
@@ -167,7 +169,7 @@ def test_checkout_budget_starts_with_first_command(tmp_path, monkeypatch, comman
     event = json.dumps({"type": "item.started", "item": {"type": "command_execution"}})
     action = f"echo '{event}'" if command else ""
     _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{action}\n{COMPLETED}")
-    assert handoff.main(["start", "--provider", "codex"]) == 0
+    assert handoff.main(["start", "--provider", "codex"]) == 2
     state = handoff.progress.parse(handoff.read_report(sha)[1], sha)
     assert state.phase == ("checkout" if command else "workspace")
     assert state.remaining(state.since + 120)[0] == (0 if command else 180)

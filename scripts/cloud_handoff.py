@@ -184,7 +184,9 @@ def check_publishable(branch: str, porcelain: str) -> None:
 
 def render_prompt(repo: str, branch: str, sha: str, provider: str = "claude", attempt: str = "") -> str:
     origin_check = (
-        f"Confirm privately that origin is the GitHub repository {repo}. Stop before fetching or writing if not. "
+        f"Confirm privately that origin is the GitHub repository {repo}. "
+        "Compare owner/name case-insensitively after removing a trailing slash and .git suffix. "
+        "Stop before fetching or writing if not. "
         if provider == "codex"
         else ""
     )
@@ -422,7 +424,14 @@ def run_codex(
             finally:
                 monitor.stopped.set()
         if not proc.returncode and completed and not failed and not monitor.expiry:
-            return
+            report = _poll_report(sha, monotonic() + REPORT_READ_SECONDS)
+            if not report or parse_report(report[1])[0] != "pending":
+                return
+            progress.failure("Codex turn ended without a terminal report", 0, progress.parse(report[1], sha) or state)
+            raise HandoffError(
+                f"Codex session {thread} ended with a pending report. Check the same thread; "
+                f"do not redispatch. Reconcile with make cloud-handoff ACTION=wait SHA={sha}."
+            )
         errors.seek(0)
         detail = _redacted((errors.read().strip().splitlines() or ["no error text"])[-1], NOTE_LIMIT)
         if monitor.expiry:

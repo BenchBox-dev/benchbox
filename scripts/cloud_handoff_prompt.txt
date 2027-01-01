@@ -13,12 +13,12 @@ Before stopping, write /tmp/cloud-handoff-report.txt. Its first line is `success
 If the target checkout is unavailable or the report cannot be published, return the error to the caller without retrying. No other pushes besides this runner and make pr-open.
 
 Steps. Record the wall time of each.
-1. As your first shell command, run `date +%s > /tmp/cloud-checkout-$attempt` to record workspace readiness. ${origin_check}Run both commands in order, stopping on failure. Confirm HEAD is exactly $sha and the tree is clean.
+1. ${origin_check}Run `date +%s` immediately before the fetch and remember its numeric output. Run both commands in order, stopping on failure. Confirm HEAD is exactly $sha and the tree is clean.
     git fetch origin +refs/heads/$branch:refs/remotes/origin/$branch +refs/heads/develop:refs/remotes/origin/develop
     git checkout -B $branch origin/$branch
 2. git push --dry-run --no-verify origin HEAD:refs/heads/$branch must succeed.
 3. Ensure Git uses the target commit's human author name and email locally before the first progress push. Run the following command, omitting `env` and everything after it if bootstrap's marker is already present:
-    python3 scripts/cloud_stage.py $sha $attempt bootstrap env $bootstrap
+    CHECKOUT_STARTED=<numeric output from step 1> python3 scripts/cloud_stage.py $sha $attempt bootstrap env $bootstrap
    $gateway
 4. Run exactly once. $execution Never detach a shell, shorten preflight, or restart a command whose outcome is unknown.
     python3 scripts/cloud_stage.py $sha $attempt preflight env $make pr-preflight

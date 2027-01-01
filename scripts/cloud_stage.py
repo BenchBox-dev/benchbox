@@ -88,7 +88,7 @@ def run(sha: str, attempt: str, phase: str, command: list[str]) -> int:
         raise HandoffError("wrong branch or commit for this attempt")
     if phase == "bootstrap" and previous.phase in ("launch", "workspace"):
         if previous.provider == "codex":
-            ready = int(Path(f"/tmp/cloud-checkout-{attempt}").read_text(encoding="ascii"))
+            ready = int(os.environ.get("CHECKOUT_STARTED", "0"))
             now = progress.timestamp()
             if not previous.started <= ready <= now or now - ready >= progress.CHECKOUT:
                 raise HandoffError("checkout timed out or workspace timestamp is invalid")
