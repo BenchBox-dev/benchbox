@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A test with zips 12345 and 12399, each with more than 10 preferred customers, matches DuckDB on pandas, Dask and Polars, and fails without the fix.",
+    "Published DataFrame TPC-DS results with a non-empty Q8 are listed here, or none are found.",
+    "Merged with required CI, hosted review and a changelog fragment."
+  ],
+  "description": "## Problem\nTPC-DS Q8 returns totals that are too small on DataFrame engines when two or more matching zip codes start with the same two digits.\n\nThe SQL joins stores to the list of distinct matching five-digit zip codes on the first two digits, so a sale is counted once per matching zip (query8.tpl, line 141). Both DataFrame versions reduce that list to distinct two-digit prefixes, so each sale is counted once at most.\n\n## Evidence\nFound by reading the code on 2027-01-01, not yet reproduced. benchbox/core/tpcds/dataframe_queries/queries.py: q8_pandas_impl builds a set of prefixes and filters with isin; q8_expression_impl calls unique() on the prefixes and joins. Q8 returns no rows in the comparisons at SF 0.01 and SF 1, so they could not show it.\n\n## Outcome\nQ8 matches DuckDB on every DataFrame engine, including when matching zips share a prefix.\n\n## Scope\nBoth Q8 versions. The other TPC-DS queries that replace a join with a membership test were read on 2027-01-01 and do not have this fault, because their SQL uses IN or EXISTS, or joins on a unique key.\n\n## Constraints\n- Fix it in its own pull request.\n- Check whether any published DataFrame result has a non-empty Q8. If so, report it to the owner before changing any published result.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T21:47:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ce372892830da0ebedd0dfb42222a64e",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
