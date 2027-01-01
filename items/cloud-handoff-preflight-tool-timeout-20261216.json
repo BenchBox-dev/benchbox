@@ -16,6 +16,16 @@
       "session": "70d1151f3d4b482486eb60ed8d65ab87",
       "source": "Owner choice dialog on long-run verification; clarification requested",
       "text": "Should the two long Claude preflights remain a prerequisite for adopting Codex routing, or remain separately tracked for Claude reliability? No replay authorized. Owner asked why the requirement is necessary."
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T23:37:56Z",
+      "session": "70d1151f3d4b482486eb60ed8d65ab87",
+      "source": "Owner choice dialog: separate Claude proof from routing",
+      "text": "Keep the two-run long preflight proof open for naturally long Claude handoffs. Do not replay old changes. This Claude-only evidence does not gate automatic routing. All other parity, safety and no-paid-fallback checks remain mandatory."
     }
   ],
   "description": "Problem: in cloud handoffs for #5055 on 2026-12-15, the first make pr-preflight was killed once by a 10-minute tool timeout and once by the session's 30-minute background limit (exit 143), then rerun to pass, adding 10-30 minutes per handoff. scripts/cloud_handoff_prompt.txt tells the session to run make pr-preflight > /tmp/pr-preflight.log 2>&1 without saying how to keep it alive past those limits. Expected outcome: a handoff runs pr-preflight once to completion. Related but separate: cloud-handoff-progress-heartbeat-20261208 (stall reporting).",
@@ -66,6 +76,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "51c967f96ed132ce4af44f2833454dae",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T23:37:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "144f009607ddd0f1e0a010011bfc6b2a",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
