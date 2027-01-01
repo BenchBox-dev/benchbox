@@ -49896,15 +49896,10 @@
       "title": "medium-test job runs at ~29min against a 30min timeout - one scheduling hiccup cancels the required lane"
     },
     "medium-tests-scan-once-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T01:20:54Z",
-        "generation": "d28c6b616e594c4d881b60ff99108cde",
-        "renewals": 0,
-        "worker": "test-audit-session"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Stop repeating the same scan in two large medium test files"
     },
     "medium-tier-ci-home": {
