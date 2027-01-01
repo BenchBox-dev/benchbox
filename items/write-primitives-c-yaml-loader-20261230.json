@@ -7,6 +7,7 @@
     "Both loaders give an equal payload",
     "tests/unit/core/write_primitives passes, with CPU time before and after reported"
   ],
+  "closing_note": "Delivered by #5661. Both loaders give an equal payload, and an installation without libyaml falls back to SafeLoader. On the merged branch 760 write-primitives tests pass. CPU time for 643 of them fell from 91 to 37 s in the trial; one catalog read fell from about 150 ms to 11-14 ms.",
   "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch perf/write-primitives-catalog-parsing at 8330ba6807, not pushed. The parsed data is equal; 152 ms falls to 11 ms per read. Land after #5626. A changelog.d fragment is still to be added once the merge pause ends. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. Rebased on merged #5626; 760 write-primitives tests pass and the changelog fragment is added. PR not open yet. Branch head 25380c7a45.\n\n2027-01-01: PR #5661 is green and reviewed. Arming is refused by a GitHub account rate limit and is being retried.",
   "description": "benchbox/core/write_primitives/catalog/loader.py: use CSafeLoader and fall back to SafeLoader. Trial: 643 tests pass and CPU falls from 91 to 37 s. Do not cache the payload: that breaks 10 of 12 tests in test_catalog_loader.py.",
   "sessions": [
@@ -57,6 +58,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "04f3237019fd419e878c5db26684c07f",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T03:28:50Z",
+      "client": "omp-coding-agent",
+      "generation": "d180a52cc0a8476cb61e67e1d1b76718",
+      "op": "finish",
+      "op_id": "4e865ab1e8a1404d81584e88fba4071b",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]

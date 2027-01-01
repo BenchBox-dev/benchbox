@@ -77890,15 +77890,10 @@
       "title": "Write Primitives: architecture fixes for sketch validation and DataFrame aggregate-state ops"
     },
     "write-primitives-c-yaml-loader-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T03:28:42Z",
-        "generation": "d180a52cc0a8476cb61e67e1d1b76718",
-        "renewals": 0,
-        "worker": "test-audit-session"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Parse the write-primitives catalogue with the C YAML loader"
     },
     "write-primitives-cleanup-leaves-changed-prices-20261228": {
