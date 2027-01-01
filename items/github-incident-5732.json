@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open.",
+    "Link a verified recovery or reviewed correction with regression evidence. A deferral is not a pass."
+  ],
+  "context": "2027-01-01: Site Inputs run 53167404233 failed in the build bundle job. Cause in the log: \"site deploys were still running after 1200 seconds\". The bundle itself was not built, so its content is not known to be wrong. GitHub runners were backed up at the time, with more than 100 runs queued. Next: check that run 53175592774 or a later bundle succeeds, which should close the issue. If the wait runs out again without a backlog, open a fix for the wait.",
+  "description": "Response owner: joeharris76. Respond on #5732 within 24 hours of opening or reopening. Inspect the linked producer evidence and isolate the cause. No threshold changes, blanket skips or unverified closure. Review gaps require a linked disposition under merge-and-trunk governance.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/issues/5732"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T18:17:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4acde73ef6964391a96d5ff454a8e9b8",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    }
+  ]
+}
