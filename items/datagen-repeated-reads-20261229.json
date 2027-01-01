@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "Removing a superseded native table and a stale converted table each reads a file's content at most twice (test that counts reads).",
+    "verify_dataset_digests reads each open-table control file once (test that counts reads). Removing a table keeps three reads: owner decision, 2027-01-01.",
     "An edited file with a restored modification time is still kept (existing test passes).",
     "Bulk files hold the same rows as before for every codec, and before and after compression times are recorded here."
   ],
@@ -102,6 +102,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "8f02c1f7b93414c4cbc325ff7201dd92",
+      "session_id": "41b333c95b784f939847b3fe43f903dd"
+    },
+    {
+      "actor": "datagen-repeated-reads-20270101",
+      "at": "2027-01-01T21:49:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7b841a4a22f356270515fe8dec79fc35",
       "session_id": "41b333c95b784f939847b3fe43f903dd"
     }
   ]
