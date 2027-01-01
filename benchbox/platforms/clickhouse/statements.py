@@ -95,19 +95,19 @@ def table_lifecycle(statement: str) -> list[tuple[str, ...]]:
     return []
 
 
-def _rewrite(statement: str, rewrite_name: str) -> str:
+def _rewrite(statement: str, rewrite: tuple[str, dict]) -> str:
     return apply_rewrites_or_original(
         statement,
         "clickhouse",
-        [(rewrite_name, {})],
-        lambda error: logger.warning("ClickHouse rewrite %s skipped (unparseable SQL): %s", rewrite_name, error),
+        [rewrite],
+        lambda error: logger.warning("ClickHouse rewrite %s skipped (unparseable SQL): %s", rewrite[0], error),
     )
 
 
 def _prepare_statement(statement: str, updated_later: frozenset[str]) -> str:
     statement = statement.strip()
     if "generate_series" in statement.lower():
-        statement = _rewrite(statement, "array_join_series_to_range")
+        statement = _rewrite(statement, ("array_join_series_to_range", {}))
     if statement.upper().startswith(("UPDATE", "DELETE")) and is_unfiltered_update_or_delete(statement, "clickhouse"):
         return f"{statement} WHERE 1"
     create = _CREATE_TABLE_RE.match(statement)
@@ -120,7 +120,7 @@ def _prepare_statement(statement: str, updated_later: frozenset[str]) -> str:
             statement = f"{create.group('head')}{_DEFAULT_ENGINE}{statement[create.end('head') :]}"
     target = merge_tree_create_target(statement)
     if target is not None and _bare(target) in updated_later:
-        statement = _rewrite(statement, "enable_block_position_columns")
+        statement = _rewrite(statement, ("enable_block_position_columns", {}))
     return statement
 
 
