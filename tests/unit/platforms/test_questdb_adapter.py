@@ -338,12 +338,13 @@ class TestQuestDBAdapter:
 
         assert adapter.check_database_exists() is True
 
-    def test_check_database_exists_false(self, questdb_stubs):
+    def test_check_database_exists_raises(self, questdb_stubs):
         questdb_stubs.connect.side_effect = Exception("Connection refused")
 
         adapter = QuestDBAdapter()
 
-        assert adapter.check_database_exists() is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_database_exists()
 
     def test_get_database_path_returns_none(self, questdb_stubs):
         adapter = QuestDBAdapter()
@@ -1098,9 +1099,8 @@ class TestQuestDBAdapter:
         adapter = QuestDBAdapter()
         adapter.benchmark = mock_benchmark
 
-        adapter.handle_existing_database()
-
-        assert adapter.database_was_reused is False
+        with pytest.raises(RuntimeError, match="Could not check existing tables: Connection refused"):
+            adapter.handle_existing_database()
 
     def test_handle_existing_database_psycopg_none_raises(self, monkeypatch):
         monkeypatch.setattr(questdb_module, "psycopg", None)

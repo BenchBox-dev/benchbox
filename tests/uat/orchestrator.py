@@ -849,7 +849,7 @@ def run_sweep_from_path(
     platform_shard: Iterable[str] | None = None,
     scale_override: float | None = None,
 ) -> SweepResult:
-    config = load_config(config_path)
+    config = enumerate_phase.with_derived_pair_floor(load_config(config_path))
     if scale_override is not None:
         config = replace(config, scales=replace(config.scales, override=scale_override))
     shard_platforms: tuple[str, ...] | None = None

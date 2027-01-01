@@ -1476,6 +1476,9 @@ jobs:
             -p scripts.pytest_shard_evidence \
             --assigned-nodeids "t2-artifacts/shard-${SHARD_INDEX}-nodeids.txt" \
             --shard-evidence "t2-artifacts/shard-${SHARD_INDEX}-execution.json" \
+            -p scripts.fast_tier_calibration \
+            --collection-timing "t2-artifacts/shard-${SHARD_INDEX}-collection.jsonl" \
+            --phases "t2-artifacts/shard-${SHARD_INDEX}-phases.jsonl" \
             --junitxml "t2-artifacts/shard-${SHARD_INDEX}-junit.xml" \
             --checked-sha "${{ github.sha }}" "${node_ids[@]}"
 
