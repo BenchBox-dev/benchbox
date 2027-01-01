@@ -1830,7 +1830,9 @@ def test_pr_open_still_refuses_unless_the_unavailable_exit_names_an_availability
 
 
 @requires_posix_make
-@pytest.mark.parametrize(("variables", "create_only"), [((), False), (("CREATE_ONLY=1",), True)])
+@pytest.mark.parametrize(
+    ("variables", "create_only"), [((), False), (("CREATE_ONLY=0",), False), (("CREATE_ONLY=1",), True)]
+)
 def test_pr_open_passes_create_only_to_the_publisher_only_when_set(
     tmp_path: Path, variables: tuple[str, ...], create_only: bool
 ) -> None:
@@ -1841,6 +1843,17 @@ def test_pr_open_passes_create_only_to_the_publisher_only_when_set(
     assert ["--check-create-only" in args for args in publishers] == ([True, False] if create_only else [False])
     assert ("--create-only" in publishers[-1]) is create_only
     assert pushes
+
+
+@requires_posix_make
+@pytest.mark.parametrize("value", ["true", "yes", "1 "])
+def test_pr_open_refuses_an_unknown_create_only_value_before_any_push(tmp_path: Path, value: str) -> None:
+    result, calls, pushes = _run_pr_open_result(tmp_path, "created", 0, f"CREATE_ONLY={value}")
+
+    assert result.returncode == 2
+    assert "CREATE_ONLY must be 0 or 1" in result.stderr.decode()
+    assert pushes == []
+    assert not [args for _, args in calls if "scripts/pr_open_rest.py" in args]
 
 
 @requires_posix_make

@@ -269,6 +269,10 @@ pr-open:
 		fi ;; \
 		*) echo "DRAFT must be 0 or 1." >&2; exit 2 ;; \
 	esac; \
+	case "$$PR_OPEN_CREATE_ONLY" in \
+		""|0|1) ;; \
+		*) echo "CREATE_ONLY must be 0 or 1." >&2; exit 2 ;; \
+	esac; \
 	if [ -n "$(PR_OPEN_TITLE_IGNORED)" ]; then \
 		echo "Refusing: PR_OPEN_TITLE is set in the environment but pr-open reads TITLE and would ignore it; pass TITLE=<title> instead." >&2; \
 		exit 2; \
