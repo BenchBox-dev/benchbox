@@ -621,39 +621,70 @@ def test_release_gate_stage1_prunes_measured_runtime_envelopes():
     by_pair: dict[tuple[str, str], set[float]] = {}
     for cell in result.cells:
         by_pair.setdefault((cell.platform, cell.benchmark), set()).add(cell.scale)
-    eligible = sum(1 for scales in by_pair.values() if set(stage1.scales.rungs).issubset(scales))
     for platform in ("datafusion", "clickhouse-local"):
         assert by_pair[platform, "tpcdi"] == set(stage1.scales.rungs)
-    assert stage1.report.cross_scale_coverage_min_pairs == int(0.8 * eligible)
+
+
+def _derived_floor(config_name: str) -> int | None:
+    from tests.uat.phases.enumerate import with_derived_pair_floor
+
+    stage = config.load_config(_RELEASE_GATE_CONFIGS_DIR / config_name)
+    return with_derived_pair_floor(stage).report.cross_scale_coverage_min_pairs
 
 
 def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
-    import math
-
     from tests.uat.phases.enumerate import enumerate_cells_with_pruning
 
-    minimums = {
-        "release-gate-01-native-dataframe.yaml": 8,
-        "release-gate-02-docker-nonoltp.yaml": 4,
-        "release-gate-03-docker-oltp.yaml": 2,
+    recorded_eligible_pairs = {
+        "release-gate-01-native-dataframe.yaml": 118,
+        "release-gate-02-docker-nonoltp.yaml": 50,
+        "release-gate-03-docker-oltp.yaml": 160,
     }
-    for config_name, minimum in minimums.items():
+    for config_name, recorded in recorded_eligible_pairs.items():
         stage = config.load_config(_RELEASE_GATE_CONFIGS_DIR / config_name)
-        floor_value = stage.report.cross_scale_coverage_min_pairs
-        assert floor_value is not None and floor_value > 1, f"{config_name}: placeholder floor"
-
-        rungs = set(stage.scales.rungs)
+        rungs = set(stage.scales.requested_rungs)
         by_pair: dict[tuple[str, str], set[float]] = {}
         for cell in enumerate_cells_with_pruning(stage).cells:
             by_pair.setdefault((cell.platform, cell.benchmark), set()).add(cell.scale)
-        eligible = sum(1 for scales in by_pair.values() if rungs.issubset(scales))
+        eligible = sum(1 for scales in by_pair.values() if rungs <= scales)
 
-        assert floor_value >= minimum, f"{config_name}: floor {floor_value} below absolute minimum {minimum}"
-        expected = math.floor(0.8 * eligible)
-        assert floor_value == expected, (
-            f"{config_name}: floor {floor_value} does not match {expected} for eligible pairs ({eligible}); re-run the w4 derivation"
-        )
-        assert floor_value < eligible, f"{config_name}: floor must never equal the eligible count"
+        assert eligible == recorded, f"{config_name}: planned cross-scale pairs changed from {recorded} to {eligible}"
+        assert _derived_floor(config_name) == eligible * 4 // 5
+
+
+def test_release_gate_floor_follows_a_platform_dropping_a_benchmark(monkeypatch):
+    from tests.uat import compatibility
+
+    config_name = "release-gate-01-native-dataframe.yaml"
+    before = _derived_floor(config_name)
+    refusal = compatibility.decimal_refusal
+    monkeypatch.setattr(
+        compatibility,
+        "decimal_refusal",
+        lambda platform, benchmark: (
+            "refused" if (platform, benchmark) == ("duckdb", "ssb") else refusal(platform, benchmark)
+        ),
+    )
+
+    assert before == 94
+    assert _derived_floor(config_name) == 93
+
+
+def test_release_gate_shard_run_keeps_the_whole_stage_floor(monkeypatch):
+    from tests.uat import orchestrator
+
+    floors: list[int | None] = []
+    monkeypatch.setattr(
+        orchestrator,
+        "run_sweep",
+        lambda cfg, **_: floors.append(cfg.report.cross_scale_coverage_min_pairs),
+    )
+
+    orchestrator.run_sweep_from_path(
+        _RELEASE_GATE_CONFIGS_DIR / "release-gate-01-native-dataframe.yaml", platform_shard=["sqlite"]
+    )
+
+    assert floors == [94]
 
 
 def test_validate_config_rejects_duplicate_phases():

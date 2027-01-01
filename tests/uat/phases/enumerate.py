@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from tests.uat.compatibility import CompatibilityRule, compatibility_rule_for
 from tests.uat.config import UATConfig
@@ -74,6 +74,19 @@ def resolved_platforms(config: UATConfig) -> list[str]:
         include=config.platforms.include,
         exclude=config.platforms.exclude,
     )
+
+
+def with_derived_pair_floor(config: UATConfig) -> UATConfig:
+    stage_minimum = config.report.cross_scale_coverage_min_pairs
+    if stage_minimum is None:
+        return config
+    rungs = set(config.scales.requested_rungs)
+    scales_by_pair: dict[tuple[str, str], set[float]] = {}
+    for cell in enumerate_cells_with_pruning(config).cells:
+        scales_by_pair.setdefault((cell.platform, cell.benchmark), set()).add(cell.scale)
+    eligible = sum(1 for scales in scales_by_pair.values() if rungs <= scales)
+    floor = max(stage_minimum, eligible * 4 // 5)
+    return replace(config, report=replace(config.report, cross_scale_coverage_min_pairs=floor))
 
 
 def enumerate_cells_with_pruning(

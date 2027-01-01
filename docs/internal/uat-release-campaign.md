@@ -101,12 +101,18 @@ to `_project/release-evidence/uat-gate-summary.json`. Exit 0 means the
 campaign report is complete. The report may be reviewed or committed as
 historical evidence; no release gate reads it.
 
-`cross_scale_coverage_min_pairs` in each config is the report-phase teeth: a
-breach forces a non-zero report exit, so a partial or regressed sweep cannot
-be reported as complete. The values are derived, not hand-picked: floor =
-max(stage minimum, floor(0.8 × cross-scale-eligible pairs from
-`enumerate_cells_with_pruning`)) — each config carries its derivation comment,
-and `tests/uat/test_config.py` pins the sound band.
+A cross-scale floor is the report-phase teeth: a breach forces a non-zero
+report exit, so a partial or regressed sweep cannot be reported as complete.
+The floor is max(stage minimum, floor(0.8 × cross-scale-eligible pairs in the
+plan)) and is computed at run time from the whole stage, also when a run covers
+only some platforms. `cross_scale_coverage_min_pairs` in each config is the
+stage minimum. `tests/uat/test_config.py` records the number of eligible pairs
+each stage plans, so a change that adds or removes pairs updates that record in
+review.
+
+Eligible pairs are the pairs that survive compatibility pruning. A pair that
+runs but whose result the validator refuses as unofficial still counts as
+eligible and never as clean, so the 20% margin has to cover those.
 
 ### Campaign report: COMPLETE / HOLD
 
