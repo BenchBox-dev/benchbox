@@ -54519,6 +54519,13 @@
       "status": "done",
       "title": "Fail CI when plan fingerprints change without a new fingerprint version"
     },
+    "plan-fixes-share-unreleased-fingerprint-version-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Let several plan fixes share one unreleased fingerprint version"
+    },
     "plan-guide-nested-engines-outdated-20261230": {
       "claim": null,
       "needs": [
