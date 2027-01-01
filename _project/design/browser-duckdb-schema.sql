@@ -157,7 +157,9 @@ CREATE TABLE IF NOT EXISTS results (
     iteration_label      VARCHAR,
     workload_revision    VARCHAR,
     money_arithmetic     VARCHAR,
-    money_float_exceptions VARCHAR
+    money_float_exceptions VARCHAR,
+    table_mode           VARCHAR,
+    external_format      VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS query_display_timings (
@@ -284,6 +286,8 @@ SELECT
     r.workload_revision,
     r.money_arithmetic,
     r.money_float_exceptions,
+    r.table_mode,
+    r.external_format,
     e.os,
     e.arch,
     e.cpu_count,
@@ -313,6 +317,7 @@ CREATE TABLE IF NOT EXISTS benchmark_matrix_cells (
     stream_count INTEGER,
     power_sequence VARCHAR,
     workload_revision VARCHAR,
+    table_mode VARCHAR,
     PRIMARY KEY (benchmark, scale_factor, phase, result_id, query_id)
 );
 
@@ -375,6 +380,7 @@ CREATE TABLE IF NOT EXISTS benchmark_rankings (
     workload_revision            VARCHAR,
     money_arithmetic             VARCHAR,
     money_float_exceptions       VARCHAR,
+    table_mode                   VARCHAR,
     PRIMARY KEY (benchmark, scale_factor, phase, result_id)
 );
 
@@ -470,6 +476,7 @@ CREATE TABLE IF NOT EXISTS cohort_metadata (
     stream_count   INTEGER,
     money_arithmetic VARCHAR,
     money_float_exceptions VARCHAR,
+    table_mode     VARCHAR,
     PRIMARY KEY (cohort_key, result_id)
 );
 
@@ -485,7 +492,8 @@ CREATE TABLE IF NOT EXISTS meta_leaderboard (
     platform_id  VARCHAR  NOT NULL,
     platform     VARCHAR  NOT NULL,
     avg_rank     DOUBLE,
-    n_cohorts    INTEGER  NOT NULL
+    n_cohorts    INTEGER  NOT NULL,
+    table_mode   VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS short_ids (
