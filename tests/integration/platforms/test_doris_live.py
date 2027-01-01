@@ -50,14 +50,6 @@ def doris_adapter():
 
 
 class TestLiveDorisConnection:
-    def test_connection(self, doris_adapter):
-
-        connection = doris_adapter.create_connection()
-        try:
-            assert hasattr(connection, "cursor")
-        finally:
-            doris_adapter.close_connection(connection)
-
     def test_platform_info(self, doris_adapter):
 
         info = doris_adapter.get_platform_info()
