@@ -704,7 +704,7 @@ class BigQueryAdapter(PlatformAdapter):
             raise
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
-        return self.unambiguous_relation_kinds(self.relation_objects(connection, names))
+        return self.unambiguous_relation_kinds(self.relation_objects(connection, names), str.upper)
 
     def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)

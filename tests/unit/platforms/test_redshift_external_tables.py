@@ -853,3 +853,34 @@ def test_a_redshift_table_read_another_way_is_replaced_only_with_proof(creating,
         creating.adapter.create_external_tables(benchmark, session, tmp_path)
     assert session.catalog == catalog
     assert not any("TABLE" in sql for sql in session.writes[executed:])
+
+
+def _redshift_files(form: str, root: Path) -> list:
+    folder = root / "orders"
+    if form == "one file":
+        return [_parquet(folder, 17)]
+    if form == "shards":
+        first, second = _parquet(folder, 17), folder / "orders_2.parquet"
+        shutil.copyfile(first, second)
+        return [first, second]
+    if form == "delta folder":
+        import deltalake
+        import pyarrow as pa
+
+        deltalake.write_deltalake(str(folder), pa.table({"o_orderkey": pa.array([17], pa.int64())}))
+        return [folder]
+    _make_real_iceberg_table(folder)
+    return [folder]
+
+
+@pytest.mark.parametrize("form", ["one file", "shards", "delta folder", "iceberg folder"])
+def test_an_unchanged_redshift_rerun_keeps_the_table_for_every_source_form(creating, tmp_path, form):
+    session = creating.session
+    benchmark = Orders({"orders": _redshift_files(form, tmp_path)})
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+    writes, updates = len(session.writes), len(creating.glue.updates)
+
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+
+    assert not any("TABLE" in sql for sql in session.writes[writes:])
+    assert len(creating.glue.updates) == updates

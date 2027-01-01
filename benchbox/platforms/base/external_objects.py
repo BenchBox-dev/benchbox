@@ -280,12 +280,17 @@ class ExternalObjectGuardMixin:
     def requested_objects(objects: Iterable[tuple[str, str]], names: set[str]) -> list[tuple[str, str]]:
         return [(name, kind) for name, kind in objects if name.lower() in names]
 
-    def unambiguous_relation_kinds(self, objects: Iterable[tuple[str, str]]) -> dict[str, str]:
+    def unambiguous_relation_kinds(
+        self, objects: Iterable[tuple[str, str]], stored: Callable[[str], str] | None = None
+    ) -> dict[str, str]:
         found: dict[str, set[tuple[str, str]]] = {}
         for name, kind in objects:
             found.setdefault(name.lower(), set()).add((name, kind))
         collisions = sorted(
-            f"{name} ({kind})" for matches in found.values() if len(matches) > 1 for name, kind in matches
+            f"{name} ({kind})"
+            for folded, matches in found.items()
+            if len(matches) > 1 or (stored and any(name != stored(folded) for name, _ in matches))
+            for name, kind in matches
         )
         if collisions:
             raise self.external_refusal_error(

@@ -453,7 +453,7 @@ def test_snowflake_setup_refuses_an_unmarked_table_on_a_benchbox_stage(tmp_path)
 
 def _bigquery_setup(table_type, tmp_path, source_format="PARQUET", requested=None, adapters=None):
     connection = MagicMock()
-    connection.list_tables.return_value = [SimpleNamespace(table_id="orders", table_type=table_type, reference="o")]
+    connection.list_tables.return_value = [SimpleNamespace(table_id="ORDERS", table_type=table_type, reference="o")]
     connection.get_table.return_value = SimpleNamespace(
         external_data_configuration=SimpleNamespace(
             source_uris=["gs://b/orders.parquet"],

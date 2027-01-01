@@ -179,3 +179,19 @@ def test_forced_external_rebuild_refuses_case_only_twins_before_dropping_anythin
         _adapter(server).run_enhanced_benchmark(_Benchmark(tmp_path))
 
     assert server.drops() == []
+
+
+class _SnowflakeWithLowerCaseName(_Snowflake):
+    def execute(self, sql: str, *args: Any) -> None:
+        super().execute(sql, *args)
+        if sql.lstrip().startswith("SELECT table_name, table_type"):
+            self.rows = [("orders", "EXTERNAL TABLE", "NO", None), ("LINEITEM", "EXTERNAL TABLE", "NO", None)]
+
+
+def test_forced_external_rebuild_refuses_a_name_in_another_case_before_dropping_anything(tmp_path: Path) -> None:
+    server = _SnowflakeWithLowerCaseName(["orders/part.parquet", "lineitem/part.parquet"])
+
+    with pytest.raises(Exception, match="(?i)orders.*differ only by case"):
+        _adapter(server).run_enhanced_benchmark(_Benchmark(tmp_path))
+
+    assert server.drops() == []

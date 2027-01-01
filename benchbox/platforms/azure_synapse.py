@@ -58,6 +58,9 @@ except ImportError:
     pyodbc = None
 
 
+_DATABASE_COLLATION_SQL = "SELECT CONVERT(nvarchar(128), DATABASEPROPERTYEX(DB_NAME(), 'Collation'))"
+
+
 def _name_hash(*parts: str) -> str:
     return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()[:8].upper()
 
@@ -845,7 +848,7 @@ class AzureSynapseAdapter(PlatformAdapter):
                 f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}') ORDER BY t.name, c.column_id"
             )
             column_rows = cursor.fetchall()
-            cursor.execute("SELECT CONVERT(nvarchar(128), DATABASEPROPERTYEX(DB_NAME(), 'Collation'))")
+            cursor.execute(_DATABASE_COLLATION_SQL)
             database_collation = cursor.fetchone()[0]
         columns: dict[str, list[tuple[str, str]]] = {}
         settings: dict[str, list[str]] = {}
@@ -1202,7 +1205,19 @@ class AzureSynapseAdapter(PlatformAdapter):
         return match.group(1).strip() if match else None
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
-        return self.unambiguous_relation_kinds(self.relation_objects(connection, names))
+        objects = self.relation_objects(connection, names)
+        exact = any(name != name.lower() for name, _ in objects) and self._names_are_case_sensitive(connection, names)
+        return self.unambiguous_relation_kinds(objects, str.lower if exact else None)
+
+    def _names_are_case_sensitive(self, connection: Any, names: set[str]) -> bool:
+        cursor = connection.cursor()
+        try:
+            with self.catalog_lookup(names):
+                cursor.execute(_DATABASE_COLLATION_SQL)
+                collation = str(cursor.fetchone()[0]).upper()
+        finally:
+            cursor.close()
+        return "_CS" in collation or "_BIN" in collation
 
     def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
         cursor = connection.cursor()

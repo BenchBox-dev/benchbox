@@ -23,6 +23,7 @@ from benchbox.platforms.base.dataset_upload import MARKER_FILENAME
 from benchbox.platforms.base.external_objects import ExternalDefinition
 from benchbox.utils.format_converters.base import ArrowTypeMapper
 from tests.unit.platforms._object_store import ObjectStore
+from tests.unit.platforms.test_redshift_adapter import _make_real_iceberg_table
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -190,6 +191,7 @@ class Synapse(Platform):
         self.data_sources: dict[str, str] = {}
         self.reject_value = 0.0
         self.collation = "SQL_Latin1_General_CP1_CI_AS"
+        self.database_collation = "SQL_Latin1_General_CP1_CI_AS"
 
     def execute(self, sql, *_params):
         text = " ".join(sql.split())
@@ -209,7 +211,7 @@ class Synapse(Platform):
                 for (column, _), kind in zip(COLUMNS, SYNAPSE_TYPES, strict=True)
             ]
         elif "DATABASEPROPERTYEX" in text:
-            self.rows = [("SQL_Latin1_General_CP1_CI_AS",)]
+            self.rows = [(self.database_collation,)]
         elif text.startswith("DROP EXTERNAL TABLE"):
             self.writes.append(text)
             del self.tables[re.search(r"\.\[(\w+)\]", text)[1]]
@@ -253,7 +255,8 @@ class BigQuery(Platform):
             self.writes.append(sql)
             name = re.search(r"EXTERNAL TABLE `p\.d\.(\w+)`", sql)[1]
             assert ("OR REPLACE" in sql) == (name in self.tables)
-            self.tables[name] = re.search(r"uris = \['([^']+)'\]", sql)[1]
+            uris = re.search(r"uris = \[(.*?)\]", sql, re.DOTALL)[1]
+            self.tables[name] = "\n".join(sorted(re.findall(r"'([^']+)'", uris)))
             return MagicMock()
 
         connection = MagicMock()
@@ -711,7 +714,10 @@ class Databricks(Platform):
         cursor = SimpleNamespace(
             execute=self.execute, fetchall=lambda: self.rows, fetchone=lambda: self.rows[0], close=lambda: None
         )
-        files = {table: str(paths[0]) for table, paths in benchmark.tables.items()}
+        files = {
+            table: str(paths[0]) if len(paths) == 1 else [str(path) for path in paths]
+            for table, paths in benchmark.tables.items()
+        }
         workspace = SimpleNamespace(
             files=SimpleNamespace(upload=lambda path, content, overwrite: self.volume.__setitem__(path, content.read()))
         )
@@ -756,7 +762,7 @@ def test_trino_refuses_a_table_at_the_same_location_that_differs(tmp_path, chang
 )
 def test_an_existing_view_is_refused_before_anything_is_created(make, tmp_path) -> None:
     platform = make(ObjectStore(), tmp_path)
-    platform.views = {"orders"}
+    platform.views = {"ORDERS" if make is BigQuery else "orders"}
 
     _assert_refused(platform, TABLES, "existing view.*orders")
 
@@ -974,13 +980,6 @@ def test_snowflake_iceberg_is_replaced_when_its_metadata_file_changes(tmp_path) 
     [write] = platform.load("first")
 
     assert "v2.metadata.json" in write
-
-
-def test_bigquery_does_not_replace_a_table_that_differs_only_in_case(tmp_path) -> None:
-    platform = BigQuery(ObjectStore(), tmp_path)
-    platform.tables["orders"] = "gs://finance/orders.parquet"
-
-    _assert_refused(platform, ("orders",))
 
 
 def test_bigquery_checks_every_format_before_uploading_any(tmp_path) -> None:
@@ -2318,3 +2317,132 @@ def test_clickhouse_does_not_keep_a_view_whose_keys_it_cannot_compare(tmp_path, 
     _delete_manifests(platform)
 
     _assert_refused_unchanged(platform)
+
+
+def _shards(folder: Path, *names: str, without: tuple[str, ...] = ()) -> list[Path]:
+    paths = [folder / name for name in names]
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_parquet(path, path.name)
+        if without:
+            pq.write_table(pq.ParquetFile(path).read().drop_columns(list(without)), path)
+    return paths
+
+
+def _local_folder(root: Path) -> list[Path]:
+    _shards(root / "orders", "orders_1.parquet", "orders_2.parquet")
+    return [root / "orders"]
+
+
+def _hive_files(root: Path) -> list[Path]:
+    return _shards(root / "orders", "flag=a/orders.parquet", "flag=b/orders.parquet", without=("flag",))
+
+
+def _iceberg_folder(root: Path) -> list[Path]:
+    folder = root / "iceberg_source" / "orders"
+    folder.parent.mkdir(parents=True)
+    _make_real_iceberg_table(folder)
+    return [folder]
+
+
+PARTITION_ROWS = [("# Partition Information", ""), ("# col_name", "data_type"), ("flag", "string"), ("", "")]
+SOURCE_FORMS: dict[str, Callable[[Path], list]] = {
+    "one file": lambda root: _shards(root / "orders", "orders.parquet"),
+    "shards": lambda root: _shards(root / "orders", "orders_1.parquet", "orders_2.parquet"),
+    "local folder": _local_folder,
+    "hive folders": _hive_files,
+    "cloud file": lambda root: ["s3://data/orders/orders.parquet"],
+    "cloud shards": lambda root: ["s3://data/orders/orders_1.parquet", "s3://data/orders/orders_2.parquet"],
+    "cloud folder": lambda root: ["s3://data/orders/"],
+    "cloud hive files": lambda root: [
+        "s3://data/orders/flag=a/orders.parquet",
+        "s3://data/orders/flag=b/orders.parquet",
+    ],
+    "cloud hive folder": lambda root: ["s3://data/hive/orders/"],
+    "delta folder": lambda root: [_delta(root / "delta" / "orders", [column for column, _ in COLUMNS])],
+    "iceberg folder": _iceberg_folder,
+}
+PARTITIONED_FORMS = {"hive folders", "cloud hive files", "cloud hive folder"}
+EVERY_LOCAL_FORM = ("one file", "shards")
+ACCEPTED_FORMS: dict[str, tuple[str, ...]] = {
+    "athena": EVERY_LOCAL_FORM,
+    "synapse": EVERY_LOCAL_FORM,
+    "bigquery": (*EVERY_LOCAL_FORM, "cloud file", "cloud shards", "delta folder", "iceberg folder"),
+    "clickhouse": (*EVERY_LOCAL_FORM, "cloud file", "cloud shards", "iceberg folder"),
+    "spark": (*EVERY_LOCAL_FORM, "local folder"),
+    "glue": (*EVERY_LOCAL_FORM, "local folder"),
+    "trino": tuple(SOURCE_FORMS),
+    "databricks": (
+        *EVERY_LOCAL_FORM,
+        "hive folders",
+        "cloud file",
+        "cloud shards",
+        "cloud folder",
+        "cloud hive files",
+        "cloud hive folder",
+    ),
+    "snowflake": tuple(form for form in SOURCE_FORMS if form != "hive folders"),
+}
+REPEATED_PLATFORMS = {**MANIFEST_PLATFORMS, "trino": Hive, "databricks": Databricks, "snowflake": Snowflake}
+
+
+@pytest.mark.parametrize(("name", "form"), [(name, form) for name, forms in ACCEPTED_FORMS.items() for form in forms])
+def test_an_unchanged_rerun_keeps_the_table_for_every_source_form(name, form, tmp_path) -> None:
+    platform = REPEATED_PLATFORMS[name](ObjectStore(), tmp_path)
+    files = SOURCE_FORMS[form](tmp_path)
+    if isinstance(platform, Snowflake) and form == "iceberg folder":
+        files = [_iceberg(tmp_path, "s3://bucket/sf1/bench/orders")]
+    platform.files = lambda *_: {"orders": files}
+    if isinstance(platform, Databricks) and form in PARTITIONED_FORMS:
+        platform.described += PARTITION_ROWS
+    if isinstance(platform, BigQuery) and form in ("delta folder", "iceberg folder"):
+        platform.adapter.biglake_connection = "p.US.lake"
+        platform.configuration.update(
+            source_format="DELTA_LAKE" if form == "delta folder" else "ICEBERG",
+            connection_id="projects/p/locations/us/connections/lake",
+        )
+    assert platform.load("first")
+
+    assert platform.load("first") == []
+
+
+def _rename(platform: Platform, old: str, new: str) -> None:
+    platform.tables[new] = platform.tables.pop(old)
+    if isinstance(platform, Snowflake):
+        platform.comments[new] = platform.comments.pop(old)
+    if isinstance(platform, Synapse):
+        platform.data_sources[new] = platform.data_sources.pop(old)
+
+
+@pytest.mark.parametrize("make", [BigQuery, Snowflake], ids=["bigquery", "snowflake"])
+def test_an_object_whose_name_differs_only_by_case_is_refused_by_name(make, tmp_path) -> None:
+    platform = make(ObjectStore(), tmp_path)
+    platform.load("first")
+    _rename(platform, "ORDERS", "orders")
+    before = _state(platform)
+
+    with pytest.raises(REFUSED, match=r"orders \(external table\).*differ only by case"):
+        platform.load("first")
+
+    assert platform.writes == []
+    assert _state(platform) == before
+
+
+@pytest.mark.parametrize(
+    ("collation", "kept"),
+    [("SQL_Latin1_General_CP1_CI_AS", True), ("Latin1_General_100_CS_AS", False), ("Latin1_General_BIN2", False)],
+    ids=["ignores case", "case-sensitive", "binary"],
+)
+def test_synapse_follows_the_database_collation_for_a_name_in_another_case(collation, kept, tmp_path) -> None:
+    platform = Synapse(ObjectStore(), tmp_path)
+    platform.load("first")
+    _rename(platform, "orders", "Orders")
+    platform.database_collation = platform.collation = collation
+    before = _state(platform)
+    refusal = pytest.raises(REFUSED, match=r"Orders \(external table\).*differ only by case")
+
+    with contextlib.nullcontext() if kept else refusal:
+        platform.load("first")
+
+    assert platform.writes == []
+    assert _state(platform) == before

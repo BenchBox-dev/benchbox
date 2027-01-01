@@ -889,7 +889,8 @@ class SnowflakeAdapter(PlatformAdapter):
                     self.unambiguous_relation_kinds(
                         self.relation_objects(
                             connection, names, f"{database}.information_schema", f"'{schema.upper()}'"
-                        )
+                        ),
+                        str.upper,
                     )
                 self._require_staged_tables(cursor, f"{database}.{schema}")
             for table in tables:
@@ -2094,7 +2095,7 @@ class SnowflakeAdapter(PlatformAdapter):
             return query
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
-        return self.unambiguous_relation_kinds(self.relation_objects(connection, names))
+        return self.unambiguous_relation_kinds(self.relation_objects(connection, names), str.upper)
 
     def relation_objects(
         self,

@@ -2504,11 +2504,25 @@ class DatabricksAdapter(PlatformAdapter):
             partitions.append(name)
         return partitions
 
+    @staticmethod
+    def _source_partition_keys(paths: Sequence[Any]) -> set[str] | None:
+        keys: set[str] = set()
+        for path in map(Path, paths):
+            if path.is_dir():
+                files = list(path.rglob("*.parquet"))
+            elif path.suffix == ".parquet":
+                files = [path]
+            else:
+                return None
+            keys.update(key.lower() for file in files for key in hive_partition_keys(file))
+        return keys
+
     def _existing_external_definitions(
-        self, connection: Any, names: set[str], files: Mapping[str, list[str]]
-    ) -> dict[str, ExternalDefinition]:
+        self, connection: Any, names: set[str], files: Mapping[str, list[Any]]
+    ) -> tuple[dict[str, ExternalDefinition], dict[str, set[str]]]:
         kinds = self.relation_kinds(connection, names)
         found = {}
+        partitioned = {}
         cursor = connection.cursor()
         try:
             external = [name for name, kind in kinds.items() if kind == EXTERNAL_TABLE]
@@ -2516,12 +2530,10 @@ class DatabricksAdapter(PlatformAdapter):
                 for name in external:
                     cursor.execute(f"DESCRIBE TABLE EXTENDED {self.catalog}.{self.schema}.{name.upper()}")
                     description = cursor.fetchall()
-                    keys = {key.lower() for path in files.get(name, []) for key in hive_partition_keys(Path(path))}
-                    undeclared = [
-                        f"partition={column}"
-                        for column in self._recorded_partitions(description)
-                        if column.lower() not in keys
-                    ]
+                    keys = self._source_partition_keys(files.get(name, []))
+                    recorded = {column.lower() for column in self._recorded_partitions(description)}
+                    partitioned[name] = recorded if keys is None else recorded & keys
+                    undeclared = [f"partition={column}" for column in sorted(recorded - partitioned[name])]
                     options = _read_options(self._recorded_detail(description, "storage properties"))
                     found[name] = ExternalDefinition(
                         self._comparable_uri(self._recorded_detail(description, "location")),
@@ -2531,20 +2543,26 @@ class DatabricksAdapter(PlatformAdapter):
                     )
         finally:
             cursor.close()
-        return found
+        return found, partitioned
 
     def _plan_external_locations(
         self, connection: Any, benchmark: Any, locations: Mapping[str, str], tables: Mapping[str, Any]
     ) -> dict[str, str]:
         files = {name.lower(): self._normalize_table_file_inputs(paths) for name, paths in tables.items()}
-        existing = self._existing_external_definitions(connection, set(locations), files)
+        existing, partitioned = self._existing_external_definitions(connection, set(locations), files)
         declared = get_benchmark_schema_columns(benchmark)
         requested = {
             name: ExternalDefinition(
                 self._comparable_uri(location),
                 "parquet",
-                (parquet_source_columns(Path(path) for path in files[name]) if name in existing else ())
-                or tuple((column["name"], "") for column in declared.get(name, [])),
+                tuple(
+                    (column, kind)
+                    for column, kind in (
+                        (parquet_source_columns(Path(path) for path in files[name]) if name in existing else ())
+                        or tuple((column["name"], "") for column in declared.get(name, []))
+                    )
+                    if column.lower() not in partitioned.get(name, set())
+                ),
             )
             for name, location in locations.items()
         }
