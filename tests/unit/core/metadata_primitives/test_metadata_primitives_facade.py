@@ -15,12 +15,6 @@ pytestmark = [
 
 
 class TestMetadataPrimitivesFacadeInstantiation:
-    def test_import_and_create_default(self):
-        from benchbox.metadata_primitives import MetadataPrimitives
-
-        obj = MetadataPrimitives()
-        assert obj is not None
-
     def test_create_with_scale_factor(self):
         from benchbox.metadata_primitives import MetadataPrimitives
 

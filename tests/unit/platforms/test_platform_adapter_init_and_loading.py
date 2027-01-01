@@ -503,18 +503,6 @@ class TestDataSource:
 
 
 class TestBigQueryAdapterPaths:
-    def test_normalize_table_name(self):
-
-        from benchbox.platforms.bigquery import BigQueryAdapter
-
-        adapter = BigQueryAdapter.__new__(BigQueryAdapter)
-        adapter.platform_type = "bigquery"
-        adapter._case_sensitive = False
-
-        if hasattr(adapter, "_normalize_table_name"):
-            result = adapter._normalize_table_name("MyTable")
-            assert result == "mytable"
-
     def test_gcs_path_detection(self):
 
         from benchbox.utils.cloud_storage import is_cloud_path

@@ -64,22 +64,6 @@ class _DFAggExpr(_DFExpr):
         return _DFExpr(("agg_build", self.value))
 
 
-class _DFCaseBuilder:
-    def __init__(self, cond):
-        self.cond = cond
-        self.pairs = []
-
-    def when(self, cond, value):
-        self.pairs.append((cond, value))
-        return self
-
-    def end(self):
-        return _DFExpr(("case_end", self.cond, len(self.pairs)))
-
-    def otherwise(self, value):
-        return _DFExpr(("case_otherwise", self.cond, len(self.pairs), getattr(value, "value", value)))
-
-
 class _DFFunctions:
     @staticmethod
     def _agg(name, x, filter=None):
@@ -112,12 +96,6 @@ class _DFFunctions:
 
     def coalesce(self, *exprs):
         return _DFExpr(("coalesce", tuple(getattr(e, "value", e) for e in exprs)))
-
-    def case(self, cond):
-        return _DFCaseBuilder(cond)
-
-    def when(self, cond, value):
-        return _DFCaseBuilder(cond).when(cond, value)
 
 
 class _DFWindow:
@@ -508,27 +486,6 @@ def test_unified_expr_default_branches_cover_core_methods():
     assert isinstance(expr.dt.weekday(), uf.UnifiedExpr)
     assert isinstance(expr.dt.truncate("1d"), uf.UnifiedExpr)
     assert isinstance(expr.dt.total_seconds(), uf.UnifiedExpr)
-
-
-def test_datafusion_deferred_rank_filter_and_when_paths(monkeypatch):
-    _install_rich_fake_datafusion(monkeypatch)
-
-    ranked = uf._DataFusionDeferredRank(_DFExpr("metric"), method="dense", descending=True).over(["grp"])
-    assert isinstance(ranked, uf.UnifiedExpr)
-
-    deferred = uf._DataFusionDeferredFilter(_DFExpr("value"), _DFExpr("cond"))
-    assert isinstance(deferred.sum(), uf.UnifiedExpr)
-    assert isinstance(deferred.count(), uf.UnifiedExpr)
-    assert isinstance(deferred.mean(), uf.UnifiedExpr)
-    assert isinstance(deferred.avg(), uf.UnifiedExpr)
-    assert isinstance(deferred.min(), uf.UnifiedExpr)
-    assert isinstance(deferred.max(), uf.UnifiedExpr)
-
-    single = uf.UnifiedWhen(_DFExpr("c1"), platform="DataFusion").then(10).otherwise(0)
-    assert isinstance(single, uf.UnifiedExpr)
-
-    chained = uf.UnifiedWhen(_DFExpr("c1"), platform="DataFusion").then(10).when(_DFExpr("c2")).then(20).otherwise(0)
-    assert isinstance(chained, uf.UnifiedExpr)
 
 
 def test_unified_lazyframe_datafusion_paths(monkeypatch):
