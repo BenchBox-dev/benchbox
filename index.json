@@ -76008,10 +76008,15 @@
       "title": "Leftover case-sensitive 'PASSED' comparisons, and platform hook payloads not audited for vendor names"
     },
     "validation-view-only-schema-and-plan-signatures-20261231": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T06:22:36Z",
+        "generation": "b8d2754cd9464873ac40b480d3847939",
+        "renewals": 0,
+        "worker": "review-view-only-20261231"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Keep object_type_check_error on view-only schemas when relation_kinds() fails (#5601)"
     },
     "validator-override-required-output-when-satisfied": {
