@@ -27038,7 +27038,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Verify remaining work from superseded EULA and anchor PRs before retirement close-out"
     },
     "abfs-scheme-classifies-as-local-and-provider-strings-diverge": {

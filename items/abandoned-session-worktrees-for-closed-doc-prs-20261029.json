@@ -4,7 +4,11 @@
     "If unique work remains, preserve it independently and ask the owner whether to recover it in a new PR. Do not disturb live checkouts or delete retained refs.",
     "Close only with a recoverable source, verified integration, or explicit owner disposition for each candidate. Missing is not merged."
   ],
-  "context": "2026-12-31: Both originals closed; replacements merged. Anchor branch still points to #3571 head 9e8712fe0. Git cannot resolve 176a9e8bb locally and GitHub returned 422 for the abbreviation. Neither proves loss. Look for a full ID and saved diff in prior records or backups.\n\nA 26 October transcript links missing 176a9e8bbbd2531b277410d76604628a5a544083 to generated documentation. The object did not resolve locally with lazy fetching disabled. This is provenance only; do not infer integration. Seek a recoverable source or owner disposition.",
+  "acceptance_met": [
+    "Recheck both source branches and current registrations. Record superseding PRs and file or patch comparison for each. Prove the fate of 176a9e8bb or identify missing evidence explicitly."
+  ],
+  "blocked_reason": "Missing local-only object needs explicit owner disposition or an independent source.",
+  "context": "2026-12-31: Both originals closed; replacements merged. Anchor branch still points to #3571 head 9e8712fe0. Git cannot resolve 176a9e8bb locally and GitHub returned 422 for the abbreviation. Neither proves loss. Look for a full ID and saved diff in prior records or backups.\n\nA 26 October transcript links missing 176a9e8bbbd2531b277410d76604628a5a544083 to generated documentation. The object did not resolve locally with lazy fetching disabled. This is provenance only; do not infer integration. Seek a recoverable source or owner disposition.\n\nThe EULA change from #3542 matches #3664 by patch ID for both files. #3662 superseded #3571 across nine files; the anchor branch survives at 9e8712fe00. Missing commit not found locally or via GitHub. Its exact contents and integration are unproved. Open question: Accept the unresolved fate of 176a9e8bbbd2531b277410d76604628a5a544083, or identify a backup to try?",
   "decisions": [
     {
       "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
@@ -50,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b5a7c4cd7d8a452f83b1d2f8526a205a",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T01:11:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "eb13d6310abc4b2cb1a14be00c9ace0d",
       "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
