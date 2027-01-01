@@ -14,7 +14,8 @@
     "Empty strings stay empty when the dataset declares no null marker; quotes, backslashes, nulls and decimal overflow behave as in arrow_ingest (tests).",
     "Converted files with the old writer identity are regenerated (test).",
     "The primitives staging writer reuses the shared row grouping, and the 122,880 constant is defined once.",
-    "At SF 1, conversion time against the DataFusion writer is recorded, and peak memory is at most 512 MiB."
+    "At SF 1, conversion time against the DataFusion writer is recorded, and peak memory is at most 512 MiB.",
+    "Merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "2026-12-30: implementation started on branch fix/parquet-converter-native-layout.\n\n2026-12-30: PR #5628 open at 4d6e949632, hosted review found nothing. SF 1 TPC-H on an Apple M4 (10 CPUs, 16 GiB), 3 runs, zstd, all 8 tables: shared converter 3.90-4.03 s, peak RSS 452-467 MiB, lineitem 49 groups of at most 122,880, INT64 decimals; DataFusion private writer 3.58-3.66 s, 527-536 MiB, 10 groups, byte-array decimals. The 'Released wheel budgets' check fails on TPC-DS wall time of the released datagen wheel; this branch triggers it only by touching the measurement script, and it is not a required check.\n\n2026-12-30: staging Parquet decimals now stored as integers (6d52f60677, local). Rejected a review claim that combine_chunks should go: it keeps output byte-identical across input batch sizes and costs at most 1.3x on write. Open: #5612 forces a quote character on unquoted .tbl external tables, unlike this converter.\n\n2026-12-31 adversarial review of #5628 (4d6e949632): Two remaining gaps before merge (respecting the recorded decision to keep `combine_chunks()` for byte-identical output): (1) `benchbox/core/primitives/generator_base.py` (`_write_parquet_staging_file`) and `benchbox/core/dataframe/data_loader.py` (`_build_write_kwargs`) still omit `store_decimal_as_integer=True`, leaving their Parquet decimals as `FIXED_LEN_BYTE_ARRAY`; share one writer-options helper; (2) CI check `Released wheel budgets` is currently failing on `4d6e949632` and must be green before arming. Also note direct `ParquetConverter.convert()` callers without `FormatConversionOrchestrator` still default to `DEFAULT_NULL_MARKER == \"\"`.",
   "decisions": [
@@ -123,6 +124,14 @@
       "generation": "32e937bb9de7440899eb445f122aa076",
       "op": "take",
       "op_id": "c424ea1d4bc745948f7a3f3f745f6ae1",
+      "session_id": "c394785f9be44f05899f25cefdbeabc2"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-01T05:21:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "17110c683a694a3ab7cfeea459f3bf4d",
       "session_id": "c394785f9be44f05899f25cefdbeabc2"
     }
   ]
