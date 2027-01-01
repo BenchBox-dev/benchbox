@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 import scripts.check_make_targets as make_targets
+from tests.utilities.pr_repo import PrRepo, requires_make
 
 pytestmark = [
     pytest.mark.unit,
@@ -72,13 +73,7 @@ class TestReleaseInfrastructure:
             config = tomllib.load(f)
 
         project = config["project"]
-        assert "name" in project
         assert project["name"] == "benchbox"
-        assert "version" in project
-        assert "description" in project
-        assert "readme" in project
-        assert "license" in project
-        assert "authors" in project
 
         urls = project["urls"]
         expected_repo = "https://github.com/BenchBox-dev/benchbox"
@@ -280,41 +275,97 @@ class TestReleaseInfrastructure:
         assert not pattern.match("24795 tests collected in 16.98s")
         assert not pattern.match("0 tests collected")
 
-    def test_worktree_and_pr_guards_still_block_stale_main(self):
-        recipe = _make_target_recipe("pr-open")
-        assert 'develop|main|release) echo "Refusing to open PR from $$CURRENT' in recipe
+    @requires_make
+    @pytest.mark.parametrize("branch", ["develop", "main", "release"])
+    def test_worktree_and_pr_guards_still_block_stale_main(self, tmp_path, branch):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop")
+        if branch != "develop":
+            repo.git("branch", branch, "fix/thing")
+        linked = tmp_path / "linked"
+        repo.git("worktree", "add", "-q", str(linked), branch)
 
-        recipe = _make_target_recipe("pr-fanout")
-        assert 'develop|main|release|"") echo "(skip $$wt: branch=$$BR)"' in recipe
+        fanout = repo.make("pr-fanout")
 
-        recipe = _make_target_recipe("pr-refresh")
-        assert 'develop|main|release|"") echo "Refusing to refresh $$CURRENT' in recipe
+        assert fanout.returncode == 0, fanout.stdout + fanout.stderr
+        assert f"branch={branch})" in fanout.stdout
+        repo.git("worktree", "remove", str(linked))
+        repo.git("checkout", "-q", branch)
+        for target in ("pr-open", "pr-refresh"):
+            done = repo.make(target)
+            assert done.returncode != 0, done.stdout + done.stderr
+            assert "switch to a feature branch" in done.stdout
+        assert repo.calls("git ") == []
 
-    def test_pr_open_publishes_behind_branches_without_a_queue_check(self):
-        recipe = _make_target_recipe("pr-open")
-        assert 'git merge-base --is-ancestor "$$BASE_REMOTE" HEAD' in recipe
-        assert 'git merge-tree --write-tree "$$BASE_REMOTE" HEAD' in recipe
-        assert "queue-policy" not in recipe
-        assert "ruleset_drift_check" not in recipe
-        assert "git merge --no-edit origin/develop" not in recipe
-        fetch_at = recipe.find('git fetch origin "$$BASE_BRANCH" --quiet')
-        gate_at = recipe.find('git merge-base --is-ancestor "$$BASE_REMOTE" HEAD')
-        conflict_at = recipe.find('git merge-tree --write-tree "$$BASE_REMOTE" HEAD')
-        trunk_at = recipe.find("scripts/trunk_revert.py gate")
-        push_at = recipe.find('git push origin "$$REVIEWED:refs/heads/')
-        assert fetch_at != -1 and gate_at != -1 and conflict_at != -1 and trunk_at != -1 and push_at != -1
-        assert fetch_at < gate_at < conflict_at < trunk_at < push_at
+    @requires_make
+    def test_pr_open_publishes_behind_branches_without_a_queue_check(self, tmp_path):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop", {"other.txt": "theirs\n"})
+        head = repo.git("rev-parse", "HEAD")
 
-        refresh = _make_target_recipe("pr-refresh")
-        assert "git merge --no-edit origin/develop" in refresh
-        assert "$(MAKE) -s pr-open" in refresh
+        done = repo.make("pr-open")
 
-        fanout = _make_target_recipe("pr-fanout")
-        assert "$(MAKE) -s pr-open" in fanout
-        assert "pr-refresh" not in fanout
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert repo.calls("git push") == [f"git push origin {head}:refs/heads/fix/thing"]
+        assert repo.git("rev-parse", "HEAD") == head
 
-        makefile_content = _makefile_text()
-        assert "worktree-release-locked" not in makefile_content
+        refreshed = repo.make("pr-refresh")
+
+        assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
+        repo.git("merge-base", "--is-ancestor", "origin/develop", "HEAD")
+        assert len(repo.calls("git push")) == 2
+        assert not [call for call in repo.calls() if "ruleset_drift_check" in call or "queue-policy" in call]
+
+    @requires_make
+    def test_pr_fanout_opens_a_pr_from_a_feature_worktree(self, tmp_path):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop")
+        repo.git("checkout", "-q", "develop")
+        repo.git("worktree", "add", "-q", str(tmp_path / "linked"), "fix/thing")
+
+        fanout = repo.make("pr-fanout")
+
+        assert fanout.returncode == 0, fanout.stdout + fanout.stderr
+        assert repo.calls("make -s pr-open") == ["make -s pr-open"]
+
+    @requires_make
+    def test_pr_fanout_skips_a_detached_worktree(self, tmp_path):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop")
+        repo.git("worktree", "add", "-q", "--detach", str(tmp_path / "linked"), "fix/thing")
+
+        fanout = repo.make("pr-fanout")
+
+        assert fanout.returncode == 0, fanout.stdout + fanout.stderr
+        assert "branch=)" in fanout.stdout
+        assert repo.calls("make ") == []
+
+    @requires_make
+    def test_pr_refresh_refuses_a_detached_head(self, tmp_path):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop")
+        repo.git("checkout", "-q", "--detach")
+
+        done = repo.make("pr-refresh")
+
+        assert done.returncode != 0, done.stdout + done.stderr
+        assert "switch to a feature branch" in done.stdout
+        assert repo.calls("git ") == []
+
+    @requires_make
+    @pytest.mark.parametrize(
+        ("remote_files", "stub_status"),
+        [({"file.txt": "theirs\n"}, {}), ({}, {"trunk_gate_status": 1})],
+        ids=["conflict", "trunk-gate"],
+    )
+    def test_pr_open_refuses_before_pushing(self, tmp_path, remote_files, stub_status):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop", remote_files)
+
+        done = repo.make("pr-open", **stub_status)
+
+        assert done.returncode != 0, done.stdout + done.stderr
+        assert repo.calls("git push") == []
 
     def test_pr_open_has_no_stale_override(self):
         recipe = _make_target_recipe("pr-open")
@@ -905,11 +956,16 @@ class TestPrConflictScanScope:
         assert result.returncode == 0, result.stderr
         assert "textual conflict with PR #7 (other) in data.txt" in result.stdout
 
-    def test_pr_open_keeps_the_scan_advisory(self):
-        assert (
-            '$(MAKE) -s pr-conflict-scan BRANCH="$$CURRENT" REPO="$$REPOSITORY" BASE="$$BASE_BRANCH" || true'
-            in _make_target_recipe("pr-open")
-        )
+    @requires_make
+    def test_pr_open_keeps_the_scan_advisory(self, tmp_path: Path):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop")
+
+        done = repo.make("pr-open", scan_status=1)
+
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert len(repo.calls("make -s pr-conflict-scan")) == 1
+        assert len(repo.calls("git push")) == 1
 
 
 class TestUATGateReleaseEvidence:

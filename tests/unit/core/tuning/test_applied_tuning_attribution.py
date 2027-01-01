@@ -102,6 +102,7 @@ class TestSessionStatementsAreNotTuning:
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_clickhouse_records_only_the_tuned_olap_settings(self, mock_client_class, _deps):
         mock_client_class.return_value = Mock()
+        mock_client_class.return_value.execute.return_value = []
         adapter = ClickHouseAdapter(_deployment_selector="server", strict_validation=False)
         adapter.tuning_enabled = True
         adapter._start_applied_tuning_ledger()

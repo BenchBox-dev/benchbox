@@ -69,11 +69,12 @@ def test_cloud_probe_does_not_swallow_attribute_error() -> None:
             adapter.check_server_database_exists()
 
 
-def test_cloud_probe_still_returns_false_on_connection_errors() -> None:
+def test_cloud_probe_raises_on_connection_errors() -> None:
     adapter = _make_adapter()
 
     with patch.object(adapter, "_create_admin_client", side_effect=RuntimeError("connection refused")):
-        assert adapter.check_server_database_exists() is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists()
 
 
 def test_force_recreate_drops_existing_cloud_database_at_first_connection() -> None:

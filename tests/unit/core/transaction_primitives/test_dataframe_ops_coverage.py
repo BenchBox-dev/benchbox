@@ -353,10 +353,14 @@ def test_get_maintenance_ops_pyspark_with_spark_session(monkeypatch):
     mock_pyspark_module = MagicMock()
     monkeypatch.setitem(sys.modules, "benchbox.platforms.dataframe.pyspark_maintenance", mock_pyspark_module)
     mock_pyspark_module.get_pyspark_maintenance_operations.return_value = MagicMock()
+    spark_session = MagicMock()
 
-    manager = DataFrameTransactionOperationsManager("pyspark-df", spark_session=MagicMock())
+    manager = DataFrameTransactionOperationsManager("pyspark-df", spark_session=spark_session)
 
-    assert manager is not None
+    mock_pyspark_module.get_pyspark_maintenance_operations.assert_called_once_with(
+        spark_session=spark_session, prefer_delta=True
+    )
+    assert manager._maintenance_ops is mock_pyspark_module.get_pyspark_maintenance_operations.return_value
 
 
 def test_get_maintenance_ops_pyspark_no_spark_session():

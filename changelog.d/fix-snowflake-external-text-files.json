@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Snowflake external mode now refuses delimited text files, which it would have declared as Parquet tables. The run stops before anything is created, staged or dropped. Pass --table-format parquet to convert the data.",
+      "details": [
+        "This includes the default .tbl data, compressed and numbered files, and datasets that mix text and Parquet files."
+      ]
+    }
+  ]
+}

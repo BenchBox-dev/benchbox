@@ -332,6 +332,7 @@ def test_parquet_cache_follows_platform_format_capabilities(tmp_path: Path, monk
     assert (tmp_path / "customer.tbl").exists() and not (tmp_path / "customer.parquet").exists()
     manifest = _manifest(tmp_path)
     assert _cached_format_unusable(manifest, {}, "athena", None) is None
+    assert _cached_format_unusable({"parquet_compression": "snappy"}, {}, "quanton", None) is None
     assert _cached_format_unusable({"parquet_compression": "snappy"}, {}, "athena", None)
     assert (
         _cached_format_unusable({"parquet_compression": "snappy"}, {"table_format": "parquet"}, "athena", None) is None
