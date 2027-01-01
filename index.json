@@ -55582,7 +55582,7 @@
     "pr-preflight-honours-heavy-admit-wait-20261124": {
       "claim": null,
       "needs": [],
-      "priority": "medium",
+      "priority": "high",
       "status": "open",
       "title": "Let make pr-preflight wait for heavy-work admission like make heavy-run"
     },
