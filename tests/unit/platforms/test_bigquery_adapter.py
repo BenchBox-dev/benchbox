@@ -3591,6 +3591,28 @@ class TestBigQueryTableResolution:
 
 class TestBigQueryRewritesKeepStringLiterals:
     @pytest.mark.parametrize(
+        ("write_sql", "expected"),
+        [
+            (
+                "INSERT INTO t SELECT s.VARCHAR FROM (SELECT 1 AS VARCHAR) AS s",
+                "INSERT INTO t SELECT s.VARCHAR FROM (SELECT 1 AS VARCHAR) AS s",
+            ),
+            (
+                "INSERT INTO t SELECT CAST((SELECT MAX(x) AS VARCHAR) AS VARCHAR)",
+                "INSERT INTO t SELECT CAST((SELECT MAX(x) AS VARCHAR) AS STRING)",
+            ),
+            (
+                "INSERT INTO t SELECT cast (CONCAT(a, ')', CAST(b AS VARCHAR)) AS VARCHAR )",
+                "INSERT INTO t SELECT cast (CONCAT(a, ')', CAST(b AS STRING)) AS STRING )",
+            ),
+        ],
+    )
+    def test_only_cast_targets_become_string(self, write_sql, expected):
+        operation = Mock(platform_overrides={}, write_sql=write_sql)
+
+        assert BigQueryAdapter(project_id="proj", dataset_id="ds").preprocess_operation_sql("q", operation) == expected
+
+    @pytest.mark.parametrize(
         ("sql", "expected"),
         [
             (

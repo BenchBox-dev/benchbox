@@ -87,11 +87,29 @@ def _lazy_query_parser(module_name: str, class_name: str) -> Any:
     return getattr(importlib.import_module(module_name), class_name)()
 
 
-_VARCHAR_CAST_TARGET = re.compile(r"\bAS\s+VARCHAR(?=\s*\))", re.IGNORECASE)
+_AS_VARCHAR = re.compile(r"\bAS\s+VARCHAR(?=\s*\))", re.IGNORECASE)
+_CAST_CALL = re.compile(r"\bCAST\s*$", re.IGNORECASE)
 _QUOTED_INTERVAL = re.compile(r"\bINTERVAL\s+'(\d+)'\s+([A-Za-z]+)")
 _DECIMAL_LITERAL = re.compile(r"(?<![\w.'])(\d+\.\d+)(?![\w.])")
 _BACKTICKED_NAME = re.compile(r"`([A-Za-z_][A-Za-z0-9_]*)`")
 _PROJECT_SCOPED_INFORMATION_SCHEMA_VIEWS = frozenset({"SCHEMATA"})
+
+
+def _is_cast_target(masked: str, position: int) -> bool:
+    depth = 0
+    for index in range(position - 1, -1, -1):
+        if masked[index] == ")":
+            depth += 1
+        elif masked[index] == "(":
+            if depth == 0:
+                return _CAST_CALL.search(masked[:index]) is not None
+            depth -= 1
+    return False
+
+
+def _string_cast(match: re.Match[str]) -> str:
+    masked = mask_literals_and_comments(match.string, "bigquery")
+    return "AS STRING" if _is_cast_target(masked, match.start()) else match.group()
 
 
 def _is_project_scoped_information_schema_view(name: str) -> bool:
@@ -530,7 +548,7 @@ class BigQueryAdapter(PlatformAdapter):
                 return None
         else:
             base = operation.write_sql
-        rewritten = replace_outside_literals(_VARCHAR_CAST_TARGET, "AS STRING", base, "bigquery")
+        rewritten = replace_outside_literals(_AS_VARCHAR, _string_cast, base, "bigquery")
         rewritten = replace_outside_literals(_QUOTED_INTERVAL, r"INTERVAL \1 \2", rewritten, "bigquery")
         rewritten = self._numeric_decimal_literals(rewritten)
         statements = split_sql_statements(rewritten)
