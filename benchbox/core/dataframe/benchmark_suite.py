@@ -58,6 +58,14 @@ def resolve_table_paths(parquet_dir: Path, table: str) -> list[Path]:
     return [path for _, path in sorted(shards)]
 
 
+def _listed_parquet_paths(manifests: list[tuple[Path, dict[str, Any]]], table: str) -> list[Path]:
+    for root, manifest in manifests:
+        listed = [root / entry["path"] for entry in get_table_files(manifest, table, "parquet")]
+        if paths := [path for path in listed if path.suffix == ".parquet"]:
+            return paths
+    return []
+
+
 class PlatformCategory(Enum):
     SINGLE_NODE = "single_node"
     GPU_ACCELERATED = "gpu_accelerated"
@@ -415,23 +423,25 @@ class DataFrameBenchmarkSuite:
         benchmark = get_core_benchmark_class(self.config.benchmark)(
             scale_factor=self.config.scale_factor, output_dir=data_dir
         )
+        manifest = read_source_manifest(data_dir)
+        manifests = [(data_dir, manifest)]
+        if parquet_dir != data_dir:
+            manifests.insert(0, (parquet_dir, read_source_manifest(parquet_dir)))
         table_paths = {
             table: paths
             for table in expected_table_names(benchmark) or []
-            if (paths := resolve_table_paths(parquet_dir, table))
+            if (paths := _listed_parquet_paths(manifests, table) or resolve_table_paths(parquet_dir, table))
         }
+        self._require_complete_data(table_paths)
         adapter = get_dataframe_adapter(platform_name, working_dir=str(data_dir))
         if not table_paths:
-            manifest = read_source_manifest(data_dir)
             benchmark.tables = {
                 table: [data_dir / entry["path"] for entry in get_table_files(manifest, table)]
                 for table in manifest.get("tables", {})
             }
             if not benchmark.tables:
                 raise ValueError(f"No {self.config.benchmark} Parquet files or generated data found in {data_dir}")
-            missing = [str(path) for paths in benchmark.tables.values() for path in paths if not path.exists()]
-            if missing:
-                raise ValueError(f"Generated {self.config.benchmark} data is incomplete, missing: {', '.join(missing)}")
+            self._require_complete_data(benchmark.tables)
             return adapter.load_benchmark_into_context(benchmark, data_dir, scale_factor=self.config.scale_factor)
 
         ctx = adapter.create_context()
@@ -439,6 +449,11 @@ class DataFrameBenchmarkSuite:
             adapter.load_table(ctx, table, paths)
 
         return ctx
+
+    def _require_complete_data(self, tables: dict[str, list[Path]]) -> None:
+        missing = [str(path) for paths in tables.values() for path in paths if not path.exists()]
+        if missing:
+            raise ValueError(f"Generated {self.config.benchmark} data is incomplete, missing: {', '.join(missing)}")
 
     def _benchmark_query(
         self,

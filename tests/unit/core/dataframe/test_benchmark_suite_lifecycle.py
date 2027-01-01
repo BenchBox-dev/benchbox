@@ -1340,6 +1340,43 @@ class TestResolveTablePaths:
         adapter.load_benchmark_into_context.assert_not_called()
         assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
 
+    @pytest.mark.parametrize("folder", [".", "parquet"])
+    @pytest.mark.parametrize("present", [("hits.1.parquet", "hits.2.parquet"), ("hits.1.parquet",), ()])
+    def test_create_context_loads_every_listed_parquet_shard_or_refuses(self, tmp_path, folder, present):
+        data = tmp_path / folder
+        data.mkdir(exist_ok=True)
+        shards = [data / name for name in ("hits.1.parquet", "hits.2.parquet")]
+        manifest = {"version": 2, "tables": {"hits": {"formats": {"parquet": [{"path": p.name} for p in shards]}}}}
+        (data / "_datagen_manifest.json").write_text(json.dumps(manifest))
+        for name in present:
+            (data / name).write_text("stub")
+        suite = DataFrameBenchmarkSuite(config=BenchmarkConfig(benchmark="clickbench"))
+        adapter = MagicMock()
+
+        with patch("benchbox.platforms.get_dataframe_adapter", return_value=adapter):
+            if len(present) == len(shards):
+                suite._create_context("polars-df", tmp_path)
+                assert [call.args[1:] for call in adapter.load_table.call_args_list] == [("hits", shards)]
+                return
+            with pytest.raises(ValueError, match="clickbench data is incomplete, missing: .*hits.2.parquet"):
+                suite._create_context("polars-df", tmp_path)
+
+        adapter.load_table.assert_not_called()
+
+    def test_create_context_finds_converted_parquet_the_source_manifest_does_not_list(self, tmp_path):
+        manifest = {"version": 2, "tables": {"hits": {"formats": {"csv": [{"path": "hits.csv"}]}}}}
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+        converted = tmp_path / "parquet" / "hits.parquet"
+        converted.parent.mkdir()
+        converted.write_text("stub")
+        suite = DataFrameBenchmarkSuite(config=BenchmarkConfig(benchmark="clickbench"))
+        adapter = MagicMock()
+
+        with patch("benchbox.platforms.get_dataframe_adapter", return_value=adapter):
+            suite._create_context("polars-df", tmp_path)
+
+        assert [call.args[1:] for call in adapter.load_table.call_args_list] == [("hits", [converted])]
+
     def test_create_context_without_data_names_the_benchmark_and_directory(self, tmp_path):
         suite = DataFrameBenchmarkSuite(config=BenchmarkConfig(benchmark="ssb"))
         with patch("benchbox.platforms.get_dataframe_adapter", return_value=MagicMock()):
