@@ -23,6 +23,15 @@
       "session": "a2fd62f1490c429bb48962bba7fe9888",
       "source": "Owner response in blocking question dialog, 2026-12-31",
       "text": "Look up per published region and fail closed (None/unavailable) on unmapped regions."
+    },
+    {
+      "actor": "pricing-snowflake-20261231",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T21:53:26Z",
+      "session": "fe7a574176f84dc0976ddfa5b496d8ea",
+      "source": "Owner, in the delivery session on 2027-01-01, answering: What should runtime-based costs be called?",
+      "text": "Costs worked out from run time are called estimated, not normalized: they leave out idle and startup time. The results file and the Explorer use the same word."
     }
   ],
   "description": "snowflake_credit_prices uses eu, ap, ca and other buckets that match no region on snowflake.com/en/pricing-options (checked 2026-12-18). Standard credits: table eu 2.50, ap 2.60, ca 2.20; the page shows EU Dublin and Frankfurt 2.60, AP Singapore 2.50, AP Sydney 2.75, Canada Central 2.25. Enterprise and Business Critical differ the same way. Only the us bucket is verified.",
@@ -86,6 +95,14 @@
       "op": "update",
       "op_id": "12303662059d4552a922ca5222f7f30c",
       "session_id": "58cc74044af849fda9388508b20e9dbd"
+    },
+    {
+      "actor": "pricing-snowflake-20261231",
+      "at": "2027-01-01T21:53:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "218011cd05114b55992ac0194e97bc0f",
+      "session_id": "fe7a574176f84dc0976ddfa5b496d8ea"
     }
   ]
 }
