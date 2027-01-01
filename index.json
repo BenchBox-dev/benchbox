@@ -76651,15 +76651,10 @@
       "title": "Start the local Velox stack on Apple silicon through make uat-bring-up"
     },
     "velox-native-share-delta-and-http-reliability-20261231": {
-      "claim": {
-        "expires_at": "2027-01-02T00:20:07Z",
-        "generation": "987bd79fd5e14dd3ad0bd1b0620c374c",
-        "renewals": 0,
-        "worker": "review-velox-20261231"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Fix Velox native-share CSV-to-Delta operator dropping, HTTP burst timeouts, and lock safety (#5446)"
     },
     "velox-never-checks-existing-database-20261230": {
