@@ -63219,6 +63219,13 @@
       "status": "done",
       "title": "Verify plan exemptions against the measurement and current policy"
     },
+    "seed-intake-refuses-plans-after-version-change-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Judge seed plans by the fingerprint version of the commit that made them"
+    },
     "seed-intake-review-skips-verified-bundles-20261206": {
       "claim": null,
       "needs": [
