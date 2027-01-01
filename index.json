@@ -53599,7 +53599,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Remove derived-benchmark data copies that PR #4693 left unused in the shared data folder"
     },
     "orphan-detector-freeze-branch-residual-20260804": {
