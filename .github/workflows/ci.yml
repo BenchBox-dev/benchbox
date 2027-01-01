@@ -416,6 +416,21 @@ jobs:
           python -I "$trusted/scripts/changelog_fragments.py" --root "$PWD" check \
             --changelog "$PWD/CHANGELOG.md" \
             --require-empty-unreleased
+      - name: Check the default read model against the site deploy source
+        env:
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
+        run: |
+          set -euo pipefail
+          guard=scripts/check_read_model_default.py
+          if git cat-file -e "${EVENT_BASE_SHA}:${guard}" 2>/dev/null; then
+            git show "${EVENT_BASE_SHA}:${guard}" > "$RUNNER_TEMP/read_model_default_guard.py"
+            echo "Running the base copy of ${guard}"
+          else
+            cp "$guard" "$RUNNER_TEMP/read_model_default_guard.py"
+            echo "The base has no ${guard}; running the head copy that this pull request adds"
+          fi
+          python -I -S "$RUNNER_TEMP/read_model_default_guard.py" --root "$GITHUB_WORKSPACE" --base-ref "$EVENT_BASE_SHA"
+
 
       - name: Flag changed paths read by later jobs
         id: path-flags
@@ -1461,6 +1476,9 @@ jobs:
             -p scripts.pytest_shard_evidence \
             --assigned-nodeids "t2-artifacts/shard-${SHARD_INDEX}-nodeids.txt" \
             --shard-evidence "t2-artifacts/shard-${SHARD_INDEX}-execution.json" \
+            -p scripts.fast_tier_calibration \
+            --collection-timing "t2-artifacts/shard-${SHARD_INDEX}-collection.jsonl" \
+            --phases "t2-artifacts/shard-${SHARD_INDEX}-phases.jsonl" \
             --junitxml "t2-artifacts/shard-${SHARD_INDEX}-junit.xml" \
             --checked-sha "${{ github.sha }}" "${node_ids[@]}"
 
@@ -2468,6 +2486,20 @@ jobs:
           test -n "$result"
           cd "$GITHUB_WORKSPACE"
           uv run -- python -m scripts.check_result_row_counts_validated "$result"
+
+      - name: Write sorted Delta Lake and Iceberg tables with only the published extras
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel=$(find "$PWD/dist" -maxdepth 1 -name '*.whl' -print -quit)
+          tmpdir=$(mktemp -d)
+          cd "$tmpdir"
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python "$wheel[duckdb,table-formats]"
+          for format in delta iceberg; do
+            .venv/bin/benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate \
+              --table-format "$format" --presort "$format-sorted" --output "data/$format" --non-interactive
+          done
 
   dependency-audit:
     name: dependency-audit

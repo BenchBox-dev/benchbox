@@ -286,6 +286,9 @@ class _BigQueryClient:
             raise NotFound(f"Dataset {dataset_id} not found")
         return self._state.datasets[dataset_id]
 
+    def list_datasets(self) -> list[types.SimpleNamespace]:
+        return [types.SimpleNamespace(dataset_id=name) for name in sorted(self._state.datasets)]
+
     def list_tables(self, dataset_ref: DatasetReference) -> list[types.SimpleNamespace]:
         return [types.SimpleNamespace(table_id=name) for name in sorted(self._state.tables)]
 

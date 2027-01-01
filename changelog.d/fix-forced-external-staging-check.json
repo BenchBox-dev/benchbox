@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Snowflake external mode now checks the staging folder before a rebuild drops the existing tables. If the folder cannot be read or a table has no files there, the run stops, names the folder and the table, and keeps the old tables.",
+      "details": [
+        "Trino and Presto external mode still do not check the staging folder before a rebuild."
+      ]
+    }
+  ]
+}

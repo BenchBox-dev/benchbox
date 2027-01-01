@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Results Explorer builds read model 27 by default, so results that read external files (`--table-mode external`) are ranked separately from native results and record their file format."
+    }
+  ]
+}

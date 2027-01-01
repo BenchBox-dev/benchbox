@@ -2,6 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 from importlib import metadata
@@ -193,12 +194,10 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def measured_money_type(self) -> Optional[str]:
         return self._money_type
 
-    def _sql_warehouse_money_type(self, adapter: Any, runtime: TPCDIRuntime, connection: Any) -> str:
+    def _sql_warehouse_money_type(self, adapter: Any, connection: Any) -> str:
         def column_types(connection: Any, table: str) -> Iterable[tuple[str, str]]:
             stored = adapter.resolve_physical_table(table, connection)
-            return adapter.loaded_column_types(connection, stored) or [
-                (row[0], row[1]) for row in runtime.hooks.execute(connection, f"DESCRIBE {table}").fetchall()
-            ]
+            return adapter.loaded_column_types(connection, stored)
 
         return sql_money_type(
             self, "tpcdi", connection, tuple(TABLES), column_types, adapter.declared_decimal_money_type
@@ -226,7 +225,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             audit_engine=TPCDI_AUDIT_ROLE_SUT,
             row_count=lambda name: int(adapter.get_table_row_count(connection, name)),
             tables=tuple(TABLES),
-            read_money_type=lambda: self._sql_warehouse_money_type(adapter, runtime, connection),
+            read_money_type=lambda: self._sql_warehouse_money_type(adapter, connection),
         )
 
     def finish_power_test(
@@ -268,7 +267,13 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         unchanged = staging_is_unchanged(self.source_staging_dir, manifest)
         if not unchanged:
             validity = replace(validity, reasons=(*validity.reasons, "TPC-DI source staging changed after loading"))
-        self._table_statistics = {name: row_count(name) for name in tables}
+        self._table_statistics = {}
+        for name in tables:
+            try:
+                self._table_statistics[name] = row_count(name)
+            except Exception as exc:
+                logging.getLogger(__name__).warning("Could not count the rows in TPC-DI table %s: %s", name, exc)
+                self._table_statistics[name] = None
         self._money_type = (read_money_type or self._delta_warehouse_money_type)()
         self.record_power_phases(
             initialization, phases, outcome, validity, staging_unchanged=unchanged, audit_engine=audit_engine

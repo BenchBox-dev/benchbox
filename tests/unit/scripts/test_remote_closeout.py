@@ -136,7 +136,13 @@ def world(tmp_path: Path) -> World:
 
 class FakeGitHub:
     def __init__(self, world: World) -> None:
+        self.world = world
         self.clone = world.clone
+        self.ci_runs: list[tuple[int, str]] = [(91, "success")]
+        self.tested_base = "develop"
+        self.tested_merge_listed = True
+        self.reopened: list[str] = []
+        self.check_run_id: int | None = None
         self.view = {
             "number": 7,
             "state": "OPEN",
@@ -206,6 +212,40 @@ class FakeGitHub:
             return (0, json.dumps(self.items[name])) if name in self.items else (1, "gh: Not Found (HTTP 404)")
         return None
 
+    def _tested_merge(self, head: str) -> str:
+        seed = self.world.seed
+        tree = subprocess.run(
+            ["git", "merge-tree", "--write-tree", self.tested_base, head],
+            cwd=seed,
+            check=False,
+            encoding="utf-8",
+            capture_output=True,
+        )
+        if tree.returncode != 0 or not self.tested_merge_listed:
+            return ""
+        merge = git(seed, "commit-tree", tree.stdout.strip(), "-p", self.tested_base, "-p", head, "-m", "tested")
+        git(seed, "push", "--quiet", "--force", "origin", f"{merge}:refs/pull/7/merge")
+        return f"refs/pull/7/merge={merge}"
+
+    def _ci_reply(self, cmd: list[str]) -> tuple[int, str] | None:
+        last = cmd[-1]
+        if cmd[:2] != ["gh", "api"]:
+            return None
+        if "/actions/workflows/ci.yml/runs?" in last:
+            merge = self._tested_merge(last.split("head_sha=")[1].split("&")[0])
+            return 0, "\n".join(
+                f"{run_id}\t{'completed' if conclusion else 'in_progress'}\t{conclusion}\t"
+                f"2026-01-01T00:{run_id % 60:02}:00Z\t{merge}"
+                for run_id, conclusion in self.ci_runs
+            )
+        if last.endswith("/git/ref/heads/develop"):
+            return 0, git(self.world.origin, "rev-parse", "develop")
+        if "/issues/7/events?" in last:
+            return 0, "\n".join(self.reopened)
+        if "/actions/runs?head_sha=" in last:
+            return 0, ""
+        return None
+
     def set_head(self, head: str) -> None:
         self.view["headRefOid"] = head
         self.reported_head = head
@@ -249,9 +289,9 @@ class FakeGitHub:
                 if review["commit_id"] == commit[1] and marker[0] in review["body"]
             ]
             return 0, "".join(f"{match}\n" for match in matches)
-        gate = self._gate(cmd)
-        if gate is not None:
-            return gate
+        early = self._gate(cmd) or self._ci_reply(cmd)
+        if early is not None:
+            return early
         if cmd[:3] == ["gh", "api", "--paginate"] and "/actions/workflows/" in cmd[-1] and "/runs?" in cmd[-1]:
             return 0, ""
         if cmd[:2] == ["gh", "api"] and "/rules/branches/" in cmd[-1]:
@@ -266,7 +306,7 @@ class FakeGitHub:
                     "head_sha": head,
                     "status": "completed" if conclusion else "in_progress",
                     "started_at": "t",
-                    "details_url": f"https://github.com/o/r/actions/runs/{index}/job/{index}",
+                    "details_url": f"https://github.com/o/r/actions/runs/{self.check_run_id or index}/job/{index}",
                     "check_suite": {"id": index},
                 }
                 for index, (name, conclusion) in enumerate(self.conclusions.items(), 1)
@@ -407,8 +447,11 @@ def test_arming_changes_no_working_tree_file_branch_or_git_config(world: World, 
 def test_fetches_without_tags_or_maintenance_and_never_uses_the_compare_api(world: World, ready_pr: FakeGitHub) -> None:
     assert arm(world, ready_pr) == 0
     fetches = [call for call in ready_pr.calls if "fetch" in call]
-    prefix = ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--no-tags", "origin"]
-    assert fetches == [[*prefix, "refs/pull/7/head"], [*prefix, "refs/heads/develop"]]
+    options = ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--no-tags"]
+    assert [call[: len(options)] for call in fetches] == [options] * 3
+    assert [call[-1] for call in fetches[:2]] == ["refs/pull/7/head", "refs/heads/develop"]
+    merge = git(world.origin, "rev-parse", "refs/pull/7/merge")
+    assert fetches[2][len(options) :] == ["--quiet", "origin", merge]
     assert not any("compare" in part for call in ready_pr.calls for part in call)
 
 
@@ -889,6 +932,118 @@ def test_arm_refuses_when_the_combined_tree_gate_refuses(
     monkeypatch.setattr(remote_closeout.pr_combined_tree, "combined_tree_refusals", refuse)
     assert "develop moved a datagen path; run make pr-refresh" in _refusal(world, ready_pr, capsys)
     assert seen[0][1:] == (REPO, 7, world.head, "develop")
+
+
+def _land_on_develop(world: World, path: str, content: str = "landed on develop\n") -> str:
+    git(world.seed, "switch", "--quiet", "develop")
+    (world.seed / path).parent.mkdir(parents=True, exist_ok=True)
+    (world.seed / path).write_text(content, encoding="utf-8")
+    git(world.seed, "add", path)
+    git(world.seed, "commit", "--quiet", "-m", f"land {path}")
+    git(world.seed, "push", "--quiet", "origin", "develop")
+    return git(world.seed, "rev-parse", "HEAD")
+
+
+def test_arm_refuses_an_overlapping_develop_commit_the_run_did_not_test(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ready_pr.tested_base = world.base
+    missing = _land_on_develop(world, "docs/note.md")
+    assert arm(world, ready_pr) == 2
+    assert f"{missing[:10]} (docs/note.md)" in capsys.readouterr().err
+    assert ready_pr.arms() == []
+
+
+def test_arm_accepts_an_overlapping_develop_commit_that_the_run_tested(world: World, ready_pr: FakeGitHub) -> None:
+    ready_pr.tested_base = _land_on_develop(world, "docs/note.md", "change\n")
+    assert arm(world, ready_pr) == 0
+    assert ready_pr.arms() == [merge_command(world.head)]
+
+
+def test_arm_refuses_a_run_whose_tested_merge_cannot_be_read(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ready_pr.tested_merge_listed = False
+    assert arm(world, ready_pr) == 1
+    assert "the commit it tested cannot be established" in capsys.readouterr().err
+    assert ready_pr.arms() == []
+
+
+def test_arm_refuses_when_the_guard_holds_another_copy_of_pr_landing(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = importlib.util.spec_from_file_location("pr_landing_second_copy", ROOT / "scripts" / "pr_landing.py")
+    assert spec is not None and spec.loader is not None
+    second = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, second)
+    spec.loader.exec_module(second)
+    monkeypatch.setattr(remote_closeout.pr_stale_base, "pr_landing", second)
+    ready_pr.tested_merge_listed = False
+    assert arm(world, ready_pr) == 1
+    assert "the commit it tested cannot be established" in capsys.readouterr().err
+    assert ready_pr.arms() == []
+
+
+def test_arm_reports_an_unreadable_combined_tree_as_unverified(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreadable(*_args: object) -> list[str]:
+        raise remote_closeout.pr_combined_tree.CombinedTreeError("cannot compare the merged tree")
+
+    monkeypatch.setattr(remote_closeout.pr_combined_tree, "combined_tree_refusals", unreadable)
+    assert arm(world, ready_pr) == 1
+    assert "live state could not be verified: cannot compare the merged tree" in capsys.readouterr().err
+    assert ready_pr.arms() == []
+
+
+def _refreshed(gh: FakeGitHub, conclusion: str, check: str | None) -> None:
+    gh.ci_runs = [(91, "success"), (92, conclusion)]
+    gh.check_run_id = 92
+    gh.conclusions = dict.fromkeys([*pr_landing.REQUIRED_CONTEXTS, "hold", "review-gate", "review"], "success")
+    name = pr_landing.REQUIRED_CONTEXTS[0]
+    gh.stale_suites = [
+        {
+            "id": 900,
+            "name": name,
+            "conclusion": "success",
+            "status": "completed",
+            "started_at": "s",
+            "details_url": "https://github.com/o/r/actions/runs/91/job/900",
+            "check_suite": {"id": 900},
+        }
+    ]
+    if check == "missing":
+        del gh.conclusions[name]
+    else:
+        gh.conclusions[name] = check
+
+
+def test_arm_accepts_a_refreshed_head_whose_newest_run_passed(world: World, ready_pr: FakeGitHub) -> None:
+    _refreshed(ready_pr, "success", "success")
+    assert arm(world, ready_pr) == 0
+    assert ready_pr.arms() == [merge_command(world.head)]
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "check"),
+    [("", None), ("success", "missing"), ("failure", "failure")],
+    ids=["pending", "missing", "failed"],
+)
+def test_arm_refuses_a_refreshed_head_without_a_passing_newest_run(
+    world: World, ready_pr: FakeGitHub, conclusion: str, check: str | None
+) -> None:
+    _refreshed(ready_pr, conclusion, check)
+    assert arm(world, ready_pr) == 2
+    assert ready_pr.arms() == []
+
+
+def test_arm_refuses_until_a_reopened_pr_has_its_new_run(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ready_pr.reopened = ["2026-01-01T01:00:00Z"]
+    assert arm(world, ready_pr) == 2
+    assert "run to appear after the PR was reopened" in capsys.readouterr().err
+    assert ready_pr.arms() == []
 
 
 def test_arm_refuses_a_withdrawn_pr(world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:

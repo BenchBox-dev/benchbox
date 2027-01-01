@@ -237,6 +237,7 @@ def _fixed_count_identity(benchmark: dict[str, Any], *, native: bool = False) ->
     from hashlib import sha256
 
     from benchbox.utils.datagen_version import BENCHBOX_PARQUET_WRITERS
+    from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
 
     digest = benchmark.get("data_generation_hash")
     layout = benchmark.get("vector_layout")
@@ -265,7 +266,7 @@ def _fixed_count_identity(benchmark: dict[str, Any], *, native: bool = False) ->
     writers = BENCHBOX_PARQUET_WRITERS
     if native:
         writers = writers | {"benchbox-datagen-0"}
-    sizes: tuple[int | None, ...] = (122_880, None)
+    sizes: tuple[int | None, ...] = (PARQUET_ROW_GROUP_ROWS, None)
     if layout is not None:
         if not layout or layout.keys() - {"parquet_writer", "parquet_row_group_size"}:
             return False

@@ -289,7 +289,7 @@ class TestLakeSailCheckServerDatabaseExists:
         assert result is False
         mock_session.stop.assert_called_once()
 
-    def test_check_db_returns_false_on_exception(self, mock_pyspark):
+    def test_check_db_raises_on_exception(self, mock_pyspark):
         import benchbox.platforms.lakesail as mod
 
         mock_session_class, mock_session = mock_pyspark
@@ -299,9 +299,8 @@ class TestLakeSailCheckServerDatabaseExists:
             from benchbox.platforms.lakesail import LakeSailAdapter
 
             adapter = LakeSailAdapter()
-            result = adapter.check_server_database_exists()
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists()
 
     def test_check_db_stop_error_suppressed_in_finally(self, mock_pyspark):
         import benchbox.platforms.lakesail as mod
@@ -639,7 +638,10 @@ class TestLakeSailCloseConnection:
         mock_session.stop.side_effect = RuntimeError("stop error")
 
         adapter = LakeSailAdapter()
-        adapter.close_connection(mock_session)
+        with patch.object(adapter.logger, "warning") as warning:
+            adapter.close_connection(mock_session)
+
+        warning.assert_called_once_with("Error closing LakeSail session: stop error")
 
 
 class TestLakeSailTestConnection:
@@ -776,7 +778,7 @@ class TestLakeSailApplyPlatformOptimizations:
         adapter = LakeSailAdapter()
         adapter.apply_platform_optimizations(None, MagicMock())
 
-    def test_apply_platform_opts_sets_spark_conf(self, mock_pyspark):
+    def test_apply_platform_opts_does_not_set_spark_conf(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         _, mock_session = mock_pyspark

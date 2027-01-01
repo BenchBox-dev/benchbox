@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import logging
 from pathlib import Path
 from typing import Union
@@ -145,10 +146,10 @@ def get_delimiter_for_file(path: Union[str, Path]) -> str:
 TRAILING_DUMMY_COLUMN: str = "_trailing_delimiter_"
 
 
-def count_delimited_fields(line: str, delimiter: str) -> int:
+def count_delimited_fields(line: str, delimiter: str, quotechar: str = '"') -> int:
     stripped = line.rstrip("\r\n")
     try:
-        return len(next(csv.reader([stripped], delimiter=delimiter, quotechar='"', doublequote=True)))
+        return len(next(csv.reader([stripped], delimiter=delimiter, quotechar=quotechar, doublequote=True)))
     except (csv.Error, StopIteration):
         return len(stripped.split(delimiter))
 
@@ -157,6 +158,9 @@ def has_trailing_delimiter(
     path: Union[str, Path],
     delimiter: str,
     column_names: list[str] | None = None,
+    *,
+    quotechar: str = '"',
+    encoding: str = "utf-8",
 ) -> bool:
     from benchbox.utils.compression import CompressionError, CompressionManager
 
@@ -164,24 +168,24 @@ def has_trailing_delimiter(
 
     if column_names is not None:
         expected = len(column_names)
-        checker = lambda line: count_delimited_fields(line, delimiter) > expected
+        checker = lambda line: count_delimited_fields(line, delimiter, quotechar) > expected
     else:
         checker = lambda line: line.rstrip("\n").endswith(delimiter)
 
-    return _check_first_nonempty_line(path, checker, CompressionError, CompressionManager)
+    return _check_first_nonempty_line(path, checker, CompressionError, CompressionManager, encoding)
 
 
-def _check_first_nonempty_line(path: Path, checker, CompressionError, CompressionManager) -> bool:
+def _check_first_nonempty_line(path: Path, checker, CompressionError, CompressionManager, encoding: str) -> bool:
     compression_type = shard_compression(path)
     if compression_type:
         manager = CompressionManager()
         compressor = manager.get_compressor(compression_type)
-        with compressor.open_for_read(path, mode="rt") as handle:
+        with io.TextIOWrapper(compressor.open_for_read(path, mode="rb"), encoding=encoding, errors="replace") as handle:
             for line in handle:
                 if line.strip():
                     return checker(line)
         return False
-    with path.open("rt", encoding="utf-8", errors="replace") as handle:
+    with path.open("rt", encoding=encoding, errors="replace") as handle:
         for line in handle:
             if line.strip():
                 return checker(line)

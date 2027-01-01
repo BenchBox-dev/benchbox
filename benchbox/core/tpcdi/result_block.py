@@ -21,6 +21,7 @@ from benchbox.core.tpcdi.validity import Validity
 from benchbox.utils.clock import elapsed_seconds
 
 DATAFRAME_DIR = Path(__file__).resolve().parent / "dataframe"
+SCHEMA_SPECS_FILE = Path(__file__).resolve().parent / "schema_specs.yaml"
 WINDOW_SPEC_FILE = Path(__file__).resolve().parents[2] / "core/dataframe/window_spec.py"
 EXPRESSION_FAMILY_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/expression_family.py"
 UNIFIED_FRAME_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/unified_frame.py"
@@ -61,6 +62,10 @@ class _ETLInputs:
             self.sql.update(b"\0")
             self.sql.update(path.read_bytes())
             self.sql.update(b"\0")
+        self.sql.update(SCHEMA_SPECS_FILE.name.encode())
+        self.sql.update(b"\0")
+        self.sql.update(SCHEMA_SPECS_FILE.read_bytes().replace(b"\r\n", b"\n"))
+        self.sql.update(b"\0")
         self.dataframe: Any = None
 
     def digest(self, profile: TPCDIPlatformProfile) -> str:

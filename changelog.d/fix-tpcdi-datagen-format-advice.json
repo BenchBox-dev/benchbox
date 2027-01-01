@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox datagen --benchmark tpcdi` no longer suggests passing Delta Lake or Iceberg to `benchbox run`, which refuses them. It now names the input options that TPC-DI runs accept: `--table-format parquet` and `--compression zstd`."
+    }
+  ]
+}
