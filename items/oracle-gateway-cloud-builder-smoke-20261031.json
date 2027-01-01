@@ -35,6 +35,14 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-16",
       "text": "Policy or key readiness not yet confirmed. Require evidence before credentialed pilot probes; ordinary approved Claude handoffs may continue."
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "id": 4,
+      "kind": "question",
+      "recorded_at": "2027-01-01T01:21:28Z",
+      "session": "70d1151f3d4b482486eb60ed8d65ab87",
+      "text": "Accept previously verified policy denial tests plus observed failure to connect on gateway TCP 22 alongside successful authenticated TCP 4000 as the negative proof, explicitly recording timeout rather than active refusal, or require additional owner-side denial evidence?"
     }
   ],
   "description": "Prove the existing review-cloud client actually reaches the gateway from Claude after the access gate. Agent launches the smoke per recorded decision. Open one disposable draft via make pr-open then close unmerged; no merge or additional disposable PR. Codex equivalent is tested separately by the real builder task. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -126,6 +134,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "990966895c0e3869fd7a56c1815dd57a",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T01:21:28Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6b711816fd98028db01ca5501cefa80d",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
