@@ -166,6 +166,7 @@ def _run_step(step: dict[str, Any], tmp_path: Path, stubs: dict[str, str], **env
     )
 
 
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the source run step uses jq")
 def test_refresh_only_accepts_successful_source_runs(tmp_path: Path) -> None:
     def source_run(run_id: int, conclusion: str) -> dict[str, Any]:
         return {

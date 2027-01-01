@@ -5,6 +5,7 @@ import json
 import os
 import re
 import runpy
+import shutil
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -796,6 +797,7 @@ def test_lint_guard_summary_step_exists() -> None:
     assert steps[-1] is aggregator, f"{AGGREGATOR_STEP_NAME!r} must be the last step in the code-lint job"
 
 
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the lint summary step uses jq")
 @pytest.mark.parametrize("outcome", ["success", "skipped", "failure", "cancelled"])
 def test_lint_guard_summary_accepts_only_success(tmp_path: Path, outcome: str) -> None:
     skip_without_posix_shell()
