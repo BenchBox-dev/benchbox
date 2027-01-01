@@ -265,6 +265,7 @@ def test_typed_secret_never_appears_on_a_real_terminal(tmp_path):
         read_screen_until(lambda: process.poll() is not None, "the questions did not end")
         while select.select([keyboard], [], [], 0)[0]:
             screen.extend(os.read(keyboard, 4096))
+        typing_is_visible_again = echoes()
     finally:
         process.kill()
         process.wait()
@@ -272,6 +273,7 @@ def test_typed_secret_never_appears_on_a_real_terminal(tmp_path):
         os.close(keyboard)
 
     assert json.loads(answers.read_text(encoding="utf-8")) == typed
+    assert typing_is_visible_again
     assert all(name.encode() in screen for _, name in SECRET_OPTIONS)
     assert b"typed-secret" not in screen
 
