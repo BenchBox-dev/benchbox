@@ -626,6 +626,8 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     conn.close()
             except Exception as e:
                 self.logger.debug(f"Core mode database existence check failed: {e}")
+                if f"Database '{database}' does not exist" in str(e):
+                    return False
                 return self._existence_check_failed(e)
 
         try:

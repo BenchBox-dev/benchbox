@@ -711,6 +711,16 @@ class TestFireboltDatabaseOperations:
             with pytest.raises(RuntimeError, match="Could not check whether database"):
                 adapter.check_server_database_exists()
 
+    def test_a_missing_core_database_is_not_an_existing_one(self):
+        try:
+            adapter = FireboltAdapter(url="http://localhost:3473")
+        except ImportError:
+            pytest.skip("Firebolt SDK not installed")
+
+        error = RuntimeError("Database 'fresh' does not exist or not authorized.")
+        with patch("benchbox.platforms.firebolt.firebolt_connect", side_effect=error):
+            assert adapter.check_server_database_exists(database="fresh") is False
+
     def test_drop_database_core_mode(self):
         try:
             adapter = FireboltAdapter(url="http://localhost:3473")
