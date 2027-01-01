@@ -43,7 +43,7 @@ except ImportError:
     pa = None
     PANDAS_AVAILABLE = False
 
-from benchbox.core.dataframe.pandas_ops import aggregate_exactly, decimals_to_float
+from benchbox.core.dataframe.pandas_ops import aggregate_exactly, aggregate_groups, decimals_to_float
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
@@ -721,13 +721,13 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 for name, spec in regular_aggs.items()
             }
             distinct_aggs = {name: regular_aggs[name] for name, alias in alias_of.items() if name == alias}
-            result = df.groupby(by_list, **kwargs).agg(**distinct_aggs)
+            result = aggregate_groups(df, by_list, distinct_aggs, **kwargs)
             if len(distinct_aggs) != len(regular_aggs):
                 result = result.assign(**{name: result[alias] for name, alias in alias_of.items() if name != alias})[
                     list(regular_aggs)
                 ]
         else:
-            result = df.groupby(by_list, **kwargs).agg(regular_aggs)
+            result = aggregate_groups(df, by_list, regular_aggs, **kwargs)
 
         return result
 
