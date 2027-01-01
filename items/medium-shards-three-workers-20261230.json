@@ -5,6 +5,7 @@
   ],
   "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: #5630 already sets three workers for the medium shards. Remaining here: compare shard time and lowest free memory after it merges.\n\n2026-12-31 adversarial review of #5630 (b1826bb3f5): Critical blocker before merge — #5630 adds `filter: blob:none` to `short-checks` (which sets `persist-credentials: false`), even though `short-checks` runs `tests/unit/scripts/publication/test_ledger_seed.py` whenever `unit-results-data == 'true'` (reading 666+ historical blobs one-by-one via `git cat-file blob`, contradicting #5630's own `docs/internal/ci-checkout-depth.md` exclusion of `medium-test` for that test). Drop `filter: blob:none` from `short-checks` or batch-prefetch `RECORDED_SOURCE` blobs first. Minor: `ci.yml`, `trunk.yml`, and `trunk-coverage.yml` still pass `-n 5` clamped to `BENCHBOX_MAX_XDIST_WORKERS: \"3\"`, and `test_trunk_workflow.py` lacks an assertion for `trunk.yml`'s worker cap.\n\n2027-01-01: session 27333 removed the three-worker change from #5630 because three workers made a test hit its 60-second limit. The medium shards stay at two workers. Reconsider only with phase data from medium-tier-phase-timing-20261230.\n\n2027-01-01 measurements. Medium shard job time with three workers (16 shard jobs, CI runs 52853967526 and 53067317674): mean about 775 s, range 552 to 1146 s. With two workers (4 shard jobs, run 53096144752, a slightly larger test set): mean about 875 s, range 721 to 1044 s. So about 11% less job time. With three workers test_input_layout.py hit its 60 s limit once and failed a shard; no worker was killed. Free memory was not recorded. Recommendation: stay at two workers and drop this item; the owner decides.",
   "description": "Shards request 5 workers and get 2. The coverage shards moved to 3 in #5609; read their memory figures first. About 3 GB is expected to stay free, which is an estimate. --max-worker-restart=0 makes one out-of-memory kill fatal.",
+  "drop_reason": "Owner decision, 2027-01-01, answered in a form during the delivery session: drop it and stay at two workers. Measured: about 775 s per shard job with three workers against about 875 s with two (about 11% less), and tests/unit test_input_layout.py hit its 60 s limit once with three. Free memory was not recorded. No successor.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -44,6 +45,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6d8c32490f2e41c3979ec0da7b6ea361",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T16:33:08Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "4ec628e7b389467083bce52b6f1bce63",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]

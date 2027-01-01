@@ -49905,7 +49905,7 @@
         "medium-tier-phase-timing-20261230"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Measure three workers in the medium test shards"
     },
     "medium-suite-job-setup-drift-20261031": {
