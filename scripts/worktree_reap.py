@@ -246,6 +246,18 @@ def remove_worktrees(
             yield remove_worktree(candidate, repo_root, repo_slug, pr_lookup, refresh_target)
 
 
+def _would_orphan_commits(path: Path, branch: str) -> bool:
+    visited_code, visited, _ = _run_git(["rev-list", "-g", "HEAD"], path)
+    kept_code, kept, _ = _run_git(["rev-list", "-g", f"refs/heads/{branch}"], path)
+    if visited_code != 0 or kept_code != 0:
+        return True
+    code, orphans, _ = _run_git(
+        ["rev-list", "--max-count=1", *visited.split(), "--not", *kept.split(), "--branches", "--remotes", "--tags"],
+        path,
+    )
+    return code != 0 or bool(orphans)
+
+
 def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_worktree: Optional[Path]) -> Optional[str]:
     path = Path(entry["worktree"]).resolve()
     if path == primary_clone:
@@ -273,6 +285,8 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
     code, changes, _ = _run_git(["status", "--porcelain", "--untracked-files=all"], path)
     if code != 0 or changes:
         return "uncommitted changes or untracked files"
+    if _would_orphan_commits(path, entry["branch"]):
+        return "its HEAD history holds commits that no branch or tag keeps"
     unrecognised = unrecognised_ignored_file(path)
     if unrecognised:
         return f"ignored file not known to be regenerable: {ascii(unrecognised)}"

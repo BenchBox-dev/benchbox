@@ -986,3 +986,27 @@ def test_idle_removal_waits_for_a_session_that_is_claiming_the_worktree(tmp_path
 
     assert [result.status for result in results] == ["failed"]
     assert wt.is_dir()
+
+
+def test_idle_mode_holds_commits_made_off_the_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _idle_worktree(repo, "wandered")
+    _git(["checkout", "-q", "--detach"], wt)
+    _git(["commit", "-q", "--allow-empty", "-m", "made off the branch"], wt)
+    _git(["checkout", "-q", branch], wt)
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.is_dir()
+
+
+def test_idle_mode_accepts_an_amended_commit_that_the_branch_history_keeps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _idle_worktree(repo, "amended")
+    before = _git(["rev-parse", "HEAD"], wt)
+    _git(["commit", "-q", "--amend", "-m", "reworded"], wt)
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert not wt.exists()
+    assert before in _git(["reflog", "show", "--format=%H", branch], repo).split()
