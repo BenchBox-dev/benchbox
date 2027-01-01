@@ -56,6 +56,29 @@ def test_develop_stays_the_default_base(work: PrRepo, assignments: list[str]) ->
 
 
 @requires_make
+@pytest.mark.parametrize("flags", [("DRAFT=1", "READY=1"), ("DRAFT=1", "EVIDENCE=proof.json"), ("DRAFT=yes",)])
+def test_conflicting_draft_request_stops_before_publication(work: PrRepo, flags: tuple[str, ...]) -> None:
+    done = work.make("pr-open", *flags)
+    assert done.returncode == 2
+    assert "DRAFT" in done.stderr
+    assert not work.calls("git fetch")
+    assert not work.calls("git push")
+
+
+@requires_make
+@pytest.mark.parametrize("flag", ["DRAFT=1", "DRAFT=0"])
+def test_requested_draft_still_requires_verified_publication(work: PrRepo, flag: str) -> None:
+    work.set_remote_branch("develop")
+    done = work.make("pr-open", flag)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert work.calls("python3 scripts/preflight_receipt.py verify")
+    assert work.calls("python3 scripts/local_review.py")
+    (publication,) = work.calls("python3 scripts/pr_open_rest.py")
+    assert ("--draft" in publication.split()) == (flag == "DRAFT=1")
+    assert not work.calls("make -s pr-arm ")
+
+
+@requires_make
 def test_the_recipe_takes_every_base_dependent_value_from_the_validated_base(work: PrRepo) -> None:
     base_sha = work.set_remote_branch(LINE)
     work.set_remote_branch("develop", {"develop_only.txt": "d\n"})

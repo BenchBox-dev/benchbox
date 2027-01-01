@@ -11,6 +11,7 @@ from click.testing import CliRunner
 
 from benchbox.cli.main import cli
 from benchbox.security.credentials import CredentialManager, CredentialStatus
+from tests.utilities.cli_help import listed_options
 
 pytestmark = [
     pytest.mark.unit,
@@ -59,12 +60,9 @@ class TestSetupCommand:
         result = runner.invoke(cli, ["setup", "--help"])
 
         assert result.exit_code == 0
-        assert "Interactive setup for cloud platform credentials" in result.output
-        assert "--platform" in result.output
-        assert "--validate-only" in result.output
-        assert "--list-platforms" in result.output
-        assert "--status" in result.output
-        assert "--remove" in result.output
+        assert {"--platform", "--validate-only", "--list-platforms", "--status", "--remove"} <= listed_options(
+            result.output
+        )
 
     def test_setup_no_platform_error(self):
 

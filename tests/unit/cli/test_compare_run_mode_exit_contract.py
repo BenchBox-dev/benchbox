@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+from unittest.mock import MagicMock, patch
+
 import pytest
 
-from benchbox.cli.commands.compare import _exit_on_comparison_failure
+from benchbox.cli.commands.compare import _build_platform_runner, _exit_on_comparison_failure
 from benchbox.core.comparison.suite import UnifiedBenchmarkSuite
 from benchbox.core.comparison.types import (
     PlatformType,
     UnifiedPlatformResult,
     UnifiedQueryResult,
 )
+from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [
     pytest.mark.unit,
@@ -101,10 +104,44 @@ class TestExitCode:
             _exit_on_comparison_failure(results, summary)
         assert exit_info.value.code == 1
 
+    def test_a_failed_query_exits_nonzero_and_names_the_platform(self, capsys):
+        partial = _succeeded("sqlite", 5.0)
+        partial.query_results.append(_failed("sqlite").query_results[0])
+        partial = UnifiedBenchmarkSuite()._build_platform_result("sqlite", PlatformType.SQL, partial.query_results)
+        results = [_succeeded("duckdb", 10.0), partial]
+        with pytest.raises(SystemExit) as exit_info:
+            _exit_on_comparison_failure(results, UnifiedBenchmarkSuite().get_summary(results))
+        assert exit_info.value.code == 1
+        assert "failed queries on sqlite (50.0% succeeded)" in capsys.readouterr().out
+
     def test_full_success_does_not_exit(self):
         results = [_succeeded("duckdb", 10.0), _succeeded("sqlite", 40.0)]
         summary = UnifiedBenchmarkSuite().get_summary(results)
         _exit_on_comparison_failure(results, summary)
+
+
+class TestPlatformRunnerConfig:
+    def test_iterations_and_warmups_reach_a_power_run(self):
+        orchestrator = MagicMock()
+        orchestrator.execute_benchmark.return_value = make_benchmark_results()
+        with (
+            patch("benchbox.cli.orchestrator.BenchmarkOrchestrator", return_value=orchestrator),
+            patch("benchbox.cli.database.DatabaseManager"),
+            patch("benchbox.cli.system.SystemProfiler"),
+        ):
+            _build_platform_runner()(
+                platform="duckdb",
+                benchmark="ssb",
+                scale_factor=0.01,
+                query_ids=["Q1.1"],
+                iterations=3,
+                warmup_iterations=0,
+                data_dir=None,
+            )
+        config = orchestrator.execute_benchmark.call_args.args[0]
+        assert config.test_execution_type == "power"
+        assert config.queries == ["Q1.1"]
+        assert config.options == {"power_iterations": 3, "power_warmup_iterations": 0}
 
 
 class TestTextReportNeverClaimsAnUnearnedSpeedup:

@@ -26,7 +26,7 @@ duckdb: Any = None
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
-from .base.connection_lifecycle import DATABASE_MARKER, duckdb_names_written_elsewhere
+from .base.connection_lifecycle import DATABASE_MARKER
 from .base.data_loading import parquet_loader_files, validate_sql_identifier
 from .duckdb import (
     _build_duckdb_ctas_sort_sql,
@@ -352,14 +352,10 @@ class MotherDuckAdapter(PlatformAdapter):
     def _creation_target(self, connection: Any) -> tuple[str, ...]:
         return duckdb_namespace(connection) or super()._creation_target(connection)
 
+    _refuse_loads_written_elsewhere = PlatformAdapter._refuse_duckdb_writes_elsewhere
+
     def _proves_ownership(self, connection: Any, existing: set[str]) -> bool:
         return current_schema_holds(connection, {DATABASE_MARKER})
-
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
-        self._refuse_elsewhere(
-            duckdb_names_written_elsewhere(lambda sql: connection.execute(sql).fetchall(), names),
-            "an unqualified insert would write to a temporary or attached table, or to another schema",
-        )
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         return relations_outside_current_schema(connection)
