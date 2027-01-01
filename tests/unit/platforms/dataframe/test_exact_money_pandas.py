@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -343,6 +344,24 @@ def test_tpcdi_amounts_stay_decimal_after_another_dask_adapter_closes() -> None:
 
     assert shuffled["v"].dtype == pd.ArrowDtype(pa.decimal256(30, 2))
     assert sorted(shuffled["v"].dropna()) == [Decimal("0.01"), Decimal("5.00"), LARGE]
+
+
+def test_a_second_distributed_tpcdi_run_keeps_shuffled_decimal_types() -> None:
+    pytest.importorskip("distributed")
+    from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+    amounts = _money([1, 2, 1, 1], [LARGE, Decimal("5.00"), None, Decimal("0.01")])
+    for _ in range(2):
+        adapter = DaskDataFrameAdapter(n_workers=1, threads_per_worker=1, execution_engine="distributed")
+        try:
+            ctx = adapter.create_etl_context()
+            frame = ctx.from_arrow(amounts)
+            shuffled = ctx.to_arrow(replace(frame, native=frame.native.shuffle(on="k")))
+        finally:
+            adapter.close()
+
+        assert shuffled.schema.field("v").type == pa.decimal256(30, 2)
+        assert sorted(shuffled["v"].drop_null().to_pylist()) == [Decimal("0.01"), Decimal("5.00"), LARGE]
 
 
 def test_decimal_support_is_registered_for_tpcdi_only() -> None:
