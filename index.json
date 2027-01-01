@@ -59394,17 +59394,12 @@
       "title": "Release process simplification after 0.6.0: decisions and change sets (notes; not a work item)"
     },
     "release-qualification-first-observation-20261221": {
-      "claim": {
-        "expires_at": "2027-01-02T01:30:32Z",
-        "generation": "8b2e3b0b6ed84c5eab45b2bf116f819d",
-        "renewals": 0,
-        "worker": "release-session-061"
-      },
+      "claim": null,
       "needs": [
         "release-entry-adr-alignment-20261221"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Measure the next real develop release under the pinned qualification rule"
     },
     "release-readiness-py310-utc-compat": {

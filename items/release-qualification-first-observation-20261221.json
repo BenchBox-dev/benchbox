@@ -7,6 +7,7 @@
     "Record entry and candidate SHAs, run IDs and streak resets, green canary age, preparation count, pause endpoints, wall and runner time and read-only reuse verdict.",
     "Compare exact candidate reuse, development open during qualification and one pause near three hours with actual outcomes. Report deviations, not forecasts. Evaluate fragment compilation only on repeated preparation; no blocking slice without four G12 records and owner decision."
   ],
+  "closing_note": "Released v0.6.1 (e5b58d9422) 31 Dec 21:16:02Z. One pause missed; floor lowered, one red run excused. Slice kept.",
   "context": "Slice rule (owner, 2026-12-22): remove the advisory PR UAT slice unless it caught something required checks missed. Result: keep. #5271 merged with it red (51601492186, core green: TPC-DI digest break, fixed #5332). #5506 pandas Q25 seen only by it.\nRuns: 52765029559 (2c1466e55a), 52790302325 (db3cb3c571) red; 52965760121 (7e0dfe236c) floor only, excused. Resets: 52420010292 (scheduled), 52765029559, 52790302325. Candidate 53013285864 (e5b58d9422) green, reused by 53038353433. Canary 52884342134, 18.9 h. UAT 13h29, 66.04 runner h (0.6.0 total 49.02). Pause 30 Dec ~15:57 to 31 Dec ~18:02 (reported), ~26h vs 3h; develop open in qualification. 5 compilations (0.6.0: 4): compile after entry green [judgement].\nChecks: 19 shards and tested commit recorded in completed runs. #5439, #5458, #5464, #5638, #5646 landed on the CI-tested parent; #5412 had one unrelated commit between.",
   "decisions": [
     {
@@ -344,6 +345,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cea0c2f07fb5f08b3a62670cd8602815",
+      "session_id": "4e5813a3a108473fba71004b78b5d496"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-01T01:31:48Z",
+      "client": "omp-coding-agent",
+      "generation": "8b2e3b0b6ed84c5eab45b2bf116f819d",
+      "op": "finish",
+      "op_id": "a450d4b08f3acf2fc2950a1f928b73e4",
       "session_id": "4e5813a3a108473fba71004b78b5d496"
     }
   ]
