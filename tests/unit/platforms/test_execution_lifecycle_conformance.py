@@ -465,6 +465,7 @@ def _instrument_benchmark(run: Dispatched) -> None:
             validation_duration_ms=VALIDATION_SECONDS * 1_000,
             validation_passed=True,
             cleanup_duration_ms=0.0,
+            cleanup_warning=None,
             skip_reason=None,
             executed_sql=None,
         )
