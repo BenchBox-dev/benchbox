@@ -35741,6 +35741,13 @@
       "status": "open",
       "title": "Make test_unknown_phase_merges_with_power_cohort exercise an unknown phase"
     },
+    "corpus-leak-scan-test-order-dependence-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Find why the corpus leak-scan ownership test fails in some full medium-test runs"
+    },
     "corpus-ledger-event-path-dormant-squash-merges-20261117": {
       "claim": null,
       "needs": [],
