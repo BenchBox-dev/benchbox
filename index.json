@@ -77657,7 +77657,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Protect ignored data across worktree retirement paths under an explicit disposal policy"
     },
     "worktree-location-straggler-audit-20261215": {
