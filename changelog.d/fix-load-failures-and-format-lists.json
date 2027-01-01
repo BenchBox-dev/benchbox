@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A run now stops and names the table when a DataFrame Parquet conversion fails or a PostgreSQL-family table load fails, instead of reading the text file or recording zero rows."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFusion no longer lists Vortex, and Quanton now lists only Hudi and Delta, the table folders it can load, so other requested formats are refused before data is generated. CedarDB now accepts --table-format parquet. A CedarDB run without --table-format now picks files in the same order as PostgreSQL, so it may read different files than before when a dataset holds several formats. Polars SQL external mode now names the columns of delimited files."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Quanton now creates Delta tables by default instead of Iceberg tables, which no source could load, so --table-format delta works on its own."
+    }
+  ]
+}

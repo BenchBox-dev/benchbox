@@ -1,0 +1,12 @@
+services:
+  velox-connect:
+    user: root
+    configs:
+      - source: spark_defaults
+        target: /opt/spark/conf/spark-defaults.conf
+
+configs:
+  spark_defaults:
+    content: |
+      spark.sql.extensions io.delta.sql.DeltaSparkSessionExtension
+      spark.sql.catalog.spark_catalog org.apache.spark.sql.delta.catalog.DeltaCatalog

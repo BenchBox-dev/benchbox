@@ -16,7 +16,6 @@ from benchbox.validation.bundle import (
     BUNDLE_RUN_TIMESTAMP_KEY,
     MANDATORY_VENDOR_PLATFORMS,
     VENDOR_CONDITION_FIELDS,
-    VENDOR_CONDITIONS_MANDATORY_FROM,
     VENDOR_STATUS_EVIDENCE_BACKED,
     VENDOR_STATUS_PRE_POLICY,
     _manifest_with_bundle_identity,
@@ -113,7 +112,6 @@ def _row(
 def render_report(rows: list[dict[str, str]]) -> str:
     counts = Counter(row["status"] for row in rows)
     lines = [
-        f"cutoff: {VENDOR_CONDITIONS_MANDATORY_FROM}",
         f"manifests: {len(rows)}",
         *(f"{status}: {counts.get(status, 0)}" for status in STATUSES),
         "",

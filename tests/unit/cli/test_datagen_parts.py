@@ -412,6 +412,7 @@ def test_tpcdi_datagen_refuses_every_table_format(tmp_path: Path, table_format: 
     result = _route("datagen", tmp_path / "out", table_format, benchmark="tpcdi")
     assert result.exit_code == ExitCode.USAGE, result.output
     assert f"does not take --format {table_format}" in _flat(result)
+    assert "'benchbox run' with --table-format parquet or --compression zstd" in _flat(result)
     assert not (tmp_path / "out").exists()
 
 
