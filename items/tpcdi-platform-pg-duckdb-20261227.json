@@ -4,7 +4,7 @@
     "If supported: SF0.01 reader and failure tests and an SF3 run pass with 258/258 and a warehouse equal to DuckDB's, and the result records how much ran in DuckDB.",
     "If refused: the refusal message and the scope table give the reason."
   ],
-  "blocked_reason": "The owner has paused new TPC-DI engines; needs an owner decision to start.",
+  "context": "Reuse the PostgreSQL profile from the merged performance work (month blocks, separate audit statements). Record the share of statements DuckDB ran in each result. force_execution is the adapter default: keep it and fix or explain the failing statement; any setting only for TPC-DI needs the owner.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -40,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1dd7370d6fd9488687a5541daf5e77cb",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T23:58:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "11eee7e612a04a95b56f722dae3af0d3",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
