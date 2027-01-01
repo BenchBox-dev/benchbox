@@ -54425,10 +54425,15 @@
       "title": "Stop reporting different query plans as identical"
     },
     "plan-evidence-table-missing-live-checks-20261231": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T16:35:13Z",
+        "generation": "96332c0a24404fd8b5b1097e45696349",
+        "renewals": 0,
+        "worker": "planev"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Add the December 2026 live engine checks to the query plan evidence table"
     },
     "plan-fields-missing-for-unpublished-engines-20261224": {
