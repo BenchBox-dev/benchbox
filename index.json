@@ -44315,9 +44315,9 @@
     },
     "failed-inspection-is-not-reuse-20261226": {
       "claim": {
-        "expires_at": "2027-01-01T19:42:41Z",
-        "generation": "1c25caff1bcd4013a439982b2b2737ee",
-        "renewals": 0,
+        "expires_at": "2027-01-02T06:21:23Z",
+        "generation": "d612890617b6494d88b568ccc9b440b2",
+        "renewals": 1,
         "worker": "load-safety-20261229"
       },
       "needs": [
