@@ -5,7 +5,7 @@
     "One real hand-off on an existing PR after the merge keeps the reviewed body; the PR number is recorded here.",
     "Verify a normal update preserves the reviewed title and body and still runs review, receipt and head checks. Test races and new-PR mismatch refusal; retain the ordinary local publication path."
   ],
-  "context": "2026-12-24/25, seen again on #5323: both hand-offs that updated the open PR (heads 68fe7e56b5 and 81dfa850be) replaced its body with a session-written one. The author's body was restored by hand each time. That body held the list of make variables that still reach the shell, which the task required, so the loss mattered. Three PRs are now affected: #5105, #5129 and #5323. The owner question is still open.\n\n2026-12-31: PR #5672 open. Its own second hand-off kept the edited body; only the lines pr-open manages changed. The check after the merge is still to do.\n\n2027-01-01: PR #5672 was refreshed (e51b8930b5) and waits for CI and a new review. After it merges, one hand-off of an open pull request must still show that the title and body stay unchanged.",
+  "context": "2026-12-24/25, seen again on #5323: both hand-offs that updated the open PR (heads 68fe7e56b5 and 81dfa850be) replaced its body with a session-written one. The author's body was restored by hand each time. That body held the list of make variables that still reach the shell, which the task required, so the loss mattered. Three PRs are now affected: #5105, #5129 and #5323. The owner question is still open.\n\n2026-12-31: PR #5672 open. Its own second hand-off kept the edited body; only the lines pr-open manages changed. The check after the merge is still to do.\n\n2027-01-01: PR #5672 was refreshed (e51b8930b5) and waits for CI and a new review. After it merges, one hand-off of an open pull request must still show that the title and body stay unchanged.\n\n2027-01-01: PR #5672 merged (fc1e65dfdc). Left to do: compare the title and body of an open pull request before and after one hand-off that runs the merged code, then close.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -103,6 +103,14 @@
       "op": "update",
       "op_id": "80787ea89f5044c198c6249e907c9276",
       "session_id": "3269ec136b954c62b8ee25400fa357f4"
+    },
+    {
+      "actor": "infra-handoff-body-20261231",
+      "at": "2027-01-01T21:54:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "180c5bf38aa14f7ea4e2426e8b11d486",
+      "session_id": "e2376d9db0604524b6f5bff8c3ed7ddd"
     }
   ]
 }
