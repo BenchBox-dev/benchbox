@@ -25,6 +25,15 @@
       "session": "3958b56a028e434bbe5663984fbd808f",
       "source": "Owner choice dialog in the query-plan session, 2026-12-31 after the v0.6.1 release",
       "text": "Publish the DuckDB TPC-H and TPC-DS plans through the scheduled monthly seed run due 2027-01-01 07:00 UTC; start no extra seed run. The seed workflow has no engine filter, so that run also publishes other engines, including new DataFusion, Polars and Trino plans. Check its PR, including those plans, before it merges."
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T15:28:48Z",
+      "session": "3958b56a028e434bbe5663984fbd808f",
+      "source": "Owner answer in the choice dialog, query-plan session, 2027-01-01",
+      "text": "Asked whether to leave TPC-DI out of the publication, Joe answered: \"why wouldn't we publish the full set?!\" Publish the full monthly set in one PR, TPC-DI included. StarRocks TPC-DI stays out under the 2026-12-28 decision; #5680 (fcf50949dd) removed it from the seed list."
     }
   ],
   "description": "## Problem\nNo published plan uses fingerprint version 3. The 405 published DuckDB plans are version 2, so they cannot be compared with new captures. Many also carry the parser defects fixed in #5436: cross joins stored as Other, join conditions stored as JSON text.\n\n## Change\nPublish new DuckDB TPC-H and TPC-DS results with plans through the normal seed-corpus workflow, after v0.6.1 is released.\n\n## Decision gates\n- Start only when v0.6.1 is tagged and contains #5435, #5436, #5571 and #5594. The last two also change DuckDB fingerprints.\n- No other seed run or seed PR is open when dispatching.\n- If intake or review refuses the PR, stop and fix the cause. No stand-in without the owner.\n- Withdrawing old version 2 plans needs the owner to name the paths.\n\n## Verification rubric\n- Every new plan entry has fingerprint version 3 and no capture failure.\n- TPC-H: 22 queries per captured run, distinct fingerprints. TPC-DS: 99 queries, multi-part queries included.\n- Expected base tables appear in the scans. Two-input cross products are joins. No join condition is JSON text.\n- Live files match the committed files by sha256, and one plan per benchmark opens in the viewer.\n\n## Guardrails\n- Do not rewrite or re-fingerprint old plan files.\n- Do not publish raw EXPLAIN output.\n- Do not add DataFusion or Polars plan capture: its cost is unmeasured.\n- No cloud spend.",
@@ -99,6 +108,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ba2701c3c086478487d9ac3bedf7605a",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-01T15:28:48Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ee37e976d9584980a324d47f0d59633d",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
