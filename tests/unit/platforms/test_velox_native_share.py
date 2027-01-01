@@ -3,7 +3,9 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
+from http.client import RemoteDisconnected
 from itertools import count
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
@@ -104,6 +106,8 @@ def test_many_pages_are_folded_without_retaining_each_statement(settled):
     marked(ui, log, 1, "etl")
     ui.add(*(execution(n, "DeltaScanTransformer") for n in range(2, 403)))
     marked(ui, log, 403, "audit")
+    while log._tick():
+        pass
     assert not log._pending
     ui.add(execution(404, "Scan parquet default.trade"))
     marked(ui, log, 405, "end")
@@ -144,6 +148,8 @@ def test_history_dropped_by_spark_between_polls_does_not_hide_later_statements(s
     marked(ui, log, 1, "etl")
     ui.add(*(execution(n, "DeltaScanTransformer") for n in range(2, 901)))
     marked(ui, log, 901, "audit")
+    while log._tick():
+        pass
     for number in range(1, 700):
         del ui.executions[number]
     ui.add(*(execution(n, "Scan parquet default.trade") for n in range(902, 1300)))
@@ -208,13 +214,159 @@ def test_a_marker_does_not_spend_its_deadline_waiting_for_another_poll(settled, 
         def __exit__(self, *_):
             return None
 
-    log._lock = BusyLock()
+    log._collecting = BusyLock()
     try:
         log.confirm("mark-audit")
     finally:
         log.close()
 
     assert log.marks["audit"] == 2
+
+
+@pytest.mark.parametrize("scan", ["Scan csv ", "ArrowFileScan csv "])
+def test_a_delta_write_that_reads_csv_is_counted(scan):
+    counted = share.count_operators(
+        execution(
+            2,
+            "AppendDataExecV1",
+            "HashAggregate",
+            "FilterExecTransformer",
+            scan,
+            plan="Location: /t/_delta_log",
+        )
+    )
+
+    assert (counted.native, counted.other.total()) == (1, 3)
+
+
+def test_a_delta_log_replay_stays_out_of_the_share():
+    counted = share.count_operators(
+        execution(2, "HashAggregate", "Exchange", "Scan json ", "Scan parquet ", plan="Location: /t/_delta_log")
+    )
+
+    assert counted.share() is None
+
+
+def test_a_burst_at_a_phase_change_is_finished_over_capped_ticks(settled, monkeypatch):
+    ui, events = SparkUI(), []
+    clock = SimpleNamespace(now=0.0, read_seconds=0)
+    monkeypatch.setattr(share, "mono_time", lambda: clock.now)
+    monkeypatch.setattr(share, "_MAX_READS", 3, raising=False)
+
+    def fetch(path):
+        events.append("r" if "/sql/" in path else "l")
+        if "/sql/" in path:
+            clock.now += clock.read_seconds
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(*(execution(n, "DeltaScanTransformer") for n in range(2, 12)))
+    clock.read_seconds = share._COLLECT_SECONDS / 2
+    marked(ui, log, 12, "audit")
+    marked(ui, log, 13, "end")
+    events.clear()
+
+    etl, _ = log.phases()
+
+    assert etl.native_scans == 10
+    assert max(map(len, "".join(events).split("l"))) <= 3
+
+
+def test_the_shared_state_lock_is_free_while_the_spark_ui_is_read(settled):
+    ui, held = SparkUI(), []
+
+    def fetch(path):
+        held.append(log._lock.locked())
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=60)
+    marked(ui, log, 1, "etl")
+    log.close()
+
+    assert not any(held)
+
+
+def test_a_finished_marker_is_confirmed_without_another_poll(settled, monkeypatch):
+    ui, sleeps = SparkUI(), []
+    monkeypatch.setattr(share, "time", SimpleNamespace(sleep=sleeps.append))
+    log = share.ExecutionLog(ui, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(execution(2, "Filter"))
+
+    marked(ui, log, 3, "audit")
+    log.close()
+
+    assert (sleeps, ui.downloads) == ([], [1, 3])
+
+
+def test_a_poll_failure_after_a_slow_burst_still_fails_the_run(settled):
+    ui, failed = SparkUI(), Event()
+    broken = False
+
+    def fetch(path):
+        if broken:
+            failed.set()
+            raise ConnectionRefusedError("Spark UI is gone")
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=0.001)
+    marked(ui, log, 1, "etl")
+    broken = True
+    assert failed.wait(5)
+
+    with pytest.raises(ValueError, match="gone"):
+        log.phases()
+
+
+class FakeConnection:
+    def __init__(self, netloc, timeout):
+        self.opened = 0
+        self.requests = []
+        self.connected = False
+        self.drops = set()
+        self.status = 200
+
+    def request(self, method, path):
+        self.opened += not self.connected
+        self.connected = True
+        self.requests.append(path)
+
+    def getresponse(self):
+        if len(self.requests) in self.drops:
+            raise RemoteDisconnected("closed")
+        return SimpleNamespace(status=self.status, reason="nope", read=lambda: b"[1]")
+
+    def close(self):
+        self.connected = False
+
+
+def test_polling_reuses_one_connection_and_reconnects_once_after_a_drop(monkeypatch):
+    connections = []
+
+    def connect(*args, **kwargs):
+        connections.append(FakeConnection(*args, **kwargs))
+        return connections[-1]
+
+    monkeypatch.setattr(share, "HTTPConnection", connect)
+    fetch = share.http_fetch("http://localhost:4040")
+    (connection,) = connections
+
+    assert (fetch(""), fetch("/a")) == ([1], [1])
+    assert (connection.opened, connection.requests[-1]) == (1, "/api/v1/applications/a")
+
+    connection.drops = {3}
+    assert fetch("/b") == [1]
+    assert (connection.opened, len(connection.requests)) == (2, 4)
+
+    connection.drops = {5, 6}
+    with pytest.raises(RemoteDisconnected):
+        fetch("/c")
+    assert len(connection.requests) == 6
+
+    connection.status = 500
+    with pytest.raises(OSError, match="500"):
+        fetch("/d")
 
 
 def test_importing_the_hooks_does_not_load_pyspark():
