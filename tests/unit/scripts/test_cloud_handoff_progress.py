@@ -125,7 +125,7 @@ def test_success_disarms_stale_checkout_watchdog(monkeypatch):
         return len(waits) == 2
 
     monkeypatch.setattr(monitor.stopped, "wait", wait)
-    monkeypatch.setattr(handoff, "_poll_report", lambda *args: ("oid", "success: PR #421 opened"))
+    monkeypatch.setattr(handoff, "_poll_report", lambda *args: ("oid", state.message("success: PR #421 opened")))
     monitor.watch(None)
     assert waits[1] > 1700
     assert not monitor.expiry
