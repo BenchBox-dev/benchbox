@@ -42652,9 +42652,9 @@
     },
     "exact-money-engine-registry-and-fixed-quotient-decision-20261231": {
       "claim": {
-        "expires_at": "2027-01-02T01:19:19Z",
+        "expires_at": "2027-01-02T22:19:48Z",
         "generation": "a9267fcca10e49b0adb870c2a2f8c8e4",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "review-exact-money-20261231"
       },
       "needs": [],
