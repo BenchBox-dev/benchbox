@@ -23,6 +23,7 @@ import yaml
 
 from benchbox.core.results import platform_options as _platform_options
 from benchbox.core.results.corpus_rule import load_data
+from benchbox.core.results.message_secrets import redact_quoted_secrets
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import (
     BEARER_TOKEN_RE,
@@ -121,6 +122,7 @@ _MESSAGE_SECRET_ASSIGNMENT_RE = re.compile(
     r"\b([a-z0-9][a-z0-9_.-]*)=[^&\s,;)]*",
     flags=re.IGNORECASE,
 )
+_ERROR_NAME_RE = re.compile(r"[\w.]+")
 RAW_PLAN_WITHHELD_REASON = "raw_plan_withheld"
 
 _COMPACT_KEY_STRIP_RE = re.compile(r"[^a-z0-9]+")
@@ -515,6 +517,7 @@ class AnonymizationManager:
     ) -> dict[str, Any]:
         anonymized = self._anonymize_public_value(payload, ())
         if isinstance(anonymized, dict):
+            _redact_error_types(anonymized.get("errors"))
             if plan_primary is not None:
                 _redact_plan_errors(anonymized, plan_primary, payload)
             _redact_plan_errors(
@@ -845,6 +848,7 @@ class AnonymizationManager:
 
     def _sanitize_public_message(self, value: str) -> str:
         cleaned = BEARER_TOKEN_RE.sub(lambda match: f"{match.group(1)} {PUBLIC_REDACTED_VALUE}", value)
+        cleaned = redact_quoted_secrets(cleaned)
         cleaned = self.remove_pii(cleaned)
         cleaned = _MESSAGE_SECRET_ASSIGNMENT_RE.sub(
             lambda match: (
@@ -884,6 +888,16 @@ _APPLIED_RECEIPT_ENTRY_DROP_KEYS = (
 )
 _APPLIED_RECEIPT_OBSERVED_DROP_KEYS = ("table", "name", "columns", "evidence")
 _APPLIED_DRIFT_DROP_KEYS = ("errors", "warnings", "configuration_mismatches", "missing_tables", "extra_tables")
+
+
+def _redact_error_types(errors: Any) -> None:
+    for entry in errors if isinstance(errors, list) else ():
+        if not isinstance(entry, dict) or not isinstance(entry.get("type"), str):
+            continue
+        message = entry.get("message")
+        cleaned = message if isinstance(message, str) else ""
+        if not _ERROR_NAME_RE.fullmatch(entry["type"]) and not cleaned.startswith(entry["type"]):
+            entry["type"] = cleaned.split(":")[0] or "UnknownError"
 
 
 def _redact_applied_intents(payload: Any, key: str) -> None:
