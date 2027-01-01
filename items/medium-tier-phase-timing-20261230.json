@@ -3,6 +3,10 @@
     "Each medium shard uploads phase and collection data",
     "The measured split replaces the modelled shares in the proposal"
   ],
+  "acceptance_met": [
+    "Each medium shard uploads phase and collection data",
+    "The measured split replaces the modelled shares in the proposal"
+  ],
   "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch perf/medium-tier-phase-timing at bccf186f7f, not pushed. Checked locally with both pytest plugins on eight medium tests, without parallel workers; the first CI run is the real proof. Land after #5630. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. Waits for #5630. Records only when the full medium tier runs in ci.yml; trunk.yml and selected-test runs record nothing. PR not open yet. Branch head 18bd5a4e99.\n\n2027-01-01: no longer waits for #5630. Rebased and reviewed; opens after 08:00 UTC because CI is saturated.",
   "description": "Reuse the recorder in scripts/fast_tier_calibration.py for the medium shards in ci.yml. Change nothing else about how the shards run.",
   "sessions": [
@@ -45,6 +49,14 @@
       "generation": "7b4f4c0b01c144e59f58ba8af77d5633",
       "op": "take",
       "op_id": "07568e15dc86417e904558040d2a1736",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T06:25:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "289de75a3b3f49b5962262d62438f049",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
