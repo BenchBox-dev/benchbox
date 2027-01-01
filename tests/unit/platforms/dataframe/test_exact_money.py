@@ -843,3 +843,35 @@ def test_a_column_replaced_in_place_is_typed_again() -> None:
     assert frame.select(percentile).native.dtypes == [pl.Decimal(38, 4)]
     native.replace_column(0, pl.Series("v", [1.0]))
     assert frame.select(percentile).native.dtypes == [pl.Float64]
+
+
+def _connect_reference(**members: Any) -> Any:
+    reference = type("ColumnReference", (), {"name": lambda self: "amount"})()
+    for name, value in members.items():
+        setattr(reference, name, value)
+    return type("Column", (), {"_expr": reference})()
+
+
+@pytest.mark.parametrize(
+    ("members", "name"),
+    [
+        ({"_plan_id": None, "_is_metadata_column": False}, "amount"),
+        ({"_plan_id": 7, "_is_metadata_column": False}, None),
+        ({"_plan_id": None, "_is_metadata_column": True}, None),
+        ({"_plan_id": None}, None),
+        ({}, None),
+    ],
+)
+def test_a_connect_reference_is_bare_only_when_every_detail_says_so(members: dict[str, Any], name: str | None) -> None:
+    from benchbox.platforms.dataframe.unified_frame import _bare_pyspark_column_name
+
+    assert _bare_pyspark_column_name(_connect_reference(**members)) == name
+
+
+def test_a_classic_column_with_unfamiliar_internals_is_left_to_the_engine() -> None:
+    pytest.importorskip("py4j")
+    from benchbox.platforms.dataframe.unified_frame import _bare_pyspark_column_name
+
+    classic = type("Column", (), {"__module__": "pyspark.sql.classic.column", "_jc": object()})()
+
+    assert _bare_pyspark_column_name(classic) is None

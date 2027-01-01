@@ -271,12 +271,27 @@ def _bare_column_name(expr: Any) -> str | None:
 def _bare_pyspark_column_name(column: Any) -> str | None:
     reference = getattr(column, "_expr", None)
     if type(reference).__name__ == "ColumnReference":
-        name = reference.name()
-        qualified = reference._plan_id is not None or reference._is_metadata_column or "." in name or "`" in name
-        return None if qualified else name
+        try:
+            return _bare_connect_name(reference)
+        except AttributeError:
+            return None
     if not _is_pyspark_column(column) or "classic" not in type(column).__module__:
         return None
-    node = column._jc.node()
+    from py4j.protocol import Py4JError
+
+    try:
+        return _bare_classic_name(column._jc.node())
+    except (AttributeError, Py4JError):
+        return None
+
+
+def _bare_connect_name(reference: Any) -> str | None:
+    name = reference.name()
+    qualified = reference._plan_id is not None or reference._is_metadata_column or "." in name or "`" in name
+    return None if qualified else name
+
+
+def _bare_classic_name(node: Any) -> str | None:
     if node.getClass().getSimpleName() != "UnresolvedAttribute":
         return None
     parts = node.nameParts()
