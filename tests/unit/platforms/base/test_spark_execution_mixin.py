@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
+from benchbox.platforms.base.connection_lifecycle import ConnectionLifecycleMixin
 from benchbox.platforms.base.spark_execution_mixin import SparkDataLoadMixin, SparkQueryExecutionMixin
 
 pytestmark = [
@@ -12,7 +13,13 @@ pytestmark = [
 ]
 
 
-class _DummySparkAdapter(SparkDataLoadMixin):
+class _DummySparkAdapter(SparkDataLoadMixin, ConnectionLifecycleMixin):
+    is_dry_run = False
+    force_recreate = False
+
+    def _get_existing_tables(self, connection) -> list[str]:
+        return []
+
     def __init__(self) -> None:
         self.logger = MagicMock()
         self.platform_name = "spark"

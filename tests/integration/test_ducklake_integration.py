@@ -91,8 +91,12 @@ def test_ducklake_engine_loads_table_folder_into_the_lake(tmp_path: Path, format
                 source.register("rows", rows)
                 source.execute("CREATE TABLE src.main.orders AS SELECT * FROM rows")
 
-        connection.execute("CREATE TABLE orders(o_orderkey BIGINT, o_comment VARCHAR)")
-        stats, _, _ = adapter.load_data(SimpleNamespace(tables={"orders": [table_dir]}), connection, source_root)
+        benchmark = SimpleNamespace(
+            tables={"orders": [table_dir]},
+            get_create_tables_sql=lambda **_: "CREATE TABLE orders(o_orderkey BIGINT, o_comment VARCHAR)",
+        )
+        adapter.create_schema(benchmark, connection)
+        stats, _, _ = adapter.load_data(benchmark, connection, source_root)
         assert stats == {"orders": 2}
         assert connection.execute("SELECT * FROM lake.main.orders ORDER BY 1").fetchall() == [(1, ""), (2, "kept")]
     finally:

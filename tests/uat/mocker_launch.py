@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import argparse
+import math
 import os
 import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -27,6 +30,7 @@ COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
 _VAR_RE = re.compile(r"\$\{(?P<var>[A-Za-z_][A-Za-z0-9_]*)(?:(?P<op>:?-)(?P<default>[^}]*))?\}")
 _ESCAPED_DOLLAR = "\x00"
 _HEALTH_POLL_INTERVAL_S = 5.0
+_HEALTH_PROBE_TIMEOUT_S = 60
 
 
 @dataclass(frozen=True)
@@ -423,7 +427,7 @@ def _failure(result: docker_assets.DockerCommandResult, label: str) -> docker_as
 def _first_unhealthy(
     healthchecks: Mapping[str, tuple[tuple[str, ...], float]],
     project_name: str,
-    call: Callable[[list[str]], docker_assets.DockerCommandResult],
+    call: Callable[[list[str], int], docker_assets.DockerCommandResult],
     *,
     timeout_s: int,
     deadline: float,
@@ -434,27 +438,32 @@ def _first_unhealthy(
         if not healthcheck:
             continue
         command = exec_command(project_name, service, healthcheck)
-        while not (last := call(command)).succeeded:
-            if monotonic() >= deadline:
-                return docker_assets.DockerCommandResult(
-                    argv=tuple(command),
-                    returncode=1,
-                    stdout="",
-                    stderr=f"service {service} did not become healthy within {timeout_s}s: {last.detail}",
-                )
-            sleep(interval_s)
+        detail = "no time was left to run its healthcheck"
+        while (remaining_s := deadline - monotonic()) > 0:
+            probe = call(command, min(_HEALTH_PROBE_TIMEOUT_S, math.ceil(remaining_s)))
+            if probe.succeeded:
+                break
+            detail = probe.detail
+            sleep(min(interval_s, max(0.0, deadline - monotonic())))
+        else:
+            return docker_assets.DockerCommandResult(
+                argv=tuple(command),
+                returncode=1,
+                stdout="",
+                stderr=f"service {service} did not become healthy within {timeout_s}s: {detail}",
+            )
     return None
 
 
 def _compose_healthchecks(
-    spec: docker_assets.DockerPlatformSpec, env: Mapping[str, str] | None
+    compose_files: Sequence[Path], services: Sequence[str], env: Mapping[str, str] | None
 ) -> dict[str, tuple[tuple[str, ...], float]]:
     environment = {**os.environ, **(env or {})}
     healthchecks = {}
-    for compose_file in spec.compose_files:
+    for compose_file in compose_files:
         document = yaml.safe_load(Path(compose_file).read_text(encoding="utf-8"))
         for name, service in document["services"].items():
-            if (not spec.services or name in spec.services) and "healthcheck" in service:
+            if (not services or name in services) and "healthcheck" in service:
                 healthchecks[name] = _healthcheck(service["healthcheck"], environment)
     return healthchecks
 
@@ -472,7 +481,7 @@ def start_compose_stack(
 ) -> docker_assets.DockerCommandResult:
     run_env = dict(env) if env else None
 
-    def call(argv: list[str], step_timeout_s: int = 60) -> docker_assets.DockerCommandResult:
+    def call(argv: list[str], step_timeout_s: int) -> docker_assets.DockerCommandResult:
         return runner(argv, dry_run=dry_run, timeout_s=step_timeout_s, cwd=docker_assets.REPO_ROOT, env=run_env)
 
     deadline = monotonic() + timeout_s
@@ -480,7 +489,7 @@ def start_compose_stack(
     if not started.succeeded or dry_run or docker_assets.resolve_container_cli() != MOCKER_CLI:
         return started
     unhealthy = _first_unhealthy(
-        _compose_healthchecks(spec, env),
+        _compose_healthchecks(spec.compose_files, spec.services, env),
         project_name,
         call,
         timeout_s=timeout_s,
@@ -489,6 +498,29 @@ def start_compose_stack(
         monotonic=monotonic,
     )
     return unhealthy or started
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Wait until a mocker compose project passes its healthchecks")
+    parser.add_argument("project")
+    parser.add_argument("compose_file", type=Path)
+    parser.add_argument("--timeout-s", type=int, default=300)
+    args = parser.parse_args(argv)
+    unhealthy = _first_unhealthy(
+        _compose_healthchecks((args.compose_file,), (), None),
+        args.project,
+        lambda command, limit_s: docker_assets.run_docker_command(
+            command, timeout_s=limit_s, cwd=docker_assets.REPO_ROOT
+        ),
+        timeout_s=args.timeout_s,
+        deadline=time.monotonic() + args.timeout_s,
+        sleep=time.sleep,
+        monotonic=time.monotonic,
+    )
+    if unhealthy is not None:
+        print(unhealthy.detail, file=sys.stderr)
+        return 1
+    return 0
 
 
 def launch_stack(
@@ -532,7 +564,7 @@ def launch_stack(
         unhealthy = _first_unhealthy(
             {service.service: (service.healthcheck, service.health_interval_s) for service in services},
             project_name,
-            lambda argv: call(argv, step_timeout=60),
+            lambda argv, limit_s: call(argv, step_timeout=limit_s),
             timeout_s=timeout_s,
             deadline=monotonic() + timeout_s,
             sleep=sleep,
@@ -586,3 +618,7 @@ def teardown_stack(
         stderr="",
         dry_run=dry_run,
     )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

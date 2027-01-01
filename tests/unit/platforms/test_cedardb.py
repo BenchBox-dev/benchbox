@@ -2,10 +2,14 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import sys
+from contextlib import nullcontext
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 
+import benchbox.platforms.cedardb as cedardb_module
 import benchbox.platforms.postgresql as postgresql_module
 from benchbox.platforms.cedardb import CedarDBAdapter, parse_cedardb_version
 from benchbox.platforms.postgresql import POSTGRES_DIALECT
@@ -343,6 +347,62 @@ class TestCedarDBBaselineSessionLedger:
 
             assert all("random_page_cost" not in entry.statement for entry in ledger.statements)
             assert all(entry.status == "executed" for entry in ledger.statements)
+
+
+class _BusyServer:
+    def __init__(self, error: str, refusals: float) -> None:
+        self.error = error
+        self.refusals = refusals
+        self.drops: list[str] = []
+        self.autocommit = False
+
+    def connect(self, **_params):
+        return self
+
+    def cursor(self):
+        return self
+
+    def close(self) -> None:
+        return None
+
+    def execute(self, sql, _params=None) -> None:
+        if sql.startswith("DROP DATABASE"):
+            self.drops.append(sql)
+            if len(self.drops) <= self.refusals:
+                raise RuntimeError(self.error)
+
+    def fetchone(self):
+        return (1,)
+
+    def fetchall(self):
+        return []
+
+
+IN_USE = "Cannot drop database because connections rely on it"
+
+
+@pytest.mark.parametrize(
+    ("error", "refusals", "attempts", "waited"),
+    [(IN_USE, 2, 3, 0.5), (IN_USE, float("inf"), 41, 10.0), ("permission denied", float("inf"), 1, 0.0)],
+    ids=["connection-closing", "database-in-use", "other-error"],
+)
+def test_a_drop_waits_for_a_closing_connection_and_never_ends_one(
+    cedardb_stubs, monkeypatch, error, refusals, attempts, waited
+):
+    server = _BusyServer(error, refusals)
+    clock = [0.0]
+    monkeypatch.setitem(sys.modules, "psycopg", server)
+    monkeypatch.setattr(cedardb_module, "mono_time", lambda: clock[0])
+    monkeypatch.setattr(cedardb_module, "elapsed_seconds", lambda started: clock[0] - started)
+    monkeypatch.setattr(
+        cedardb_module, "time", SimpleNamespace(sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    )
+
+    with pytest.raises(RuntimeError, match=error) if refusals == float("inf") else nullcontext():
+        CedarDBAdapter(database="benchbox_tpch_sf1").drop_database()
+
+    assert server.drops == ['DROP DATABASE IF EXISTS "benchbox_tpch_sf1"'] * attempts
+    assert clock[0] == waited
 
 
 def _tpcds_adapter() -> CedarDBAdapter:

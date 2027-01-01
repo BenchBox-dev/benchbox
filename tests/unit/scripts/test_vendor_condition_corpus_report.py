@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 import pytest
 
+import benchbox.validation.bundle as bundle_validation
 from scripts.vendor_condition_corpus_report import classify_corpus, main, render_report
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -23,20 +25,32 @@ def _write(directory: Path, stem: str, platform: str, run_timestamp: str, manife
     (directory / f"{stem}.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
+@pytest.fixture
+def published_old_bq(tmp_path, monkeypatch):
+    _write(tmp_path, "old_bq", "BigQuery", "2026-09-19T21:11:34")
+    digest = hashlib.sha256((tmp_path / "old_bq.json").read_bytes()).hexdigest()
+    monkeypatch.setattr(bundle_validation, "PUBLISHED_BEFORE_VENDOR_RULES", frozenset({digest}))
+
+
 def _statuses(rows: list[dict[str, str]]) -> dict[str, str]:
     return {row["bundle"]: row["status"] for row in rows}
 
 
+@pytest.mark.usefixtures("published_old_bq")
 def test_classifies_pre_policy_evidence_backed_and_none(tmp_path):
-    _write(tmp_path, "old_bq", "BigQuery", "2026-09-19T21:11:34")
     _write(
         tmp_path,
         "old_sf",
         "Snowflake",
         "2026-09-19T21:11:34",
-        {"plan_tier": "paid", "self_run": True, "vendor_notice": {"sent_on": "2026-09-01", "reference": "t"}},
+        {
+            "plan_tier": "paid",
+            "self_run": True,
+            "released_build": True,
+            "vendor_notice": {"sent_on": "2026-09-01", "reference": "t"},
+        },
     )
-    _write(tmp_path, "new_db", "Databricks", "2026-11-18T00:00:00")
+    _write(tmp_path, "new_db", "Databricks", "2026-09-19T21:11:34")
     _write(tmp_path, "duck", "DuckDB", "2026-09-19T21:11:34")
 
     statuses = _statuses(classify_corpus(tmp_path, frozenset()))
@@ -90,9 +104,8 @@ def test_fields_present_but_failing_validation_is_none(tmp_path):
     assert statuses == {"free_sf.json": "none"}
 
 
+@pytest.mark.usefixtures("published_old_bq")
 def test_report_counts_and_exit_code(tmp_path, capsys):
-    _write(tmp_path, "old_bq", "BigQuery", "2026-09-19T21:11:34")
-
     assert main(["--bundles-dir", str(tmp_path)]) == 0
     output = capsys.readouterr().out
     assert "manifests: 1" in output
@@ -103,9 +116,8 @@ def test_report_counts_and_exit_code(tmp_path, capsys):
     assert main(["--bundles-dir", str(tmp_path)]) == 1
 
 
+@pytest.mark.usefixtures("published_old_bq")
 def test_render_report_lists_every_row(tmp_path):
-    _write(tmp_path, "old_bq", "BigQuery", "2026-09-19T21:11:34")
-
     report = render_report(classify_corpus(tmp_path, frozenset()))
 
     assert "| BigQuery | 2026-09-19 | - | none | pre_policy | old_bq.json |" in report

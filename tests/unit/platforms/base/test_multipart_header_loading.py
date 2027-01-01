@@ -84,6 +84,7 @@ def test_sqlite_loads_exact_rows_without_header_as_data(tmp_path: Path, parts: i
     observed: dict[str, list[Path]] = {}
     adapter._load_input_observer = lambda table, paths: observed.setdefault(table, []).extend(paths)
     connection = adapter.create_connection()
+    adapter.write_database_marker(connection)
     connection.execute(_DDL)
 
     stats, _, _ = adapter.load_data(_benchmark(tmp_path), connection, tmp_path)
@@ -100,6 +101,7 @@ def test_duckdb_loads_exact_rows_without_header_as_data(tmp_path: Path, parts: i
     write_native_parts(tmp_path, parts)
     adapter = DuckDBAdapter(database_path=":memory:")
     connection = adapter.create_connection()
+    adapter.write_database_marker(connection)
     connection.execute(_DDL)
 
     stats, _, _ = adapter.load_data(_benchmark(tmp_path), connection, tmp_path)
@@ -235,6 +237,7 @@ def test_legacy_shards_each_carrying_a_header_still_skip_every_header(tmp_path: 
 
     adapter = SQLiteAdapter(database_path=":memory:")
     connection = adapter.create_connection()
+    adapter.write_database_marker(connection)
     connection.execute(_DDL)
     stats, _, _ = adapter.load_data(_benchmark(tmp_path), connection, tmp_path)
     assert stats == {"items": TOTAL_ROWS}

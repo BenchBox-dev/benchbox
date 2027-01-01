@@ -24,6 +24,12 @@ def _literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def open_connection() -> Any:
+    import duckdb
+
+    return duckdb.connect()
+
+
 class DuckDBExportSession:
     def __init__(self, warehouse: DeltaWarehouse, environment: Mapping[str, str | int] | None = None) -> None:
         profile = profile_for(AUDIT_ENGINE_PROFILE)
@@ -34,9 +40,7 @@ class DuckDBExportSession:
         os.environ.update(self._environment)
         self.connection = None
         try:
-            import duckdb
-
-            self.connection = duckdb.connect()
+            self.connection = open_connection()
             for statement in DELTA_EXTENSION_STATEMENTS:
                 self.connection.execute(statement)
             schema = TPCDISchemaManager()

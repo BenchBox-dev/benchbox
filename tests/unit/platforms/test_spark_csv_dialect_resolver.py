@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from benchbox.platforms.base.connection_lifecycle import ConnectionLifecycleMixin
 from benchbox.platforms.base.data_loading import DataSource
 from benchbox.platforms.base.spark_execution_mixin import SparkDataLoadMixin
 
@@ -47,7 +48,13 @@ class _FakeSpark:
         self.read = _FakeReader()
 
 
-class _Adapter(SparkDataLoadMixin):
+class _Adapter(SparkDataLoadMixin, ConnectionLifecycleMixin):
+    is_dry_run = False
+    force_recreate = False
+
+    def _get_existing_tables(self, connection) -> list[str]:
+        return []
+
     platform_name = "spark"
     table_mode = "native"
     platform_config = None

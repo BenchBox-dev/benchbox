@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Native Delta Lake and Iceberg runs that sort, cluster or partition only some tables now write the other tables directly too. They no longer write delimited files first and leave them behind. Datasets written the old way are reused unchanged. On Delta Lake, tables with a time-of-day column, such as CoffeeShop order_lines, are still converted from delimited files."
+    }
+  ]
+}
