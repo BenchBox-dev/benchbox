@@ -1066,23 +1066,17 @@ def test_idle_mode_holds_a_controller_hidden_by_a_damaged_record(
     assert wt.is_dir()
 
 
-def test_process_scan_skips_hidden_processes_but_not_other_errors(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_process_scan_skips_hidden_processes_but_not_other_errors(tmp_path: Path) -> None:
     for name in ("self", "123", "456"):
         (tmp_path / name).mkdir()
     (tmp_path / "456" / "cwd").symlink_to(tmp_path)
-    read_link = os.readlink
-    error: OSError = PermissionError("hidden")
+    hidden = tmp_path / "123"
+    hidden.chmod(0)
+    try:
+        assert reap._process_folders(tmp_path) == [tmp_path]
+    finally:
+        hidden.chmod(0o700)
 
-    def readlink(path: Path) -> str:
-        if path.parent.name == "123":
-            raise error
-        return read_link(path)
-
-    monkeypatch.setattr(reap.os, "readlink", readlink)
-    assert reap._process_folders(tmp_path) == [tmp_path]
-
-    error = OSError("broken")
-    with pytest.raises(OSError, match="broken"):
+    (hidden / "cwd").write_text("not a link", encoding="utf-8")
+    with pytest.raises(OSError):
         reap._process_folders(tmp_path)
