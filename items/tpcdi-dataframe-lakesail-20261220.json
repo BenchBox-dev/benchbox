@@ -7,7 +7,14 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
-  "context": "State 2026-12-23: no full run recorded. Follows PySpark because it inherits that adapter.\n\nDecision 1 on tpcdi-review-c-simplify-20261226: tpcdi-admit-lakesail-df-20261228 owns merged admission evidence for #5411. This item still requires all original checks and final publication after D. Admitted: #5411 merged as 2434a84642, and that item is done. SF3 passed again on the 0.6.1 code (run 52676047120) and SF5 passed (52677760819). Only the final publication after Group D remains.\n\nNeed on tpcdi-review-d-performance-20261226 added: decision 5 on tpcdi-q-workstream-closeout-20261216 publishes the next results once, after Group D merges.",
+  "acceptance_met": [
+    "The merged PR admits only this engine's DataFrame mode, on the shared family transforms with no per-engine transform code, with completed hosted review and required CI.",
+    "The engine did the work: a run passes with its SQL entry points set to raise, and no other engine is used as a fallback.",
+    "Hosted SF0.01 cell on the merged head equals DuckDB: 0 unaccepted differences, comparison exit status 0.",
+    "Hosted SF3 evidence on the merged head: the unmodified audit over the exported Delta tables is 258 of 258, all 20 tables equal DuckDB, and the reader tests pass.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed."
+  ],
+  "context": "State 2026-12-23: no full run recorded. Follows PySpark because it inherits that adapter.\n\nDecision 1 on tpcdi-review-c-simplify-20261226: tpcdi-admit-lakesail-df-20261228 owns merged admission evidence for #5411. This item still requires all original checks and final publication after D. Admitted: #5411 merged as 2434a84642, and that item is done. SF3 passed again on the 0.6.1 code (run 52676047120) and SF5 passed (52677760819). Only the final publication after Group D remains.\n\nNeed on tpcdi-review-d-performance-20261226 added: decision 5 on tpcdi-q-workstream-closeout-20261216 publishes the next results once, after Group D merges.\n2027-01-01: SF3 on merged code 53051965094 and 53067195968, 258/258, identical; SF5 52677760819 job 163024859800, 258/258, 0 unaccepted. The January run skips it: its ETL digest is not accepted. Publish it with a tpcdi-only seed run after the digest is accepted.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -99,6 +106,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "227537bdb1a1485f83c34f687510c64a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T16:51:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "41fc54e353dd4a5e9a73800b2eec5930",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]

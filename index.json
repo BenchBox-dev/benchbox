@@ -70919,8 +70919,7 @@
       "claim": null,
       "needs": [
         "tpcdi-dataframe-pyspark-20261220",
-        "tpcdi-admit-lakesail-df-20261228",
-        "tpcdi-review-d-performance-20261226"
+        "tpcdi-admit-lakesail-df-20261228"
       ],
       "priority": "medium",
       "status": "open",
