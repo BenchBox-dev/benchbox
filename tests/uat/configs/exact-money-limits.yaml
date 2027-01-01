@@ -1,0 +1,49 @@
+name: "exact-money-limits"
+description: "Temporary: pandas SF 1 under the acceptance limits"
+
+phases:
+  - preflight
+  - execute
+  - validate
+  - package
+  - report
+
+platforms:
+  include: ["pandas-df"]
+
+benchmarks:
+  include: ["SELECTED_BENCHMARK"]
+
+compatibility:
+  release_gate_runtime_envelopes: true
+
+scales:
+  rungs: [1.0]
+
+execute:
+  per_cell_timeout_s: 1200
+  per_cell_memory_limit_gib: 13
+  early_stop_after_s: 86400
+  early_stop_on_failure: false
+  phases_arg: "load,power"
+  skip_unreachable: true
+  parallel_platforms: false
+  infrastructure_retry_job_budget_s: 19800
+
+preflight:
+  free_space_min_gib: 5
+
+cleanup:
+  preserve_datagen: true
+  prune_databases: true
+  docker_manage_platforms: false
+
+validate:
+  validator_clean_rate_floor: 1.0
+
+package:
+  submit_terminal_state: "local-stage"
+
+report:
+  matrix_summary_tsv: "matrix_summary.tsv"
+  cross_scale_coverage_min_pairs: 0
