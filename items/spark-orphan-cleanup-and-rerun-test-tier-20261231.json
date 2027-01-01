@@ -52,6 +52,15 @@
       "op": "update",
       "op_id": "bf3e520950a14ae784a41a79871b26b7",
       "session_id": "2ba9e5592c1b4b02aa220225c0492c3f"
+    },
+    {
+      "actor": "review-spark-orphan-20261231",
+      "at": "2027-01-01T22:20:50Z",
+      "client": "omp-coding-agent",
+      "generation": "f97360f9f2be4e7c8c765971d67ce146",
+      "op": "renew",
+      "op_id": "03fbd55510c94f37843236332f580567",
+      "session_id": "52c08c5021d64b3698950bd75b9c7b88"
     }
   ]
 }
