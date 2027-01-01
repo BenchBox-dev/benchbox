@@ -753,7 +753,7 @@ def _unexpected_skips(
     elif workflow == "trunk-uat":
         if _idle_plan(needs) or results.get("plan") in {"failure", "cancelled"}:
             return set()
-        if results.get("admit") in {"failure", "cancelled"}:
+        if {results.get("admit"), results.get("images")} & {"failure", "cancelled"}:
             return skipped & {"record"}
     return skipped
 

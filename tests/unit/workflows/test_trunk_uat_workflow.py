@@ -155,9 +155,9 @@ def test_a_skipped_or_deferred_run_stops_after_the_plan_job():
 def test_the_record_job_runs_after_cancellation_and_reports_every_upstream_result():
     record = _jobs()["record"]
     assert record["if"].startswith("${{ always()")
-    assert set(record["needs"]) == {"plan", "admit", *STAGES, "gate"}
+    assert set(record["needs"]) == {"plan", "admit", "images", *STAGES, "gate"}
     command = _step(record, "Record the run and append per-cell history")["run"]
-    for name in ("admit", *STAGES, "gate"):
+    for name in ("admit", "images", *STAGES, "gate"):
         assert f'--job-result "{name}=$' in command
     assert _step(record, "Record the run and append per-cell history")["if"] == "always()"
 

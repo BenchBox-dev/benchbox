@@ -523,7 +523,7 @@ jobs:
 
   record:
     name: trunk UAT record
-    needs: [plan, admit, uat-stage1, uat-stage2, uat-stage3, gate]
+    needs: [plan, admit, images, uat-stage1, uat-stage2, uat-stage3, gate]
     if: ${{ always() && needs.plan.outputs.action == 'run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -562,6 +562,7 @@ jobs:
           SOURCE_SHA: ${{ needs.plan.outputs.source_sha }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           ADMIT_RESULT: ${{ needs.admit.result }}
+          IMAGES_RESULT: ${{ needs.images.result }}
           STAGE1_RESULT: ${{ needs.uat-stage1.result }}
           STAGE2_RESULT: ${{ needs.uat-stage2.result }}
           STAGE3_RESULT: ${{ needs.uat-stage3.result }}
@@ -577,6 +578,7 @@ jobs:
             --attempt "$RUN_ATTEMPT" \
             --event "$GITHUB_EVENT_NAME" \
             --job-result "admit=$ADMIT_RESULT" \
+            --job-result "images=$IMAGES_RESULT" \
             --job-result "uat-stage1=$STAGE1_RESULT" \
             --job-result "uat-stage2=$STAGE2_RESULT" \
             --job-result "uat-stage3=$STAGE3_RESULT" \
