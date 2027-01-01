@@ -3,6 +3,7 @@
     "Gap 2: after a force-push to origin/release/<major>.<minor>.x, a detached worktree integrated into the new line tip is removable without a manual git fetch --prune, and one integrated only into the old tip stays held.",
     "Isolated non-fast-forward fixture proves stale-only integration and failed fetch are held, the new release tip is usable, unrelated refs stay untouched, and ordinary fast-forward and default branch cases still work. Run the focused lifecycle tests before publication."
   ],
+  "context": "Same source and fixture as the active safety change. Start after the safety PR merges; do not broaden squash or aborted-batch teardown proof.",
   "description": "Isolate gap 2 of worktree-and-primary-clone-guard-residual-gaps-20261118. Use the existing refresh_target_ref path in scripts/worktree_finish.py. Only allow forced fetch updates of remote-tracking release refs, never local branches or pushes. Do not change eligibility policy. Coordinate with removal safety on the same source; work from the merged baseline.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "op": "create",
       "op_id": "12ad142ee4a84366a29d63c240c01d88",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T01:32:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5eb84dc569d246b98315616f9aff547b",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
 }
