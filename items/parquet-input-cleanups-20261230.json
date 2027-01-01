@@ -5,6 +5,12 @@
     "TPC-DI has one SQL-to-Arrow map, and its results do not change.",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "acceptance_met": [
+    "The NYC Taxi downloader writes Parquet when Parquet is requested, with the same rows and values as the CSV path (test).",
+    "The ADR names the DuckDB writer used by Data Vault and its layout.",
+    "TPC-DI has one SQL-to-Arrow map, and its results do not change.",
+    "Merged with required CI, hosted review and a changelog fragment."
+  ],
   "context": "2026-12-30: implemented and reviewed on fix/parquet-input-cleanups at d97899c2fd, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.",
   "decisions": [
     {
@@ -71,6 +77,14 @@
       "generation": "b86f459a5b64476bbb9aecf18a213f1f",
       "op": "take",
       "op_id": "467ae5dd6e014b2c872e014fbd9e6bad",
+      "session_id": "c394785f9be44f05899f25cefdbeabc2"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-01T03:37:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2cd2258eaaca485ca72cd77ee53d5b7f",
       "session_id": "c394785f9be44f05899f25cefdbeabc2"
     }
   ]
