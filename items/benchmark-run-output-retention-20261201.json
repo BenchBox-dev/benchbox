@@ -8,8 +8,8 @@
     "Measure real private datagen/databases copies at the existing run-root depths and temp roots against 2026-11-22. Exclude shared roots, report before/after and active ownership, deduplication and reproducible method. Only pass if new copies total under 5 GiB and are all active. Otherwise ask report-only vs separate approved sweep. No implicit deletion.",
     "Classify DirectoryManager.clean_old_files as unused for a tested removal or separately approved explicit command; no implicit benchmark hook. Protect named evidence, including active work, and independently restore a retained sample before disposal."
   ],
-  "blocked_reason": "Owner must select the evidence to retain and the retention policy from a private candidate inventory. No deletion approval.",
-  "context": "Filed 2026-12-01. Related: low-disk-guard-local-snapshots-20261122 (space held by Time Machine snapshots), host-disk-exhaustion-enospc-20261006 (done), PR #4451 (added [RUN-DATA-001]).\n\nWording clarification for the decision gates: 'published results' means any run output that a published result bundle or the published-results branch was built from or links to; check the bundle manifests before treating a directory as disposable.\n\n2026-12-31: The review found generated data mixed with evidence outside Git. Separate regenerable inputs and databases from logs, oracles, recovery artifacts, manifests, qualification and published results. A backup exclusion or an age is not a disposal rule. No volume move is part of this task.\n\nCarries run-data-rule-effect-measurement-20261122 and its original measurement rubric. Do not infer clearance from storage size alone. Keep the active release comparison entirely out of the survey.",
+  "blocked_reason": "The owner must choose the durable benchmark evidence set and disposal boundary before any retention changes.",
+  "context": "Filed 2026-12-01. Related: low-disk-guard-local-snapshots-20261122 (space held by Time Machine snapshots), host-disk-exhaustion-enospc-20261006 (done), PR #4451 (added [RUN-DATA-001]).\n\nWording clarification for the decision gates: 'published results' means any run output that a published result bundle or the published-results branch was built from or links to; check the bundle manifests before treating a directory as disposable.\n\n2026-12-31: The review found generated data mixed with evidence outside Git. Separate regenerable inputs and databases from logs, oracles, recovery artifacts, manifests, qualification and published results. A backup exclusion or an age is not a disposal rule. No volume move is part of this task.\n\nCarries run-data-rule-effect-measurement-20261122 and its original measurement rubric. Do not infer clearance from storage size alone. Keep the active release comparison entirely out of the survey.\n\nA metadata-only survey found 340 top-level entries including recent and shared output, patches and possible unique archives. Retain everything pending a decision. No upload or deletion authority. Open question: Protect unpublished results, submissions, cited measurements, certification and audit evidence, patches and unique backups, or retain everything pending a per-path decision?",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -83,6 +83,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "abf801e335864db5bb93da86f6a03274",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T01:11:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ec058c572c464264a76678187e38365e",
       "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
