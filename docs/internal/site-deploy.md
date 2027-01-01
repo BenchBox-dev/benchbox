@@ -18,6 +18,22 @@ longer ships docs sources or downloads.
 The site, the Results Explorer app, the landing page, the blog and blog drafts
 live only in the site repository. Change them there by pull request.
 
+## Changing the default Explorer read model
+
+Every site deploy builds from `benchbox-site` `main`, whose build refuses a
+read model outside the range declared in
+`explorer/scripts/explorer-build-contract.mjs`. Change the default here in this
+order:
+
+1. Make the new version selectable and leave the default alone.
+2. Teach the site to read it and merge that to `benchbox-site` `main`. Checking
+   that the resulting deploy succeeds is advisable.
+3. Change the default.
+
+A pull request that changes `EXPLORER_READ_MODEL_VERSION` fails the `ci-paths`
+job (`scripts/check_read_model_default.py`) unless the new value is inside that
+range, or when the range cannot be read.
+
 ## Bundle profiles
 
 The published bundle is schema 6. `scripts/site_inputs.py build` takes

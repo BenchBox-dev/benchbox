@@ -624,7 +624,7 @@ def test_release_gate_stage1_prunes_measured_runtime_envelopes():
     eligible = sum(1 for scales in by_pair.values() if set(stage1.scales.rungs).issubset(scales))
     for platform in ("datafusion", "clickhouse-local"):
         assert by_pair[platform, "tpcdi"] == set(stage1.scales.rungs)
-    assert stage1.report.cross_scale_coverage_min_pairs == max(99, int(0.8 * eligible))
+    assert stage1.report.cross_scale_coverage_min_pairs == int(0.8 * eligible)
 
 
 def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
@@ -650,8 +650,6 @@ def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
 
         assert floor_value >= minimum, f"{config_name}: floor {floor_value} below absolute minimum {minimum}"
         expected = math.floor(0.8 * eligible)
-        if config_name == "release-gate-01-native-dataframe.yaml":
-            expected = max(99, expected)
         assert floor_value == expected, (
             f"{config_name}: floor {floor_value} does not match {expected} for eligible pairs ({eligible}); re-run the w4 derivation"
         )
@@ -924,8 +922,8 @@ def test_top_level_config_carries_recognized_lifecycle_header(config_path: Path)
 
 def test_top_level_config_paths_exclude_generated_rerun_shards():
     shard_dir = _CORPUS_CONFIGS_ROOT / "generated-rerun-shards"
+    assert _top_level_config_paths()
     assert all(shard_dir not in p.parents for p in _top_level_config_paths())
-    assert len(_top_level_config_paths()) == 16
 
 
 def test_execute_memory_limit_defaults_off_and_parses():

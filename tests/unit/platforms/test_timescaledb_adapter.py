@@ -241,6 +241,7 @@ class TestTimescaleDBAdapter:
         conn = Mock()
         cursor = Mock()
         cursor.execute.side_effect = [
+            None,
             RuntimeError("first statement failed"),
             None,
         ]
@@ -254,9 +255,9 @@ class TestTimescaleDBAdapter:
             adapter.create_schema(benchmark, conn)
 
         conn.rollback.assert_called_once()
-        conn.commit.assert_called_once()
-        assert cursor.execute.call_count == 2
-        cursor.close.assert_called_once()
+        assert conn.commit.call_count == 2
+        assert cursor.execute.call_count == 3
+        assert cursor.close.call_count == 2
 
     def test_hypertable_tracking(self, timescale_stubs):
         adapter = TimescaleDBAdapter()

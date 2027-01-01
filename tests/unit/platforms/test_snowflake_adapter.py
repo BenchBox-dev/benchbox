@@ -4,7 +4,7 @@
 
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 import pytest
 
@@ -1567,9 +1567,14 @@ benchbox-fixture-key-material
             mock_unified_config.platform_optimizations = Mock()
             mock_unified_config.table_tunings = {}
 
-            with patch.object(adapter, "apply_constraint_configuration"):
-                with patch.object(adapter, "apply_platform_optimizations"):
+            with patch.object(adapter, "apply_constraint_configuration") as apply_constraints:
+                with patch.object(adapter, "apply_platform_optimizations") as apply_optimizations:
                     adapter.apply_unified_tuning(mock_unified_config, mock_connection)
+
+            apply_constraints.assert_called_once_with(
+                mock_unified_config.primary_keys, mock_unified_config.foreign_keys, ANY
+            )
+            apply_optimizations.assert_called_once_with(mock_unified_config.platform_optimizations, ANY)
 
     def test_file_format_detection_for_chunked_files(self):
         with patch("benchbox.platforms.snowflake.snowflake"):

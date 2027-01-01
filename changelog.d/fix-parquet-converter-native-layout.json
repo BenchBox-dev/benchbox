@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Converted Parquet matches native Parquet; blank numbers and dates need a declared null marker",
+      "text": "Converted Parquet files match native Parquet more closely: decimals that fit are stored as INT32 or INT64, an empty string stays empty when the dataset declares no null marker, and .tbl and .dat sources are read without quoting unless the dataset declares a quote character. As a result, an empty numeric or date value in data with no declared null marker now fails conversion to Parquet, Delta, Iceberg, Vortex or DuckLake; if empty means NULL, set \"csv_null_marker\": \"\" in the dataset manifest. The Parquet writer identity changed, so Parquet written by an earlier converter is generated again and data identity hashes for converted Parquet differ from earlier releases."
+    }
+  ]
+}

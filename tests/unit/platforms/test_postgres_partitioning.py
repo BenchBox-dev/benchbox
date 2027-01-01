@@ -154,7 +154,8 @@ def test_create_schema_executes_and_records_the_partitioned_table(adapter, monke
 
     adapter.create_schema(_TPCH, recorded)
 
-    assert connection.executed[0] == f"{_CREATE}\nPARTITION BY RANGE (L_SHIPDATE)"
+    assert connection.executed[0] == adapter._search_path_sql()
+    assert connection.executed[1] == f"{_CREATE}\nPARTITION BY RANGE (L_SHIPDATE)"
     assert connection.executed[-1] == "CREATE TABLE lineitem_default PARTITION OF lineitem DEFAULT;"
     adapter._reconcile_requested_tuning(adapter.unified_tuning_configuration)
     assert adapter._applied_tuning_ledger.dropped == []

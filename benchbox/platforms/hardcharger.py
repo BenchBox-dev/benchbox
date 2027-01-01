@@ -30,6 +30,7 @@ from benchbox.utils.run_deadline import limit_to_remaining
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import build_adapter_config, make_platform_config_builder
+from .base.connection_lifecycle import duckdb_names_written_elsewhere
 from .base.data_loading import (
     DataLoader,
     DataSource,
@@ -210,6 +211,8 @@ class HardchargerIngestHandler(FileFormatHandler):
 class HardchargerAdapter(PlatformAdapter):
     column_types_sql = "DESCRIBE {table}"
     _tuning_inventory_in_current_schema = True
+    marks_server_database = True
+    marks_managed_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
     reads_duckdb_path_patterns = True
@@ -591,13 +594,31 @@ class HardchargerAdapter(PlatformAdapter):
         del connection, benchmark_type
         return self._connect(schema=self.schema)
 
-    def _loaded_rows(self, connection: Any, tables: list[str], *, required_kind: str | None = None) -> dict[str, int]:
-        present = self._rows(
-            connection=connection,
-            sql="SELECT lower(table_name), table_type FROM information_schema.tables "
-            "WHERE table_catalog = current_database() AND table_schema = current_schema()",
+    def _replacement_advice(self, action: str) -> str:
+        return ", or re-run with --force datagen (force_recreate=true) to rebuild the benchmark tables."
+
+    creation_target_sql = "SELECT current_database(), current_schema()"
+
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        self._refuse_elsewhere(
+            duckdb_names_written_elsewhere(lambda sql: self._rows(connection=connection, sql=sql), names),
+            "an unqualified insert would write to a temporary or attached table, or to another schema",
         )
-        kinds = dict(present)
+
+    def _table_kinds(self, connection: Any) -> dict[str, str]:
+        return dict(
+            self._rows(
+                connection=connection,
+                sql="SELECT lower(table_name), table_type FROM information_schema.tables "
+                "WHERE table_catalog = current_database() AND table_schema = current_schema()",
+            )
+        )
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        return list(self._table_kinds(connection))
+
+    def _loaded_rows(self, connection: Any, tables: list[str], *, required_kind: str | None = None) -> dict[str, int]:
+        kinds = self._table_kinds(connection)
         counts = {}
         for table in {name.lower() for name in tables} & kinds.keys():
             if required_kind is not None and kinds[table] != required_kind:
@@ -657,9 +678,12 @@ class HardchargerAdapter(PlatformAdapter):
                 "when there is no generated data to compare them with"
             )
         schema_sql = translate_schema_with_tpcds_fk_strip(self, benchmark, HARDCHARGER_SQL_DIALECT)
-        for statement in split_sql_statements(schema_sql, HARDCHARGER_SQL_DIALECT):
+        statements = split_sql_statements(schema_sql, HARDCHARGER_SQL_DIALECT)
+        self.claim_database_for_schema(benchmark, self._raw_schema_connection(connection))
+        before = self.tables_before_create(connection, statements)
+        for statement in statements:
             self._rows(connection=connection, sql=statement)
-            self._record_primitive_ddl(benchmark, connection, statement)
+            self._record_primitive_ddl(benchmark, connection, statement, before=before)
         return elapsed_seconds(start)
 
     def load_data(

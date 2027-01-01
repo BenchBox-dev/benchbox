@@ -181,5 +181,5 @@ def test_conversion_failure_never_falls_back_to_untyped_source(vector_benchmark,
         "id|embedding|category|doc_id\n1|[1,2]|category_01|doc_1\n2|[1]|category_01|doc_2\n", encoding="utf-8"
     )
     loader = DataFrameDataLoader(platform="pandas", cache_dir=tmp_path / "cache")
-    with pytest.raises(ValueError, match="float arrays"):
+    with pytest.raises(RuntimeError, match="Failed to convert table vectors"):
         loader.prepare_benchmark_data(vector_benchmark, 0.01, data_dir=tmp_path / "data")

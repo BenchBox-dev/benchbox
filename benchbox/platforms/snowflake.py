@@ -23,6 +23,7 @@ from benchbox.core.results.timer_scope import (
 )
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
+from benchbox.platforms.base.local_sources import refuse_unreadable_data_files
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
@@ -45,7 +46,7 @@ from ..core.gateway import (
     is_loopback_host,
     resolve_gateway_endpoint,
 )
-from ..utils.cloud_storage import get_cloud_path_info, snowflake_stage_mode_error
+from ..utils.cloud_storage import get_cloud_path_info, is_cloud_path, snowflake_stage_mode_error
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from ..utils.sql_identifier import is_valid_sql_identifier
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -863,6 +864,8 @@ class SnowflakeAdapter(PlatformAdapter):
             cursor = connection.cursor()
             cursor.execute(self._schema_tables_sql(f"{database}.information_schema", f"'{schema.upper()}'"))
             existing = {row[0].lower() for row in cursor.fetchall()}
+            if existing.intersection(table.lower() for table in tables):
+                self._require_staged_tables(cursor, f"{database}.{schema}")
             for table in tables:
                 self._drop_table_of_any_kind(cursor, f"{database}.{schema}.{table}")
             if metadata_table.lower() in existing:
@@ -1168,16 +1171,11 @@ class SnowflakeAdapter(PlatformAdapter):
         table_stats: dict[str, int] = {}
         cursor = connection.cursor()
 
-        stage_root = self.staging_root.rstrip("/")
-        location_hash = hashlib.sha256(stage_root.encode("utf-8")).hexdigest()[:8].upper()
-        stage_name = f"{self.schema}.{_EXTERNAL_STAGE_PREFIX}{location_hash}"
-
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
             self._refuse_unreplaceable_objects(connection, data_source.tables)
 
-            escaped_root = stage_root.replace("'", "''")
-            cursor.execute(f"CREATE STAGE IF NOT EXISTS {stage_name} URL='{escaped_root}'")
+            stage_root, stage_name = self._create_external_stage(cursor, self.schema)
 
             for table_name, file_paths in data_source.tables.items():
                 table_name_upper = table_name.upper()
@@ -1223,6 +1221,59 @@ class SnowflakeAdapter(PlatformAdapter):
         total_time = elapsed_seconds(start_time)
         self.log_operation_complete("Snowflake external table registration", details=f"{len(table_stats)} tables")
         return table_stats, total_time, None
+
+    def _create_external_stage(self, cursor: Any, namespace: str) -> tuple[str, str]:
+        assert self.staging_root is not None
+        stage_root = self.staging_root.rstrip("/")
+        location_hash = hashlib.sha256(stage_root.encode("utf-8")).hexdigest()[:8].upper()
+        stage_name = f"{namespace}.{_EXTERNAL_STAGE_PREFIX}{location_hash}"
+        escaped_root = stage_root.replace("'", "''")
+        cursor.execute(f"CREATE STAGE IF NOT EXISTS {stage_name} URL='{escaped_root}'")
+        return stage_root, stage_name
+
+    def _require_staged_tables(self, cursor: Any, namespace: str) -> None:
+        benchmark = self._current_benchmark()
+        if self.table_mode != "external" or benchmark is None:
+            return
+        source = (
+            self._load_source[2]
+            if self._load_source
+            else self._resolve_data_files(benchmark, self._load_directory(benchmark))
+        )
+        tables = {
+            name: paths
+            for name, paths in source.tables.items()
+            if self._detect_external_table_format(paths) != "iceberg"
+        }
+        if not tables:
+            return
+        database = self.database.lower()
+        try:
+            stage_root, stage_name = self._create_external_stage(cursor, namespace)
+            cursor.execute(f"LIST @{stage_name}/{database}/")
+            prefix = f"{stage_root.partition('://')[2]}/{database}/"
+            files = [row[0].partition(prefix)[2] for row in cursor.fetchall() if not row[0].endswith("/")]
+        except Exception as e:
+            first_needed = next(
+                (name for name, paths in tables.items() if not self._is_empty_locally(paths)), next(iter(tables))
+            )
+            raise RuntimeError(
+                f"Snowflake cannot read the staging folder {self.staging_root.rstrip('/')}/{database}/, so table "
+                f"{first_needed} is missing. No table was dropped: {e}"
+            ) from e
+        staged = {folder for folder, separator, _ in (file.partition("/") for file in files) if separator}
+        for name, paths in tables.items():
+            if name.lower() in staged or self._is_empty_locally(paths):
+                continue
+            raise RuntimeError(
+                f"Snowflake finds no files for table {name} in the staging folder "
+                f"{stage_root}/{database}/{name.lower()}/. "
+                "BenchBox does not upload them. Stage the files there and re-run. No table was dropped."
+            )
+
+    def _is_empty_locally(self, file_paths: Any) -> bool:
+        has_parquet = any(path.suffix == ".parquet" for path in self._local_parquet_files(file_paths))
+        return has_parquet and not self._local_parquet_rows(file_paths)
 
     def _refuse_unreplaceable_objects(self, connection: Any, table_names: Any) -> None:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
@@ -1423,7 +1474,18 @@ class SnowflakeAdapter(PlatformAdapter):
         """)
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> DataSource:
-        return resolve_adapter_data_source(self, benchmark, data_dir)
+        source = resolve_adapter_data_source(self, benchmark, data_dir)
+        if self.table_mode == "external":
+            self._select_external_sources(benchmark, source.tables)
+        return source
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> None:
+        refuse_unreadable_data_files(tables, platform="Snowflake", formats=("delta", "iceberg", "parquet"))
+
+    def _check_load_source(self, benchmark: Any) -> None:
+        super()._check_load_source(benchmark)
+        if self.table_mode == "external" and is_cloud_path(getattr(benchmark, "output_dir", "")):
+            self._select_external_sources(benchmark, getattr(benchmark, "tables", None) or {})
 
     _normalize_existing_files = staticmethod(normalize_existing_files)
 

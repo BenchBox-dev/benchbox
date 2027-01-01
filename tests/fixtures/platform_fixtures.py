@@ -60,6 +60,10 @@ def duckdb_memory_db():
     conn.close()
 
 
+def _dependencies_available(*args: object, **kwargs: object) -> tuple[bool, list[str]]:
+    return True, []
+
+
 @pytest.fixture(autouse=True)
 def mock_platform_dependency_checks(_hermetic_state):
 
@@ -74,7 +78,7 @@ def mock_platform_dependency_checks(_hermetic_state):
     with ExitStack() as stack:
         for target in targets:
             try:
-                stack.enter_context(patch(target, return_value=(True, [])))
+                stack.enter_context(patch(target, _dependencies_available))
             except AttributeError:
                 pass
 

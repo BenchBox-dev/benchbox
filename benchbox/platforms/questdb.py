@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import outside_query_timer
-from benchbox.core.tuning.metadata import read_rows
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -285,15 +284,11 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     _max_identifier_length = 127
+    column_types_sql = 'SHOW COLUMNS FROM "{table}"'
 
     @property
     def platform_name(self) -> str:
         return "QuestDB"
-
-    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
-        if not self._validate_identifier(table):
-            return []
-        return [(row[0], row[1]) for row in read_rows(self, connection, f'SHOW COLUMNS FROM "{table}"')]
 
     def get_target_dialect(self) -> str:
         return QUESTDB_DIALECT
@@ -702,9 +697,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                 for statement in to_run:
                     try:
                         cursor.execute(statement)
-                        name = self.remember_created_table(statement)
-                        if name is not None:
-                            self._record_primitive_table_created(benchmark, connection, name)
+                        self._record_primitive_ddl(benchmark, connection, statement)
                     except Exception as e:
                         if statement.strip().upper().startswith("CREATE TABLE"):
                             critical_failures.append((statement[:80], str(e)))
@@ -815,6 +808,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             self.log_operation_complete("Data loading", loading_time, "Loaded 0 total rows")
             return {}, loading_time, None
 
+        self.require_ownership_to_load(benchmark, connection, data_source.tables)
         load_failures: dict[str, Exception] = {}
         for table_name, table_path in data_source.tables.items():
             table_name_lower = table_name.lower()

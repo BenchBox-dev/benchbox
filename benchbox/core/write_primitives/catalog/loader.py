@@ -17,6 +17,7 @@ from benchbox.core.primitives.catalog.loader import (
 )
 
 CATALOG_FILENAME = "operations.yaml"
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 class WritePrimitivesCatalogError(RuntimeError):
@@ -63,6 +64,7 @@ class WriteOperation:
     cleanup_platform_overrides: dict[str, str | None] = field(default_factory=dict)
     requires_setup: bool = True
     aggregate_state: AggregateStateSpec | None = None
+    restore_key_span: int | None = None
 
 
 @dataclass(frozen=True)
@@ -79,7 +81,7 @@ def _load_catalog_payload() -> dict:
 
     try:
         with catalog_file.open("r", encoding="utf-8") as handle:
-            payload = yaml.safe_load(handle) or {}
+            payload = yaml.load(handle, Loader=_YAML_LOADER) or {}
     except OSError as exc:
         raise WritePrimitivesCatalogError("Unable to read write primitives operation catalog") from exc
     except yaml.YAMLError as exc:
@@ -234,6 +236,12 @@ def _parse_operation_entry(index: int, entry: object, existing_ids: set[str]) ->
             f"Catalog entry '{operation_id}' cleanup_platform_overrides must be a mapping"
         )
 
+    restore_key_span = entry.get("restore_key_span")
+    if restore_key_span is not None and (type(restore_key_span) is not int or restore_key_span < 0):
+        raise WritePrimitivesCatalogError(
+            f"Catalog entry '{operation_id}' restore_key_span must be a non-negative integer"
+        )
+
     requires_setup = entry.get("requires_setup", True)
     if not isinstance(requires_setup, bool):
         raise WritePrimitivesCatalogError(f"Catalog entry '{operation_id}' requires_setup must be a boolean")
@@ -251,6 +259,7 @@ def _parse_operation_entry(index: int, entry: object, existing_ids: set[str]) ->
         cleanup_platform_overrides=dict(cleanup_platform_overrides),
         requires_setup=requires_setup,
         aggregate_state=aggregate_state,
+        restore_key_span=restore_key_span,
     )
 
 

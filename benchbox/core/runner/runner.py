@@ -2055,9 +2055,10 @@ def _resolve_lifecycle_table_format(adapter: Any | None, options: dict[str, Any]
             platform_config=getattr(adapter, "__dict__", None),
         )
         if table_format not in supported:
+            advice = getattr(adapter, "refused_format_advice", None)
             raise RuntimeError(
                 f"Platform '{platform_name}' does not support table format '{table_format}'. "
-                f"Supported formats: {supported}"
+                f"Supported formats: {supported}" + (f". Run again with {advice}." if advice else "")
             )
         if note := unverified_support_note(platform_name, table_format):
             logger.warning(note)

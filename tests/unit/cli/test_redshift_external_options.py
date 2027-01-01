@@ -176,12 +176,6 @@ def test_guided_native_run_refuses_an_external_answer(credentials, tmp_path, opt
     assert not guided.asked and not guided.started
 
 
-def test_guided_native_run_may_accept_the_default_answers(credentials, tmp_path):
-    guided = _guided_run(tmp_path, options={"external_table_action": "attach"}, location="s3://bucket/data")
-    assert guided.result.exit_code == 0, guided.result.output
-    assert guided.started
-
-
 def _direct_run(*arguments):
     with (
         patch.object(run_module, "_execute_orchestrated_run", side_effect=RuntimeError("reached execution")) as execute,

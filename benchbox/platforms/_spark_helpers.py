@@ -263,6 +263,14 @@ class SparkLikeAdapterMixin:
     handles_spark_session_config = True
     _borrowed_session_count = 0
 
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        catalog = getattr(connection, "catalog", None)
+        if catalog is not None:
+            current = (catalog.currentCatalog(), catalog.currentDatabase())
+            if all(isinstance(name, str) for name in current):
+                return current
+        return super()._creation_target(connection)
+
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         return [
             f"function {function.name}" for function in connection.catalog.listFunctions() if not function.isTemporary

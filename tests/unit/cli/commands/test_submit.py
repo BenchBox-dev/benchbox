@@ -463,6 +463,21 @@ def test_submit_dry_run_validation_rejects_pr_package_errors(monkeypatch: pytest
     assert not out_dir.exists()
 
 
+def test_submit_shows_validation_warnings_when_the_result_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    src = tmp_path / "tpch_snowflake.json"
+    bundle = _valid_submission_bundle()
+    bundle["platform"] = {"name": "Snowflake", "version": "9.0"}
+    src.write_text(json.dumps(bundle), encoding="utf-8")
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (_fake_result(), {}))
+
+    result = CliRunner().invoke(sub.submit, [str(src), "--dry-run", "--output", str(tmp_path / "submission")])
+
+    assert result.exit_code == 0, result.output
+    assert "22 measured Snowflake queries have no cache information" in " ".join(result.output.split())
+
+
 def _write_flat_plateau_bundle(path: Path) -> None:
     queries = [
         {"id": f"Q{i}", "ms": 4400.0 + (i % 5) * 15.0, "status": "SUCCESS", **_passed_row_count()} for i in range(1, 23)
@@ -540,23 +555,22 @@ def test_submit_real_run_refuses_short_coverage(monkeypatch: pytest.MonkeyPatch,
     assert not out_dir.exists()
 
 
-def test_submit_dry_run_validator_is_packaged_library() -> None:
-    import inspect
-    import re
+def test_submit_dry_run_validator_is_packaged_library(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    src = tmp_path / "tpch_duckdb.json"
+    bundle = _valid_submission_bundle()
+    bundle["queries"] = [{"id": "Q1", "ms": 123, "status": "SUCCESS"}]
+    bundle["summary"]["queries"] = {"total": 1, "passed": 1, "failed": 0}
+    src.write_text(json.dumps(bundle), encoding="utf-8")
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (_fake_result(), {}))
+    elsewhere = tmp_path / "outside-checkout"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
 
-    assert not hasattr(sub, "_load_submission_validator_module")
-    source = inspect.getsource(sub._validate_submission_bundle)
-    forbidden_patterns = [
-        r"importlib",
-        r"\bPath\.cwd\b",
-        r"\bos\.getcwd\b",
-        r"""os\.environ\[\s*['"]PWD['"]\s*\]""",
-        r"""os\.getenv\(\s*['"]PWD['"]""",
-        r"""Path\(\s*['"]['"]\s*\)""",
-        r"validate_submission\.py",
-    ]
-    for pattern in forbidden_patterns:
-        assert not re.search(pattern, source), f"validator loader regressed — matched /{pattern}/"
+    result = CliRunner().invoke(sub.submit, [str(src), "--dry-run", "--output", str(tmp_path / "submission")])
+
+    assert result.exit_code == 1, result.output
+    assert "Submission validation failed" in result.output
+    assert "canonical queries" in result.output
 
 
 def test_submit_manifest_contains_bundle_hash(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -733,7 +747,7 @@ def test_submit_older_result_needs_a_released_build_declaration(
 
 
 @pytest.mark.parametrize("platform", ["bigquery", "snowflake", "databricks"])
-def test_submit_before_cutoff_labels_missing_vendor_fields_pre_policy(
+def test_submit_refuses_missing_vendor_fields_whatever_the_date(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str
 ) -> None:
     src = tmp_path / "tpch_duckdb.json"
@@ -746,27 +760,8 @@ def test_submit_before_cutoff_labels_missing_vendor_fields_pre_policy(
     out_dir = tmp_path / "submission"
     result = CliRunner().invoke(sub.submit, [str(src), "--output", str(out_dir)])
 
-    assert result.exit_code == 0, result.output
-    assert "pre_policy" in result.output
-
-
-def test_submit_uses_one_timestamp_for_enforcement_and_manifest(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    src = tmp_path / "tpch_duckdb.json"
-    _write_valid_submission_bundle(src)
-    fake = _fake_result()
-    fake.platform = "snowflake"
-    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, {}))
-    stamps = iter(["2026-11-17T23:59:59+00:00", "2026-11-18T00:00:01+00:00", "2026-11-18T00:00:02+00:00"])
-    monkeypatch.setattr(sub, "_submission_timestamp", lambda: next(stamps))
-
-    out_dir = tmp_path / "submission"
-    result = CliRunner().invoke(sub.submit, [str(src), "--output", str(out_dir)])
-
-    assert result.exit_code == 0, result.output
-    manifest = json.loads((out_dir / "tpch_duckdb.manifest.json").read_text(encoding="utf-8"))
-    assert manifest["submitted_at"] == "2026-11-17T23:59:59+00:00"
+    assert result.exit_code == 1, result.output
+    assert "plan_tier" in result.output
 
 
 def test_submit_refuses_free_trial_funding_without_permission(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
