@@ -115,6 +115,15 @@
       "op": "update",
       "op_id": "b2000000000000000000000000000003",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-01T05:21:48Z",
+      "client": "omp-coding-agent",
+      "generation": "32e937bb9de7440899eb445f122aa076",
+      "op": "take",
+      "op_id": "c424ea1d4bc745948f7a3f3f745f6ae1",
+      "session_id": "c394785f9be44f05899f25cefdbeabc2"
     }
   ]
 }
