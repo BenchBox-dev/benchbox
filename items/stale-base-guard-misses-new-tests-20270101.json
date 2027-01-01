@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The measured extra reruns for each option and the owner decision are recorded on this item.",
+    "A test rebuilds the #5683 and #5675 order and shows the pull request is sent back for fresh CI.",
+    "A develop commit that cannot affect the pull request still does not send it back, shown by a test."
+  ],
+  "description": "make pr-arm refuses a pull request when develop has since changed a file that the pull request also changes (scripts/pr_stale_base.py, _untested_commits). It does not look at tests added on develop that run the changed code.\n\nSeen on 1 January 2027: #5675 changed benchbox/platforms/base/execution.py and its CI ran at 02:21 UTC. #5683 merged at 04:23 UTC with a new test whose stand-in result lacked the field that #5675 reads. They share no file, so #5675 was armed and merged at 06:12 UTC. Eight tests then failed on develop and no pull request could merge until #5702 at 13:37 UTC.\n\nThe owner decision of 11 November 2026 (develop-parallel-merge-semantic-conflict-guard-20261101) covered files the pull request changes or that its tests import. The code compares only changed files.\n\nDecision gate: a wider rule causes more CI reruns. Measure how many of the last 100 merged pull requests it would have sent back, then let the owner choose.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5675",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5702"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T18:17:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8315ecb21fcd4904a11612af6e1a11f3",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    }
+  ]
+}

@@ -67847,6 +67847,13 @@
       "status": "done",
       "title": "Find and correct durable copies of the stale 'git config user.email noreply@anthropic.com' instruction"
     },
+    "stale-base-guard-misses-new-tests-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make the arm-time check notice new develop tests that run the code a pull request changes"
+    },
     "stale-base-guard-same-file-20261223": {
       "claim": null,
       "needs": [],
