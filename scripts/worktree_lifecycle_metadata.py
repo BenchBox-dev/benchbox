@@ -260,8 +260,12 @@ def removal_hold(worktree_path: Path, *, detached: bool = False) -> Optional[tup
     ignored = _run_git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree_path)
     if ignored.returncode or ignored.stderr:
         return "unsafe_removal", "Cannot verify ignored worktree files"
-    if any(not _generated_file(worktree_path, name) for name in ignored.stdout.split("\0") if name):
-        return "unsafe_removal", "Worktree contains ignored data that is not known to be reproducible"
+    for name in ignored.stdout.split("\0"):
+        if name and not _generated_file(worktree_path, name):
+            return "unsafe_removal", (
+                f"Worktree contains ignored data that is not known to be reproducible: {ascii(name)}. "
+                "Inspect with git ls-files --others --ignored --exclude-standard before retrying."
+            )
     return None
 
 
@@ -651,6 +655,18 @@ def release_worktree(
     return read_metadata(worktree_path)
 
 
+def _remove_linked_worktree(primary: Path, worktree_path: Path) -> None:
+    with worktree_lock(worktree_path):
+        if _run_git(["symbolic-ref", "-q", "HEAD"], worktree_path).returncode:
+            raise MetadataError("Refusing to remove a detached worktree")
+        problem = removal_hold(worktree_path)
+        if problem:
+            raise MetadataError(f"Refusing: {problem[1]}")
+        result = _run_git(["worktree", "remove", str(worktree_path)], primary)
+        if result.returncode:
+            raise MetadataError(result.stderr.strip())
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -736,15 +752,7 @@ def main() -> int:
             return 0
 
         elif args.command == "remove":
-            with worktree_lock(args.worktree_path):
-                if _run_git(["symbolic-ref", "-q", "HEAD"], args.worktree_path).returncode:
-                    raise MetadataError("Refusing to remove a detached worktree")
-                problem = removal_hold(args.worktree_path)
-                if problem:
-                    raise MetadataError(f"Refusing: {problem[1]}")
-                result = _run_git(["worktree", "remove", str(args.worktree_path)], args.primary)
-                if result.returncode:
-                    raise MetadataError(result.stderr.strip())
+            _remove_linked_worktree(args.primary, args.worktree_path)
             return 0
 
         elif args.command == "session-release":

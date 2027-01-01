@@ -439,10 +439,13 @@ def test_worktree_remove_refuses_hidden_state(tmp_path: Path, monkeypatch: pytes
         if risk == "symlink":
             (linked / "__pycache__/x.pyc").symlink_to(repo / "README.md")
         else:
-            (linked / "__pycache__/unknown").touch()
+            (linked / "__pycache__/private\nnote").touch()
     result = remove_worktree(repo, linked)
     assert result.returncode != 0
     assert ("live session" if risk == "owner" else "ignored data") in result.stderr
+    if risk == "ignored":
+        assert r"__pycache__/private\nnote" in result.stderr
+        assert "git ls-files" in result.stderr
     assert linked.is_dir()
 
 
