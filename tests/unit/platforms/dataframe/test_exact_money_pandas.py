@@ -433,6 +433,90 @@ def test_float_money_rounds_only_real_half_cents_up(engine: str) -> None:
     assert _amounts(rounded) == [1.01, 1.0, -1.0, 2.68, 0.29, -0.29, 1000000000.01, 1000000000.0]
 
 
+class _NativeFrames:
+    def __init__(self, **frames: Any) -> None:
+        self.get_table = frames.__getitem__
+
+
+def test_grouped_queries_average_amounts_exactly_on_plain_frames() -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.nyctaxi.dataframe_queries.queries import _pandas_group
+    from benchbox.core.read_primitives.dataframe_queries import aggregation_materialize_subquery_pandas_impl
+    from benchbox.core.tpch.dataframe_queries import q17_pandas_impl
+
+    def amounts(*values: str) -> Any:
+        return _decimal_series(list(values), precision=17)
+
+    trips = pd.DataFrame({"zone": [None, None, None], "fare": amounts("1.00", "1.00", "1.01")})
+    grouped = _pandas_group(trips, ["zone"], average=("fare", "mean"))
+
+    orders = _NativeFrames(
+        customer=pd.DataFrame({"c_custkey": [1], "c_mktsegment": ["a"]}),
+        orders=pd.DataFrame({"o_custkey": [1, 1, 1], "o_orderkey": [1, 2, 3]}),
+        lineitem=pd.DataFrame(
+            {"l_orderkey": [1, 2, 3], "l_extendedprice": [1.0, 1.0, 1.0], "l_discount": [0.0, 0.0, 0.0]}
+        ).assign(l_extendedprice=amounts("1.00", "1.00", "1.01"), l_discount=amounts("0.00", "0.00", "0.00")),
+    )
+    segments = aggregation_materialize_subquery_pandas_impl(orders)
+
+    lines = _NativeFrames(
+        part=pd.DataFrame({"p_partkey": [1], "p_brand": ["Brand#23"], "p_container": ["MED BOX"]}),
+        lineitem=pd.DataFrame(
+            {"l_partkey": [1] * 6, "l_quantity": amounts("0.00", "0.00", "0.00", "0.00", "0.01", "0.11")}
+        ).assign(l_extendedprice=[7.0] * 6),
+    )
+
+    assert grouped["average"].tolist() == [pytest.approx(3.01 / 3)]
+    assert segments["avg_segment_order"].tolist() == [pytest.approx(3.01 / 3)]
+    assert materialize_rows(q17_pandas_impl(lines)) == [(4.0,)]
+
+
+_Q17_SQL = """
+    SELECT SUM(l_extendedprice) / 7.0 FROM lineitem, part
+    WHERE p_partkey = l_partkey AND p_brand = 'Brand#23' AND p_container = 'MED BOX'
+      AND l_quantity < (SELECT 0.2 * AVG(l_quantity) FROM lineitem WHERE l_partkey = p_partkey)
+"""
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("variant", range(1, 11))
+def test_q17_and_its_variants_match_duckdb(engine: str, variant: int) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.tpch.dataframe_queries import q17_pandas_impl
+    from benchbox.core.tpchavoc.dataframe_queries.q17 import _make_q17_pandas_impl
+
+    lineitem = pd.DataFrame(
+        {
+            "l_partkey": [1, 1, 1, 1, 2, 2, 3, 3],
+            "l_quantity": [1.0, 2.0, 30.0, 47.0, 1.0, 40.0, 1.0, 50.0],
+            "l_extendedprice": [10.5, 20.25, 30.0, 40.0, 50.75, 60.0, 70.0, 80.0],
+        }
+    )
+    part = pd.DataFrame(
+        {
+            "p_partkey": [1, 2, 3],
+            "p_brand": ["Brand#23", "Brand#23", "Brand#11"],
+            "p_container": ["MED BOX"] * 3,
+            "p_size": [1, 1, 1],
+        }
+    )
+    ctx = _context(engine, pa.table({"k": [1]}))
+    with duckdb.connect() as connection:
+        for name, frame in (("lineitem", lineitem), ("part", part)):
+            connection.register(name, frame)
+            native = frame
+            if engine == "dask":
+                native = pytest.importorskip("dask.dataframe").from_pandas(frame, npartitions=2)
+            ctx.register_table(name, native)
+        expected = connection.execute(_Q17_SQL).fetchone()[0]
+    impl = q17_pandas_impl if variant == 1 else _make_q17_pandas_impl(variant)
+
+    result = impl(ctx)
+    result = result.compute() if hasattr(result, "compute") else result
+
+    assert materialize_rows(result) == [(pytest.approx(expected, rel=1e-12),)]
+
+
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
 def test_whole_cent_totals_equal_decimal_totals(engine: str) -> None:
     from benchbox.core.dataframe.pandas_ops import from_units, to_units

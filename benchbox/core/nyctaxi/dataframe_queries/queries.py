@@ -8,6 +8,7 @@ import numpy as np
 
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.pandas_ops import (
+    grouped_agg,
     is_decimal,
     mean,
     ratio,
@@ -291,7 +292,7 @@ def _sort_pandas(frame: Any, sort: str, desc: str) -> Any:
 
 
 def _pandas_group(frame: Any, group: list[str], **spec: tuple[str, str]) -> Any:
-    return frame.groupby(group, as_index=False, dropna=False).agg(**spec)
+    return grouped_agg(frame, group, dropna=False, **spec)
 
 
 def _make_group_query(row: list[str]) -> tuple[Any, Any]:

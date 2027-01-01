@@ -24,6 +24,7 @@ from benchbox.core.dataframe.pandas_ops import (
     from_float_cents,
     from_units,
     group_mean,
+    grouped_agg,
     is_decimal,
     is_lazy_frame,
     materialize,
@@ -1848,7 +1849,7 @@ def _state_average_returns_pandas_impl(ctx: DataFrameContext, spec: dict[str, An
     ctr = ctr.drop(columns="returned_rows").rename(
         columns={spec["return_customer_key"]: "ctr_customer_sk", "ca_state": "ctr_state"}
     )
-    state_avg = ctr.groupby("ctr_state", as_index=False).agg(state_avg=("ctr_total_return", "mean"))
+    state_avg = grouped_agg(ctr, ["ctr_state"], state_avg=("ctr_total_return", "mean"))
     ctr_filtered = ctr.merge(state_avg, on="ctr_state")
     ctr_filtered = ctr_filtered[ctr_filtered["ctr_total_return"] > ctr_filtered["state_avg"] * 1.2]
     ca_filtered = customer_address[customer_address["ca_state"] == state]
@@ -2490,7 +2491,7 @@ def q65_pandas_impl(ctx: DataFrameContext) -> Any:
     revenue = _grouped_pandas_aggregates(
         sales, ["ss_store_sk", "ss_item_sk"], {"revenue": ("ss_sales_price", "sum")}, dropna=False
     )
-    store_avg = revenue.groupby("ss_store_sk", as_index=False).agg(ave=("revenue", "mean"))
+    store_avg = grouped_agg(revenue, ["ss_store_sk"], ave=("revenue", "mean"))
     flagged = revenue.merge(store_avg, on="ss_store_sk")
     flagged = flagged[flagged["revenue"] <= 0.1 * flagged["ave"]][["ss_store_sk", "ss_item_sk", "revenue"]]
     outer = flagged.merge(store, left_on="ss_store_sk", right_on="s_store_sk")
@@ -2634,9 +2635,7 @@ def q1_pandas_impl(ctx: DataFrameContext) -> Any:
     customer_total = customer_total.drop(columns=["priced"])
     customer_total = customer_total.rename(columns={"sr_customer_sk": "ctr_customer_sk", "sr_store_sk": "ctr_store_sk"})
 
-    store_avg = customer_total.groupby("ctr_store_sk", as_index=False, dropna=False).agg(
-        store_avg=("ctr_total_return", "mean")
-    )
+    store_avg = grouped_agg(customer_total, ["ctr_store_sk"], dropna=False, store_avg=("ctr_total_return", "mean"))
 
     result = customer_total.merge(store_avg, on="ctr_store_sk")
     result = result[result["ctr_total_return"] > result["store_avg"] * 1.2]
@@ -2687,7 +2686,7 @@ def q6_pandas_impl(ctx: DataFrameContext) -> Any:
         ctx, "customer_address", "customer", "store_sales", "date_dim", "item"
     )
 
-    category_avg = item.groupby("i_category", as_index=False).agg(category_avg_price=("i_current_price", "mean"))
+    category_avg = grouped_agg(item, ["i_category"], category_avg_price=("i_current_price", "mean"))
     item_with_avg = item.merge(category_avg, on="i_category")
 
     merged = customer_address.merge(customer, left_on="ca_address_sk", right_on="c_current_addr_sk")
@@ -8141,7 +8140,7 @@ def q44_pandas_impl(ctx: DataFrameContext) -> Any:
     baseline = materialize(mean(ss_null["ss_net_profit"]))
     threshold = 0.9 * baseline
 
-    item_avg = _collect(ss_store.groupby("ss_item_sk", as_index=False).agg(rank_col=("ss_net_profit", "mean")))
+    item_avg = _collect(grouped_agg(ss_store, ["ss_item_sk"], rank_col=("ss_net_profit", "mean")))
 
     qualified = item_avg[item_avg["rank_col"] > threshold].copy()
 

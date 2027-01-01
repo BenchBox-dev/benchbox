@@ -432,9 +432,9 @@ def is_top_revenue(revenue: Any, top: Any) -> Any:
     return revenue > top - _HALF_REVENUE_UNIT
 
 
-def grouped_agg(frame: Any, keys: list[str], **aggregates: tuple[str, Any]) -> Any:
+def grouped_agg(frame: Any, keys: list[str], *, dropna: bool = True, **aggregates: tuple[str, Any]) -> Any:
     return aggregate_exactly(
-        frame, aggregates, lambda source, spec: aggregate_groups(source, keys, spec, as_index=False)
+        frame, aggregates, lambda source, spec: aggregate_groups(source, keys, spec, as_index=False, dropna=dropna)
     )
 
 
