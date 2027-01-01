@@ -1180,6 +1180,7 @@ jobs:
             status=0
             wait "${entry%%:*}" || status=$?
             if [ "$status" -ne 0 ] && [ "$status" -ne 5 ]; then
+              rm -f "$RUNNER_TEMP/full-collection/${entry##*.}.json"
               echo "::warning::Assertion-rewrite warm-up chunk ${entry#*:} exited $status"
               tail -n 20 "${entry#*:}.log"
             fi
