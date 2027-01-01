@@ -171,7 +171,7 @@ def _group_codes(groups: Any) -> Any:
     return groups.ngroup().fillna(-1).to_numpy("int64")
 
 
-def exact_group_sum(groups: Any) -> Any:
+def _totals_by_code(groups: Any) -> Any:
     import pandas as pd
     import pyarrow as pa
     import pyarrow.compute as pc
@@ -181,7 +181,15 @@ def exact_group_sum(groups: Any) -> Any:
     summed = rows.group_by("group").aggregate([("amount", "sum")]).sort_by("group")
     totals = summed.filter(pc.greater_equal(summed["group"], 0))["amount_sum"]
     exact = pc.fill_null(totals, pa.scalar(Decimal(0), totals.type)).cast(amounts.dtype.pyarrow_dtype)
-    return pd.Series(pd.arrays.ArrowExtensionArray(exact), index=groups.size().index, name=amounts.name)
+    return pd.Series(pd.arrays.ArrowExtensionArray(exact), name=amounts.name)
+
+
+def exact_group_sum(groups: Any) -> Any:
+    totals = _totals_by_code(groups)
+    sizes = groups.size()
+    counts = sizes["size"] if sizes.ndim == 2 else sizes
+    totals.index = np.flatnonzero(counts.to_numpy())
+    return totals.reindex(range(len(sizes)), fill_value=Decimal(0)).set_axis(sizes.index)
 
 
 @cache
@@ -194,12 +202,12 @@ def _lazy_exact_group_sum() -> Any:
 def _group_totals(groups: Any, *, transform: bool = False) -> Any:
     if not _is_pandas(groups.obj):
         return groups.transform("sum") if transform else groups.sum()
-    totals = exact_group_sum(groups)
     if not transform:
-        return totals
+        return exact_group_sum(groups)
     import pandas as pd
 
-    return pd.Series(totals.array.take(_group_codes(groups), allow_fill=True), index=groups.obj.index)
+    totals = _totals_by_code(groups).array
+    return pd.Series(totals.take(_group_codes(groups), allow_fill=True), index=groups.obj.index)
 
 
 def _named_aggregates(agg_spec: dict[str, Any]) -> dict[str, tuple[str, Any]]:
@@ -209,11 +217,12 @@ def _named_aggregates(agg_spec: dict[str, Any]) -> dict[str, tuple[str, Any]]:
 def aggregate_groups(frame: Any, by: str | list[str], agg_spec: dict[str, Any], **kwargs: Any) -> Any:
     groups = frame.groupby(by, **kwargs)
     lazy = is_lazy_frame(frame)
-    named = _named_aggregates(agg_spec)
+    one_function_each = all(isinstance(spec, str | tuple) for spec in agg_spec.values())
+    named = _named_aggregates(agg_spec) if one_function_each and (lazy or _is_pandas(frame)) else {}
     sums = {
         name: column
         for name, (column, function) in named.items()
-        if (lazy or _is_pandas(frame)) and isinstance(function, str) and function == "sum" and is_decimal(frame[column])
+        if isinstance(function, str) and function == "sum" and is_decimal(frame[column])
     }
     if sums and lazy:
         lazy_sums = {name: (column, _lazy_exact_group_sum()) for name, column in sums.items()}

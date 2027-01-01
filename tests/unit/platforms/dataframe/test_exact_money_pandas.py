@@ -117,6 +117,43 @@ def test_grouped_totals_are_exact_for_negative_missing_and_very_large_amounts(en
     assert {key: count for key, _, count, *_ in rows} == {key: keys.count(key) for key in expected}
 
 
+def _categorical_money() -> Any:
+    pd = pytest.importorskip("pandas")
+    kind = pd.ArrowDtype(pa.decimal256(30, 2))
+    return pd.DataFrame(
+        {
+            "k": pd.Categorical(["b", "d", "b"], categories=["a", "b", "c", "d"]),
+            "v": pd.Series([Decimal("1.01"), Decimal("5.00"), Decimal("1.02")], dtype=kind),
+            "n": [3, 1, 2],
+        }
+    )
+
+
+@pytest.mark.parametrize("as_index", [True, False])
+def test_a_category_without_rows_totals_exactly_zero(as_index: bool) -> None:
+    from benchbox.core.dataframe.pandas_ops import aggregate_groups
+
+    grouped = aggregate_groups(
+        _categorical_money(), ["k"], {"total": ("v", "sum")}, as_index=as_index, observed=False
+    ).reset_index()
+
+    assert dict(zip(grouped["k"], grouped["total"], strict=True)) == {
+        "a": Decimal("0.00"),
+        "b": Decimal("2.03"),
+        "c": Decimal("0.00"),
+        "d": Decimal("5.00"),
+    }
+
+
+def test_several_functions_for_one_column_keep_the_pandas_result_shape() -> None:
+    from benchbox.core.dataframe.pandas_ops import aggregate_groups
+
+    grouped = aggregate_groups(_categorical_money(), "k", {"v": "sum", "n": ["min", "max"]}, observed=True)
+
+    assert grouped.columns.tolist() == [("v", "sum"), ("n", "min"), ("n", "max")]
+    assert grouped.loc["b"].tolist() == [Decimal("2.03"), 2, 3]
+
+
 def test_a_row_without_a_group_key_gets_no_group_average() -> None:
     from benchbox.core.dataframe.pandas_ops import group_mean
 
