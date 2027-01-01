@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "#5695 is merged with required CI and hosted review.",
+    "One dispatch of uat-early-checks.yml on a develop commit that contains #5695 has finished; its run ID, duration and the result of each cell are recorded here. Any failing cell has a cause and a tracked owner.",
+    "The first trunk UAT run after the merge records how much time the image job adds."
+  ],
+  "description": "## Outcome\nOn 2027-01-01 the owner approved preflight checks before a full acceptance run, and a release guide that does not pause work for questions and pauses merging only after the entry run passes. #5695 delivers both. Trunk UAT builds its container images before any shard starts, and uat-early-checks.yml runs the heaviest pandas and Dask cells under the release limits.\n\n## Why\nDuring 0.6.1, an image that could not build and DataFrame cells over their limits were found only by full runs that then had to be repeated.\n\n## Limits\nGitHub can dispatch the new workflow only after it is on develop. Its runs never count as release evidence. Do not raise a cell limit to make it pass.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5695",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5694"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:21:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c65b1026cb03dc15cca53a239af7cd73",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

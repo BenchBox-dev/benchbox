@@ -75364,6 +75364,13 @@
       "status": "done",
       "title": "Triage DuckDB reference-platform failures before any certification re-run"
     },
+    "uat-early-checks-first-run-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Merge the early acceptance checks and prove them with one real run"
+    },
     "uat-enabled-platforms-full-sweep-release-gate": {
       "claim": null,
       "needs": [
