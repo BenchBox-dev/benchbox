@@ -70,6 +70,12 @@ def test_a_result_in_a_nested_folder_is_checked(tmp_path):
     assert _statuses(classify_corpus(tmp_path, frozenset())) == {"new_bq.json": "none"}
 
 
+def test_a_vendor_whose_terms_are_not_settled_fails(tmp_path):
+    _write(tmp_path, "redshift", "Redshift", "2026-12-27T00:00:00", {"plan_tier": "paid", "self_run": True})
+
+    assert _statuses(classify_corpus(tmp_path, frozenset())) == {"redshift.json": "none"}
+
+
 def test_an_unlisted_release_statement_fails_on_any_platform(tmp_path):
     _write(tmp_path, "duck", "DuckDB", "2026-12-27T00:00:00", {"repeatable_with_benchbox_version": "0.6.1"})
 

@@ -2,9 +2,9 @@
   "schema": 1,
   "entries": [
     {
-      "category": "added",
+      "category": "changed",
       "breaking": false,
-      "text": "Published TPC-Havoc results for BigQuery at scale factors 0.1, 1 and 10, each with 219 passing query variants and correct customer and supplier addresses. They were run with a development build and can be repeated with BenchBox 0.6.1."
+      "text": "Submission validation accepts three listed BigQuery TPC-Havoc results that were run with a development build, because BenchBox 0.6.1 generates the same queries and data. Other BigQuery, Snowflake and Databricks results still have to come from a released version."
     }
   ]
 }
