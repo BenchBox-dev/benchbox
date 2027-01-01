@@ -33148,6 +33148,7 @@
     "cloud-handoff-codex-dispatch-20261214": {
       "claim": null,
       "needs": [
+        "cloud-handoff-progress-heartbeat-20261208",
         "cloud-handoff-provider-contract-20261214"
       ],
       "priority": "medium",
