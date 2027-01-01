@@ -246,9 +246,20 @@ def test_copied_sources_follow_only_the_stages_a_build_needs(stage, expected):
         ("FROM golang\nCOPY src /src\nFROM spark\nCOPY --from=0 /tool /bin/\n", ["src"]),
         ("FROM spark\nCOPY one /one\nFROM spark\nCOPY two /two\nCOPY --from=0 /one /one\n", ["one", "two"]),
         ("FROM spark\nCOPY unused /unused\nFROM golang\nCOPY pkg /pkg\n", ["pkg"]),
+        ("FROM spark\nCOPY unused /unused\nFROM spark\nCOPY pkg /pkg\n", ["pkg"]),
+        ("FROM golang AS Build\nCOPY src /src\nFROM spark\nCOPY --from=build /tool /bin/\n", ["src"]),
         ("FROM spark AS spark\nCOPY --from=ghcr.io/tools/uv:1 /uv /bin/\nCOPY pkg /pkg\n", ["pkg"]),
     ],
-    ids=["add", "remote-add", "numbered-stage", "two-unnamed-stages", "unneeded-stage", "stage-named-like-its-image"],
+    ids=[
+        "add",
+        "remote-add",
+        "numbered-stage",
+        "two-unnamed-stages",
+        "unneeded-stage",
+        "unneeded-stage-with-the-same-image",
+        "stage-name-in-another-case",
+        "stage-named-like-its-image",
+    ],
 )
 def test_copied_sources_reads_added_files_and_numbered_stages(dockerfile, expected):
     assert sorted(mocker_launch.copied_sources(dockerfile)) == expected

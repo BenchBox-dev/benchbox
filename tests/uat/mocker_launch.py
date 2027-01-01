@@ -194,17 +194,20 @@ def copied_sources(dockerfile: str, stage: str | None = None) -> list[str]:
         instruction, *words = line.split() or [""]
         operands = [word for word in words if not word.startswith("--")]
         if instruction.upper() == "FROM":
+            base, *alias = (word.lower() for word in operands)
             position = len(stages)
-            stages.append(([names[operands[0]]] if operands[0] in names else [], []))
-            names[str(position)] = names[operands[-1]] = position
+            stages.append(([names[base]] if base in names else [], []))
+            names[str(position)] = position
+            if alias:
+                names[alias[-1]] = position
         elif instruction.upper() in {"ADD", "COPY"}:
-            origins = [word.removeprefix("--from=") for word in words if word.startswith("--from=")]
+            origins = [word.removeprefix("--from=").lower() for word in words if word.startswith("--from=")]
             stages[-1][0].extend(names[origin] for origin in origins if origin in names)
             if not origins:
                 local = (source for source in operands[:-1] if not source.startswith(_REMOTE_SOURCE))
                 stages[-1][1].extend(source.lstrip("/") or "." for source in local)
     sources: list[str] = []
-    needed = [len(stages) - 1 if stage is None else names[stage]]
+    needed = [len(stages) - 1 if stage is None else names[stage.lower()]]
     seen: set[int] = set()
     while needed:
         position = needed.pop()
