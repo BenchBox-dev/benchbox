@@ -4,7 +4,9 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -174,6 +176,9 @@ class TestExampleWorkflowFile:
         (statistics_run,) = [line for line in calls if line.startswith("python3 ")]
         assert statistics_run.split()[1].endswith("/perf_smoke_baseline.py")
 
+    @pytest.mark.skipif(
+        sys.platform == "win32" or shutil.which("jq") is None, reason="the baseline script uses jq on Ubuntu"
+    )
     @pytest.mark.parametrize("failing_run", ["", "4"], ids=["all-pass", "one-fails"])
     def test_baseline_builder_replays_only_in_baseline_runs_and_reports_failures(self, tmp_path, failing_run):
         result, calls = _run_baseline_builder(tmp_path, failing_run=failing_run)
