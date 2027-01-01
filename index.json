@@ -77686,6 +77686,15 @@
       "status": "done",
       "title": "Worktree lifecycle tooling has no way to remove a worktree whose branch never had a pull request"
     },
+    "worktree-generated-check-output-20270101": {
+      "claim": null,
+      "needs": [
+        "worktree-and-primary-clone-guard-residual-gaps-20261118"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Keep routine checks from leaving ambiguous worktree contents"
+    },
     "worktree-ignored-data-policy-20261231": {
       "claim": null,
       "needs": [],
