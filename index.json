@@ -42930,7 +42930,9 @@
     },
     "execution-query-identity-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "execution-ready-delivery-20261231"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Preserve qualification submitted-SQL hashes, query identity, emit grouping, and multipart results"
