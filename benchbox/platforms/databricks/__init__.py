@@ -35,6 +35,7 @@ _build_databricks_config = make_platform_config_builder(
         "staging_root",
         "region",
         "cloud_region",
+        "tier",
         "workspace_region",
         "cluster_size",
         "auto_terminate_minutes",

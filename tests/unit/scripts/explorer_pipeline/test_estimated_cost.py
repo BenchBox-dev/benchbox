@@ -155,6 +155,22 @@ def test_databricks_non_us_region_has_no_estimate() -> None:
     assert _estimated_normalized_cost(_parse_bundle(data)) is None
 
 
+@pytest.mark.parametrize("bundle", [_snowflake_bundle, lambda: _databricks_bundle()], ids=["snowflake", "databricks"])
+def test_estimate_bills_a_fixed_cluster_count_and_refuses_a_variable_one(bundle) -> None:
+    single = _estimated_normalized_cost(_parse_bundle(bundle()))
+    fixed = bundle()
+    fixed["platform"].setdefault("compute", {}).update(min_cluster_count=3, max_cluster_count=3)
+    variable = bundle()
+    variable["platform"].setdefault("compute", {}).update(min_cluster_count=1, max_cluster_count=3)
+
+    assert single is not None
+    assert any("single warehouse cluster is assumed" in a.lower() for a in single.cost_estimate_assumptions)
+    tripled = _estimated_normalized_cost(_parse_bundle(fixed))
+    assert tripled is not None
+    assert tripled.estimated_cost_usd == pytest.approx(single.estimated_cost_usd * 3, abs=Decimal("0.000002"))
+    assert _estimated_normalized_cost(_parse_bundle(variable)) is None
+
+
 def test_databricks_unknown_warehouse_size_has_no_estimate() -> None:
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(warehouse_size="Gigantic"))) is None
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(warehouse_size=None))) is None

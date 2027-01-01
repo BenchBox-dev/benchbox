@@ -129,12 +129,14 @@ class TestDatabricksSizingFromNormalizedCompute:
     @pytest.mark.usefixtures("fresh_pricing")
     def test_observed_serverless_run_with_runtime_publishes(self) -> None:
         results = _results(
-            platform_info={"name": "Databricks", "configuration": {"platform_type": "databricks"}},
+            platform_info={"name": "Databricks", "configuration": {"platform_type": "databricks", "tier": "premium"}},
             platform_cloud={"provider": "aws", "region": "us-east-1", "source": "observed"},
             platform_compute={
                 "warehouse_size": "2X-Small",
                 "warehouse_type": "SERVERLESS",
                 "source": "observed",
+                "min_cluster_count": 1,
+                "max_cluster_count": 1,
                 "collection_status": "available",
             },
             query_results=[
@@ -213,13 +215,19 @@ class TestLocationMetadataIsNotSizingMetadata:
             _results(
                 platform_info={
                     "name": "Databricks",
-                    "configuration": {"platform_type": "databricks", "server_hostname": "dbc-1.cloud.databricks.com"},
+                    "configuration": {
+                        "platform_type": "databricks",
+                        "server_hostname": "dbc-1.cloud.databricks.com",
+                        "tier": "premium",
+                    },
                 },
                 platform_cloud={"provider": "aws", "region": "us-east-1", "source": "inferred"},
                 platform_compute={
                     "warehouse_size": "Large",
                     "warehouse_type": "PRO",
                     "source": "observed",
+                    "min_cluster_count": 1,
+                    "max_cluster_count": 1,
                     "collection_status": "available",
                 },
             )

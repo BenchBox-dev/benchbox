@@ -185,6 +185,7 @@ def test_verified_regions_stay_normalized() -> None:
             "workload_type": "serverless_sql",
             "cluster_size_dbu_per_hour": 1.0,
             "warehouse_size": "2X-Small",
+            "cluster_count": 1,
             "region": "us-east-1",
         },
     )
@@ -210,3 +211,77 @@ def test_fallback_marker_emits_one_warning_per_table() -> None:
     assert normalized_cost.cost_status == "unavailable"
     fallback_warnings = [warning for warning in warnings if "fallback pricing used" in warning]
     assert len(fallback_warnings) == 1
+
+
+@pytest.mark.usefixtures("fresh_pricing")
+@pytest.mark.parametrize(
+    ("platform", "config"),
+    [
+        ("databricks", {"cloud": "aws", "tier": "premium", "cluster_size_dbu_per_hour": 4.0}),
+        ("firebolt", {"node_type": "m", "node_family": "storage_optimized", "node_count": 1, "edition": "standard"}),
+        ("snowflake", {"cloud": "aws", "edition": "standard", "warehouse_type": "standard"}),
+    ],
+)
+@pytest.mark.parametrize(("concurrent_streams", "expected"), [(1, "normalized"), (2, "unavailable")])
+def test_overlapping_runtime_estimates_are_not_normalized(platform, config, concurrent_streams, expected) -> None:
+    calculator = CostCalculator()
+    config = {
+        "warehouse_generation": "1",
+        "warehouse_size": "X-Small",
+        "cluster_count": 1,
+        "cloud": "aws",
+        "region": "us-east-1",
+        **config,
+    }
+    query_cost = calculator.calculate_query_cost(platform, {"execution_time_seconds": 60.0}, config)
+    assert query_cost is not None
+    phase_cost = calculator.calculate_phase_cost("throughput_test", [query_cost, query_cost])
+    phase_cost.concurrent_streams = concurrent_streams
+    benchmark_cost = calculator.calculate_benchmark_cost([phase_cost], {"platform": platform})
+
+    normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost(platform, benchmark_cost, config)
+
+    assert normalized_cost.cost_status == expected
+    assert any("overlap concurrent streams" in warning for warning in warnings) is (concurrent_streams > 1)
+
+
+@pytest.mark.usefixtures("fresh_pricing")
+@pytest.mark.parametrize(
+    ("missing", "platform"),
+    [
+        ("cluster_count", "databricks"),
+        ("cluster_count", "snowflake"),
+        ("warehouse_type", "snowflake"),
+        ("warehouse_generation", "snowflake"),
+    ],
+)
+def test_runtime_estimate_without_a_recorded_input_is_not_normalized(missing, platform) -> None:
+    calculator = CostCalculator()
+    config = {
+        "cloud": "aws",
+        "region": "us-east-1",
+        "edition": "standard",
+        "tier": "premium",
+        "warehouse_size": "X-Small",
+        "cluster_size_dbu_per_hour": 4.0,
+        "cluster_count": 1,
+        "warehouse_type": "standard",
+        "warehouse_generation": "1",
+    }
+    del config[missing]
+    query_cost = calculator.calculate_query_cost(platform, {"execution_time_seconds": 60.0}, config)
+    assert query_cost is not None
+    benchmark_cost = calculator.calculate_benchmark_cost(
+        [calculator.calculate_phase_cost("power_test", [query_cost])], {"platform": platform}
+    )
+
+    normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost(platform, benchmark_cost, config)
+
+    assert normalized_cost.cost_status == "unavailable"
+    assert warnings == [f"normalized cost unavailable: {missing} metadata missing for {platform}"]
+
+
+@pytest.mark.parametrize("warehouse", [{"warehouse_type": "snowpark-optimized"}, {"warehouse_generation": "2"}])
+def test_snowflake_warehouse_without_a_published_rate_is_not_estimated(warehouse) -> None:
+    config = {"region": "us-east-1", "warehouse_size": "X-Small", **warehouse}
+    assert CostCalculator().calculate_query_cost("snowflake", {"execution_time_seconds": 60.0}, config) is None

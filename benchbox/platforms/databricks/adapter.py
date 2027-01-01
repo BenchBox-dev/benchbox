@@ -327,6 +327,7 @@ class DatabricksAdapter(PlatformAdapter):
         self.gateway = str(config.get("gateway") or "native")
         _validate_gateway(self.gateway)
         self.region = config.get("region") or config.get("cloud_region") or config.get("workspace_region")
+        self.tier = config.get("tier")
 
         self.enable_delta_optimization = (
             config.get("enable_delta_optimization") if config.get("enable_delta_optimization") is not None else True
@@ -603,6 +604,7 @@ class DatabricksAdapter(PlatformAdapter):
             "region",
             "cloud_region",
             "workspace_region",
+            "tier",
             "cluster_size",
             "auto_terminate_minutes",
             "enable_delta_optimization",
@@ -753,6 +755,7 @@ class DatabricksAdapter(PlatformAdapter):
                 "uc_schema": self.uc_schema,
                 "uc_volume": self.uc_volume,
                 "region": self.region,
+                "tier": self.tier,
                 "enable_delta_optimization": self.enable_delta_optimization,
                 "delta_auto_optimize": self.delta_auto_optimize,
                 "delta_auto_compact": self.delta_auto_compact,

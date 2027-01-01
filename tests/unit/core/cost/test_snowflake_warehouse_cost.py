@@ -4,10 +4,9 @@ from datetime import datetime
 
 import pytest
 
-from benchbox.core.cost.calculator import CostCalculator, validate_resource_usage
+from benchbox.core.cost.calculator import CostCalculator, has_concurrent_runtime_estimates, validate_resource_usage
 from benchbox.core.cost.integration import (
     _apply_cost_model_and_warnings,
-    _snowflake_phase_has_estimated_concurrent_cost,
     add_cost_estimation_to_results,
 )
 from benchbox.core.cost.models import BenchmarkCost, PhaseCost, QueryCost
@@ -230,6 +229,10 @@ class TestSnowflakeNormalizedGate:
             platform_compute={
                 "warehouse_size": "X-Small",
                 "warehouse_state": "STARTED",
+                "warehouse_type": "STANDARD",
+                "generation": "1",
+                "min_cluster_count": 1,
+                "max_cluster_count": 1,
                 "source": "observed",
                 "collection_status": "available",
             },
@@ -344,7 +347,7 @@ def _benchmark_cost(concurrent_streams: int | None, estimated: bool) -> Benchmar
 
 class TestSnowflakeEstimatedConcurrencyWarning:
     def test_concurrent_estimated_run_warns(self) -> None:
-        assert _snowflake_phase_has_estimated_concurrent_cost(_benchmark_cost(4, True)) is True
+        assert has_concurrent_runtime_estimates(_benchmark_cost(4, True)) is True
 
         cost = _benchmark_cost(4, True)
         _apply_cost_model_and_warnings(cost, "snowflake", {})
@@ -352,14 +355,14 @@ class TestSnowflakeEstimatedConcurrencyWarning:
         assert any("concurrent streams" in warning for warning in cost.warnings)
 
     def test_sequential_estimated_run_does_not_warn(self) -> None:
-        assert _snowflake_phase_has_estimated_concurrent_cost(_benchmark_cost(1, True)) is False
+        assert has_concurrent_runtime_estimates(_benchmark_cost(1, True)) is False
 
         cost = _benchmark_cost(1, True)
         _apply_cost_model_and_warnings(cost, "snowflake", {})
         assert not any("concurrent streams" in warning for warning in cost.warnings)
 
     def test_concurrent_metered_run_does_not_warn(self) -> None:
-        assert _snowflake_phase_has_estimated_concurrent_cost(_benchmark_cost(4, False)) is False
+        assert has_concurrent_runtime_estimates(_benchmark_cost(4, False)) is False
 
 
 class TestSnowflakeNestedEditionShape:
@@ -375,6 +378,10 @@ class TestSnowflakeNestedEditionShape:
             platform_compute={
                 "warehouse_size": "Large",
                 "warehouse_state": "STARTED",
+                "warehouse_type": "STANDARD",
+                "generation": "1",
+                "min_cluster_count": 1,
+                "max_cluster_count": 1,
                 "source": "observed",
                 "collection_status": "available",
             },

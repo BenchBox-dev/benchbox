@@ -177,6 +177,16 @@ def _unpriced_lookups(
         lookups = [_databricks_dbu_price(platform_config)]
         if not benchmark_cost.phase_costs:
             lookups.append(_cluster_count(platform_lower, platform_config))
+            if platform_config.get("cluster_size_dbu_per_hour") is None:
+                lookups.append(
+                    PriceResolution(
+                        value=None,
+                        table="databricks_dbu_prices",
+                        resolved_key=(),
+                        fallback_used=True,
+                        reason="databricks warehouse size is missing or unknown, so it has no DBU per hour",
+                    )
+                )
     elif platform_lower == "firebolt":
         lookups = [_firebolt_fbu_price(platform_config)]
         if not benchmark_cost.phase_costs:
@@ -184,6 +194,52 @@ def _unpriced_lookups(
     else:
         return []
     return [resolution for resolution in lookups if resolution.value is None]
+
+
+_RUNTIME_ESTIMATE_PLATFORMS = {
+    "snowflake": "Snowflake",
+    "databricks": "Databricks",
+    "databricks-df": "Databricks",
+    "firebolt": "Firebolt",
+}
+
+
+def _has_runtime_estimate(query_costs: list[QueryCost]) -> bool:
+    return any(
+        query.pricing_details.get("credits_used_estimated") or query.pricing_details.get("is_estimated")
+        for query in query_costs
+    )
+
+
+def has_concurrent_runtime_estimates(benchmark_cost: BenchmarkCost) -> bool:
+
+    return any(
+        (phase.concurrent_streams or 1) > 1 and _has_runtime_estimate(phase.query_costs or [])
+        for phase in benchmark_cost.phase_costs or []
+    )
+
+
+def _runtime_estimate_warnings(
+    platform_lower: str, platform_config: dict[str, Any], benchmark_cost: BenchmarkCost
+) -> list[str]:
+
+    label = _RUNTIME_ESTIMATE_PLATFORMS.get(platform_lower)
+    if label is None or not any(
+        _has_runtime_estimate(phase.query_costs or []) for phase in benchmark_cost.phase_costs or []
+    ):
+        return []
+    warnings = []
+    if has_concurrent_runtime_estimates(benchmark_cost):
+        warnings.append(f"normalized cost unavailable: runtime-estimated {label} costs overlap concurrent streams")
+    required = ["cluster_count"]
+    if platform_lower == "snowflake":
+        required += ["warehouse_type", "warehouse_generation"]
+    warnings.extend(
+        f"normalized cost unavailable: {key} metadata missing for {platform_lower}"
+        for key in required
+        if platform_config.get(key) is None
+    )
+    return warnings
 
 
 def redshift_nodes(platform_config: dict[str, Any]) -> tuple[str, int] | None:
@@ -392,13 +448,7 @@ class CostCalculator:
             warnings.append(f"normalized cost unavailable: pricing region metadata missing for {platform_lower}")
         if platform_lower == "snowflake" and not deployment.warehouse_size:
             warnings.append("normalized cost unavailable: Snowflake warehouse_size metadata missing")
-        estimated_concurrent = platform_lower == "snowflake" and any(
-            (phase.concurrent_streams or 1) > 1
-            and any(query.pricing_details.get("credits_used_estimated") for query in phase.query_costs or [])
-            for phase in benchmark_cost.phase_costs or []
-        )
-        if estimated_concurrent:
-            warnings.append("normalized cost unavailable: runtime-estimated Snowflake costs overlap concurrent streams")
+        warnings.extend(_runtime_estimate_warnings(platform_lower, platform_config, benchmark_cost))
         if platform_lower == "redshift":
             if not deployment.instance_type:
                 warnings.append("normalized cost unavailable: Redshift node_type metadata missing")
@@ -518,6 +568,11 @@ class CostCalculator:
         execution_seconds = _execution_seconds_from_resource_usage(resource_usage)
         warehouse_size = resource_usage.get("warehouse_size") or platform_config.get("warehouse_size")
         if execution_seconds is None or warehouse_size is None:
+            return None
+
+        warehouse_type = _setting(platform_config, "warehouse_type", "standard").lower()
+        generation = _setting(platform_config, "warehouse_generation", "1")
+        if warehouse_type != "standard" or generation != "1":
             return None
 
         size_resolution = resolve_snowflake_warehouse_credits_per_hour(str(warehouse_size))

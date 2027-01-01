@@ -114,3 +114,11 @@ def test_golden_synapse_serverless_regional_rates():
     assert resolve_synapse_serverless_price_per_tb("southeastasia").value == 6.75
     assert resolve_synapse_serverless_price_per_tb("canadacentral").value == 5.5
     assert resolve_synapse_serverless_price_per_tb("brazilsouth").value == 9.0
+
+
+def test_pricing_version_is_not_older_than_the_newest_table() -> None:
+    newest = max(
+        str(entry["retrieved"]) for entry in pricing.PRICE_TABLE_PROVENANCE.values() if entry["retrieved"] != "unknown"
+    )
+
+    assert newest[:7].replace("-", ".") <= pricing.PRICING_VERSION

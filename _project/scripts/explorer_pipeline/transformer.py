@@ -46,6 +46,7 @@ from benchbox.core.benchmark_registry import get_benchmark_support_status
 from benchbox.core.cost.models import CostScope, CostStatus, DeploymentMetadata, NormalizedCost
 from benchbox.core.cost.pricing import (
     PRICING_VERSION,
+    fixed_cluster_count,
     resolve_databricks_dbu_price,
     resolve_databricks_warehouse_dbu_per_hour,
     resolve_snowflake_credit_price,
@@ -1109,6 +1110,15 @@ _DATABRICKS_ESTIMATE_DBU_USD = Decimal("0.70")
 _DATABRICKS_ESTIMATE_PRICING_DATE = "2026-10-13"
 
 
+def _recorded_cluster_count(compute: Any) -> tuple[int | None, str]:
+    minimum = _bundle_value(compute, "min_cluster_count")
+    maximum = _bundle_value(compute, "max_cluster_count")
+    count = fixed_cluster_count(minimum, maximum)
+    if minimum is None and maximum is None:
+        return count, "A single warehouse cluster is assumed because the bundle does not record a cluster count."
+    return count, f"The estimate bills {count} warehouse cluster(s) from bundle metadata."
+
+
 def _median_measured_seconds_per_query(bundle: BundleDocument) -> Decimal | None:
     timings = _query_timings(bundle)
     measured = [timing for timing in timings if timing.run_type == "measurement"]
@@ -1165,6 +1175,9 @@ def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedC
     )
     if observed_size is None:
         return None
+    cluster_count, cluster_assumption = _recorded_cluster_count(compute)
+    if cluster_count is None:
+        return None
     size_rate = resolve_databricks_warehouse_dbu_per_hour(observed_size)
     observed_cloud = _first_string(
         _bundle_value(cloud_block, "provider"),
@@ -1188,9 +1201,9 @@ def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedC
         or Decimal(str(price_rate.value)) != _DATABRICKS_ESTIMATE_DBU_USD
     ):
         return None
-    amount = (runtime * Decimal(str(size_rate.value)) * _DATABRICKS_ESTIMATE_DBU_USD / Decimal("3600")).quantize(
-        Decimal("0.000001"), rounding=ROUND_HALF_UP
-    )
+    amount = (
+        runtime * Decimal(str(size_rate.value)) * cluster_count * _DATABRICKS_ESTIMATE_DBU_USD / Decimal("3600")
+    ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
     assumptions = [
         "This timing-derived reference scenario is not metered usage, an actual cost, or a bill estimate.",
         "One median runtime per query is summed, so iteration and stream multiplicity does not scale the estimate.",
@@ -1198,6 +1211,7 @@ def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedC
         "Startup, minimum billing, idle/auto-stop time, scaling overhead, discounts, and non-compute charges are excluded.",
         "Historical rates are not reconstructed; the selected reference rate is applied to this run's recorded timings.",
         f"Warehouse size {observed_size} comes from bundle metadata.",
+        cluster_assumption,
         f"Databricks SQL Serverless {observed_size} rate is {size_rate.value} DBU/hour.",
         f"Databricks SQL Serverless list rate is ${price_rate.value}/DBU, effective {_DATABRICKS_ESTIMATE_PRICING_DATE}.",
         "The estimate is restricted to the verified AWS SQL Serverless rate cell; other clouds, warehouse types, or unknown sizes refuse to estimate.",
@@ -1270,6 +1284,9 @@ def _estimated_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
     )
     region = _canonical_cost_region(observed_region) or "us-east-2"
     size = observed_size or "X-Small"
+    cluster_count, cluster_assumption = _recorded_cluster_count(compute)
+    if cluster_count is None:
+        return None
     assumptions = [
         "This timing-derived reference scenario is not metered usage, an actual cost, or a bill estimate.",
         "One median runtime per query is summed, so iteration and stream multiplicity does not scale the estimate.",
@@ -1281,6 +1298,7 @@ def _estimated_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
         assumptions.append(f"Warehouse size is assumed to be {size} because the bundle does not record it.")
     else:
         assumptions.append(f"Warehouse size {size} comes from bundle metadata.")
+    assumptions.append(cluster_assumption)
     if observed_cloud is None:
         assumptions.append("AWS is used as the reference cloud because the bundle does not record a cloud provider.")
     if observed_region is None:
@@ -1305,7 +1323,11 @@ def _estimated_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
     ):
         return None
     amount = (
-        runtime_seconds * Decimal(str(size_rate.value)) * _SNOWFLAKE_ESTIMATE_CREDIT_USD / Decimal("3600")
+        runtime_seconds
+        * Decimal(str(size_rate.value))
+        * cluster_count
+        * _SNOWFLAKE_ESTIMATE_CREDIT_USD
+        / Decimal("3600")
     ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
     assumptions.extend(
         [

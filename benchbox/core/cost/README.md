@@ -93,7 +93,7 @@ The cost estimation framework adds a `cost_summary` object to benchmark results 
       "edition": "standard",
       "cloud": "aws",
       "region": "us-east-1",
-      "pricing_version": "2026.09",
+      "pricing_version": "2026.12",
       "pricing_date": "unknown",
       "storage_estimate": {
         "storage_cost": 0.1534,
@@ -130,7 +130,7 @@ The cost estimation framework adds a `cost_summary` object to benchmark results 
 - `effective_cost_per_hour` - Computed as `total_cost / (wall_clock_duration_seconds / 3600)` (optional)
 
 **Platform details fields**:
-- `pricing_version` - Semantic version of pricing data (e.g., "2026.09")
+- `pricing_version` - Semantic version of pricing data (e.g., "2026.12")
 - `pricing_date` - Last validation date in ISO 8601 format
 - `storage_estimate` - Detailed storage cost breakdown (optional)
 
@@ -200,7 +200,7 @@ All cost estimates include pricing version tracking:
 
 ```python
 platform_details = {
-    "pricing_version": "2026.09",
+    "pricing_version": "2026.12",
     "pricing_date": "unknown",
 }
 ```
@@ -397,6 +397,12 @@ A warehouse or engine with a fixed cluster count is billed for every cluster. An
 estimate from execution time has no value when the count can vary
 (`min_cluster_count` differs from `max_cluster_count`); this also applies to
 Snowflake warehouses and Firebolt engines.
+
+Normalized cost from execution time is `unavailable` when streams overlap, or
+when the result does not record the cluster count (and, for Snowflake, the
+warehouse type and generation). Only standard generation 1 Snowflake warehouses
+are estimated. Databricks also needs a recorded warehouse size and tier
+(`--platform-option tier=...`).
 
 **Pricing** (AWS Premium tier; full per-cloud table in
 [`pricing_data.yaml`](./pricing_data.yaml), the source of truth). The prices
@@ -865,7 +871,7 @@ To update pricing:
 
 ### Cost model version in stored results
 
-Result bundles embed `cost_model_version` (currently `"2026.09"`, matching the
+Result bundles embed `cost_model_version` (currently `"2026.12"`, matching the
 `pricing_data.yaml` metadata version). The stamp records which table produced
 the estimate; nothing cross-checks it. Decision: when the pricing version is
 bumped, historical bundles keep the version stamped at export time — no

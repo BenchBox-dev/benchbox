@@ -460,6 +460,7 @@ class SnowflakeAdapter(PlatformAdapter):
                                 "warehouse_state": columns.get("state"),
                                 "warehouse_type": columns.get("type"),
                                 "warehouse_size": columns.get("size"),
+                                "generation": columns.get("generation"),
                                 "min_cluster_count": columns.get("min_cluster_count"),
                                 "max_cluster_count": columns.get("max_cluster_count"),
                                 "auto_suspend": columns.get("auto_suspend"),
@@ -704,6 +705,7 @@ class SnowflakeAdapter(PlatformAdapter):
             if config.get("warehouse_size")
             else None,
             "warehouse_type": compute.get("warehouse_type"),
+            "generation": compute.get("generation"),
             "warehouse_state": compute.get("warehouse_state"),
             "min_cluster_count": compute.get("min_cluster_count"),
             "max_cluster_count": compute.get("max_cluster_count"),

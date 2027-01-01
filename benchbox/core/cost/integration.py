@@ -5,8 +5,9 @@ from typing import Any, Optional
 
 import yaml
 
-from benchbox.core.cost.calculator import CostCalculator, redshift_nodes
+from benchbox.core.cost.calculator import CostCalculator, has_concurrent_runtime_estimates, redshift_nodes
 from benchbox.core.cost.models import PhaseCost
+from benchbox.core.cost.pricing import fixed_cluster_count
 from benchbox.core.results.execution_variant import gateway_payload
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.subscale_policy import platform_info_gateway
@@ -167,17 +168,6 @@ def _build_platform_details(platform: str, platform_config: dict[str, Any]) -> d
     return {k: v for k, v in platform_details.items() if v is not None}
 
 
-def _snowflake_phase_has_estimated_concurrent_cost(benchmark_cost: Any) -> bool:
-
-    for phase in benchmark_cost.phase_costs or []:
-        if (phase.concurrent_streams or 1) <= 1:
-            continue
-        for query_cost in phase.query_costs or []:
-            if query_cost.pricing_details.get("credits_used_estimated"):
-                return True
-    return False
-
-
 def _has_estimated_query_cost(benchmark_cost: Any, estimate_flag: str) -> bool:
     return any(
         query_cost.pricing_details.get(estimate_flag)
@@ -245,7 +235,7 @@ def _apply_cost_model_and_warnings(benchmark_cost: Any, platform: str, platform_
             benchmark_cost.warnings.append(
                 "Snowflake costs are timing-derived estimates; warehouse startup minimums and idle time are excluded."
             )
-        if _snowflake_phase_has_estimated_concurrent_cost(benchmark_cost):
+        if has_concurrent_runtime_estimates(benchmark_cost):
             benchmark_cost.warnings.append(
                 "Snowflake costs include runtime-estimated query costs sharing a warehouse "
                 "across concurrent streams. Each estimate prices exclusive warehouse use, "
@@ -394,6 +384,26 @@ def _first_present(dicts: list[Mapping[str, Any]], keys: list[str]) -> Any | Non
     return None
 
 
+def _record_cluster_count(config: dict[str, Any], compute: Mapping[str, Any], dicts: list[Mapping[str, Any]]) -> None:
+    minimum, maximum = (
+        compute.get(key) if compute.get(key) is not None else _first_present(dicts, [key])
+        for key in ("min_cluster_count", "max_cluster_count")
+    )
+    if minimum is not None or maximum is not None:
+        config["cluster_count"] = fixed_cluster_count(minimum, maximum)
+
+
+def _record_snowflake_warehouse(
+    config: dict[str, Any], compute: Mapping[str, Any], dicts: list[Mapping[str, Any]]
+) -> None:
+    for key, block_key in (("warehouse_type", "warehouse_type"), ("warehouse_generation", "generation")):
+        value = compute.get(block_key)
+        if value is None:
+            value = _first_present(dicts, [block_key])
+        if value is not None:
+            config[key] = str(value).strip().lower()
+
+
 def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str, Any]:
 
     config: dict[str, Any] = {}
@@ -424,14 +434,7 @@ def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str
     )
 
     compute = _effective_compute_block(normalized, platform_info)
-    minimum, maximum = (
-        compute.get(key) if compute.get(key) is not None else _first_present(dicts, [key])
-        for key in ("min_cluster_count", "max_cluster_count")
-    )
-    if minimum is not None and minimum == maximum:
-        config["cluster_count"] = int(maximum)
-    elif maximum is not None and int(maximum) > 1:
-        config["cluster_count"] = None
+    _record_cluster_count(config, compute, dicts)
 
     if platform_type == "snowflake":
         edition = _first_present(dicts, ["edition"])
@@ -448,6 +451,7 @@ def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str
         )
         if warehouse_size:
             config["warehouse_size"] = str(warehouse_size).strip()
+        _record_snowflake_warehouse(config, compute, dicts)
 
     elif platform_type == "bigquery":
         location = normalized["cloud"].get("location") or _first_present(
@@ -488,7 +492,10 @@ def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str
             config["external_schema"] = external_schema
 
     elif platform_type in {"databricks", "databricks-df", "databricks_df"}:
-        config["tier"] = str(_first_present(dicts, ["tier"]) or "premium").strip().lower()
+        tier = _first_present(dicts, ["tier"])
+        if tier is None:
+            defaulted_fields.append("tier")
+        config["tier"] = str(tier or "premium").strip().lower()
         _resolve_databricks_compute(config, compute, config_section, defaulted_fields, dicts=dicts)
 
     elif platform_type == "firebolt":
@@ -682,6 +689,8 @@ def _resolve_databricks_compute(
             config["workload_type"] = "sql_classic"
         else:
             config["workload_type"] = "sql_compute"
+            if warehouse_type_upper != "PRO":
+                defaulted_fields.append("workload_type")
     else:
         config["workload_type"] = "all_purpose"
         defaulted_fields.append("workload_type")
@@ -693,6 +702,7 @@ def _resolve_databricks_compute(
         defaulted_fields,
         fallback=_first_present(lookup_dicts, ["warehouse_size"]),
     )
+    config["cluster_size_dbu_per_hour"] = None
     if warehouse_size:
         from benchbox.core.cost.pricing import resolve_databricks_warehouse_dbu_per_hour
 
@@ -703,14 +713,13 @@ def _resolve_databricks_compute(
             defaulted_fields.append("cluster_size_dbu_per_hour")
             logger.warning(
                 f"Databricks warehouse size '{warehouse_size}' is not in the size map; "
-                f"using a conservative 2.0 DBU/hour estimate that cannot publish as normalized."
+                "so no cost is estimated from execution time."
             )
         return
 
-    config["cluster_size_dbu_per_hour"] = 2.0
     defaulted_fields.append("cluster_size_dbu_per_hour")
     logger.warning(
-        "Databricks warehouse size unavailable in platform.compute; using a conservative 2.0 DBU/hour estimate. "
+        "Databricks warehouse size unavailable in platform.compute, so no cost is estimated from execution time. "
         "Install databricks-sdk so the warehouse metadata can be collected."
     )
 
@@ -746,6 +755,10 @@ def _calculate_phase_costs(
 
     if not phase_costs and results.query_results:
         _calculate_fallback_costs(results.query_results, platform, platform_config, calculator, phase_costs)
+        streams = {_stream_of(query_result) for query_result in results.query_results}
+        overlapping_type = getattr(results, "test_execution_type", None) in ("throughput", "combined")
+        if phase_costs and (len(streams) > 1 or overlapping_type):
+            phase_costs[0].concurrent_streams = max(len(streams), 2)
 
     return phase_costs
 
@@ -837,6 +850,14 @@ def _calculate_maintenance_test_cost(
             phase_cost.wall_clock_duration_seconds = maintenance_phase.duration_ms / 1000.0
         phase_cost.concurrent_streams = 1
         phase_costs.append(phase_cost)
+
+
+def _stream_of(query_result: Any) -> str:
+    if isinstance(query_result, Mapping):
+        stream = query_result.get("stream_id", query_result.get("stream"))
+    else:
+        stream = getattr(query_result, "stream_id", None)
+    return "0" if stream is None else str(stream)
 
 
 def _calculate_fallback_costs(

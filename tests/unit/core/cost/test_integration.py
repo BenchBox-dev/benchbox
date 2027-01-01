@@ -251,7 +251,7 @@ class TestExtractPlatformConfigFromResults:
         assert config["cloud"] == "aws"
         assert config["tier"] == "standard"
         assert config["workload_type"] == "all_purpose"
-        assert config["cluster_size_dbu_per_hour"] == 2.0
+        assert config["cluster_size_dbu_per_hour"] is None
 
     def test_databricks_cloud_inference_azure(self):
         results = create_test_results(
@@ -682,6 +682,7 @@ class TestMultiPlatformIntegration:
                 "tier": "premium",
                 "configuration": {
                     "server_hostname": "abc.cloud.databricks.com",
+                    "warehouse_size": "2X-Small",
                 },
             },
             query_results=[
@@ -694,7 +695,7 @@ class TestMultiPlatformIntegration:
 
         updated_results = add_cost_estimation_to_results(results)
 
-        expected_cost = 0.5 * 2.0 * resolve_databricks_dbu_price("aws", "premium", "all_purpose").value
+        expected_cost = 0.5 * 4.0 * resolve_databricks_dbu_price("aws", "premium", "all_purpose").value
         assert abs(updated_results.query_results[0]["cost"] - expected_cost) < 0.001
         assert abs(updated_results.cost_summary["total_cost"] - expected_cost) < 0.001
 

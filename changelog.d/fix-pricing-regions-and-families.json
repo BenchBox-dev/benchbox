@@ -20,6 +20,11 @@
       "category": "fixed",
       "breaking": false,
       "text": "Cost estimates from execution time use the published Databricks SQL warehouse DBU per hour for every warehouse type (about three to four times the previous classic and Pro figures) and bill every cluster of a fixed-size multi-cluster warehouse or engine. A variable cluster count or unknown warehouse size has no estimate. The Snowflake region recommendation compares against a US region of the same cloud."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Normalized cost estimated from execution time is unavailable when query streams overlap or the cluster count is not recorded, and for Databricks without a recorded warehouse size (no default size is priced any more) or tier (set `--platform-option tier=...`). Non-standard and generation 2 Snowflake warehouses are not estimated. The pricing version is now 2026.12."
     }
   ]
 }
