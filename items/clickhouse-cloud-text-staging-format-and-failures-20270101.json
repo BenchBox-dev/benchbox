@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A staged .tbl table is loaded with its own delimiter and without treating the first row as a header (test on the statement and settings sent).",
+    "A staged .csv table with a header still loads as before (test).",
+    "A failed insert stops the run and names the table, and no later table is loaded (test).",
+    "Merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Found on 2027-01-01 while fixing Parquet staging on fix/clickhouse-cloud-parquet-staging. trino-presto-load-continues-after-schema-error-20261229 is the same failure handling in another adapter.",
+  "description": "## Problem\nIn benchbox/platforms/clickhouse_cloud.py, the S3 and GCS staging loader has two defects:\n1. It loads every text file with the format CSVWithNames and no delimiter setting. TPC-H and TPC-DS .tbl and .dat files are pipe-delimited and have no header line, so the format does not match them. This is the default input of the platform.\n2. When an insert fails, the loader logs the error, records 0 rows for the table and continues. A run can then go on to time queries on empty tables.\n\nTogether, a default staged run could look finished with no data. Both come from reading the code; no live run was made.\n\n## Change\nSend each text table with the delimiter, header setting and null marker that the dataset records, through the existing dialect helpers. Stop the run and name the table when an insert fails.\n\n## Limits\nNo live cloud call or spend without the owner's approval. Do not change the default format.",
+  "links": [
+    "benchbox/platforms/clickhouse_cloud.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T23:33:30Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7cf94362e9574a70b17d7b0d738479ad",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

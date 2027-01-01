@@ -32490,6 +32490,13 @@
       "status": "done",
       "title": "ClickHouse Cloud: the existing-database probe raises AttributeError, so force_recreate is never exercised there"
     },
+    "clickhouse-cloud-text-staging-format-and-failures-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "ClickHouse Cloud staging sends pipe-delimited text as CSV and records failed loads as 0 rows"
+    },
     "clickhouse-coffeeshop-dialect-overrides": {
       "claim": null,
       "needs": [],
