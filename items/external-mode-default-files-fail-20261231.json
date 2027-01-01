@@ -4,7 +4,10 @@
     "Snowflake external mode refuses delimited files with a clear message, or declares a matching file format; covered with a simulated connection.",
     "polars and pandas platforms accept --table-format parquet, or the message names the option that works."
   ],
-  "context": "2026-12-31, split agreed between sessions: this item's Snowflake part is on branch fix/snowflake-external-text-files (refuse delimited files before anything is dropped, staged or created). DataFusion external mode is in PR 5645, which merges after PRs 5627 and 5628. polars, polars-df, pandas and pandas-df accepting parquet is on the unpublished native-Parquet-default branch of the session delivering native Parquet inputs. Close this item only when all three have merged.",
+  "acceptance_met": [
+    "Snowflake external mode refuses delimited files with a clear message, or declares a matching file format; covered with a simulated connection."
+  ],
+  "context": "2026-12-31, split agreed between sessions: this item's Snowflake part is on branch fix/snowflake-external-text-files (refuse delimited files before anything is dropped, staged or created). DataFusion external mode is in PR 5645, which merges after PRs 5627 and 5628. polars, polars-df, pandas and pandas-df accepting parquet is on the unpublished native-Parquet-default branch of the session delivering native Parquet inputs. Close this item only when all three have merged.\n\n2027-01-01: the Snowflake part merged as PR 5658 (52de482a2f), tested with a simulated connection only. Still open: DataFusion in PR 5645, and polars and pandas with the native Parquet input work.",
   "decisions": [
     {
       "actor": "external-tables-cache",
@@ -52,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f0ee23621392442da2fb6645875937f4",
+      "session_id": "6f91b02cdbbe40bbaba83cb3f82b1aa3"
+    },
+    {
+      "actor": "external-tables-cache",
+      "at": "2027-01-01T02:11:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "edfacf59ccc9c2de6ae220bc4e62102b",
       "session_id": "6f91b02cdbbe40bbaba83cb3f82b1aa3"
     }
   ]
