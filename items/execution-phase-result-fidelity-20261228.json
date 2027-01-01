@@ -9,6 +9,7 @@
     "Inferred power phases (builder.py:905-918) and reconstructed throughput phases (result_capture.py:1386-1397) preserve fetch_mode, request_count, result_bytes, platform_timing, result_digest, execution_engine, resource_usage, and row_count_validation metadata without prematurely copying unresolved deferred timing records, while keeping query plans in the dedicated redacted companion-file contract (exporter.py:343-350) and rejecting arbitrary unapproved field publication.",
     "CSV and HTML result exporters read submillisecond durations via query_duration_ms_from_legacy() while preserving the existing legacy integer alias contract tested in test_query_execution_contract.py:401-418."
   ],
+  "closing_note": "Merged in https://github.com/BenchBox-dev/BenchBox/pull/5696 as 84ef27ea7d4b. Executions are split by phase, run and stream before conversion, and a six-phase fixture with distinct charges proves each is priced once. Inferred power phases and rebuilt throughput phases keep the approved instrumentation fields. CSV and HTML exports keep sub-millisecond durations. The results database stores the queries of every phase in run order. Independent and hosted reviews approved the merged head, and CI passed.",
   "context": "Parent umbrella: execution-architecture-20261228. Coordinate exporter.py edits with open held PR #5517 without lifting its hold. Verified at origin/develop e03d26d4c9e8: result_capture.py:1698-1727 can include throughput executions in run_one_executions while separately building throughput_test_phase, and cost/integration.py:704-710,746-781 charges both; builder.py:905-948 and result_capture.py:1386-1397 drop phase metadata and CSV/HTML exporters read the legacy int execution_time_ms alias (rounding 0.9 ms to 0.0 ms).",
   "description": "Partition combined-run phase executions to prevent duplicate cost accounting, preserve phase-level instrumentation metadata, and use precise submillisecond durations in CSV and HTML exporters.",
   "links": [
@@ -63,6 +64,15 @@
       "generation": "0462740c59cf4a54bb91c77fe64d053e",
       "op": "take",
       "op_id": "2722c4fa67284ceea52432f107a2ec71",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T22:29:41Z",
+      "client": "omp-coding-agent",
+      "generation": "0462740c59cf4a54bb91c77fe64d053e",
+      "op": "finish",
+      "op_id": "7949905562af46d2a84c09ba72e6d503",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
