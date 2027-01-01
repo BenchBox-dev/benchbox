@@ -5,6 +5,7 @@ import hashlib
 import os
 import subprocess
 import sys
+import threading
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -965,4 +966,23 @@ def test_idle_removal_rechecks_after_the_preview(tmp_path: Path, change: str) ->
         _git(["commit", "-q", "--allow-empty", "-m", "late"], wt)
 
     assert reap.remove_idle_worktree(preview, repo, None).status == "failed"
+    assert wt.is_dir()
+
+
+def test_idle_removal_waits_for_a_session_that_is_claiming_the_worktree(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _idle_worktree(repo, "claimed")
+    entry = next(e for e in list_worktree_entries(repo) if Path(e["worktree"]).resolve() == wt.resolve())
+    preview = reap.classify_idle_worktree(entry, repo.resolve(), None)
+    results: list[reap.RemovalOutcome] = []
+    removal = threading.Thread(target=lambda: results.append(reap.remove_idle_worktree(preview, repo, None)))
+    start = lifecycle.process_start(os.getpid())
+
+    with lifecycle._worktree_lock(wt):
+        removal.start()
+        removal.join(timeout=2)
+        lifecycle._write_owner(wt, {"session": "claiming", "pid": os.getpid(), "start": start})
+    removal.join(timeout=30)
+
+    assert [result.status for result in results] == ["failed"]
     assert wt.is_dir()

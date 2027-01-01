@@ -22,7 +22,7 @@ GENERATED = re.compile(
     r"|\.pytest_cache/(?:CACHEDIR\.TAG|README\.md|\.gitignore|v/cache/(?:nodeids|lastfailed|stepwise))"
     r"|\.ruff_cache/(?:CACHEDIR\.TAG|\.gitignore|[0-9.]+/[0-9]+)"
     r"|\.mypy_cache/(?:CACHEDIR\.TAG|\.gitignore|[0-9.]+/(?:cache\.\d+\.db|(?:[^/]+/)*[^/]+\.(?:data|meta)\.json))"
-    r"|\.import_linter_cache/(?:CACHEDIR\.TAG|\.gitignore|[0-9a-f]{40}\.data\.json|[\w.]+\.meta\.json)"
+    r"|\.import_linter_cache/(?:CACHEDIR\.TAG|\.gitignore|[0-9a-f]{40}\.data\.json|benchbox\.meta\.json)"
     r"|\.build/(?:CACHEDIR\.TAG|\.buildSystem_debug)"
     r"|\.benchbox-preflight-receipt"
 )

@@ -33,7 +33,13 @@ from scripts.worktree_finish import (
     refresh_target_ref,
 )
 from scripts.worktree_ignored_files import unrecognised_ignored_file
-from scripts.worktree_lifecycle_metadata import _get_worktree_config, owner_blocks_removal, read_metadata
+from scripts.worktree_lifecycle_metadata import (
+    MetadataError,
+    _get_worktree_config,
+    _worktree_lock,
+    owner_blocks_removal,
+    read_metadata,
+)
 
 REMOVE = "remove"
 KEEP = "keep"
@@ -296,16 +302,20 @@ def remove_idle_worktree(candidate: ReapVerdict, repo_root: Path, current_worktr
         return outcome("failed", "no longer registered")
     if (fresh[0].get("branch"), fresh[0].get("HEAD")) != (candidate.branch, candidate.head):
         return outcome("failed", "branch or HEAD changed since the preview")
-    hold = idle_hold(fresh[0], primary_clone, current_worktree)
-    if hold:
-        return outcome("failed", f"re-evaluation held: {hold}")
-    proc = subprocess.run(
-        [str(REPO_ROOT / "scripts" / "worktree_lifecycle.sh"), "remove"],
-        cwd=repo_root,
-        env={**os.environ, "WORKTREE_PATH": candidate.path},
-        capture_output=True,
-        text=True,
-    )
+    try:
+        with _worktree_lock(Path(candidate.path)):
+            hold = idle_hold(fresh[0], primary_clone, current_worktree)
+            if hold:
+                return outcome("failed", f"re-evaluation held: {hold}")
+            proc = subprocess.run(
+                [str(REPO_ROOT / "scripts" / "worktree_lifecycle.sh"), "remove"],
+                cwd=repo_root,
+                env={**os.environ, "WORKTREE_PATH": candidate.path},
+                capture_output=True,
+                text=True,
+            )
+    except (MetadataError, OSError) as err:
+        return outcome("failed", f"could not lock the worktree: {err}")
     if proc.returncode != 0:
         return outcome("failed", proc.stderr.strip() or "worktree-remove failed")
     return outcome("removed", f"worktree removed; branch kept at {(candidate.head or 'unknown')[:12]}")
