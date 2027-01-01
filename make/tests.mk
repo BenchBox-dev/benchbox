@@ -38,7 +38,7 @@ heavy-run:
 
 .PHONY: test-medium
 test-medium:
-	BENCHBOX_TEST_TIER=t2 uv run -- python -m pytest -m "medium and not (slow or stress or resource_heavy or live_integration)" --tb=short --timeout=60 -n 5
+	BENCHBOX_TEST_TIER=t2 uv run -- python -m pytest -m "medium and not (slow or stress or resource_heavy or live_integration)" --tb=short --timeout=60 -n 5 --dist loadscope
 
 .PHONY: test-medium-selected
 test-medium-selected:

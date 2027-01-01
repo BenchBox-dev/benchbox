@@ -2489,6 +2489,20 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           uv run -- python -m scripts.check_result_row_counts_validated "$result"
 
+      - name: Write sorted Delta Lake and Iceberg tables with only the published extras
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel=$(find "$PWD/dist" -maxdepth 1 -name '*.whl' -print -quit)
+          tmpdir=$(mktemp -d)
+          cd "$tmpdir"
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python "$wheel[duckdb,table-formats]"
+          for format in delta iceberg; do
+            .venv/bin/benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate \
+              --table-format "$format" --presort "$format-sorted" --output "data/$format" --non-interactive
+          done
+
   dependency-audit:
     name: dependency-audit
     needs: ci-paths
