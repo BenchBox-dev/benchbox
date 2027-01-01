@@ -603,6 +603,7 @@ CREATION_LANDING_TESTS = (
     "tests/unit/scripts/test_pr_preflight_base.py",
     "tests/unit/scripts/test_preflight_receipt.py",
     "tests/unit/test_release_infrastructure.py",
+    "tests/utilities/pr_repo.py",
 )
 
 
