@@ -9,12 +9,13 @@
     "Merged in the same pull request as datafusion-text-conversion-small-row-groups-20261230."
   ],
   "acceptance_met": [
+    "A default run on Polars, DataFusion, PySpark and LakeSail DataFrames scans native Parquet and converts nothing, for each benchmark with direct Parquet support that the engine runs (tests).",
     "pandas, Dask and cuDF have load time, query time and peak memory at SF 1 for both formats, and the chosen default is recorded here. cuDF stays on its current default if no GPU is available.",
     "--table-format parquet is accepted on Polars, pandas and cuDF (tests).",
     "Remaining conversions use 122,880-row groups and integer decimals, and the cache key includes the layout (test).",
     "DataFrame format preferences come from the platform format table; the second table is gone."
   ],
-  "context": "2027-01-01: both step 2 items are built and reviewed on local branch feat/native-parquet-default (9a60bacffb, not pushed); the PR opens after #5645 and #5648 merge. SF 1 and SF 10 measurements have not run (need 50 GiB free disk); scripts are in ~/Developer/benchmark_runs/native-parquet-measurements/. If refactor/shared-delimited-dialect merges first, DataFusionAdapter._convert_and_register_parquet must use its helpers from benchbox/utils/file_format.py: delimited_null_marker(path) only when the dialect leaves the marker unset, delimited_quote(path, quote), and pass dialect.encoding to ConversionOptions; quote=\"\" will then mean never quoted.\n\n2027-01-01 (replaces the earlier note's branch state): branch feat/native-parquet-default is at 77fee80ff4, pushed, no PR. Disk space no longer blocks the measurements; they wait for a quiet Mac, after the SF 10 run of session 854 and one run of session 70593. The scripts have never been run, so start with SF 0.01. Not yet run on the current code: the Dask, PySpark and LakeSail answer tests, tests/unit/core/nyctaxi and make complexity-check. The LakeSail CI step does not start when only test_native_parquet_default.py changes, because the job's path filter omits that file; fix this on the branch.\n\n2027-01-01: measured at SF 1 on commit 77fee80ff4, TPC-H, three runs each, all queries passed. Medians as load s / sum of query medians s / peak GiB. pandas: text 8.60 / 8.64 / 4.38, Parquet 0.60 / 9.06 / 3.81. Dask: text 6.99 / 20.73 / 2.41, Parquet 0.24 / 13.35 / 3.35. cuDF not measured: no GPU. Swap was about 90% full, with no other heavy work known to be running. Results: ~/Developer/benchmark_runs/native-parquet-measurements/results/m2-pandas-dask-sf1-77fee80ff4.json. The pandas and Dask default is waiting for the owner's choice.",
+  "context": "2027-01-01: both step 2 items are on feat/native-parquet-default (b6c0182f31, pushed, no PR), including the pandas and Dask default and the compare wording. Proven there by tests: criteria 0 and 2-4, and the answer checks for Polars, DataFusion, pandas, Dask and PySpark. Before the PR: merge #5645 and #5648, and refresh _project/design/api-public-symbols.json for data_generation_source_hash (make api-contract-check). The LakeSail answer check runs only in CI.\n\nIf refactor/shared-delimited-dialect merges first, DataFusionAdapter._convert_and_register_parquet must use its helpers from benchbox/utils/file_format.py: delimited_null_marker(path) only when the dialect leaves the marker unset, delimited_quote(path, quote), and pass dialect.encoding to ConversionOptions; quote=\"\" will then mean never quoted.\n\n2027-01-01: measured at SF 1 on commit 77fee80ff4, TPC-H, three runs each, all queries passed. Medians as load s / sum of query medians s / peak GiB. pandas: text 8.60 / 8.64 / 4.38, Parquet 0.60 / 9.06 / 3.81. Dask: text 6.99 / 20.73 / 2.41, Parquet 0.24 / 13.35 / 3.35. cuDF not measured: no GPU. Swap was about 90% full, with no other heavy work known to be running. Results: ~/Developer/benchmark_runs/native-parquet-measurements/results/m2-pandas-dask-sf1-77fee80ff4.json. Owner's choice: both default to Parquet (decision 8).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -213,6 +214,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fb4368acd8ac4ab1a45ae10322a70524",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T20:58:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "38ab2bd32d784e679b4c904af621a914",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
