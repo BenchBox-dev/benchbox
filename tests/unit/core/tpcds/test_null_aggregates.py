@@ -227,6 +227,17 @@ def test_q64_null_sums_control_refund_filter_and_result(monkeypatch, family, nul
 
 
 @pytest.mark.parametrize("family", ["expression", "pandas"])
+def test_q64_skips_a_refund_with_a_missing_part(monkeypatch, family):
+    spec, sql, params = _q64_fixture()
+    columns, _ = spec["catalog_sales"]
+    spec["catalog_sales"] = columns, [(1, 1, 60.0), (1, 3, 60.0), (2, 2, 60.0)]
+    columns, _ = spec["catalog_returns"]
+    spec["catalog_returns"] = columns, [(1, 1, None, 50.0, 0.0), (1, 3, 10.0, 0.0, 0.0), (2, 2, 60.0, 0.0, 0.0)]
+
+    assert len(_check(monkeypatch, family, 64, params, spec, sql)) == 1
+
+
+@pytest.mark.parametrize("family", ["expression", "pandas"])
 @pytest.mark.parametrize("store_row", [(1, None, "z"), (1, "s", None)])
 def test_q64_grouping_nulls_do_not_match_year_join_keys(monkeypatch, family, store_row):
     spec, sql, params = _q64_fixture()

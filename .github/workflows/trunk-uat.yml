@@ -127,10 +127,19 @@ jobs:
       tag: ${{ needs.admit.outputs.tag }}
       head-sha: ${{ needs.plan.outputs.source_sha }}
 
+  images:
+    name: UAT images
+    needs: [plan, admit]
+    if: ${{ !cancelled() && needs.admit.result == 'success' }}
+    uses: ./.github/workflows/uat-images.yml
+    with:
+      tag: ${{ needs.admit.outputs.tag }}
+      head-sha: ${{ needs.plan.outputs.source_sha }}
+
   uat-stage1:
     name: UAT stage 1 ${{ matrix.shard }}
-    needs: [plan, admit, bts-cache]
-    if: ${{ !cancelled() && needs.admit.result == 'success' }}
+    needs: [plan, admit, bts-cache, images]
+    if: ${{ !cancelled() && needs.admit.result == 'success' && needs.images.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -239,8 +248,8 @@ jobs:
 
   uat-stage2:
     name: UAT stage 2 ${{ matrix.shard }}
-    needs: [plan, admit, bts-cache]
-    if: ${{ !cancelled() && needs.admit.result == 'success' }}
+    needs: [plan, admit, bts-cache, images]
+    if: ${{ !cancelled() && needs.admit.result == 'success' && needs.images.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -335,8 +344,8 @@ jobs:
 
   uat-stage3:
     name: UAT stage 3 ${{ matrix.shard }}
-    needs: [plan, admit, bts-cache]
-    if: ${{ !cancelled() && needs.admit.result == 'success' }}
+    needs: [plan, admit, bts-cache, images]
+    if: ${{ !cancelled() && needs.admit.result == 'success' && needs.images.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -514,7 +523,7 @@ jobs:
 
   record:
     name: trunk UAT record
-    needs: [plan, admit, uat-stage1, uat-stage2, uat-stage3, gate]
+    needs: [plan, admit, images, uat-stage1, uat-stage2, uat-stage3, gate]
     if: ${{ always() && needs.plan.outputs.action == 'run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -553,6 +562,7 @@ jobs:
           SOURCE_SHA: ${{ needs.plan.outputs.source_sha }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           ADMIT_RESULT: ${{ needs.admit.result }}
+          IMAGES_RESULT: ${{ needs.images.result }}
           STAGE1_RESULT: ${{ needs.uat-stage1.result }}
           STAGE2_RESULT: ${{ needs.uat-stage2.result }}
           STAGE3_RESULT: ${{ needs.uat-stage3.result }}
@@ -568,6 +578,7 @@ jobs:
             --attempt "$RUN_ATTEMPT" \
             --event "$GITHUB_EVENT_NAME" \
             --job-result "admit=$ADMIT_RESULT" \
+            --job-result "images=$IMAGES_RESULT" \
             --job-result "uat-stage1=$STAGE1_RESULT" \
             --job-result "uat-stage2=$STAGE2_RESULT" \
             --job-result "uat-stage3=$STAGE3_RESULT" \
@@ -588,7 +599,7 @@ jobs:
 
   report:
     name: "Report scheduled trunk UAT result | incidents action=${{ needs.plan.outputs.action }} source=${{ needs.plan.outputs.source_sha }}"
-    needs: [plan, admit, bts-cache, uat-stage1, uat-stage2, uat-stage3, gate, record]
+    needs: [plan, admit, bts-cache, images, uat-stage1, uat-stage2, uat-stage3, gate, record]
     if: ${{ always() && !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
