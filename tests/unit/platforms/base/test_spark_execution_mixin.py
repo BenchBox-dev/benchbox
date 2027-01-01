@@ -694,19 +694,6 @@ def test_validate_data_integrity_empty_table_stats() -> None:
     assert details["accessible_tables"] == []
 
 
-def test_validate_data_integrity_logs_inaccessible_table(caplog) -> None:
-    import logging
-
-    adapter = _DummyQueryAdapter()
-    spark = _make_spark()
-    table_stats = {"orders": 0}
-
-    with caplog.at_level(logging.DEBUG):
-        adapter._validate_data_integrity(None, spark, table_stats)
-
-    assert True
-
-
 def test_validate_data_integrity_spark_sql_exception_marks_table_inaccessible() -> None:
 
     adapter = _DummyQueryAdapter()

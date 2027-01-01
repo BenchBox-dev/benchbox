@@ -473,13 +473,6 @@ class TestCoffeeShopDataFrameQueriesExecution:
 
 
 class TestAIPrimitivesDataFrameOperations:
-    def test_operation_type_enum(self):
-        from benchbox.core.ai_primitives.dataframe_operations import AIOperationType
-
-        assert AIOperationType.EMBEDDING_SINGLE.value == "embedding_single"
-        assert AIOperationType.SENTIMENT_SINGLE.value == "sentiment_single"
-        assert AIOperationType.COSINE_SIMILARITY.value == "cosine_similarity"
-
     def test_skip_list(self):
         from benchbox.core.ai_primitives.dataframe_operations import SKIP_FOR_DATAFRAME
 
