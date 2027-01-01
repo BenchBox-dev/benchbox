@@ -1580,6 +1580,10 @@ def _file_byte_chunks(file_path: Path) -> Iterator[bytes]:
             yield chunk
 
 
+def file_contains_byte(file_path: Path, needle: bytes) -> bool:
+    return any(needle in chunk for chunk in _file_byte_chunks(file_path))
+
+
 class ClickHouseNativeHandler(FileFormatHandler):
     def __init__(self, delimiter: str, adapter: Any, benchmark: Any, *, has_header: bool = False):
         self.delimiter_char = delimiter

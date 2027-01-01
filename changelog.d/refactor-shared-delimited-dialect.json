@@ -9,7 +9,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "NYC Taxi, FlightData, CoffeeShop, JoinOrder synthetic and TSBS data now declare double-quote quoting, which changes some load paths: Databend stages files with quoted fields instead of inserting values, PostgreSQL copies JoinOrder synthetic files and headerless NYC Taxi and FlightData parts as CSV, and Firebolt Core uploads ClickBench and Data Vault files that contain no quote characters."
+      "text": "NYC Taxi, FlightData, CoffeeShop, JoinOrder synthetic and TSBS data now declare double-quote quoting, which changes some load paths: Databend stages files with quoted fields instead of inserting values, PostgreSQL copies JoinOrder synthetic files and headerless NYC Taxi and FlightData parts as CSV, Firebolt Core uploads ClickBench and Data Vault files that contain no quote characters, and the Presto and Trino external-table bulk load now accepts files that declare a quote but contain none (including ClickBench and Data Vault), while files of the five datasets that do contain quote characters use batched inserts."
     }
   ]
 }

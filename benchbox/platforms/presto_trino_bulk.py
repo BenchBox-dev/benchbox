@@ -72,8 +72,6 @@ def ineligibility_reason(
     if is_parquet:
         return _parquet_reason(columns, files)
     resolved = dialect or default_dialect(files[0])
-    if resolved.quote:
-        return "quoted CSV fields cannot be read by a delimited-text external table"
     if len(resolved.delimiter) != 1:
         return f"delimiter {resolved.delimiter!r} is not a single character"
     if resolved.encoding.lower().replace("_", "-") not in {"utf-8", "utf8"}:
@@ -85,6 +83,11 @@ def ineligibility_reason(
         and not settings.null_format_property
     ):
         return "source catalog cannot configure a custom null format for delimited text"
+    if resolved.quote:
+        from benchbox.platforms.base.data_loading import file_contains_byte
+
+        if any(file_contains_byte(path, resolved.quote.encode()) for path in files):
+            return "quoted CSV fields cannot be read by a delimited-text external table"
     return None
 
 
