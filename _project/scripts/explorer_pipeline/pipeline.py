@@ -22,7 +22,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_READ_MODEL_VERSION,
     EXPLORER_TABLE_MODE_READ_MODEL_VERSION,
 )
-from _project.scripts.explorer_pipeline.duckdb_builder import DuckDBSnapshotBuilder
+from _project.scripts.explorer_pipeline.duckdb_builder import DuckDBSnapshotBuilder, RankedSummaries
 from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, build_identity_medians
 from _project.scripts.explorer_pipeline.models import (
     BenchmarkSummary,
@@ -747,12 +747,7 @@ def _rank_cohorts(
     details_map: dict[str, DetailResult],
     generated_at: str,
     full_to_short: dict[str, str],
-) -> tuple[
-    list[tuple[CohortKey, BenchmarkSummary]],
-    dict[CohortKey, RankedCohort],
-    list[IdentityMedian],
-    dict[str, Any],
-]:
+) -> RankedSummaries:
     summaries = _build_benchmark_summaries(accum, full_to_short)
     logger.info(
         "Built %d benchmark summary(ies) for DuckDB population",
@@ -767,7 +762,7 @@ def _rank_cohorts(
         len(meta["cohorts"]),
         len(meta["platforms"]),
     )
-    return summaries, rankings, medians, meta
+    return RankedSummaries(summaries=summaries, rankings=rankings, medians=medians, meta=meta)
 
 
 class ExplorerPipeline:
@@ -922,23 +917,18 @@ class ExplorerPipeline:
             short_id_map = _build_short_ids(all_result_ids)
             full_to_short = {v: k for k, v in short_id_map.items()}
 
-            summaries, rankings, medians, meta = _rank_cohorts(
-                summary_accum, data_by_result, details_map, generated_at, full_to_short
-            )
+            ranked = _rank_cohorts(summary_accum, data_by_result, details_map, generated_at, full_to_short)
 
             duckdb_path = staging_dir / "results.duckdb"
             self._duckdb_builder.build_full(
                 entries=manifest_entries,
                 details_map=details_map,
-                summaries=summaries,
-                rankings=rankings,
+                ranked=ranked,
                 short_id_map=short_id_map,
                 full_to_short=full_to_short,
-                meta=meta,
                 bundle_url_prefix=bundle_url_prefix,
                 output_path=duckdb_path,
                 read_model_version=read_model_version,
-                medians=medians,
             )
             invariant_errors = check_snapshot(duckdb_path)
             if invariant_errors:
@@ -948,7 +938,7 @@ class ExplorerPipeline:
             return BuildStats(
                 processed=len(manifest_entries),
                 skipped=skipped_bundles,
-                cohorts=len(summaries),
+                cohorts=len(ranked.summaries),
                 output_dir=output_dir,
             )
         finally:

@@ -6,6 +6,7 @@ import math
 import os
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -239,6 +240,14 @@ def _entry_timing_eligibility(entry: ManifestEntry) -> TimingEligibility:
     )
 
 
+@dataclass(frozen=True)
+class RankedSummaries:
+    summaries: list[tuple[CohortKey, BenchmarkSummary]]
+    rankings: dict[CohortKey, RankedCohort]
+    medians: list[IdentityMedian]
+    meta: dict[str, Any]
+
+
 class DuckDBSnapshotBuilder:
     _COLUMNS = [
         ("result_id", "VARCHAR"),
@@ -331,15 +340,12 @@ class DuckDBSnapshotBuilder:
         self,
         entries: list[ManifestEntry],
         details_map: dict[str, DetailResult],
-        summaries: list[tuple[CohortKey, BenchmarkSummary]],
-        rankings: Mapping[CohortKey, RankedCohort],
+        ranked: RankedSummaries,
         short_id_map: dict[str, str],
         full_to_short: dict[str, str],
-        meta: dict[str, Any],
         bundle_url_prefix: str,
         output_path: Path,
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
-        medians: list[IdentityMedian] | None = None,
     ) -> None:
         if read_model_version not in SELECTABLE_READ_MODEL_VERSIONS:
             raise ValueError(
@@ -362,18 +368,20 @@ class DuckDBSnapshotBuilder:
                 self._create_schema(con, read_model_version)
                 self._create_metadata(con, read_model_version)
                 self._populate_supporting_tables(con, entries, details_map)
-                cohort_ranking_reasons = self._result_ranking_reasons(summaries)
+                cohort_ranking_reasons = self._result_ranking_reasons(ranked.summaries)
                 self._populate_results(con, entries, details_map, prefix, cohort_ranking_reasons, read_model_version)
                 self._populate_result_basis_availability(con, entries, details_map)
                 self._populate_query_display_timings(con, entries, details_map)
                 self._populate_query_executions(con, entries, details_map)
-                self._populate_benchmark_matrix_cells(con, summaries, read_model_version)
+                self._populate_benchmark_matrix_cells(con, ranked.summaries, read_model_version)
                 entries_by_result = {entry.result_id: entry for entry in entries}
                 self._populate_benchmark_rankings(
-                    con, summaries, rankings, full_to_short, entries_by_result, read_model_version
+                    con, ranked.summaries, ranked.rankings, full_to_short, entries_by_result, read_model_version
                 )
-                self._populate_cohort_metadata(con, meta, summaries, rankings, entries_by_result, read_model_version)
-                self._populate_meta_leaderboard(con, meta, read_model_version)
+                self._populate_cohort_metadata(
+                    con, ranked.meta, ranked.summaries, ranked.rankings, entries_by_result, read_model_version
+                )
+                self._populate_meta_leaderboard(con, ranked.meta, read_model_version)
                 self._populate_short_ids(con, short_id_map)
                 if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
                     self._populate_resource_settings(con, entries, details_map)
@@ -381,7 +389,7 @@ class DuckDBSnapshotBuilder:
                     self._populate_result_producer(con, entries)
                 if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
                     self._populate_result_lane_scores(con, entries)
-                    self._populate_identity_medians(con, medians or [])
+                    self._populate_identity_medians(con, ranked.medians)
             os.replace(candidate_path, output_path)
         finally:
             self._cleanup_candidate(candidate_path)
