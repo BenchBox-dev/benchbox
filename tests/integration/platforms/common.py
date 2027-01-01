@@ -1865,6 +1865,18 @@ class StarRocksStubState:
     inserts: list[tuple[str, Any]] = field(default_factory=list)
     stream_loads: list[StarRocksStreamLoadRequest] = field(default_factory=list)
 
+    @property
+    def tables(self) -> list[str]:
+        tables: dict[str, None] = {}
+        for statement in self.statements:
+            change = re.match(r"\s*(create|drop) table (?:if (?:not )?exists )?([`\w.]+)", statement, re.IGNORECASE)
+            if change:
+                name = change[2].replace("`", "").split(".")[-1].lower()
+                tables.pop(name, None)
+                if change[1].lower() == "create":
+                    tables[name] = None
+        return list(tables)
+
 
 class _StarRocksStreamLoadResponse:
     status_code = 200
@@ -1915,7 +1927,7 @@ class _StarRocksCursor:
         elif lowered.startswith("show databases"):
             self._results = [(self._state.database,)]
         elif lowered.startswith("show tables"):
-            self._results = [("lineitem",)]
+            self._results = [(name,) for name in self._state.tables]
         elif lowered.startswith("insert into"):
             self._state.inserts.append((sql, args))
             self._results = []
