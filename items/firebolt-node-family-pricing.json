@@ -5,7 +5,7 @@
     "Unit tests cover both families and at least one non-US and one Enterprise price; normalized Firebolt cost is available only when the whole table is verified; a changelog fragment states the changed estimates.",
     "The PR merges after CI and review."
   ],
-  "context": "2026-12-20: hosted review on #5171 (finding D1) found firebolt_fbu_price had the same gap, so both Firebolt tables keep retrieved unknown. Retrieval dates on both tables move only once this item lets the lookups tell family, region and edition apart.",
+  "context": "2026-12-20: hosted review on #5171 (finding D1) found firebolt_fbu_price had the same gap, so both Firebolt tables keep retrieved unknown. Retrieval dates on both tables move only once this item lets the lookups tell family, region and edition apart.\n\n2026-12-31: implemented on branch fix/pricing-regions-and-families; PR not open yet. Firebolt does not document a source for the edition, so cost needs --platform-option edition=...",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -68,6 +68,14 @@
       "op": "take",
       "op_id": "3f1761a5590d41dc96c712a026a6525e",
       "session_id": "a8ce5a9d54ee47cf9bba5e5f304d2d5e"
+    },
+    {
+      "actor": "review-items-20261231",
+      "at": "2027-01-01T02:58:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "59e331138f254d889b7a1474371475c7",
+      "session_id": "524c610340d84639a8bbc11ff3da51ba"
     }
   ]
 }
