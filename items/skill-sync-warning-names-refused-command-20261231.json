@@ -3,6 +3,10 @@
     "The warning gives a command the owner can run as printed from the primary clone, and still tells agents not to run it.",
     "The write guard is unchanged, and a test covers the text that names the command."
   ],
+  "acceptance_met": [
+    "The warning gives a command the owner can run as printed from the primary clone, and still tells agents not to run it.",
+    "The write guard is unchanged, and a test covers the text that names the command."
+  ],
   "context": "Checked on 2027-01-01: the premise is wrong. Plain `make skill-sync` is accepted in a primary clone (verified in a scratch primary clone with no override: it applied the .agents copy and exited 0); nothing in the repository guard refuses it, and the guard only covers file-writing tools. With BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 the script instead runs a full apply that also writes the tracked .claude/skills mirror, so the owner should not set it. The change only prints the command on its own line and covers that text with a test. Branch fix/skill-sync-owner-command.",
   "description": "The write preflight warns that the agent skill copies are stale and tells the owner to run `make skill-sync` in the primary clone. The write guard refuses that command there unless BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 is set, which the warning does not say. Do not weaken the guard. Not needed for 0.6.1; start after it is published.",
   "sessions": [
@@ -29,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ef45b5bb1239466e89f69935f4595140",
+      "session_id": "4bf4d934a5554f188713e9d3f16a05fb"
+    },
+    {
+      "actor": "followup-fixes",
+      "at": "2027-01-01T20:49:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ce30036b4adb4d5a98db1b40dbb07445",
       "session_id": "4bf4d934a5554f188713e9d3f16a05fb"
     }
   ]
