@@ -4,6 +4,11 @@
     "One test from each file passes when run alone",
     "Time before and after is reported for both files"
   ],
+  "acceptance_met": [
+    "Test IDs and results are unchanged",
+    "One test from each file passes when run alone",
+    "Time before and after is reported for both files"
+  ],
   "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: no separate change needed. #5629 parses each file once in test_preflight_targets.py and #5631 translates the SQLite catalogue once. Finish this item when both merge and their timings are confirmed.",
   "description": "test_read_primitives_sqlite_queries.py translates every query for each of 190 tests (trial with one translation: 87 to 43 CPU s). Twelve tests in test_preflight_targets.py each rescan the repository (188 s in CI).",
   "sessions": [
@@ -30,6 +35,14 @@
       "generation": "d28c6b616e594c4d881b60ff99108cde",
       "op": "take",
       "op_id": "2afe068e26784672b6927a7a3124243a",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T01:20:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e6a3d47cbac747708554d312002106c8",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
