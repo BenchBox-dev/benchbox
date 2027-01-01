@@ -5,6 +5,7 @@
     "Production ClickHouse pin unchanged at the merge or mirror commit (compose file and CLICKHOUSE_IMAGE diff empty).",
     "For (b): the mirror change merged through make pr-preflight, pr-open and pr-arm, and one dispatch mirrored only the measurement pin."
   ],
+  "context": "2026-12-31: PR #5673 open. After it merges: gh workflow run mirror-ci-images.yml -f images='[\"clickhouse-26-10\"]', then inspect the GHCR digest.",
   "decisions": [
     {
       "actor": "chcore-20261217",
@@ -78,6 +79,14 @@
       "op": "take",
       "op_id": "151e625ab2244df1830a35d07a9bb2f2",
       "session_id": "8911c4f0394f4065b0842882beb882d3"
+    },
+    {
+      "actor": "review-items-20261231",
+      "at": "2027-01-01T02:58:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c25301032c054372a56a523212b86b01",
+      "session_id": "524c610340d84639a8bbc11ff3da51ba"
     }
   ]
 }
