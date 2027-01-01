@@ -15,6 +15,7 @@ if str(CHECKOUT_ROOT) not in sys.path:
 from benchbox.validation.bundle import (
     BUNDLE_RUN_TIMESTAMP_KEY,
     MANDATORY_VENDOR_PLATFORMS,
+    REPEATABLE_VERSION_KEY,
     VENDOR_CONDITION_FIELDS,
     VENDOR_STATUS_EVIDENCE_BACKED,
     VENDOR_STATUS_PRE_POLICY,
@@ -60,7 +61,7 @@ def _load_bundle(bundle_path: Path) -> dict | None:
 
 def classify_corpus(bundles_dir: Path, withdrawn: frozenset[str]) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
-    for manifest_path in sorted(bundles_dir.glob("*.manifest.json")):
+    for manifest_path in sorted(bundles_dir.rglob("*.manifest.json")):
         bundle_path = manifest_path.with_name(manifest_path.name.removesuffix(".manifest.json") + ".json")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         bundle = _load_bundle(bundle_path)
@@ -73,7 +74,10 @@ def classify_corpus(bundles_dir: Path, withdrawn: frozenset[str]) -> list[dict[s
         if not platform_name:
             rows.append(_row(bundle_path.name, "unknown", "", [], [], STATUS_NONE))
             continue
-        if vendor_platform_key(platform_name) not in MANDATORY_VENDOR_PLATFORMS:
+        if (
+            vendor_platform_key(platform_name) not in MANDATORY_VENDOR_PLATFORMS
+            and REPEATABLE_VERSION_KEY not in manifest
+        ):
             continue
         present = [field for field in VENDOR_CONDITION_FIELDS if manifest.get(field) is not None]
         evidence = sorted(_bundle_evidence_keys(bundle))

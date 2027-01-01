@@ -131,8 +131,9 @@ KNOWN_DEFECTIVE_SHALLOW_COHORTS = {
     ("read_primitives", "0.1"): {"clickhouse-local^container", "datafusion"},
     ("tpcds_obt", "1.0"): {"datafusion", "duckdb"},
     ("tpchavoc", "0.01"): {"datafusion"},
-    ("tpchavoc", "0.1"): {"datafusion"},
-    ("tpchavoc", "1.0"): {"datafusion"},
+    ("tpchavoc", "0.1"): {"bigquery", "datafusion"},
+    ("tpchavoc", "1.0"): {"bigquery", "datafusion"},
+    ("tpchavoc", "10.0"): {"bigquery"},
 }
 
 

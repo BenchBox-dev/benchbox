@@ -57,6 +57,8 @@ STAMPED_MANIFEST_KEYS = frozenset(
         "submitted_by",
     }
 )
+CHECKED_DECLARATION_VALUES = {"plan_tier": "paid", "self_run": True}
+CHECKED_DECLARATION_KEYS = frozenset({*CHECKED_DECLARATION_VALUES, "repeatable_with_benchbox_version"})
 ZERO_BLOB = "0" * 40
 BLOB_BATCH = 25
 REGULAR_MODES = ("100644", "100755")
@@ -140,13 +142,16 @@ def parse_manifest(content: bytes) -> dict[str, Any]:
 
 
 def stamped_only(record: Mapping[str, Any]) -> bool:
-    allowed = STAMPED_MANIFEST_KEYS | (
-        {"known_defects"} if recorded_field(record, "producer") == CI_PRODUCER else set()
+    allowed = (
+        STAMPED_MANIFEST_KEYS
+        | CHECKED_DECLARATION_KEYS
+        | ({"known_defects"} if recorded_field(record, "producer") == CI_PRODUCER else set())
     )
+    required = STAMPED_VALUES | CHECKED_DECLARATION_VALUES
     return (
         set(record) <= allowed
         and record.get("result_source", "internal") in UNREAD_RESULT_SOURCES
-        and all(record.get(key, value) == value for key, value in STAMPED_VALUES.items())
+        and all(record.get(key, value) == value for key, value in required.items())
     )
 
 
@@ -437,7 +442,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if foreign:
         print("\n".join(foreign))
         print(
-            "::error::These manifests carry fields or values beyond what the stager stamps (known_defects is allowed "
+            "::error::These manifests carry fields or values beyond what the stager stamps and results-data checks (known_defects is allowed "
             "only with producer ci), or a result_source other than internal or community (vendor results keep the full review). Those values change a "
             "published result and the review policy leaves them unread; such bundles keep the full review."
         )

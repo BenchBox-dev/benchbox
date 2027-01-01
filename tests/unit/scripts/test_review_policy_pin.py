@@ -359,6 +359,7 @@ def test_the_code_that_attests_validated_additions_is_a_gate_path() -> None:
         ".github/workflows/verify-seed-intake.yml",
         ".github/workflows/seed-corpus.yml",
         "scripts/seed_addition_guard.py",
+        "scripts/vendor_condition_corpus_report.py",
         "scripts/verify_seed_intake.py",
         "tests/unit/scripts/test_seed_addition_guard.py",
         "benchbox/core/tpcdi/ci_cells.py",
