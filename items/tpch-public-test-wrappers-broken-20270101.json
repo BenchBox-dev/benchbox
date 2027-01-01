@@ -9,6 +9,7 @@
     "No test, document or type stub still refers to the two TPCH methods, and no test of them through fakes remains",
     "Calling run_power_test on a platform adapter with a TPCH benchmark gives the same or a clearer outcome than before; the working entry point itself is execution-public-entrypoints-20261228"
   ],
+  "closing_note": "Delivered by #5738, merged 2027-01-01 as aa99ec0858. Both methods are removed, as the owner decided, with a breaking changelog entry that names benchbox run --phases power and --phases maintenance; both were run on DuckDB at scale factor 0.01 and passed. No reference to the two TPCH methods remains on develop. The test of all 22 queries over the caller's connection now uses TPCHPowerTest directly. PlatformAdapter.run_power_test() with a TPCH benchmark raised TypeError before and still does, with a different message; execution-public-entrypoints-20261228 covers that repair.",
   "context": "Found during the 2026-12-30 test audit. tests/unit/test_wrapper_facades_fast.py replaces both classes with mocks that accept any arguments and have run(), so it passes. Before choosing repair or removal, check the callers in benchbox/platforms/base/execution.py (run_power_test passes an open connection, not a factory) and benchbox/platforms/sqlite.py. Removing a public method is an owner decision.\n\n2027-01-01: narrowed from repair or removal to removal. Repairing PlatformAdapter.run_power_test() for TPC-H and TPC-DS belongs to execution-public-entrypoints-20261228, which also lists the adapter passing a dialect argument that TPCH.run_power_test rejects.",
   "decisions": [
     {
@@ -73,6 +74,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "20ac6ff0c02b4508bf0337e166ac665f",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T23:36:29Z",
+      "client": "omp-coding-agent",
+      "generation": "a877606edb964d5d86a48db98c28edc1",
+      "op": "finish",
+      "op_id": "1229bad585394d26a3e3076799b4c871",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
