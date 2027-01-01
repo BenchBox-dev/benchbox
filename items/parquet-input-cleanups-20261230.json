@@ -11,6 +11,7 @@
     "TPC-DI has one SQL-to-Arrow map, and its results do not change.",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "closing_note": "Merged as PR #5649 (164557e811) with required CI, hosted review and a changelog fragment. NYC Taxi downloads write Parquet directly when Parquet is requested, and reuse only files the current writer wrote. The ADR names the DuckDB writer Data Vault uses. The two TPC-DI arrow_type functions are one; as the description asks, they were merged with each other only, so the separate CSV schema map in platforms/datafusion_tpcdi.py remains. All six DataFrame modes passed at SF 3 (258 of 258 checks, no unaccepted differences from DuckDB) in CI run 53067195968, and their new ETL digests are accepted.",
   "context": "2026-12-30: implemented and reviewed on fix/parquet-input-cleanups at d97899c2fd, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.",
   "decisions": [
     {
@@ -85,6 +86,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2cd2258eaaca485ca72cd77ee53d5b7f",
+      "session_id": "c394785f9be44f05899f25cefdbeabc2"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-01T03:37:30Z",
+      "client": "omp-coding-agent",
+      "generation": "b86f459a5b64476bbb9aecf18a213f1f",
+      "op": "finish",
+      "op_id": "23e9defb8e624a709a6681d2a6c5d2f8",
       "session_id": "c394785f9be44f05899f25cefdbeabc2"
     }
   ]

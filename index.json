@@ -53790,15 +53790,10 @@
       "title": "Check every Parquet file's columns before Snowflake and Glue register a table"
     },
     "parquet-input-cleanups-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T03:37:22Z",
-        "generation": "b86f459a5b64476bbb9aecf18a213f1f",
-        "renewals": 0,
-        "worker": "omp-parquet-inputs-delivery-20261230"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Remove leftover format conversions and duplicate TPC-DI type maps"
     },
     "patch-and-redistribute-tpcds-dsdgen-subscale-support": {
