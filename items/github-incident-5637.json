@@ -9,6 +9,7 @@
     "The fix is merged. It never ends a connection that BenchBox did not open.",
     "A scheduled nightly passes throughput-cedardb and issue #5637 closes."
   ],
+  "closing_note": "Cause: CedarDB can count a just-closed connection for a moment and refuse DROP DATABASE. Run 53040434365 on CedarDB v2026-12-02: 150 of 150 immediate drops refused, all accepted 0.5 s later. Fix: PR #5656 (d1c0f6babe) retries for up to 10 s and never ends a connection. Scheduled nightly 53072603272 on c689ef1152, which includes the fix, passed throughput-cedardb and fullspec-cedardb, and issue #5637 closed on 1 January 2027 at 03:11 UTC. The failure was rare, so the server test is the main evidence, not the single nightly pass.",
   "context": "Likely cause, not yet reproduced: a timing race. CedarDBAdapter.drop_database connects to remove the tables, closes and drops at once. That code has not changed since the last passing nightly (0bf9059c23), and the TPC-DS CedarDB job passed on the same commit.\n\nFix ready on local branch fix/cedardb-drop-open-connections: retry for up to 10 seconds, no WITH (FORCE), because that would cut off other sessions. 6,475 related unit tests pass. Publish after 0.6.1, or sooner if an acceptance run shows the same message.\n\nPR #5656 merged as d1c0f6babe. Run 53040434365 on CedarDB v2026-12-02: 150 of 150 drops sent right after a close were refused and all worked 0.5 s later; a session that stayed connected was not ended. Next: a scheduled nightly run that includes this commit passes throughput-cedardb.",
   "description": "Nightly run 52881551220 failed the TPC-H SF1 throughput job on CedarDB. The load succeeded, then dropping the qualification database failed: Cannot drop database because connections rely on it. Incident #5637.",
   "links": [
@@ -54,6 +55,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4823aaebb5654e0988ee5a0830fe33d7",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T03:18:00Z",
+      "client": "omp-coding-agent",
+      "generation": "7382f83bd6264a7b9d0336246a77e15a",
+      "op": "finish",
+      "op_id": "f1a940f006464be09ce4c2b234d9188c",
       "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]

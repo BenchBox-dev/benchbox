@@ -46150,15 +46150,10 @@
       "title": "Investigate automation incident #5602"
     },
     "github-incident-5637": {
-      "claim": {
-        "expires_at": "2027-01-02T03:17:43Z",
-        "generation": "7382f83bd6264a7b9d0336246a77e15a",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Stop CedarDB runs failing when they drop a database too soon after closing a connection"
     },
     "github-org-transfer-00-decision-and-runbook": {
