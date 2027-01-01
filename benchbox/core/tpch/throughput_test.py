@@ -663,6 +663,7 @@ class TPCHThroughputTest:
                         if hasattr(connection, "set_query_context"):
                             connection.set_query_context(
                                 query_id,
+                                stream_id=stream_id,
                                 generation=QueryGeneration(
                                     seed=_derive_query_seed(seed, logical_id, position, official=config.official)
                                 ),
@@ -684,7 +685,7 @@ class TPCHThroughputTest:
                             self.captured_items.append((label, query_text))
 
                     result_count = cursor_result_count(cursor)
-                    execution_time = max(0.0, elapsed_seconds(query_start) - conversion_clock.finish())
+                    execution_time = max(0.0, elapsed_seconds(query_start) - conversion_clock.seconds)
 
                     query_result.update(
                         {
@@ -711,6 +712,9 @@ class TPCHThroughputTest:
 
                     if config.verbose:
                         self.logger.error(f"Stream {stream_id} Query {query_id} failed: {e}")
+
+                finally:
+                    conversion_clock.stop()
 
                 stream_result.query_results.append(query_result)
                 stream_result.queries_executed += 1

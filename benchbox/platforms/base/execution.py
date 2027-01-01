@@ -164,6 +164,13 @@ def _power_row_count_validation_requested(run_config: dict) -> bool:
     return _row_count_validation_requested(run_config) and has_row_count_provider(provider_key)
 
 
+def _second_throughput_start_boundary(maintenance_result: dict[str, Any] | None) -> tuple[float, str] | None:
+    if not maintenance_result:
+        return None
+    ended = max((operation.end_time for operation in maintenance_result["operations"]), default=0.0)
+    return (ended, maintenance_result["end_time"]) if ended else None
+
+
 def _format_throughput_metric(result: Any) -> str:
     if result.throughput_at_size is None:
         return "Throughput@Size not reported (query_subset runs are not TPC-compliant)"
@@ -382,10 +389,14 @@ class TestDriversMixin:
                 dialect=self._query_target("tpcds"),
             )
 
+            phase_round = run_config.get("_phase_round", 1)
             cfg = TPCDSThroughputTestConfig(
                 scale_factor=scale_factor,
                 num_streams=num_streams,
-                first_stream_id=throughput_round_stream_ids(num_streams, run_config.get("_phase_round", 1)).start,
+                first_stream_id=throughput_round_stream_ids(num_streams, phase_round).start,
+                start_boundary=(
+                    _second_throughput_start_boundary(self._last_maintenance_test_result) if phase_round == 2 else None
+                ),
                 data_refreshed=bool(run_config.get("_data_refreshed")),
                 official=bool(run_config.get("official")),
                 **_throughput_config_options(run_config),

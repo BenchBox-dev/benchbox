@@ -10,12 +10,17 @@ from benchbox.core.power_harnesses import resolve_combined_harness
 from benchbox.core.results.qphds import evaluate_qphds
 from benchbox.core.throughput.result import ThroughputStreamResult
 from benchbox.core.tpcds.throughput_test import TPCDSThroughputTestResult
-from benchbox.platforms.base.execution import _combined_phase_plan, _refresh_window
+from benchbox.platforms.base.execution import (
+    _combined_phase_plan,
+    _refresh_window,
+    _second_throughput_start_boundary,
+)
 from tests.unit.platforms.test_adapter_lifecycle import _LifecycleAdapter, _LifecycleBenchmark
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcds]
 
 STREAMS = 4
+MAINTENANCE_END = 1000.0
 ORDER = ["load", "power", "throughput 1", "maintenance 1", "throughput 2", "maintenance 2"]
 
 
@@ -53,6 +58,7 @@ class _RecordingAdapter(_LifecycleAdapter):
 class _FakeThroughputTest:
     outstanding_first: list[int] = []
     windows: list[tuple[int, int]] = []
+    start_boundaries: list[tuple[float, str] | None] = []
     order: list[str] = []
 
     def __init__(self, *, num_streams: int, **_kwargs: Any) -> None:
@@ -63,6 +69,7 @@ class _FakeThroughputTest:
         self.order.append(f"throughput {round_number}")
         outstanding = list(self.outstanding_first) if round_number == 1 else []
         self.windows.append((config.first_stream_id, config.num_streams))
+        self.start_boundaries.append(config.start_boundary)
         streams = [
             ThroughputStreamResult(
                 stream_id=stream_id,
@@ -109,6 +116,7 @@ class _FakeMaintenanceTest:
                 operation_type="insert",
                 table_name="store_sales",
                 duration=1.0,
+                end_time=MAINTENANCE_END + refresh_set,
                 rows_affected=1,
                 success=True,
                 error=None,
@@ -147,6 +155,7 @@ def _run(
     if power_query_results is not None:
         monkeypatch.setattr(_RecordingAdapter, "power_query_results", power_query_results)
     _FakeThroughputTest.windows = []
+    _FakeThroughputTest.start_boundaries = []
     _FakeThroughputTest.order = order
     _FakeMaintenanceTest.windows = []
     _FakeMaintenanceTest.order = order
@@ -207,6 +216,31 @@ def test_second_throughput_test_uses_streams_s_plus_one_to_two_s(recorded_run: t
     _result, _order, _adapter = recorded_run
 
     assert _FakeThroughputTest.windows == [(1, STREAMS), (STREAMS + 1, STREAMS)]
+
+
+def test_only_the_second_throughput_test_starts_when_the_first_maintenance_test_ends(
+    recorded_run: tuple[Any, list[str], Any],
+) -> None:
+    first, second = _FakeThroughputTest.start_boundaries
+
+    assert first is None
+    assert second is not None
+    assert second[0] == MAINTENANCE_END + STREAMS // 2
+
+
+@pytest.mark.parametrize("maintenance_result", [None, {"operations": []}])
+def test_second_throughput_test_has_no_boundary_without_a_maintenance_end(
+    maintenance_result: dict[str, Any] | None,
+) -> None:
+    assert _second_throughput_start_boundary(maintenance_result) is None
+
+
+def test_boundary_uses_the_last_function_end_and_the_recorded_maintenance_end() -> None:
+    operations = [SimpleNamespace(end_time=40.0), SimpleNamespace(end_time=70.0)]
+
+    boundary = _second_throughput_start_boundary({"operations": operations, "end_time": "2026-01-01T00:00:10"})
+
+    assert boundary == (70.0, "2026-01-01T00:00:10")
 
 
 def test_each_maintenance_test_runs_half_the_streams_in_consecutive_refresh_sets(
