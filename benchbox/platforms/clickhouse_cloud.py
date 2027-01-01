@@ -491,6 +491,19 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         scheme = "s3" if self.s3_staging_url else "gs"
         return {name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in tables.items()}
 
+    def _external_view_keys(self, use_s3: bool) -> tuple[str, str]:
+        key_variable, secret_variable = (
+            ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") if use_s3 else ("GCS_HMAC_ACCESS_KEY", "GCS_HMAC_SECRET")
+        )
+        key = os.environ.get(key_variable, "").replace("'", "''")
+        secret = os.environ.get(secret_variable, "").replace("'", "''")
+        if key or secret:
+            self.logger.warning(
+                f"{'AWS' if use_s3 else 'GCS HMAC'} credentials will be embedded in ClickHouse VIEW definitions and may "
+                f"appear in server query logs. Consider using a named {'S3' if use_s3 else 'GCS'} connection instead."
+            )
+        return key, secret
+
     def _create_external_views(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -519,17 +532,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         sources = self._select_external_sources(benchmark, data_files)
         self.record_external_formats({table: source[0] for table, source in sources.items()})
         existing = self._existing_file_views(connection, set(sources))
-
-        key_variable, secret_variable = (
-            ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") if use_s3 else ("GCS_HMAC_ACCESS_KEY", "GCS_HMAC_SECRET")
-        )
-        key = os.environ.get(key_variable, "").replace("'", "''")
-        secret = os.environ.get(secret_variable, "").replace("'", "''")
-        if key or secret:
-            self.logger.warning(
-                f"{'AWS' if use_s3 else 'GCS HMAC'} credentials will be embedded in ClickHouse VIEW definitions and may "
-                f"appear in server query logs. Consider using a named {'S3' if use_s3 else 'GCS'} connection instead."
-            )
+        key, secret = self._external_view_keys(use_s3)
 
         def staging_client() -> Any:
             staging = CloudSparkStaging.from_uri(root)
