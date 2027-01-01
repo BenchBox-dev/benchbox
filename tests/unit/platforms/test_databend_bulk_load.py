@@ -135,7 +135,7 @@ class TestNativeLoadPath:
         assert stats["t"] == 2
         options = connection.calls[0][2]
         assert options["field_delimiter"] == ","
-        assert "quote" not in options
+        assert options["quote"] == '"'
 
     def test_crlf_and_blank_lines_are_normalised_before_load(self, adapter, tmp_path):
         benchmark = _benchmark(tmp_path, "t", "1,a\n", ".csv")

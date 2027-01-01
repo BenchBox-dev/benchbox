@@ -40,6 +40,7 @@ from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_un
 from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
 from benchbox.utils.file_format import (
     delimited_null_marker,
+    delimited_quote,
     get_column_names_with_trailing,
     get_data_extension,
     get_delimiter_for_file,
@@ -222,7 +223,7 @@ def resolve_csv_dialect(
                     benchmark_booleans if benchmark_booleans is not None else False,
                 )
             ),
-            quote=meta.get("csv_quote", None),
+            quote=delimited_quote(file_path, meta.get("csv_quote")),
             encoding=meta.get("csv_encoding") or "utf-8",
         )
 
@@ -237,7 +238,7 @@ def resolve_csv_dialect(
             has_header=bool(benchmark_header) if benchmark_header is not None else False,
             null_marker=benchmark_null_marker if benchmark_null_marker is not None else format_null_marker,
             normalize_booleans=bool(benchmark_booleans) if benchmark_booleans is not None else False,
-            quote=None,
+            quote=delimited_quote(file_path, None),
         )
 
     logger.warning(
@@ -258,7 +259,7 @@ def resolve_csv_dialect(
         has_header=False,
         null_marker=None,
         normalize_booleans=False,
-        quote=None,
+        quote=delimited_quote(file_path, None),
     )
 
 

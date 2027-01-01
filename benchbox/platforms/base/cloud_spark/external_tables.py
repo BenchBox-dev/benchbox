@@ -28,7 +28,6 @@ from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.file_format import (
     delimited_encoding,
-    delimited_quote,
     get_data_extension,
     has_trailing_delimiter,
 )
@@ -334,7 +333,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
                 path,
                 dialect.delimiter,
                 names,
-                quotechar=delimited_quote(path, dialect.quote),
+                quotechar=dialect.quote,
                 encoding=dialect.encoding,
             )
             for path in files
@@ -363,7 +362,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
             options = {
                 "header": str(dialect.has_header).lower(),
                 "delimiter": dialect.delimiter,
-                **spark_quoting_options(delimited_quote(files[0], dialect.quote)),
+                **spark_quoting_options(dialect.quote),
                 "mode": "FAILFAST",
             }
             if dialect.has_header:

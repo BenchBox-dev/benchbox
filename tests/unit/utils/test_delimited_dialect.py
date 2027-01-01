@@ -11,8 +11,9 @@ from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin
-from benchbox.platforms.base.data_loading import CsvDialect
+from benchbox.platforms.base.data_loading import CsvDialect, DataSource, resolve_csv_dialect
 from benchbox.platforms.postgresql import _postgres_copy_sql
+from benchbox.platforms.presto_trino_utils import _iter_delimited_rows, default_dialect
 from benchbox.platforms.pyspark_tpcdi import PySparkTPCDIHooks
 from benchbox.utils.format_converters import ConversionOptions
 
@@ -99,6 +100,7 @@ class _Registrar(SparkExternalTableMixin):
     [
         ("t.tbl", b'1|"open\n', {"csv_delimiter": "|"}, ["quote ''", "escape ''"]),
         ("t.csv", b'1,"a,b"\n', {"csv_delimiter": ","}, ["quote '\"'", "escape '\"'"]),
+        ("t.csv", b'1,"open\n', {"csv_delimiter": ",", "csv_quote": ""}, ["quote ''", "escape ''"]),
         (
             "t.csv",
             b"1,\xc9t\xe9\n",
@@ -132,6 +134,39 @@ def test_postgresql_copies_the_parts_of_a_quoting_writer_as_csv(name):
     )
 
     assert "FORMAT csv" in _postgres_copy_sql("t", dialect)
+
+
+@pytest.mark.parametrize(
+    ("name", "metadata", "attributes", "expected"),
+    [
+        ("t.csv", {"csv_delimiter": ","}, {}, '"'),
+        ("t.csv", {"csv_quote": None}, {}, '"'),
+        ("t.csv", {"csv_quote": ""}, {}, None),
+        ("t.csv", None, {"csv_delimiter": ","}, '"'),
+        ("t.csv", None, {}, '"'),
+        ("t.tbl", {"csv_delimiter": "|"}, {}, None),
+        ("t.dat", None, {"csv_delimiter": "|"}, None),
+        ("t.tbl", None, {}, None),
+    ],
+)
+def test_the_resolved_dialect_carries_the_quote_readers_use(tmp_path, name, metadata, attributes, expected):
+    source = DataSource(source_type="test", tables={}, table_metadata={} if metadata is None else {"t": metadata})
+
+    dialect = resolve_csv_dialect(source, "t", tmp_path / name, SimpleNamespace(**attributes))
+
+    assert dialect.quote == expected
+    assert default_dialect(tmp_path / name).quote == (None if name.endswith((".tbl", ".dat")) else '"')
+
+
+def test_inserted_and_converted_rows_agree_for_a_manifest_without_a_declared_quote(tmp_path):
+    content = b'1,"a,b"\n'
+    (tmp_path / "raw.csv").write_bytes(content)
+    source = DataSource(source_type="test", tables={}, table_metadata={"t": {"csv_delimiter": ","}})
+    dialect = resolve_csv_dialect(source, "t", tmp_path / "raw.csv", SimpleNamespace())
+
+    inserted = [row for batch in _iter_delimited_rows(tmp_path / "raw.csv", 2, dialect, ",") for row in batch]
+
+    assert [row[1] for row in inserted] == _convert(tmp_path, "t.csv", content, csv_delimiter=",") == ["a,b"]
 
 
 class _ReadStarted(Exception):

@@ -177,14 +177,14 @@ def _iter_parquet_rows(file_path: Path, names: Sequence[str]) -> Iterator[list[l
 
 def default_dialect(file_path: Path) -> CsvDialect:
     from benchbox.platforms.base.data_loading import CsvDialect as _CsvDialect
-    from benchbox.utils.file_format import delimited_null_marker, get_delimiter_for_file
+    from benchbox.utils.file_format import delimited_null_marker, delimited_quote, get_delimiter_for_file
 
     return _CsvDialect(
         delimiter=get_delimiter_for_file(file_path),
         has_header=False,
         null_marker=delimited_null_marker(file_path),
         normalize_booleans=False,
-        quote=None,
+        quote=delimited_quote(file_path, None),
     )
 
 

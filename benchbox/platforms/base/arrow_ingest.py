@@ -78,7 +78,6 @@ def _csv_options(
         encoding="utf8",
     )
     parse_options, convert_options = delimited_value_options(
-        path,
         delimiter=dialect.delimiter,
         quote=dialect.quote,
         null_marker=dialect.null_marker,

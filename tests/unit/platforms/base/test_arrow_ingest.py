@@ -29,7 +29,7 @@ from tests.unit.endless_csv_stream import EndlessStream
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 PIPE_DIALECT = CsvDialect(delimiter="|", has_header=False, null_marker="", normalize_booleans=False, quote=None)
-CSV_DIALECT = CsvDialect(delimiter=",", has_header=True, null_marker=None, normalize_booleans=False, quote=None)
+CSV_DIALECT = CsvDialect(delimiter=",", has_header=True, null_marker=None, normalize_booleans=False, quote='"')
 
 TPCH_LIKE = pa.schema(
     [

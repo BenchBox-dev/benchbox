@@ -590,9 +590,8 @@ class BaseFormatConverter(FormatConverter):
             encoding=delimited_encoding(options.encoding if options is not None else None),
         )
         parse_options, convert_options = delimited_value_options(
-            file_path,
             delimiter=delimiter,
-            quote=options.quote if options is not None else None,
+            quote=delimited_quote(file_path, options.quote if options is not None else None),
             null_marker=options.null_marker if options is not None else "",
             column_types=arrow_schema,
             include_columns=column_names,
