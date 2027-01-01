@@ -117,6 +117,15 @@
       "op": "update",
       "op_id": "30206bdbd8884666a99c4f2541395e21",
       "session_id": "64727406c4274503b7125ffff14a3983"
+    },
+    {
+      "actor": "external-tables-synapse",
+      "at": "2027-01-01T15:47:33Z",
+      "client": "omp-coding-agent",
+      "generation": "964b9be7a2c040439d3e2609a5eefdc3",
+      "op": "renew",
+      "op_id": "e57822e18ab3018272f48c24a4dfed5c",
+      "session_id": "64727406c4274503b7125ffff14a3983"
     }
   ]
 }
