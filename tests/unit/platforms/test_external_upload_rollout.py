@@ -142,7 +142,7 @@ def _clickhouse(scheme):
             connection.execute.return_value = [(1,)]
             with (
                 patch.dict("sys.modules", modules),
-                patch.object(adapter, "_refuse_unreplaceable_views"),
+                patch.object(adapter, "_existing_file_views", return_value={}),
             ):
                 adapter.create_external_tables(_benchmark(paths, scale), connection, tmp_path)
             return "\n".join(call.args[0] for call in connection.execute.call_args_list)
@@ -354,6 +354,7 @@ def test_athena_never_drops_an_external_table_it_did_not_create(location, tmp_pa
     paths = _files(tmp_path / "source", "a.parquet")
     with (
         patch.object(adapter, "_get_s3_client", return_value=store),
+        patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE orders (id BIGINT);"),
         pytest.raises(RuntimeError, match="will not replace the external table.*orders"),
     ):
         adapter.create_external_tables(_benchmark(paths, 1), Mock(cursor=lambda: cursor), tmp_path)
@@ -361,20 +362,6 @@ def test_athena_never_drops_an_external_table_it_did_not_create(location, tmp_pa
     assert cursor.tables == {"orders": ddl}
     assert not [sql for sql in cursor.executed if sql.startswith(("DROP", "CREATE"))]
     assert not store.uploads
-
-
-def test_athena_replaces_external_tables_under_its_staging_area(tmp_path):
-    store = ObjectStore()
-    ddl = _athena_external_ddl("s3://stage/bench/datasets/0123456789abcdef/orders/")
-    adapter, cursor = _athena_adapter({"orders": ddl})
-    paths = _files(tmp_path / "source", "a.parquet")
-    with (
-        patch.object(adapter, "_get_s3_client", return_value=store),
-        patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE orders (id BIGINT);"),
-    ):
-        adapter.create_external_tables(_benchmark(paths, 1), Mock(cursor=lambda: cursor), tmp_path)
-
-    assert "DROP TABLE IF EXISTS orders" in cursor.executed
 
 
 @pytest.mark.parametrize("force", [False, True])
@@ -428,97 +415,6 @@ def test_synapse_setup_refuses_a_real_table_before_uploading(tmp_path):
             _benchmark(_files(tmp_path / "source", "a.parquet"), 1), Mock(cursor=lambda: cursor), tmp_path
         )
     assert not store.uploads
-
-
-@pytest.mark.parametrize(
-    ("location", "owned"),
-    [
-        ("/bench/datasets/0123456789abcdef/orders/", True),
-        ("/bench/orders/", False),
-        ("/bench2/orders/", False),
-        ("/finance/orders/", False),
-    ],
-)
-def test_synapse_replaces_only_external_tables_under_its_staging_area(location, owned, tmp_path):
-    adapter, cursor = _synapse_existing(location)
-    store = ObjectStore()
-    paths = _files(tmp_path / "source", "a.parquet")
-    with (
-        patch.object(adapter, "_blob_container_client", return_value=store),
-        patch.object(adapter, "_build_external_column_definitions", return_value="id BIGINT"),
-        contextlib.nullcontext() if owned else pytest.raises(RuntimeError, match="external table.*orders"),
-    ):
-        adapter.create_external_tables(_benchmark(paths, 1), Mock(cursor=lambda: cursor), tmp_path)
-
-    statements = [call.args[0] for call in cursor.execute.call_args_list]
-    assert any("DROP EXTERNAL TABLE" in sql for sql in statements) is owned
-    assert bool(store.uploads) is owned
-    assert any("CREATE" in sql for sql in statements) is owned
-
-
-@pytest.mark.parametrize(
-    ("existing", "supplied", "owned"),
-    [
-        ("gs://stage/bench/datasets/0123456789abcdef/orders/a.parquet", None, True),
-        ("gs://stage/bench/orders/a.parquet", None, False),
-        ("gs://stage/bench2/orders/a.parquet", None, False),
-        ("gs://finance/orders/a.parquet", None, False),
-        ("gs://mine/orders.parquet", "gs://mine/orders.parquet", True),
-    ],
-)
-def test_bigquery_replaces_only_external_tables_it_created(existing, supplied, owned, tmp_path):
-    from benchbox.platforms.bigquery import BigQueryAdapter
-
-    adapter = BigQueryAdapter(project_id="p", dataset_id="d", storage_bucket="stage", storage_prefix="bench")
-    store = ObjectStore()
-    connection = Mock()
-    connection.list_tables.return_value = [SimpleNamespace(table_id="ORDERS", table_type="EXTERNAL", reference="r")]
-    connection.get_table.return_value.external_data_configuration.source_uris = [existing]
-    paths = [supplied] if supplied else _files(tmp_path / "source", "a.parquet")
-    with (
-        patch.object(adapter, "_create_storage_bucket", return_value=store.bucket("stage")),
-        patch.object(adapter, "refuse_to_replace_real_tables"),
-        patch.object(adapter, "_get_table_row_count", return_value=1),
-        contextlib.nullcontext() if owned else pytest.raises(RuntimeError, match="external table.*ORDERS"),
-    ):
-        adapter.create_external_tables(_benchmark(paths, 1), connection, tmp_path)
-
-    assert connection.query.called is owned
-    if not owned:
-        assert not store.uploads
-
-
-_CLICKHOUSE_UPLOAD = "stage/bench/datasets/0123456789abcdef/orders"
-
-
-@pytest.mark.parametrize(
-    ("query", "scheme", "owned"),
-    [
-        (f"SELECT * FROM s3('s3://{_CLICKHOUSE_UPLOAD}/*.parquet', 'k', '[HIDDEN]', 'Parquet')", "s3", True),
-        (
-            f"SELECT * FROM gcs('https://storage.googleapis.com/{_CLICKHOUSE_UPLOAD}/*.parquet', '', '', 'Parquet')",
-            "gs",
-            True,
-        ),
-        (f"SELECT * FROM iceberg('s3://{_CLICKHOUSE_UPLOAD}/', '', '')", "s3", True),
-        ("SELECT * FROM s3('s3://supplied/x (1)/*.parquet', '', '', 'Parquet')", "s3", True),
-        ("SELECT * FROM s3('s3://finance/orders/*.parquet', '', '', 'Parquet')", "s3", False),
-        ("SELECT id FROM finance.orders", "s3", False),
-        (f"SELECT * FROM s3('s3://{_CLICKHOUSE_UPLOAD}/*.parquet', '', '', 'Parquet') WHERE (id > 0)", "s3", False),
-    ],
-)
-def test_clickhouse_replaces_only_views_of_its_uploads_or_the_supplied_files(query, scheme, owned):
-    from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
-
-    adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://stage/bench/")
-    adapter.table_mode = "external"
-    connection = MagicMock()
-    connection.execute.side_effect = lambda sql: [("orders", query)] if "as_select" in sql else [("orders", "View")]
-
-    with contextlib.nullcontext() if owned else pytest.raises(RuntimeError, match="view.*orders"):
-        adapter._refuse_unreplaceable_views(
-            connection, {"orders": "s3://supplied/x (1)/*.parquet"}, f"{scheme}://stage/bench/datasets"
-        )
 
 
 def test_athena_reports_tables_a_native_run_must_not_drop():

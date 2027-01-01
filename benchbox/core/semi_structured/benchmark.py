@@ -203,7 +203,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
         from benchbox.core.results.platform_timing import rows_result_bytes
         from benchbox.core.results.result_digest import compute_emitted_result_digest, result_digest_enabled
         from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, effective_timing_method
-        from benchbox.core.semi_structured.engines import engine_version, query_gaps, read_external
+        from benchbox.core.semi_structured.engines import engine_version, read_external
         from benchbox.core.semi_structured.queries import external_queries
 
         if self.layout in {"json", "struct"}:
@@ -213,10 +213,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
         if iterations < 1 or warmup_iterations < 0:
             raise ValueError("Use at least one measured iteration and no negative warm-up count")
         files = self.verified_files()
-        gaps = query_gaps(engine, len(files))
-        query_ids = list(query_ids) if query_ids is not None else [key for key in external_queries() if key not in gaps]
-        if not query_ids:
-            raise ValueError(f"{engine} cannot run any query on this layout: {next(iter(gaps.values()))}")
+        query_ids = list(query_ids) if query_ids is not None else list(external_queries())
         timings: dict[str, list[float]] = {}
         evidence: dict[tuple[int, str], dict[str, Any]] = {}
         digests = result_digest_enabled()
@@ -264,7 +261,6 @@ class SemiStructuredBenchmark(BaseBenchmark):
             engine_version=version,
             cache_policy="post-load-count",
             column_type="VARIANT",
-            unsupported_queries=sorted(gaps),
         )
         result = self.create_enhanced_benchmark_result(
             platform=engine,

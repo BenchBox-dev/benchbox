@@ -11,6 +11,12 @@ from typing import Callable, TypedDict, cast
 
 from _pytest.mark.expression import Expression
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from tests.utilities.fast_tier_collection import FAST_TIER_EXPRESSION, mentions_fast
+
 
 class FastLanePolicy(TypedDict, total=False):
     enabled: bool
@@ -106,6 +112,12 @@ def _marker_matcher(markers: frozenset[str]) -> Callable[..., bool]:
     return _match
 
 
+def _files_hiding_fast_tests(repo_root: Path, items: list[tuple[str, frozenset[str]]]) -> list[str]:
+    fast_tier = _compile_marker_expression(FAST_TIER_EXPRESSION)
+    files = {nodeid.partition("::")[0] for nodeid, markers in items if fast_tier.evaluate(_marker_matcher(markers))}
+    return sorted(file for file in files if not mentions_fast(repo_root / file))
+
+
 def _check_fast_lane_policy(repo_root: Path, policy: FastLanePolicy, manifest: Path | None = None) -> list[str]:
     if not policy or not policy.get("enabled", True):
         return []
@@ -126,6 +138,14 @@ def _check_fast_lane_policy(repo_root: Path, policy: FastLanePolicy, manifest: P
     violations: list[str] = []
     fast_items = [(nodeid, markers) for nodeid, markers in items if _marker_matcher(markers)("fast")]
     print(f"Fast lane collected {len(fast_items)} test(s) from {len(items)} in the marker manifest")
+
+    hiding_files = _files_hiding_fast_tests(repo_root, items)
+    if hiding_files:
+        violations.append(
+            "the fast tier skips these files, because the word `fast` is not in them, but they hold fast tests: "
+            + ", ".join(hiding_files[:10])
+            + ". Write pytest.mark.fast in the test file itself."
+        )
 
     if forbidden_path_substrings:
         offending_ids = [
