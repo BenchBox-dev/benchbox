@@ -1490,15 +1490,14 @@ class TestCheckServerDatabaseExists:
 
         assert result is False
 
-    def test_returns_false_on_connection_error(self):
+    def test_raises_on_connection_error(self):
         import benchbox.platforms.snowflake as sf_module
 
         adapter = _make_adapter()
 
         with patch.object(sf_module.snowflake.connector, "connect", side_effect=RuntimeError("timeout")):
-            result = adapter.check_server_database_exists()
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists()
 
 
 class TestParseCopyResults:

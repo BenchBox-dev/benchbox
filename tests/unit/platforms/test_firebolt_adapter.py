@@ -704,8 +704,9 @@ class TestFireboltDatabaseOperations:
         except ImportError:
             pytest.skip("Firebolt SDK not installed")
 
-        result = adapter.check_server_database_exists()
-        assert result is False
+        with patch("benchbox.platforms.firebolt.firebolt_connect", side_effect=Exception("refused")):
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists()
 
     def test_drop_database_core_mode(self):
         try:
@@ -717,12 +718,7 @@ class TestFireboltDatabaseOperations:
 
     def test_check_server_database_exists_closes_on_error(self):
         try:
-            adapter = FireboltAdapter(
-                client_id="id",
-                client_secret="secret",
-                account_name="acct",
-                compute_resource="engine",
-            )
+            adapter = FireboltAdapter(url="http://localhost:3473")
         except ImportError:
             pytest.skip("Firebolt SDK not installed")
 
@@ -732,9 +728,8 @@ class TestFireboltDatabaseOperations:
         mock_cursor.execute.side_effect = Exception("boom")
 
         with patch("benchbox.platforms.firebolt.firebolt_connect", return_value=mock_conn):
-            result = adapter.check_server_database_exists(database="benchbox")
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists(database="benchbox")
         mock_cursor.close.assert_called_once()
         mock_conn.close.assert_called_once()
 

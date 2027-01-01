@@ -151,6 +151,9 @@ def _variant_value(stored_name: str) -> str:
     return 'VALUE:"' + stored_name.replace('"', '""') + '"'
 
 
+_SNOWFLAKE_MISSING_OBJECT_ERRNOS = frozenset({2003, 2043})
+
+
 class SnowflakeAdapter(PlatformAdapter):
     connection_target_keys = ("account", "database", "schema")
     column_types_sql = "DESCRIBE TABLE {table}"
@@ -825,8 +828,9 @@ class SnowflakeAdapter(PlatformAdapter):
 
                     if tables:
                         return True
-            except Exception:
-                pass
+            except Exception as exc:
+                if getattr(exc, "errno", None) not in _SNOWFLAKE_MISSING_OBJECT_ERRNOS:
+                    raise
 
             return False
 
@@ -980,13 +984,12 @@ class SnowflakeAdapter(PlatformAdapter):
         if self.force_recreate:
             self.log_verbose("Force recreate enabled - schema creation required")
             return False
+        expected_tables = self._get_expected_tables(benchmark)
+        if not expected_tables:
+            return False
+
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
-
-            expected_tables = self._get_expected_tables(benchmark)
-            if not expected_tables:
-                return False
-
             for table_name in expected_tables:
                 table_upper = table_name.upper()
 
@@ -1006,13 +1009,11 @@ class SnowflakeAdapter(PlatformAdapter):
                 if row_count == 0:
                     self.log_verbose(f"Table {table_upper} empty - schema creation required")
                     return False
+        finally:
+            cursor.close()
 
-            self.log_verbose(f"All {len(expected_tables)} tables exist with data - skipping schema creation")
-            return True
-
-        except Exception as e:
-            self.log_very_verbose(f"Schema check failed: {e} - proceeding with creation")
-            return False
+        self.log_verbose(f"All {len(expected_tables)} tables exist with data - skipping schema creation")
+        return True
 
     def _create_database_container(self, connection: Any) -> None:
         self._guard_greybeam_database_write()

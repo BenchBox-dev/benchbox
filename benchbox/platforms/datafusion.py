@@ -1575,27 +1575,23 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         )
 
     def _get_existing_tables(self, connection) -> list[str]:
-        try:
-            tables = []
+        tables = []
 
-            result = connection.sql("SHOW TABLES")
-            rows = result.collect()
+        result = connection.sql("SHOW TABLES")
+        rows = result.collect()
 
-            for batch in rows:
-                data = batch.to_pydict()
-                if not data or "table_name" not in data:
-                    continue
-                schemas = data.get("table_schema") or [None] * len(data["table_name"])
-                tables.extend(
-                    name.lower()
-                    for name, schema in zip(data["table_name"], schemas)
-                    if (schema or "").lower() != "information_schema"
-                )
+        for batch in rows:
+            data = batch.to_pydict()
+            if not data or "table_name" not in data:
+                continue
+            schemas = data.get("table_schema") or [None] * len(data["table_name"])
+            tables.extend(
+                name.lower()
+                for name, schema in zip(data["table_name"], schemas)
+                if (schema or "").lower() != "information_schema"
+            )
 
-            return tables
-        except Exception as e:
-            self.log_verbose(f"Error getting existing tables: {e}")
-            return []
+        return tables
 
     def _validate_data_integrity(
         self, benchmark, connection, table_stats: dict[str, int]
