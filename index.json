@@ -48740,7 +48740,9 @@
     },
     "loaded-storage-and-historical-money-labels-20261231": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "datafusion-parquet-input-fixes-20261230"
+      ],
       "priority": "medium-high",
       "status": "open",
       "title": "Fix loaded_storage Iceberg/sampling/reset, historical float-money labels, and released_build validation"
