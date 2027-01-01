@@ -9,6 +9,7 @@
   "acceptance_met": [
     "Reconcile one dated population including primary, registered, duplicate, missing, legacy siblings, detached, stale, batches, unknown, active, locked and unmanaged directories. Classify each once; report coverage gaps, GitHub pagination, forks and uncertain identities. Reconcile counts to the raw registration total."
   ],
+  "blocked_reason": "Await merged removal safeguards before classifying exact eligible candidates; leave active and uncertain checkouts alone. No disposal authority.",
   "context": "Absorbs closeout disposition and independent checkout triage from datagen-workspace-cleanup. Keep oracle and unmerged material behind existing gates. Report no-PR and dirty cases separately; an approved list is not a standing rule. Existing evidence replaces a new baseline or guide amendment.\n\n01 Jan 01:32 UTC: 265 registrations; no duplicate, missing or prunable path; 257 in designated folder, 7 legacy and primary. Disjoint precedence: primary 1; locked 1; live/PID-reuse hold 55; conflicted 1; other dirty 40; detached 12; unmanaged 5; no matched PR 128; merged exact name 4; merged by alternate name 7; closed 5; fork/other closed 2; divergent 3; open 1. 13 detached incl conflict or earlier holds; none marked batch. 251 branch queries completed without pagination gaps plus exact live refs. 38 inactive clean no-match cases >=7 days, 37 also ignored. Local ancestry to matching develop snapshot proved 16 of 38; rest held. No authoritative age rule or ancestry-only disposal. Submodules, open users, all active state, ignored contents, evidence dependencies and claim overlap not certified; rerun before decisions. No live removal or general authorization.",
   "decisions": [
     {
@@ -117,6 +118,14 @@
       "generation": "12c74215747b4379ae70d837f55c3d66",
       "op": "release",
       "op_id": "f21810bf4d204ba8b7e92365aaeb54a7",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T13:55:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "95f4ad272dc84ef2870170f92c6a0c01",
       "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]

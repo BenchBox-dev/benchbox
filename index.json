@@ -77819,9 +77819,11 @@
     },
     "worktree-retention-triage-20261231": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "worktree-and-primary-clone-guard-residual-gaps-20261118"
+      ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Classify retained worktrees and unpublished refs without expanding cleanup authority"
     },
     "worktree-scoped-git-identity-at-claim": {
