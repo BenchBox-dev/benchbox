@@ -10,11 +10,11 @@ import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 
 from benchbox.core.tpcdi import xml_client
-from benchbox.core.tpcdi.dataframe.common import arrow_type, table_schema
+from benchbox.core.tpcdi.dataframe.common import table_schema
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, IngestSpec, parse_ingest_spec, resolve_paths
 from benchbox.core.tpcdi.etl.staging import INGEST_DIR, IngestStep
-from benchbox.core.tpcdi.schema import CORE_TABLES
+from benchbox.core.tpcdi.schema import CORE_TABLES, arrow_type
 
 SEQUENCE = "_seq"
 CUSTOMER_MGMT = "CustomerMgmtRaw"

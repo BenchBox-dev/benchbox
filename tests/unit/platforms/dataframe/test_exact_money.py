@@ -652,16 +652,18 @@ def test_a_missing_quantity_leaves_its_product_missing(engine: str, source: str,
 
 
 def test_q24_reads_its_totals_from_a_spark_connect_frame() -> None:
-    from benchbox.core.tpcds.dataframe_queries.queries import _only_row
+    from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame
 
     class ConnectFrame:
+        __module__ = "pyspark.sql.connect.dataframe"
+
         def __getattr__(self, name: str) -> object:
             return object()
 
         def first(self) -> tuple[Decimal, int]:
             return Decimal("10.00"), 4
 
-    assert _only_row(ConnectFrame()) == (Decimal("10.00"), 4)
+    assert UnifiedLazyFrame(ConnectFrame(), None).first_row() == (Decimal("10.00"), 4)
 
 
 def test_a_spark_connect_frame_is_not_mistaken_for_a_polars_frame() -> None:
@@ -679,12 +681,37 @@ def test_a_spark_connect_frame_is_not_mistaken_for_a_polars_frame() -> None:
 
 @pytest.mark.parametrize(
     ("described", "name"),
-    [("avg(x) AS agg1", "agg1"), ("CAST(x AS DOUBLE) AS `total sum`", "total sum"), ("amount", "amount")],
+    [
+        ("avg(x) AS agg1", "agg1"),
+        ("CAST(x AS DOUBLE) AS `total sum`", "total sum"),
+        ("x AS total sum", "total sum"),
+        ("amount", None),
+        ("CAST(x AS DOUBLE)", None),
+        ("(CAST(x AS DOUBLE) + 1)", None),
+        ("concat(x, ' AS y')", None),
+    ],
 )
-def test_a_spark_column_reports_its_output_name(described: str, name: str) -> None:
+def test_a_spark_column_reports_its_output_name(described: str, name: str | None) -> None:
     from benchbox.platforms.dataframe.unified_frame import _pyspark_output_name
 
     column = type("Column", (), {"__str__": lambda self: f"Column<'{described}'>"})()
+
+    assert _pyspark_output_name(column) == name
+
+
+@pytest.mark.parametrize(
+    ("alias", "name"),
+    [(("sum(x)",), "sum(x)"), (None, None)],
+)
+def test_a_spark_connect_column_reports_its_alias_node(alias: tuple[str] | None, name: str | None) -> None:
+    from benchbox.platforms.dataframe.unified_frame import _pyspark_output_name
+
+    class Expression:
+        if alias:
+            _alias = alias
+
+    column = type("Column", (), {"__str__": lambda self: "Column<'CAST(x AS DOUBLE)'>"})()
+    column._expr = Expression()
 
     assert _pyspark_output_name(column) == name
 

@@ -73,7 +73,6 @@ def test_collection_hook_skips_quarantine_outside_t3(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setenv("BENCHBOX_TEST_TIER", "t2")
     item = Item()
-    monkeypatch.setattr(benchbox_conftest, "_items_require_test_databases", lambda items: False)
 
     benchbox_conftest.pytest_collection_modifyitems(None, None, [item])
 
@@ -95,7 +94,6 @@ def test_collection_hook_does_not_skip_quarantine_in_t3(monkeypatch: pytest.Monk
             raise AssertionError(f"unexpected skip marker: {value}")
 
     monkeypatch.setenv("BENCHBOX_TEST_TIER", "t3")
-    monkeypatch.setattr(benchbox_conftest, "_items_require_test_databases", lambda items: False)
 
     benchbox_conftest.pytest_collection_modifyitems(None, None, [Item()])
 

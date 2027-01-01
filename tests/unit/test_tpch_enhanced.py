@@ -81,14 +81,13 @@ class TestTPCHBenchmarkEnhanced:
     def test_query_translation_functionality(self, tpch_benchmark):
         tpch_benchmark.get_query(1)
 
-        dialects = ["sqlite", "postgres", "mysql", "bigquery"]
-        for dialect in dialects:
-            try:
-                translated = tpch_benchmark.translate_query(1, dialect)
-                assert isinstance(translated, str)
-                assert len(translated) > 0
-            except Exception:
-                pass
+        quoted_columns = {"sqlite": '"l_returnflag"', "mysql": "`l_returnflag`", "bigquery": "`l_returnflag`"}
+        for dialect, column in quoted_columns.items():
+            assert column in tpch_benchmark.translate_query(1, dialect)
+
+        assert "l_returnflag" in tpch_benchmark.translate_query(1, "postgres")
+        cast = tpch_benchmark.translate_query_text("SELECT CAST(l_tax AS DOUBLE) FROM lineitem", "netezza", "postgres")
+        assert "CAST(l_tax AS DOUBLE PRECISION)" in cast
 
     def test_sqlite_translation_executes_against_empty_schema(self, tpch_benchmark):
         conn = sqlite3.connect(":memory:")
@@ -119,14 +118,7 @@ class TestTPCHBenchmarkEnhanced:
     def test_query_manager_functionality(self, tpch_benchmark):
         query_manager = tpch_benchmark.query_manager
 
-        assert query_manager is not None
-        assert hasattr(query_manager, "get_query")
-
-        try:
-            query = query_manager.get_query(1)
-            assert isinstance(query, str)
-        except Exception:
-            pass
+        assert "l_returnflag" in query_manager.get_query(1)
 
     def test_benchmark_inheritance(self, tpch_benchmark):
         from benchbox.base import BaseBenchmark
@@ -165,11 +157,10 @@ class TestTPCHBenchmarkEnhanced:
             tpch_benchmark.get_query("invalid")
 
     def test_query_parameter_substitution(self, tpch_benchmark):
-        try:
-            query_with_params = tpch_benchmark.get_query(1, params={"date": "1998-12-01"})
-            assert isinstance(query_with_params, str)
-        except Exception:
-            pass
+        query_with_params = tpch_benchmark.get_query(1, params={"seed": 7})
+
+        assert query_with_params == tpch_benchmark.get_query(1, seed=7)
+        assert query_with_params != tpch_benchmark.get_query(1, seed=8)
 
     def test_scale_factor_validation(self, temp_dir):
         with pytest.raises(ValueError, match="Scale factor 0.001 is too small"):

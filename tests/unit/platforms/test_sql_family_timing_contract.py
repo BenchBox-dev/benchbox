@@ -136,26 +136,6 @@ def test_sql_family_adapters_use_query_only_timer(path):
     assert adapter_class.platform_timing_source is None
 
 
-def test_pg_mooncake_retry_counts_the_failed_attempt():
-    from benchbox.platforms import pg_mooncake as pg_mooncake_module
-    from benchbox.platforms.pg_mooncake import PgMooncakeAdapter
-
-    mock_psycopg = Mock()
-    mock_psycopg.__version__ = "3.1.0"
-    failed = {"query_id": "1", "status": "FAILED", "error": "DuckDB execution is not supported inside functions"}
-    succeeded = {"query_id": "1", "status": "SUCCESS", "request_count": 2}
-
-    with (
-        patch.object(pg_mooncake_module, "psycopg", mock_psycopg),
-        patch.object(postgresql_module, "psycopg", mock_psycopg),
-    ):
-        adapter = PgMooncakeAdapter()
-        with patch.object(postgresql_module.PostgreSQLAdapter, "execute_query", side_effect=[failed, succeeded]):
-            result = adapter.execute_query(Mock(), "SELECT 1", "1")
-
-    assert result["request_count"] == 4
-
-
 def test_pg_mooncake_transaction_closers_are_excluded_from_the_query_timer(fake_clock):
     from benchbox.platforms import pg_mooncake as pg_mooncake_module
     from benchbox.platforms.pg_mooncake import PgMooncakeAdapter

@@ -20,7 +20,7 @@ from benchbox.core.errors import PlanCaptureError, SerializationError
 from benchbox.core.execution_engine import statements_are_unmeasured
 from benchbox.core.execution_variant import resolve_variant_platform_id
 from benchbox.core.expected_results.models import row_count_validation_record
-from benchbox.core.loaded_tables import require_loaded_tables
+from benchbox.core.loaded_tables import loaded_row_total, require_loaded_tables
 from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
     normalize_benchmark_id,
@@ -1004,7 +1004,7 @@ class ResultCaptureMixin:
         self,
         query_results: list[Any] | None,
         total_duration: float,
-        total_rows_loaded: int,
+        total_rows_loaded: int | None,
     ) -> dict[str, Any]:
 
         summary: dict[str, Any] = {
@@ -1322,7 +1322,7 @@ class ResultCaptureMixin:
             "post_load_maintenance": self.get_post_load_maintenance_metadata(),
         }
 
-        total_rows_loaded = sum(table_stats.values()) if table_stats else 0
+        total_rows_loaded = loaded_row_total(table_stats)
         data_size_mb = self._calculate_data_size(benchmark)
 
         return benchmark.create_enhanced_benchmark_result(
@@ -1580,7 +1580,7 @@ class ResultCaptureMixin:
                         self.logger.debug(f"Table {table_name}: {count} rows")
                     except Exception as e:
                         self.logger.warning(f"Could not get row count for {table_name}: {e}")
-                        table_stats[table_name] = 0
+                        table_stats[table_name] = None
         data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, None)
         self._last_per_table_timings = None
         saved = self._complete_tuned_load(connection) if tuned else False
@@ -1597,6 +1597,8 @@ class ResultCaptureMixin:
                 details = validation_phase.validation_details
                 if "empty_tables" in details and details["empty_tables"]:
                     quiet_console.print(f"⚠️  Empty tables detected: {', '.join(details['empty_tables'])}")
+                if details.get("uncounted_tables"):
+                    quiet_console.print(f"⚠️  Rows could not be counted: {', '.join(details['uncounted_tables'])}")
                 if "missing_tables" in details and details["missing_tables"]:
                     quiet_console.print(f"⚠️  Missing tables: {', '.join(details['missing_tables'])}")
                 if "inaccessible_tables" in details and details["inaccessible_tables"]:
