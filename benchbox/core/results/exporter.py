@@ -71,7 +71,7 @@ QueryResultLike = "QueryResult | dict[str, Any]"
 
 
 def _has_only_recorded_cost(result: BenchmarkResults) -> bool:
-    return bool(result.cost_summary) and not any(
+    return bool(result.cost_summary and result.cost_summary.get("normalized_cost")) and not any(
         (row.get("resource_usage") if isinstance(row, dict) else getattr(row, "resource_usage", None))
         for row in result.query_results or []
     )

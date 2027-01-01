@@ -66,6 +66,8 @@ def judge_publication(platform: str, config: Mapping[str, Any]) -> tuple[str, ..
     reasons: list[str] = []
     if unpriced := config.get("unpriced_query_count"):
         reasons.append(f"{unpriced} executed queries have no cost")
+    if config.get("uncosted_refresh_functions"):
+        reasons.append("refresh functions ran and are not costed")
     if platform == "snowflake" and str(config.get("query_acceleration")).strip().lower() == "true":
         reasons.append("Snowflake query acceleration is billed separately and is not included")
     return tuple(reasons)

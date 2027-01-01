@@ -1710,3 +1710,12 @@ def test_multi_statement_statistics_cover_every_statement(second, expected):
         statistics = adapter._get_statements_statistics(Mock(), ["a", "b"])
 
     assert expected.items() <= statistics.items()
+
+
+def test_a_statement_without_a_query_id_leaves_the_query_without_statistics():
+    adapter = _make_adapter()
+    with patch.object(adapter, "_get_query_statistics") as fetch:
+        statistics = adapter._get_statements_statistics(Mock(), [None, "b"])
+
+    assert statistics == {"statements_without_statistics": 1}
+    fetch.assert_not_called()

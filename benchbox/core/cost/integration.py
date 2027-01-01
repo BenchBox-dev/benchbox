@@ -103,7 +103,11 @@ def add_cost_estimation_to_results(
         phase_costs = _calculate_phase_costs(results, platform, platform_config, calculator)
 
         platform_details = _build_platform_details(platform, platform_config)
-        platform_config = {**platform_config, "unpriced_query_count": _unpriced_query_count(results, phase_costs)}
+        platform_config = {
+            **platform_config,
+            "unpriced_query_count": _unpriced_query_count(results, phase_costs),
+            "uncosted_refresh_functions": _ran_refresh_functions(results.execution_phases),
+        }
 
         benchmark_cost = calculator.calculate_benchmark_cost(
             phase_costs=phase_costs,
@@ -888,6 +892,18 @@ def _phase_executions(execution_phases: Any) -> list[Any]:
         for stream in execution_phases.throughput_test.streams:
             executions.extend(stream.query_executions or [])
     return executions
+
+
+def _ran_refresh_functions(execution_phases: Any) -> bool:
+    return any(
+        getattr(getattr(execution_phases, phase, None), field, None)
+        for phase, field in (
+            ("power_test", "refresh_functions"),
+            ("power_test_2", "refresh_functions"),
+            ("throughput_test", "refresh_stream"),
+            ("throughput_test_2", "refresh_stream"),
+        )
+    )
 
 
 def _unpriced_query_count(results: BenchmarkResults, phase_costs: list[PhaseCost]) -> int:

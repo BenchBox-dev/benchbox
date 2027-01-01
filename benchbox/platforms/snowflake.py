@@ -449,7 +449,7 @@ class SnowflakeAdapter(PlatformAdapter):
 
                 if self.warehouse:
                     try:
-                        warehouse_escaped = self.warehouse.replace("'", "''")
+                        warehouse_escaped = self._resolved_warehouse_name().replace("'", "''")
                         cursor.execute(f"SHOW WAREHOUSES LIKE '{warehouse_escaped}'")
                         result = self._own_warehouse_row(cursor, cursor.fetchall())
 
@@ -1833,7 +1833,9 @@ class SnowflakeAdapter(PlatformAdapter):
 
             validation_result = None
             with outside_query_timer():
-                final_statement_ids = ledger.statement_ids(REQUEST_KIND_QUERY)
+                final_statement_ids = [
+                    request.statement_id for request in ledger.requests if request.kind == REQUEST_KIND_QUERY
+                ]
                 query_stats = self._get_statements_statistics(stats_connection, final_statement_ids)
                 timing_fields = self.timing_fields_for(
                     stats_connection, ledger, rows=result, elapsed_seconds=execution_time
@@ -2132,6 +2134,8 @@ class SnowflakeAdapter(PlatformAdapter):
         return {"note": "Query statistics not yet available", "retrieval_attempts": max_retries + 1}
 
     def _get_statements_statistics(self, connection: Any, statement_ids: Sequence[str | None]) -> dict[str, Any]:
+        if unidentified := len(statement_ids) - len(self._valid_statement_ids(statement_ids)):
+            return {"statements_without_statistics": unidentified}
         if len(statement_ids) <= 1:
             return self._get_query_statistics(connection, statement_ids[-1] if statement_ids else None)
         statistics = [self._get_query_statistics(connection, statement_id) for statement_id in statement_ids]
@@ -2150,10 +2154,16 @@ class SnowflakeAdapter(PlatformAdapter):
             combined[key] = sum(values) if values else None
         return combined
 
+    def _resolved_warehouse_name(self) -> str:
+        name = str(self.warehouse)
+        if len(name) > 1 and name.startswith('"') and name.endswith('"'):
+            return name[1:-1].replace('""', '"')
+        return name.upper()
+
     def _own_warehouse_row(self, cursor: Any, rows: Sequence[Any]) -> Any:
-        wanted = str(self.warehouse).strip('"').casefold()
+        wanted = self._resolved_warehouse_name()
         for row in rows:
-            if str(self._row_by_column_name(cursor, row).get("name", "")).casefold() == wanted:
+            if self._row_by_column_name(cursor, row).get("name") == wanted:
                 return row
         return None
 
@@ -2204,7 +2214,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 degraded = True
 
             cursor.execute(f"""
-                SHOW WAREHOUSES LIKE '{self.warehouse}'
+                SHOW WAREHOUSES LIKE '{self._resolved_warehouse_name().replace("'", "''")}'
             """)
             wh_result = cursor.fetchall()
             wh_info = self._own_warehouse_row(cursor, wh_result)

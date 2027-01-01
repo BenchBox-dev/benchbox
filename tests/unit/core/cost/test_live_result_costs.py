@@ -154,8 +154,24 @@ def _throughput_result(rows):
     )
 
 
+def _firebolt_executed_rows(adapter, rows):
+    for row in rows:
+        if row["status"] != "SUCCESS":
+            continue
+        cursor = Mock()
+        cursor.fetchall.return_value = [(1,)]
+        connection = Mock()
+        connection.cursor.return_value = cursor
+        with patch("benchbox.platforms.firebolt.elapsed_seconds", return_value=SECONDS):
+            executed = adapter.execute_query(connection, "SELECT 1", row["query_id"], validate_row_count=False)
+        del row["resource_usage"]
+        row.update(executed)
+
+
 def _live_cost(platform_setup, mode, rows):
     adapter, get_platform_info, connection = platform_setup
+    if isinstance(adapter, FireboltAdapter):
+        _firebolt_executed_rows(adapter, rows)
     executions = adapter._create_standard_execution_phase(rows, "standard")
     throughput_rows = [row for row in rows if row.get("test_type") == "throughput"]
     adapter._last_throughput_test_result = _throughput_result(throughput_rows) if throughput_rows else None
@@ -260,3 +276,74 @@ def test_reexporting_a_reloaded_result_keeps_its_recorded_cost(tmp_path) -> None
     second = ResultExporter(output_dir=tmp_path / "second").export_result(reloaded, ["json"])["json"]
 
     assert load_result_file(second)[0].cost_summary == load_result_file(first)[0].cost_summary
+
+
+@pytest.mark.parametrize(
+    "refresh",
+    [
+        ("_last_power_test_result", "power"),
+        ("_last_throughput_test_result", "throughput"),
+    ],
+    ids=["power-refresh-functions", "throughput-refresh-stream"],
+)
+def test_live_run_with_uncosted_refresh_functions_is_not_normalized(refresh) -> None:
+    mode = refresh[1]
+    adapter, get_platform_info, connection = _snowflake()
+    rows = _rows(mode, [1])
+    executions = adapter._create_standard_execution_phase(rows, "standard")
+    if mode == "power":
+        adapter._last_power_test_result = SimpleNamespace(
+            refresh_functions=[{"function": "RF1", "duration": SECONDS, "success": True}],
+            config=SimpleNamespace(refresh_first_set=1),
+        )
+    else:
+        adapter._last_throughput_test_result = _throughput_result(rows)
+        adapter._last_throughput_test_result.refresh_stream = {"success": True, "functions": ["RF1"]}
+    with patch.object(
+        adapter,
+        "_power_result_fields",
+        return_value={"power_at_size": 0.0, "refresh_first_set": 1, "refresh_functions": ["RF1"], "timing": None},
+    ):
+        phases = adapter._build_execution_phases(rows, executions, {"test_execution_type": mode}, None)[0]
+    info = get_platform_info(connection)
+    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+        platform=adapter.platform_name,
+        query_results=rows,
+        execution_metadata={},
+        phases=phases,
+        platform_info=info,
+        **adapter._resolve_normalized_metadata(connection, info),
+        test_execution_type=mode,
+    )
+
+    cost = add_cost_estimation_to_results(result).cost_summary["normalized_cost"]
+
+    assert cost["cost_status"] == "unavailable"
+    assert "normalized cost unavailable: refresh functions ran and are not costed" in cost["unavailability_reasons"]
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"), [("WH", 2.0), ('"wh"', 16.0), ("wh", 2.0)], ids=["upper", "quoted", "unquoted-lower"]
+)
+def test_live_snowflake_warehouse_name_resolves_as_snowflake_does(configured, expected) -> None:
+    warehouses = [
+        ("wh", "STANDARD", "Large", "1", 1, 1, "false"),
+        ("WH", "STANDARD", "X-Small", "1", 1, 1, "false"),
+    ]
+    adapter, get_platform_info, connection = _snowflake(warehouses)
+    adapter.warehouse = configured
+
+    info = get_platform_info(connection)
+
+    assert info["compute_configuration"]["warehouse_size"] == ("Large" if expected == 16.0 else "X-Small")
+
+
+def test_reexport_without_a_normalized_verdict_recalculates(tmp_path) -> None:
+    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+        platform="Snowflake", query_results=[], execution_metadata={}
+    )
+    result.cost_summary = {"total_cost": 123.0}
+
+    exported = ResultExporter(output_dir=tmp_path).export_result(result, ["json"])["json"]
+
+    assert load_result_file(exported)[0].cost_summary.get("total_cost") != 123.0
