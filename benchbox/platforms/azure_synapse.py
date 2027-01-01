@@ -1150,6 +1150,21 @@ class AzureSynapseAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
+    def unlisted_views(self, connection: Any) -> set[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                f"""
+                SELECT TABLE_NAME
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_SCHEMA = '{self.schema}'
+                AND TABLE_TYPE = 'VIEW'
+            """
+            )
+            return {row[0].lower() for row in cursor.fetchall()}
+        finally:
+            cursor.close()
+
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info = {
             "platform_type": "azure_synapse",

@@ -1077,6 +1077,7 @@ def _build_benchmark_config(
         analyze_plans=s.analyze_plans,
         strict_plan_capture=s.strict_plan_capture,
         plan_capture_scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
+        plan_queries=getattr(s, "plan_queries", None),
         stats_reset=s.stats_reset,
         stats_per_table_timing=s.stats_per_table_timing,
         official=s.official,

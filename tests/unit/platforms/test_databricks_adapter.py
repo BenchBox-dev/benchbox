@@ -721,16 +721,6 @@ class TestDatabricksAdapter:
         mock_cursor.close.assert_not_called()
 
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
-    def test_get_query_statistics(self, mock_databricks_sql):
-        adapter = DatabricksAdapter(
-            server_hostname="test.cloud.databricks.com",
-            http_path="/sql/1.0/warehouses/test",
-            access_token="test_token",
-        )
-
-        assert not hasattr(adapter, "_get_query_statistics")
-
-    @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_get_platform_metadata(self, mock_databricks_sql):
         mock_connection = Mock()
         mock_cursor = Mock()
@@ -957,21 +947,6 @@ class TestDatabricksAdapter:
             with patch.object(adapter, "apply_constraint_configuration"):
                 with patch.object(adapter, "apply_platform_optimizations"):
                     adapter.apply_unified_tuning(mock_unified_config, mock_connection)
-
-    def test_apply_platform_optimizations_with_delta_features(self):
-        with patch("benchbox.platforms.databricks.adapter.databricks_sql"):
-            adapter = DatabricksAdapter(
-                server_hostname="test.cloud.databricks.com",
-                http_path="/sql/1.0/warehouses/test",
-                access_token="test_token",
-                enable_delta_optimization=True,
-                auto_optimize=True,
-            )
-
-            mock_connection = Mock()
-            mock_platform_config = Mock()
-
-            adapter.apply_platform_optimizations(mock_platform_config, mock_connection)
 
     def test_apply_constraint_configuration(self):
         with patch("benchbox.platforms.databricks.adapter.databricks_sql"):

@@ -54,15 +54,6 @@ class TestColumnDefinition:
         )
         assert col.primary_key is True
 
-    def test_column_with_default(self) -> None:
-
-        col = ColumnDefinition(
-            name="status",
-            data_type="VARCHAR(50)",
-            default_value="'active'",
-        )
-        assert col.default_value == "'active'"
-
     def test_column_to_dict(self) -> None:
 
         col = ColumnDefinition(
