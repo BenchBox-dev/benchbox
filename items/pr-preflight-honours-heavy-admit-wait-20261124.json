@@ -15,7 +15,6 @@
     "docs/agent/heavy-work.md updated.",
     "The preflight receipt records how long admission waited."
   ],
-  "blocked_reason": "Hosted gate pending.",
   "context": "Filed 2026-11-24 from the close-out of the scale and TPC-DI remediation (umbrella remediation-revised-plan-20261120, done 2026-11-23).\n\nOwner decision 2026-11-24 (choice dialog): implement as specified (re-check every 60 s, release the lock between attempts, 1-60 minutes, default off); also make batch-member-check pass HEAVY_ADMIT_WAIT through. Ships with batch-member-check-lock-wait-counts-against-limit-20261124.\n\n2026-12-01 (PR #4582, worktree shared folder): two more failures of this kind on one tree.\n- 2026-11-28: exit 76 after 13 admission samples (memory pressure level 2, swap 87%). No supported wait existed, so the agent stopped and reported rather than loop.\n- 2026-11-28: the pytest step waited the default 3600 s (`BENCHBOX_TEST_LOCK_WAIT_SECONDS`, benchbox/utils/host_lock.py:22-24) and failed with `LockUnavailable: timed out waiting for /Users/joe/.benchbox/test.lock` after 6,981 s in total. A later run passed with `BENCHBOX_TEST_LOCK_WAIT_SECONDS=10800`. The lock-wait limit is separate from admission wait; whoever implements this item should decide with the owner whether pr-preflight also needs a documented lock-wait setting, or whether the existing variable just needs documenting in heavy-work.md and the pr-preflight help line.\n\nAdditional case: local admission refused before #5051/#5054; cloud handoff succeeded. This does not verify local wait support. Distinguish low disk, pressure and lock contention; check immediate refusal without a wait, bounded timeout and admission recovery without holding the lock. No forced admission, lock deletion, retry loop or nested heavy-run.\n\n2026-12-15/16 recurrence: make pr-preflight refused with Error 76, first on the 50 GiB disk floor (42.4 GiB free) and, after disk was freed, on memory pressure level 2 with swap about 99% used. A 30-minute make heavy-run HEAVY_ADMIT_WAIT admitted once, but pressure returned to level 2 within seconds, before pr-preflight's own check. No retry loop was written; publication moved to make cloud-handoff (#5050, #5043, #5066). Evidence that a wait alone may not be enough on a host whose pressure oscillates: re-check admission immediately before the gated step, not just once.\n\nMerged from pr-preflight-admission-wait-20261216 (dropped as a duplicate): the pytest step inside make pr-preflight calls benchbox.utils.host_lock run --admit with no wait, and the DuckDB release branch was refused there on 2026-12-14 and 2026-12-15. On 2026-12-23 a Vector Search branch was refused the same way and used make cloud-handoff instead. heavy-run-wait-for-admission-20261112 is closed; heavy-run already has the option.\n\nWorkspace delivery: extend the existing admission mechanism, not a second retry loop. #5632 has a live owner and pending fixes; do not change its branch. Cover every preflight admission path including Linux. Keep the receipt tied to the actual checkout and results. The 14-day evaluation follows deployment, not a prerequisite for fixes.\n\nCommitted fe986b8ec6 on fix/preflight-admission-evidence. Targeted local assertions: 72 passed including typed refusal categories, release to a real second process, retry and receipt timing, Linux retry timeout. Mapped typecheck passed with a pre-existing warning; standalone checking of scripts/preflight_receipt.py reports a pre-existing known_failures typing issue outside the mapping. Cloud handoff for preflight and PR publication is active (session_01XSrqkBR9M8zMrP3ZS5nRt7). #5632 remains separate; verify the pre-lock path carries refusal measurements when it lands.",
   "decisions": [
     {
@@ -132,6 +131,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ad3d28732dac455f8cf6a3ce42a56ad9",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T14:01:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "49e2d55ea3b44838be1227bd6149e7bf",
       "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]

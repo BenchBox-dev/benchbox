@@ -55611,7 +55611,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Let make pr-preflight wait for heavy-work admission like make heavy-run"
     },
     "pr-preflight-landing-quickstarts-check-20261014": {
