@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-31T23:33:29.410235+00:00",
-  "source": "96ea8bff5b132e77566307ad205f2ef4693469ee",
+  "generated_at": "2027-01-01T00:04:44.610209+00:00",
+  "source": "d93d457a4ce8460aa65ea2ffdce76f4c00f9750d",
   "source_ref": "origin/develop",
-  "source_resolved_at": "2026-12-31T23:33:29.410235+00:00",
+  "source_resolved_at": "2027-01-01T00:04:44.610209+00:00",
   "source_resolved_from": "origin/develop",
   "main_source": "working-tree",
   "bidirectional": false,
