@@ -4,7 +4,7 @@
     "AthenaSparkAdapter propagates calculation result-retrieval and S3 fetch failures as FAILED query results instead of returning empty SUCCESS rows.",
     "BigQuery, ClickHouse, and Databend SQL rewrites preserve string literals unchanged (including backticked text, CAST/INTERVAL text, and arrayJoin(GENERATE_SERIES(...)) inside string literals)."
   ],
-  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: clickhouse/workload.py:758-860 has no dry_run_mode branch (executes SELECT 41+1 -> (42,) under direct dry-run); aws/athena_spark_adapter.py:387-415,451-466 swallows AccessDenied and S3 NoSuchKey into status=SUCCESS rows_returned=0; bigquery.py:530-562,1805-1813, clickhouse/statements.py:29-31,109, and databend/adapter.py:53,584 corrupt matching patterns inside SQL string literals.",
+  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: clickhouse/workload.py:758-860 has no dry_run_mode branch (executes SELECT 41+1 -> (42,) under direct dry-run); aws/athena_spark_adapter.py:387-415,451-466 swallows AccessDenied and S3 NoSuchKey into status=SUCCESS rows_returned=0; bigquery.py:530-562,1805-1813, clickhouse/statements.py:29-31,109, and databend/adapter.py:53,584 corrupt matching patterns inside SQL string literals.\n\nParser 30.41.0.16 reached develop through #5735 (9fe16acbf2, merged 2027-01-01 21:55 UTC by the delivery app, with no merge hold applied). It changes one saved SQL result, bigquery_qualify_4: a BigQuery MERGE without a column list is now written INSERT VALUES (...) instead of INSERT (VALUES(...)). Limit: neither form has been run or dry-run on BigQuery, so the correction is checked by parsing and regeneration only.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -85,6 +85,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "18ae6db0be984e43b21ca82143c09295",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T23:28:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ef0a94d06f5d4f5db910124fa361ba75",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
