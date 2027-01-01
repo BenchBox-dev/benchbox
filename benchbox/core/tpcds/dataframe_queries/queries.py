@@ -1491,15 +1491,18 @@ def _web_multi_warehouse_pandas(
     if len(result) == 0:
         return pd.DataFrame({"order count": [0], "total shipping cost": [None], "total net profit": [None]})
     order_count, total_shipping, total_profit = materialize(
-        result["ws_order_number"].nunique(), result["ws_ext_ship_cost"].sum(), result["ws_net_profit"].sum()
+        result["ws_order_number"].nunique(),
+        result["ws_ext_ship_cost"].sum(min_count=1),
+        result["ws_net_profit"].sum(min_count=1),
     )
-    return pd.DataFrame(
-        {
-            "order count": [order_count],
-            "total shipping cost": [total_shipping],
-            "total net profit": [total_profit],
-        }
-    )
+    return _order_totals(order_count, total_shipping, total_profit)
+
+
+def _order_totals(order_count: Any, shipping: Any, profit: Any) -> Any:
+    import pandas as pd
+
+    totals = {"order count": [order_count], "total shipping cost": [shipping], "total net profit": [profit]}
+    return _none_for_null(pd.DataFrame(totals), ["total shipping cost", "total net profit"])
 
 
 def _inventory_item_expression(
@@ -4972,19 +4975,15 @@ def q31_pandas_impl(ctx: DataFrameContext) -> Any:
         ctx, "store_sales", "web_sales", "date_dim", "customer_address"
     )
 
-    ss = (
-        store_sales.merge(date_dim, left_on="ss_sold_date_sk", right_on="d_date_sk", how="inner")
-        .merge(customer_address, left_on="ss_addr_sk", right_on="ca_address_sk", how="inner")
-        .groupby(["ca_county", "d_qoy", "d_year"], as_index=False)
-        .agg(store_sales=("ss_ext_sales_price", "sum"))
-    )
+    def county_totals(sales: Any, prefix: str, address_key: str, total: str) -> Any:
+        dated = sales.merge(date_dim, left_on=f"{prefix}_sold_date_sk", right_on="d_date_sk")
+        located = dated.merge(customer_address, left_on=address_key, right_on="ca_address_sk")
+        return _grouped_pandas_aggregates(
+            located, ["ca_county", "d_qoy", "d_year"], {total: (f"{prefix}_ext_sales_price", "sum")}
+        )
 
-    ws = (
-        web_sales.merge(date_dim, left_on="ws_sold_date_sk", right_on="d_date_sk", how="inner")
-        .merge(customer_address, left_on="ws_bill_addr_sk", right_on="ca_address_sk", how="inner")
-        .groupby(["ca_county", "d_qoy", "d_year"], as_index=False)
-        .agg(web_sales=("ws_ext_sales_price", "sum"))
-    )
+    ss = county_totals(store_sales, "ss", "ss_addr_sk", "store_sales")
+    ws = county_totals(web_sales, "ws", "ws_bill_addr_sk", "web_sales")
 
     ss1 = ss[(ss["d_qoy"] == 1) & (ss["d_year"] == year)][["ca_county", "store_sales"]].rename(
         columns={"store_sales": "ss1_sales"}
@@ -6139,8 +6138,8 @@ def _channel_year_total_pandas(ctx: DataFrameContext, channel: str, formula: str
         ) / 2
     else:
         frame["year_total"] = frame[f"{prefix}_ext_list_price"] - frame[f"{prefix}_ext_discount_amt"]
-    result = frame.groupby(_CUSTOMER_YEAR_COLS + ["d_year"], as_index=False, dropna=False).agg(
-        year_total=("year_total", "sum")
+    result = _grouped_pandas_aggregates(
+        frame, _CUSTOMER_YEAR_COLS + ["d_year"], {"year_total": ("year_total", "sum")}, dropna=False
     )
     result["sale_type"] = channel
     return result
@@ -7185,15 +7184,10 @@ def q16_pandas_impl(ctx: DataFrameContext) -> Any:
     order_count = materialize(result["cs_order_number"].nunique())
     if len(result) == 0:
         return pd.DataFrame({"order count": [order_count], "total shipping cost": [None], "total net profit": [None]})
-    total_shipping, total_profit = materialize(result["cs_ext_ship_cost"].sum(), result["cs_net_profit"].sum())
-
-    return pd.DataFrame(
-        {
-            "order count": [order_count],
-            "total shipping cost": [total_shipping],
-            "total net profit": [total_profit],
-        }
+    total_shipping, total_profit = materialize(
+        result["cs_ext_ship_cost"].sum(min_count=1), result["cs_net_profit"].sum(min_count=1)
     )
+    return _order_totals(order_count, total_shipping, total_profit)
 
 
 def q17_expression_impl(ctx: DataFrameContext) -> Any:
@@ -8076,8 +8070,11 @@ def q54_pandas_impl(ctx: DataFrameContext) -> Any:
         left_on="c_current_addr_sk",
         right_on="ca_address_sk",
     )
-    my_revenue = my_revenue.merge(
-        store[["s_county", "s_state"]], left_on=["ca_county", "ca_state"], right_on=["s_county", "s_state"]
+    my_revenue = _sql_merge(
+        my_revenue,
+        store[["s_county", "s_state"]],
+        left_on=["ca_county", "ca_state"],
+        right_on=["s_county", "s_state"],
     )
     my_revenue = my_revenue.merge(
         store_sales[["ss_customer_sk", "ss_sold_date_sk", "ss_ext_sales_price"]],
@@ -8904,12 +8901,10 @@ def q8_pandas_impl(ctx: DataFrameContext) -> Any:
 
     result = result[result["store_zip2"].isin(valid_zips_2char)]
 
-    return (
-        result.groupby("s_store_name", as_index=False)
-        .agg(sum_net_profit=("ss_net_profit", "sum"))
-        .sort_values("s_store_name")
-        .head(100)
+    grouped = _grouped_pandas_aggregates(
+        result, "s_store_name", {"sum_net_profit": ("ss_net_profit", "sum")}, dropna=False
     )
+    return _none_for_null(_collect(grouped).sort_values("s_store_name").head(100), ["s_store_name", "sum_net_profit"])
 
 
 def q9_expression_impl(ctx: DataFrameContext) -> Any:

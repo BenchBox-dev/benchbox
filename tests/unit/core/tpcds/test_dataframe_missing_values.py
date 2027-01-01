@@ -11,6 +11,7 @@ import pytest
 
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
 from benchbox.core.tpcds.dataframe_queries import TPCDS_DATAFRAME_QUERIES, queries
+from benchbox.core.tpcds.dataframe_queries.parameters import parameter_overrides
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -196,3 +197,43 @@ def test_q66_sorts_missing_warehouse_names_spread_over_dask_partitions(tmp_path:
     assert materialize_rows(rows[["w_warehouse_name", "mar_sales"]]) == [("a", 40.0), ("b", 40.0), (None, 80.0)]
     if hasattr(built, "close"):
         built.close()
+
+
+def test_q8_keeps_a_store_without_a_name_and_a_total_without_profits(adapter, tmp_path: Path) -> None:
+    tables = {
+        "customer": "SELECT i AS c_customer_sk, i AS c_current_addr_sk, 'Y' AS c_preferred_cust_flag FROM range(11) t(i)",
+        "customer_address": "SELECT i AS ca_address_sk, '12345' AS ca_zip FROM range(11) t(i)",
+        "date_dim": "SELECT 1 AS d_date_sk, 1998 AS d_year, 2 AS d_qoy",
+        "store": "SELECT * FROM (VALUES (1, NULL, '12399'), (2, 'known', '12399')) t(s_store_sk, s_store_name, s_zip)",
+        "store_sales": "SELECT * FROM (VALUES (1, 1, 7.0), (2, 1, NULL)) t(ss_store_sk, ss_sold_date_sk, ss_net_profit)",
+    }
+    sql = """
+        SELECT s_store_name, SUM(ss_net_profit) FROM store_sales JOIN store ON ss_store_sk = s_store_sk
+        GROUP BY s_store_name ORDER BY s_store_name NULLS LAST
+    """
+
+    with parameter_overrides({8: {"year": 1998, "qoy": 2, "zip_codes": ["12345"]}}):
+        actual, expected = _rows(adapter, tmp_path, "Q8", tables, sql)
+
+    assert actual == expected == [("known", None), (None, 7.0)]
+
+
+def test_q16_reports_no_shipping_cost_when_every_cost_is_missing(adapter, tmp_path: Path) -> None:
+    tables = {
+        "catalog_sales": """
+            SELECT 1 AS cs_order_number, w AS cs_warehouse_sk, 1 AS cs_ship_date_sk, 1 AS cs_ship_addr_sk,
+                1 AS cs_call_center_sk, NULL::DOUBLE AS cs_ext_ship_cost, 5.0::DOUBLE AS cs_net_profit
+            FROM range(1, 3) t(w)
+        """,
+        "catalog_returns": "SELECT 9 AS cr_order_number",
+        "date_dim": "SELECT 1 AS d_date_sk, DATE '1999-02-10' AS d_date",
+        "customer_address": "SELECT 1 AS ca_address_sk, 'IL' AS ca_state",
+        "call_center": "SELECT 1 AS cc_call_center_sk, 'Williamson County' AS cc_county",
+    }
+    sql = "SELECT COUNT(DISTINCT cs_order_number), SUM(cs_ext_ship_cost), SUM(cs_net_profit) FROM catalog_sales"
+    parameters = {"year": 1999, "month": 2, "state": "IL", "counties": ["Williamson County"]}
+
+    with parameter_overrides({16: parameters}):
+        actual, expected = _rows(adapter, tmp_path, "Q16", tables, sql)
+
+    assert actual == expected == [(1, None, 10.0)]
