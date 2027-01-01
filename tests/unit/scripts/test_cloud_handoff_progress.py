@@ -171,6 +171,28 @@ def test_completed_bootstrap_has_a_fresh_interstage_budget():
     assert completed.remaining(state.started + 600) == (299, "missing heartbeat")
 
 
+def test_expired_bootstrap_can_report_failure_without_restarting(tmp_path, monkeypatch):
+    from scripts import cloud_stage
+
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    sha = _git(repo, "rev-parse", "HEAD")
+    state = handoff._initial("codex", sha, "fix/example").advance("workspace")
+    handoff.push_report(sha, state.message())
+
+    def expire(*args):
+        raise handoff.HandoffError("stage expired")
+
+    monkeypatch.setattr(cloud_stage, "supervise", expire)
+    with pytest.raises(handoff.HandoffError, match="stage expired"):
+        cloud_stage.run(sha, state.attempt, "bootstrap", ["false"])
+    cloud_stage.run(sha, state.attempt, "pulse", [])
+    failed = handoff.progress.parse(handoff.read_report(sha)[1], sha)
+    assert failed.failed and failed.completed == "checkout"
+    with pytest.raises(handoff.HandoffError, match="did not complete"):
+        cloud_stage.run(sha, state.attempt, "preflight", ["false"])
+
+
 def test_failed_stage_allows_reporting_but_not_publication(tmp_path, monkeypatch):
     from scripts import cloud_stage
 

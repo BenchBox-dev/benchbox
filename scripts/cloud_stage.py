@@ -150,9 +150,12 @@ def run(sha: str, attempt: str, phase: str, command: list[str]) -> int:
     log = {"preflight": "/tmp/pr-preflight.log", "publication": "/tmp/cloud-handoff-pr-open.log"}.get(phase)
     if log:
         command = [sys.executable, "scripts/cloud_verify_log.py", log, *command]
-    status = supervise(state, oid, command)
-    _complete(state, status)
-    return status
+    status = 1
+    try:
+        status = supervise(state, oid, command)
+        return status
+    finally:
+        _complete(state, status)
 
 
 def _terminate(signum: int, _frame: object) -> None:
