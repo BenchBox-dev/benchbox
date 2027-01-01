@@ -55590,7 +55590,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Let make pr-preflight wait for heavy-work admission like make heavy-run"
     },
     "pr-preflight-landing-quickstarts-check-20261014": {
