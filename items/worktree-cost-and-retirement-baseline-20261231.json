@@ -6,6 +6,17 @@
     "Collection may start alongside worktree-retention-triage-20261231; before reporting rates, reconcile denominators to its dated inventory and account for unknown observations and missing sessions. Include a before/after comparison plan and report uncertainty if no representative week exists.",
     "Bound achievable benefit at measured concurrency. Stop if no material bottleneck; route cache or evidence costs separately. Require admission and approval before active trials. No snapshot, filesystem, toolchain or workspace changes, no forced prune or threshold override."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T00:50:57Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2027-01-01 00:13 UTC, workspace recovery and storage delivery",
+      "text": "Drop the ovnfs trial, scratch volume, baseline and separate closeout study. Fold duplicate inventory, ignored-file, ownership and run-data tasks into their successors, preserving all unique checks. Retire the obsolete TypeScript task only on proof. (Recommended)"
+    }
+  ],
   "description": "Use existing read-only records and the dated inventory in worktree-retention-triage-20261231. Seven representative days on current storage, including quiet and busy periods; historical data is acceptable if complete. No new monitoring service. No benchmark results exist yet. Determine whether source checkout, wrapper overhead, dependencies, abandonment, live output, swap or snapshots cause material delay or disk pressure. Retirement is a policy, not a fourth filesystem. Raw Git is a diagnostic only.",
   "links": [
     "worktree-retention-triage-20261231",
@@ -29,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "677b3d90d7264841b04f5144c15c0ebe",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:50:57Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "77b4ce184959470fbec6589e57c381d1",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
