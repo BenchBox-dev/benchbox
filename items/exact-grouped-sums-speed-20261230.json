@@ -9,6 +9,7 @@
     "TPC-DS at SF 1 on pandas and Dask is measured before and after on the same machine.",
     "An amount too large for the fast method gives an exact total, not an error or a wrong value."
   ],
+  "closing_note": "Merged as #5660 (fab1e8312b) with required CI and hosted review. Totals are identical to pandas own on all TPC-DS queries that run, at SF 0.1 and SF 1. Amounts beyond 64 bits stay exact (test). Largest and smallest amounts per group still use the slow path; the owner has been asked whether Arrow may do those too. Restoring exact money by default is exact-money-pandas-dask-modin-20261227.",
   "context": "SF 1, 0.6.0 and develop, hosted Linux run 52790830288. pandas: Q78 2.8 s and 344 s, Q51 0.5 and 26, Q67 5.6 and 30, Q4 2.6 and 23, Q11 2.0 and 14, Q23 1.5 and 13. Dask: Q78 alone 2.6 s and 1,118 s, Q23b 4.0 and 112, Q80 12 and 68, Q51 1.2 and 43, Q81 1.7 and 30, Q92 0.9 and 16, Q9 0.7 and 14.\n\nMeasured 2026-12-31 on the workstation (Python 3.12, pandas 3.0.5, pyarrow 24.0.0, Dask 2026.8.0), CPU time, best of 3, decimal(28,2) with negative and missing amounts. pandas, 400,000 rows and 240,000 groups: float 0.005 s, pandas' own exact sum 5.25 s, whole units as integers 0.061 s, Arrow's grouped sum 0.052 s. 50 groups: 0.002, 0.012, 0.024 and 0.008 s. Dask, 100,000 rows and 20,000 groups: float 0.01 s, own exact sum 1.49 s, Arrow in a dd.Aggregation 0.06 s. Totals were identical everywhere. With amounts near 10^23 the integer method fails and Arrow stays exact, so Arrow also removes the 64-bit constraint. pandas and Dask load money as float today, so this changes no current run. No code written; the decision gate is open.\n\nPR #5660. TPC-DS SF 1, hosted Linux run 53057254736, before, after and floating point on the same machine, one process per query. pandas, 103 queries: 313.5, 256.9 and 187.6 s. Dask, 102 queries: 622.3, 318.8 and 271.2 s. Every answer before and after is identical. Q78 was already fast before this change. One Dask query gave no result line in any version. Still slow: queries that take MAX or MIN of money, such as Q74 on Dask, 19.9 s against 1.8 s.",
   "decisions": [
     {
@@ -104,6 +105,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "edd16c558fc745118186cc7fd7be9c8e",
+      "session_id": "d352b72d7df046be8867587afc974bbf"
+    },
+    {
+      "actor": "exact-money-closeout-20261231",
+      "at": "2027-01-01T03:40:47Z",
+      "client": "omp-coding-agent",
+      "generation": "41a7a41147974b2eab5889a69d0083e0",
+      "op": "finish",
+      "op_id": "6fac78bbe8114d3aa18d9ddbb45a6c8f",
       "session_id": "d352b72d7df046be8867587afc974bbf"
     }
   ]
