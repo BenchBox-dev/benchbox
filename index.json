@@ -37707,9 +37707,9 @@
     },
     "datafusion-text-conversion-small-row-groups-20261230": {
       "claim": {
-        "expires_at": "2027-01-01T21:59:21Z",
-        "generation": "ed844f0d900742c081639cc27aa11973",
-        "renewals": 0,
+        "expires_at": "2027-01-02T01:05:57Z",
+        "generation": "412c4b7f09204f4982b5d44aa4115f3c",
+        "renewals": 1,
         "worker": "omp-parquet-inputs-delivery-20261230"
       },
       "needs": [

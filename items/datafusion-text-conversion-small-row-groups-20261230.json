@@ -227,6 +227,15 @@
       "op": "take",
       "op_id": "810bae02273848888f1df772b5af53d0",
       "session_id": "c394785f9be44f05899f25cefdbeabc2"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-01T01:05:57Z",
+      "client": "omp-coding-agent",
+      "generation": "412c4b7f09204f4982b5d44aa4115f3c",
+      "op": "take",
+      "op_id": "a79caefb9bae4ce9b5f24fba59d72388",
+      "session_id": "c394785f9be44f05899f25cefdbeabc2"
     }
   ]
 }
