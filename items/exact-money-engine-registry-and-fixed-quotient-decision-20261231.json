@@ -5,7 +5,7 @@
     "Stale proof branch origin/ci/float-money-proof (2116b19db9) is deleted once confirmed unneeded, and any approved pruning deletes dead code cleanly with passing unit/equivalence tests.",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
-  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5600 (6a9de2a6b5), #5604 (553a753a10), and #5635 (7e0dfe236c) on 2026-12-30 (finding S3 & L3 reframe). Filed separately because exact-money-pandas-dask-modin-20261227 is already at the 8 KiB text cap.\n\n2026-12-31: PR #5685 open. ENGINE_MONEY_MODES in core/execution_variant.py is the registry. fixed_quotient.py is removed; 0.6.1 exact DataFrame results of decimal_arithmetic are kept apart from new ones. Branch ci/float-money-proof is deleted (all its product commits are in #5635).",
+  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5600 (6a9de2a6b5), #5604 (553a753a10), and #5635 (7e0dfe236c) on 2026-12-30 (finding S3 & L3 reframe). Filed separately because exact-money-pandas-dask-modin-20261227 is already at the 8 KiB text cap.\n\n2026-12-31: PR #5685 open. ENGINE_MONEY_MODES in core/execution_variant.py is the registry. fixed_quotient.py is removed; 0.6.1 exact DataFrame results of decimal_arithmetic are kept apart from new ones. Branch ci/float-money-proof is deleted (all its product commits are in #5635).\n\n2027-01-01: PR #5685 is no longer held for #5645. It was refreshed (596679b7d7) and is in preflight. #5724, #5727 and fix/pandas-dask-money-ops wait for it, so tell sessions 58539/FollowUpFixes, 63729, 70593 and 99871 when it merges. The proof branch was deleted on 2026-12-31 with the owner's approval.",
   "decisions": [
     {
       "actor": "review-exact-money-20261231",
@@ -22,7 +22,8 @@
     "https://github.com/BenchBox-dev/BenchBox/pull/5506",
     "https://github.com/BenchBox-dev/BenchBox/pull/5600",
     "https://github.com/BenchBox-dev/BenchBox/pull/5604",
-    "https://github.com/BenchBox-dev/BenchBox/pull/5635"
+    "https://github.com/BenchBox-dev/BenchBox/pull/5635",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5685"
   ],
   "sessions": [
     {
@@ -57,6 +58,14 @@
       "op": "update",
       "op_id": "d310150a2f9f4770a81f535b910eace9",
       "session_id": "524c610340d84639a8bbc11ff3da51ba"
+    },
+    {
+      "actor": "review-exact-money-20261231",
+      "at": "2027-01-01T18:19:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3f81a3f9579e43afa7ccd5e0f1b63044",
+      "session_id": "95b97c89a65e457bbfddef4dd7d24a96"
     }
   ]
 }
