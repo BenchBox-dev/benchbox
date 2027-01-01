@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The semi-structured benchmark's optional DataFusion reader now reads the mixed Parquet VARIANT layout, whose files are shredded differently, and runs all 20 queries on it. The binding must be rebuilt from `bindings/datafusion_variant` as a release build; debug builds fail. Mixed layout timings include converting some files while reading them.",
+      "benchmarks": ["semi_structured"]
+    }
+  ]
+}
