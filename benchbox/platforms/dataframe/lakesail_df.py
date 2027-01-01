@@ -114,9 +114,9 @@ class LakeSailDataFrameAdapter(PySparkDataFrameAdapter):
     def tpcdi_hooks(self) -> Any:
         if type(self) is not LakeSailDataFrameAdapter:
             return None
-        from benchbox.platforms.dataframe.lakesail_df_tpcdi import LakeSailDataFrameTPCDIHooks
+        from benchbox.core.tpcdi.hooks import DataFrameTPCDIHooks
 
-        return LakeSailDataFrameTPCDIHooks()
+        return DataFrameTPCDIHooks("lakesail")
 
     def _runs_in_local_mode(self) -> bool:
         return urlsplit(self._endpoint).hostname in LOOPBACK_HOSTS
