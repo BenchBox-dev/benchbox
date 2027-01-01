@@ -33393,17 +33393,12 @@
       "title": "Design a cloud mode that runs preflight on a fork head without pushing a branch or opening a pull request"
     },
     "cloud-review-claude-5-6-served-check-20261222": {
-      "claim": {
-        "expires_at": "2027-01-02T16:30:13Z",
-        "generation": "9018e15c62c04fd0bbfee8b6c1f07f9f",
-        "renewals": 0,
-        "worker": "cloud-handoff-reliability-20261231"
-      },
+      "claim": null,
       "needs": [
         "hosted-routes-20261220"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Verify that a review inside a cloud hand-off is answered by Claude 5.6"
     },
     "cloud-setup-script-plugin-activation": {
