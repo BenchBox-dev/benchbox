@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import dataclasses
 import functools
 import os
 import subprocess
 import sys
+import zipfile
 from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Set, Tuple
@@ -287,7 +289,10 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
         return "uncommitted changes or untracked files"
     if _would_orphan_commits(path, entry["branch"]):
         return "its HEAD history holds commits that no branch or tag keeps"
-    unrecognised = unrecognised_ignored_file(path)
+    try:
+        unrecognised = unrecognised_ignored_file(path)
+    except (OSError, ValueError, csv.Error, zipfile.BadZipFile) as err:
+        return f"cannot verify its ignored files: {type(err).__name__}"
     if unrecognised:
         return f"ignored file not known to be regenerable: {ascii(unrecognised)}"
     return None

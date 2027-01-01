@@ -1010,3 +1010,17 @@ def test_idle_mode_accepts_an_amended_commit_that_the_branch_history_keeps(
     assert _run_idle(repo, monkeypatch, "--apply") == 0
     assert not wt.exists()
     assert before in _git(["reflog", "show", "--format=%H", branch], repo).split()
+
+
+def test_idle_mode_holds_only_the_worktree_with_an_unreadable_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    damaged = _with_generated_files(repo, "damaged")
+    healthy, _ = _idle_worktree(repo, "healthy")
+    manifest = damaged / ".venv/lib/python3.12/site-packages/tool-1.dist-info/RECORD"
+    manifest.write_bytes(b"\xff\xfe,,\n")
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert damaged.is_dir()
+    assert not healthy.exists()
