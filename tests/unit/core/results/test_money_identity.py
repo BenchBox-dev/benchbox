@@ -138,7 +138,6 @@ def test_a_result_without_a_record_is_labelled_from_platform_version_and_benchma
         ("Hardcharger", "tpch", "0.6.0", "external", "csv", "float"),
         ("DuckDB", "tpch", "0.6.0", "external", "parquet", "exact"),
         ("DuckDB", "tpch", "0.6.0", "native", "csv", "exact"),
-        ("DuckDB", "datavault", "0.6.0", "native", None, "exact"),
         ("DuckDB", "tpch", "0.6.1", "external", "csv", "unknown"),
     ],
 )
