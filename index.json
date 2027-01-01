@@ -57516,17 +57516,12 @@
       "title": "Replace unbounded `pip install pyspark` hints with the project's bounded install guidance"
     },
     "pyspark-logging-files-missing-from-package-20261231": {
-      "claim": {
-        "expires_at": "2027-01-02T14:24:52Z",
-        "generation": "7eb213057706426c9276ffce2dc9b630",
-        "renewals": 1,
-        "worker": "pyspark-logging-files-20261231"
-      },
+      "claim": null,
       "needs": [
         "release-v0-6-1-decision-20261220"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Include the two PySpark logging settings files in the BenchBox package"
     },
     "pyspark-manifest-validation-regenerates-fresh-data-20261112": {
