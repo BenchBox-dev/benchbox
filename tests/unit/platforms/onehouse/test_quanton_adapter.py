@@ -123,7 +123,7 @@ class TestQuantonAdapterInitialization:
 
             assert adapter.region == "us-east-1"
             assert adapter.database == "benchbox"
-            assert adapter.table_format_str == "iceberg"
+            assert adapter.table_format_str == "delta"
             assert adapter.cluster_size == "small"
             assert adapter.timeout_minutes == 60
 
