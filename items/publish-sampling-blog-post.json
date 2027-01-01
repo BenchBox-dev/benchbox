@@ -9,7 +9,7 @@
     "npm run deploy -- deployed names the merged commit; the live post, its chart and both guides return 200; the post appears in the blog index and feed; main is merged into next with gh pr merge --merge, with any listed deletions reviewed."
   ],
   "blocked_reason": "Open Q2: wait 0.6.1 pin.",
-  "context": "2026-12-31: draft PR benchbox-site #616 moves the post to blog/ with placeholder date 2027-01-05. It targets next until the 0.6.1 docs PR #613 merges, then must be moved to main. The post command and report script were run on benchbox 0.6.1 from PyPI and passed. Core #5241 (c3155348) is in v0.6.1. Post 12 (#617) is stacked on #616 and adds the companion link.",
+  "context": "2026-12-31: gate 1 is met: #613 merged (49b9e70f), site main pins v0.6.1, both guides return 200. Draft PR benchbox-site #616 targets main with placeholder date 2027-01-05; every link and anchor checked live. CI fails on dist-feed.test.ts until the date arrives; a build with the clock set to that date passes. Post command and report script pass on benchbox 0.6.1 from PyPI. Post 12 (#617) is stacked on #616.",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:9899493acca84f16b3286d82",
@@ -258,6 +258,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9116cb35ef7e480cbdddfc7b90c516ec",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:40:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2dac7c0e07b44dcb9192f32870d87dad",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
