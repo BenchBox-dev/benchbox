@@ -55380,6 +55380,13 @@
       "status": "open",
       "title": "make pr-arm reads stale remote head right after push and refuses"
     },
+    "pr-arm-stops-on-held-review-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Keep make pr-arm WAIT waiting when a policy change holds the review"
+    },
     "pr-arm-text-edit-core-placeholder-misread-20261122": {
       "claim": null,
       "needs": [],

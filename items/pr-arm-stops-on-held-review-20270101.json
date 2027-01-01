@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The cause is recorded: whether the failure status is intended, and which repository posts it.",
+    "A test with the two statuses above shows that pr-arm WAIT keeps waiting, and that it stops with the /review instruction when no retry is coming.",
+    "A real review failure still stops pr-arm (test).",
+    "Merged pull request with required CI and hosted review, or a linked item in the owning repository."
+  ],
+  "description": "Problem: when the review policy changes while a review is queued, the review is skipped and one replacement starts by itself. docs/agent/merge-authority.md says to wait and that review-gate stays pending. On PR #5701 at ac9ba34c9f (2027-01-01, 14:57 UTC) review-gate was posted as failure while review-verdict was pending with \"Not reviewed yet ... one automatic retry, then /review\". `make pr-arm WAIT=120` treated that as a refusal and exited, although the replacement review was still coming.\n\nExpected: pr-arm keeps waiting while the verdict says an automatic retry is coming, and stops with the documented next step when it says \"/review retries\". The guide matches the status that is really posted.\n\nDecision gate: first find out whether review-gate should post pending here. If so, fix it where the status is posted and leave pr-arm alone. If that code belongs to the Theseus repository, record that and hand it over instead of working around it here.\n\nConstraint: pr-arm must never arm on a held or missing verdict.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5701"
+  ],
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T17:54:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "61d29ebe458d4c27b904a8e784bfb097",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}
