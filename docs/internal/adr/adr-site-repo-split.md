@@ -78,7 +78,7 @@ downloads. Unrelated EULAs were not included.
   superseded in part by this ADR for the site and deploy control-plane scope.
   The legacy control plane has been retired and the superseded banner is applied;
   its corpus acceptance, withdrawal, and readmission rules remain the active
-  reference, enforced by `tests/unit/docs/test_publication_architecture.py`.
+  reference.
 
 ## Consumers appendix
 

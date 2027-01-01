@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import duckdb
 import pytest
 
 from benchbox.core.tuning.applied_ledger import PHASE_DDL, AppliedTuningLedger, recording_connection
@@ -17,6 +18,7 @@ from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.firebolt import FireboltAdapter
 from benchbox.platforms.lakesail import LakeSailAdapter
 from benchbox.platforms.pg_duckdb import PgDuckDBAdapter
@@ -424,3 +426,120 @@ def test_redshift_finds_tables_in_a_mixed_case_schema(monkeypatch: pytest.Monkey
         redshift.create_schema(_BENCHMARK, server)
 
     assert server.tables["orders"] is _USER_ROWS
+
+
+class _Catalogue(_Server):
+    def __init__(self, tables: dict[str, list[str]] | None = None) -> None:
+        super().__init__(tables)
+        self.reads: list[str] = []
+
+    def execute(self, sql: str, params: Any = None) -> None:
+        text = " ".join(sql.split())
+        if text.upper().startswith(("SELECT", "SHOW")):
+            self.reads.append(text)
+        if text.upper().startswith("SELECT CURRENT_"):
+            self._result = [("db", "bench")]
+            return
+        super().execute(sql, params)
+
+
+class _RecordingDuckDB:
+    def __init__(self) -> None:
+        self._connection = duckdb.connect()
+        self.reads: list[str] = []
+
+    def execute(self, sql: str, *args: Any) -> Any:
+        if sql.upper().startswith(("SELECT", "SHOW")):
+            self.reads.append(sql)
+        return self._connection.execute(sql, *args)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._connection, name)
+
+
+_COUNTED = {
+    "postgresql": (PostgreSQLAdapter, {"username": "u", "password": "p"}),
+    "duckdb": (DuckDBAdapter, {}),
+    **{name: _ADAPTERS[name] for name in ("redshift", "snowflake", "databricks")},
+}
+
+
+def _counted(name: str, monkeypatch: pytest.MonkeyPatch, tables: int) -> tuple[Any, Any, Any]:
+    adapter_class, config = _COUNTED[name]
+    for module in {base.__module__ for base in adapter_class.__mro__}:
+        monkeypatch.setattr(f"{module}.check_platform_dependencies", lambda *a, **k: (True, []), raising=False)
+    adapter = adapter_class(**config)
+    names = [f"t{index}" for index in range(tables)]
+    ddl = "; ".join(f"CREATE TABLE {table} (c INTEGER)" for table in names)
+    monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: ddl)
+    if name == "snowflake":
+        monkeypatch.setattr(adapter, "_create_database_container", lambda _: None)
+    benchmark = SimpleNamespace(
+        get_schema=lambda: {table: {"columns": [{"name": "c", "type": "INTEGER"}]} for table in [*names, "late"]}
+    )
+    if name == "duckdb":
+        connection = _RecordingDuckDB()
+        connection.execute("CREATE TABLE someone_elses (c INTEGER)")
+    else:
+        connection = _Catalogue({"someone_elses": list(_USER_ROWS)})
+    return adapter, benchmark, connection
+
+
+@pytest.mark.parametrize("name", sorted(_COUNTED))
+def test_catalogue_reads_do_not_grow_with_the_number_of_tables(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    def reads(tables: int) -> tuple[int, int]:
+        adapter, benchmark, connection = _counted(name, monkeypatch, tables)
+        adapter.create_schema(benchmark, connection)
+        created = len(connection.reads)
+        adapter.require_ownership_to_load(benchmark, connection)
+        return created, len(connection.reads) - created
+
+    assert reads(2) == reads(40)
+
+
+@pytest.mark.parametrize("name", ["databricks", "redshift", "snowflake"])
+def test_a_load_check_reads_the_namespace_and_the_tables_once(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, benchmark, connection = _counted(name, monkeypatch, 3)
+    adapter.create_schema(benchmark, connection)
+    connection.reads.clear()
+    listings: list[Any] = []
+    listing = adapter._get_existing_tables
+    monkeypatch.setattr(adapter, "_get_existing_tables", lambda c: listings.append(c) or listing(c))
+
+    adapter.require_ownership_to_load(benchmark, connection)
+
+    assert len([sql for sql in connection.reads if sql.upper().startswith("SELECT CURRENT_")]) == 1
+    assert len(listings) == 1
+
+
+@pytest.mark.parametrize("name", sorted(_COUNTED))
+def test_a_table_created_by_someone_else_after_schema_creation_is_refused(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter, benchmark, connection = _counted(name, monkeypatch, 3)
+    adapter.create_schema(benchmark, connection)
+    connection.execute("CREATE TABLE late (c INTEGER)")
+
+    with pytest.raises(RuntimeError, match=r"table\(s\) late "):
+        adapter.require_ownership_to_load(benchmark, connection)
+
+
+def test_selecting_the_postgresql_load_schema_again_keeps_the_search_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.platforms.postgresql.check_platform_dependencies", lambda *a, **k: (True, []))
+    adapter = PostgreSQLAdapter(username="u", password="p", schema="public")
+    server = sqlite3.connect(":memory:")
+    settings = {"search_path": '"$user", public'}
+
+    def set_config(name: str, value: str, local: int) -> str:
+        settings[name] = value
+        return value
+
+    server.create_function("current_setting", 1, settings.__getitem__)
+    server.create_function("set_config", 3, set_config)
+    server.create_function("split_part", 3, lambda text, separator, part: text.split(separator)[part - 1])
+    server.create_function("concat_ws", 3, lambda separator, *parts: separator.join(filter(None, parts)))
+
+    for _ in range(3):
+        server.execute(adapter._search_path_sql())
+
+    assert settings["search_path"] == 'public, "$user", public'

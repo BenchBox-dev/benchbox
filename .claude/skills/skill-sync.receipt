@@ -8,7 +8,7 @@ dir = skills
 skill = benchbox
 
 source = https://github.com/joeharris76/skill-sync-skills.git
-rev = e212c39b8470f19d066c016c9da01d79dcd10f92
+rev = 51857e4b527a1d54b0711e0e3a714de28f972ec6
 dir = skills
 skill = blog
 skill = code
