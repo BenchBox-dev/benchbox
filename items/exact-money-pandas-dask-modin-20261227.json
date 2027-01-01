@@ -68,6 +68,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe, 2026-12-30 22:57 UTC, 0.6.1 release session",
       "text": "0.6.1 ships labelled floating-point money on pandas and Dask only. Exact money returns after it, within the acceptance limits. Replaces the choice to accept slower exact sums."
+    },
+    {
+      "actor": "exact-money-closeout-20261231",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T00:40:56Z",
+      "session": "d352b72d7df046be8867587afc974bbf",
+      "source": "Joe Harris, 2026-12-31: \"yes, use arrow\"",
+      "text": "Arrow may add exact grouped sums on pandas and Dask. Replaces decisions 3 and 4."
     }
   ],
   "deferrals": [
@@ -274,6 +283,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4145e2d76a814a37adc778f7f65218a8",
+      "session_id": "d352b72d7df046be8867587afc974bbf"
+    },
+    {
+      "actor": "exact-money-closeout-20261231",
+      "at": "2027-01-01T00:40:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "51071c73a740428789513c675a4a8e0b",
       "session_id": "d352b72d7df046be8867587afc974bbf"
     }
   ]
