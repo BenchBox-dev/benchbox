@@ -47542,6 +47542,13 @@
       "status": "done",
       "title": "Input Validation and SQL Safety"
     },
+    "insert-loads-ignore-csv-quotes-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Read quoted fields correctly in the line-splitting load paths"
+    },
     "integrate-benchbox-cli-submit-and-service-auth": {
       "claim": null,
       "needs": [

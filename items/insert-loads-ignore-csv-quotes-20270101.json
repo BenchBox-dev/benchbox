@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "For Firebolt, Redshift, Azure Synapse and non-UTF-8 Databend inserts, a file with a quoted field that contains the delimiter, a doubled quote and a quoted empty string gives the same rows as the shared quote-aware reader (tests that fail before the change).",
+    "Redshift COPY reads quoted files as CSV when the dataset declares a quote, or refuses with a clear message; Redshift's documentation is cited for the options used (test on the generated SQL).",
+    "An unquoted .tbl file with a literal double quote loads unchanged on all four (test).",
+    "Every other adapter's line-splitting path has been checked, and the result is recorded here.",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Found while reviewing PR #5700, which did not cause it. The owner asked for one item covering all four platforms (2027-01-01). Evidence is from reading develop, not from live loads.",
+  "description": "## Problem\nFour load paths split each line of a delimited file at every delimiter and ignore the quote character the dataset declares, so a quoted field that contains the delimiter becomes two values and its quotes stay in the text:\n- Firebolt batched inserts (benchbox/platforms/firebolt.py, line.split near 1044). Firebolt Core sends every file that contains a double quote down this path.\n- Redshift batched inserts (redshift.py near 1474).\n- Azure Synapse batched inserts (azure_synapse.py near 640).\n- Databend inserts for files that are not UTF-8 (databend/adapter.py near 550).\nRedshift's COPY statement (redshift.py near 1418) sets a DELIMITER but no CSV or quote option. From the code, quotes would be loaded as text; this has not been run on a cluster.\n\nFlightData, NYC Taxi, CoffeeShop, JoinOrder synthetic, TSBS, ClickBench and Data Vault write quotes when a value needs them. A FlightData city name with a comma would fail the column count or land in the wrong columns.\n\n## Outcome\nEvery load path reads the same values from a quoted file as DuckDB does.\n\n## Prior art\nbenchbox/platforms/base/data_loading.py already has a quote-aware row reader used by SQLite and Presto/Trino. Reuse it; do not add a parser per adapter. The shared quote rules are in benchbox/utils/file_format.py once PR #5700 merges.\n\n## Guardrails\nFiles without quotes keep their present path and speed. TPC .tbl and .dat files are never quoted and must not be read as quoted. No live cloud spend without owner approval.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5700"
+  ],
+  "sessions": [
+    {
+      "actor": "review-items-20261231",
+      "at": "2027-01-01T13:36:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "89c72836ed4f44be9943a61271c0c770",
+      "session_id": "9b137a5eeedb460e9ae0c7d0377a3144"
+    }
+  ]
+}
