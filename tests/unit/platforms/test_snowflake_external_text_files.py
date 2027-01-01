@@ -33,6 +33,8 @@ class _Snowflake:
             self.rows = [("2026-01-01", "DB")]
         elif self.exists and statement.startswith("SELECT table_name FROM"):
             self.rows = [("ORDERS",), ("LINEITEM",)]
+        elif statement.startswith("LIST "):
+            self.rows = [("s3://bucket/staging/db/orders/part.parquet",)]
 
     def fetchall(self) -> list[tuple[Any, ...]]:
         return self.rows
