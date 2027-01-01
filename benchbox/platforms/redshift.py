@@ -2399,8 +2399,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         finally:
             cursor.close()
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
+    creation_target_sql = "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()"
 
     def _native_tables(self, cursor: Any) -> list[str]:
         cursor.execute(
