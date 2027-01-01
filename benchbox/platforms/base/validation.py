@@ -133,11 +133,25 @@ class SchemaValidator(BaseValidator):
         if names:
             names = names | self._tpcdi_staging_names()
             self._check_object_types(connection, names, result)
-            resets_only_named_tables = getattr(self.adapter, "resets_tables_in_place", False) is True
-            if not (names & existing_tables if resets_only_named_tables else result.holds_tables):
-                result.object_type_check_error = None
+            if result.object_type_check_error:
+                self._clear_type_check_error_if_nothing_at_risk(connection, names, existing_tables, result)
 
         return result
+
+    def _clear_type_check_error_if_nothing_at_risk(
+        self, connection: Any, names: set[str], existing_tables: set[str], result: ValidationResult
+    ) -> None:
+        try:
+            views = set(self.adapter.unlisted_views(connection))
+        except Exception as e:
+            result.object_type_check_error += f". Could not list views either: {e}"
+            return
+        if getattr(self.adapter, "resets_tables_in_place", False) is True:
+            at_risk = bool(names & (existing_tables | views))
+        else:
+            at_risk = result.holds_tables or bool(views - {DATABASE_MARKER})
+        if not at_risk:
+            result.object_type_check_error = None
 
     def _check_object_types(self, connection: Any, names: set[str], result: ValidationResult) -> None:
         external = getattr(self.adapter, "table_mode", "native") == "external"
