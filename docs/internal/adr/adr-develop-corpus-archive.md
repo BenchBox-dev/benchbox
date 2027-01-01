@@ -141,7 +141,7 @@ policy. This decision defines it.
   suffix, so the two table modes stay apart within each money type. A bundle
   that records no table mode is native. Read models 26 and earlier cannot
   separate table modes and rank external results in the same cohorts as native
-  ones. Version 27 becomes the default once the deployed site reads these
+  ones. Version 27 is the default now that the deployed site reads these
   columns.
 - **Existing bundles.** Bundles accepted before `producer` existed have no
   value and show "Origin not recorded". They are not rewritten and no origin is
