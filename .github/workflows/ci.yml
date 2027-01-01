@@ -1170,7 +1170,10 @@ jobs:
             | awk -v n="$(nproc)" -v dir="$RUNNER_TEMP" '{ print > (dir "/rewrite-chunk." (NR % n)) }'
           pids=()
           for chunk in "$RUNNER_TEMP"/rewrite-chunk.*; do
-            xargs uv run -- python -m pytest --collect-only -q -n 0 -p no:cacheprovider < "$chunk" > "$chunk.log" 2>&1 &
+            xargs uv run -- python -m pytest --collect-only -q -n 0 -p no:cacheprovider \
+              -m "fast and not (slow or stress or resource_heavy or live_integration)" \
+              -p scripts.fast_tier_calibration --head-ids "$RUNNER_TEMP/full-collection/${chunk##*.}.json" \
+              < "$chunk" > "$chunk.log" 2>&1 &
             pids+=("$!:$chunk")
           done
           for entry in "${pids[@]}"; do
@@ -1210,6 +1213,15 @@ jobs:
             echo "Lowest available memory during the fast tests: ${min_mib} MiB of ${total_mib} MiB" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           exit "$status"
+      - name: Check that the fast run selected every fast test
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          uv run -- python -m scripts.check_fast_tier_selection \
+            --selected fast-junit/head-ids.json \
+            --full-dir "$RUNNER_TEMP/full-collection" \
+            --full-parts "$(nproc)" | tee -a "$GITHUB_STEP_SUMMARY"
+
 
       - name: Run local slow tests in changed files
         timeout-minutes: 10

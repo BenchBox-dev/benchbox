@@ -227,6 +227,9 @@ COVERAGE_SCOPE=fast` covers fast tests only, for quick feedback. `make coverage`
 stress, resource-heavy and live tests. `make coverage COVERAGE_SCOPE=opt-in` covers the full tree, including opt-in stress,
 resource-heavy and live tests, and needs services and credentials. The final `pytest --cov` command is a direct
 equivalent that writes an HTML report.
+
+The fast lane does not import a test file that never contains the word `fast`. Write `pytest.mark.fast` in the test file
+itself, not only in a base class or a shared marker list. CI fails if the fast run leaves out a fast test.
 ```bash
 make test-fast
 uv run -- python -m pytest -m fast
