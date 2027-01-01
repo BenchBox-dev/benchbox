@@ -36892,6 +36892,15 @@
       "status": "done",
       "title": "Dask DataFrame: 27 failed and 8 timed-out release UAT cells"
     },
+    "dask-direct-text-missing-integers-20270101": {
+      "claim": null,
+      "needs": [
+        "pandas-dask-ops-correctness-and-perf-20261231"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Load or clearly refuse text with missing integers on Dask when Parquet preparation is off"
+    },
     "dask-lakesail-recorded-options-and-docs-20261014": {
       "claim": null,
       "needs": [],

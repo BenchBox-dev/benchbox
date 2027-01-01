@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "A text table with missing integers and no decimal column loads on Dask with the same values as on pandas, or is refused with a clear message (test fails on the current code).",
+    "Default Dask runs load the same types as before (test)."
+  ],
+  "description": "## Problem\nDask cannot load some text tables directly. Loading the TPC-DS catalog_page text file at SF 0.01 stops with a Dask error about mismatched types: cp_catalog_number and cp_start_date_sk have missing values, so they are float64 instead of int64. Seen on develop code at 677f685126.\n\nDaskDataFrameAdapter.read_csv passes nullable integer types only when the table also has a decimal column, because _pandas_exact_types returns nothing otherwise.\n\nDefault runs are not affected: BenchBox prepares Parquet for Dask first. The path is reachable only with prefer_parquet set to false through the Python options or by calling load_table on a text file.\n\n## Outcome\nSuch a table loads with the right values, or BenchBox refuses it with a message that says what to do.\n\n## Limits\n- Keep the types of complete integer columns; nullable types made Dask queries slower.\n- pandas-dask-ops-correctness-and-perf-20261231 changes nullable integers for Dask Parquet. Start after it merges.",
+  "sessions": [
+    {
+      "actor": "exact-money-pandas-20270101",
+      "at": "2027-01-01T17:54:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9abcf26f07f44dd0bb8a92c773b62973",
+      "session_id": "7fa28a07048c45a2a8aa34b6418bceb0"
+    }
+  ]
+}
