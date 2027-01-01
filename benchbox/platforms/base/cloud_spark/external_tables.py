@@ -18,6 +18,7 @@ from benchbox.platforms.base.data_loading import CsvDialect, DataSource, DataSou
 from benchbox.platforms.base.dataset_upload import is_upload_location
 from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.file_format import (
     delimited_encoding,
@@ -402,9 +403,7 @@ class SparkTableRegistrationMixin:
         return result.get("results") or []
 
     def _count_external_table_rows(self, connection: Any, table_name: str) -> int:
-        rows = self._external_count_rows(connection, table_name)
-        if not rows:
-            raise RuntimeError(f"External table row count returned no rows for '{table_name}'")
+        rows = require_count_result(self._external_count_rows(connection, table_name), table_name)
         for row in rows:
             if isinstance(row, dict):
                 values = list(row.values())

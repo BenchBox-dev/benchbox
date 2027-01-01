@@ -20,7 +20,7 @@ from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base.models import DatabaseValidationResult
-from benchbox.platforms.base.validation import DatabaseValidator, RowCountValidator
+from benchbox.platforms.base.validation import DatabaseValidator, RowCountValidator, SchemaValidator
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
@@ -36,6 +36,7 @@ from benchbox.platforms.snowflake import SnowflakeAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
 from benchbox.platforms.starrocks.adapter import StarRocksAdapter
 from benchbox.platforms.timescaledb import TimescaleDBAdapter
+from benchbox.tpch import TPCH
 from benchbox.transaction_primitives import TransactionPrimitives
 from benchbox.write_primitives import WritePrimitives
 from tests.unit.platforms.test_no_implicit_database_drop import _Server
@@ -774,6 +775,81 @@ def test_a_denied_listing_is_reported_with_its_own_cause():
 
     with pytest.raises(PermissionError, match="permission denied for schema"):
         SQLiteAdapter.__mro__[1]._get_existing_tables(SQLiteAdapter(database_path=":memory:"), connection)
+
+
+class _ViewAwareConnection:
+    def __init__(self, relations: dict[str, str]):
+        self.relations = relations
+        self.sql = ""
+
+    def cursor(self) -> _ViewAwareConnection:
+        return self
+
+    def execute(self, sql: str, *_: Any) -> None:
+        self.sql = sql
+
+    def fetchall(self) -> list[tuple[str]]:
+        if "NOT LIKE '%VIEW'" in self.sql or "= 'BASE TABLE'" in self.sql:
+            return [(name,) for name, kind in self.relations.items() if kind == "BASE TABLE"]
+        return [(name,) for name, kind in self.relations.items() if kind == "VIEW"]
+
+    def close(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize(
+    ("adapter_class", "relations", "stopped"),
+    [
+        (SnowflakeAdapter, {"orders": "VIEW"}, True),
+        (SnowflakeAdapter, {"unrelated": "VIEW"}, False),
+        (SnowflakeAdapter, {}, False),
+        (AzureSynapseAdapter, {"orders": "VIEW"}, True),
+        (AzureSynapseAdapter, {"unrelated": "VIEW"}, True),
+        (AzureSynapseAdapter, {}, False),
+    ],
+)
+def test_views_missing_from_the_table_listing_keep_a_failed_type_check(adapter_class, relations, stopped):
+    adapter = adapter_class.__new__(adapter_class)
+    adapter.schema = "public"
+    adapter.table_mode = "native"
+    adapter.benchmark_instance = TPCH(scale_factor=0.01)
+    adapter.relation_kinds = MagicMock(side_effect=PermissionError("denied"))
+
+    result = SchemaValidator(adapter, {}).validate(_ViewAwareConnection(relations))
+
+    assert (result.object_type_check_error is not None) is stopped
+
+
+class _DeniedCatalogConnection(_ViewAwareConnection):
+    def fetchone(self) -> None:
+        return None
+
+    def execute(self, sql: str, *_: Any) -> None:
+        if "is_iceberg" in sql or "sys.external_tables" in sql:
+            raise PermissionError("object types denied")
+        if "AND table_type LIKE '%VIEW'" in sql or "TABLE_TYPE = 'VIEW'" in sql:
+            raise PermissionError("views denied")
+        super().execute(sql)
+
+
+def _snowflake_without_driver(monkeypatch: pytest.MonkeyPatch, server: Any) -> Any:
+    monkeypatch.setattr("benchbox.platforms.snowflake.snowflake", MagicMock())
+    monkeypatch.setattr("benchbox.platforms.snowflake.check_platform_dependencies", lambda *a, **k: (True, []))
+    adapter = SnowflakeAdapter(account="a", username="u", password="p", database="analytics")
+    monkeypatch.setattr(adapter, "check_database_exists", lambda **_: True)
+    monkeypatch.setattr(adapter, "_create_direct_connection", lambda **_: server, raising=False)
+    return adapter
+
+
+@pytest.mark.parametrize("make_adapter", [_snowflake_without_driver, _synapse], ids=["snowflake", "synapse"])
+def test_a_failed_view_listing_keeps_the_failed_type_check(monkeypatch, make_adapter):
+    adapter = make_adapter(monkeypatch, _DeniedCatalogConnection({}))
+    adapter.benchmark_instance = TPCH(scale_factor=0.01)
+
+    with pytest.raises(RuntimeError, match="Could not check existing database.*object types denied.*views denied"):
+        adapter.handle_existing_database()
+
+    assert adapter.database_was_reused is False
 
 
 def test_a_failed_influxdb_count_or_listing_is_not_empty(monkeypatch):

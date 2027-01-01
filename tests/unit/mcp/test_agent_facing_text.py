@@ -164,10 +164,10 @@ class TestAgentFacingTextNamesRegisteredTools:
 
 class TestServerInstructionsCarryMethodology:
     def test_instructions_require_validation_before_reporting(self):
-        instructions = _local_server().instructions or ""
+        server = _local_server()
 
-        assert "validate_results" in instructions
-        assert "Before reporting" in instructions
+        assert "validate_results" in (server.instructions or "")
+        assert "validate_results" in _tool_arguments(server)
 
     def test_instructions_state_the_comparability_rule(self):
         instructions = " ".join((_local_server().instructions or "").split())

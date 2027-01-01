@@ -1026,8 +1026,7 @@ class SnowflakeAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
+    creation_target_sql = "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()"
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
         self._guard_greybeam_database_write()
@@ -1979,6 +1978,17 @@ class SnowflakeAdapter(PlatformAdapter):
         try:
             cursor.execute(self._schema_tables_sql("information_schema", "CURRENT_SCHEMA()"))
             return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
+    def unlisted_views(self, connection: Any) -> set[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = CURRENT_SCHEMA() AND table_type LIKE '%VIEW'"
+            )
+            return {row[0].lower() for row in cursor.fetchall()}
         finally:
             cursor.close()
 

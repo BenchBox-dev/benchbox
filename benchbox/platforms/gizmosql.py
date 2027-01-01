@@ -23,7 +23,6 @@ from benchbox.utils.run_deadline import current_run_deadline, limit_to_remaining
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import build_adapter_config, make_platform_config_builder
-from .base.connection_lifecycle import duckdb_names_written_elsewhere
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 from .base.sql_execution import execute_sql_query
 
@@ -627,6 +626,8 @@ class GizmoSQLAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
+    _duckdb_rows = _all_rows
+
     def inspect_server(self, connection: Any) -> dict[str, Any]:
         try:
             row = self._first_row(connection, "SELECT GIZMOSQL_VERSION(), GIZMOSQL_EDITION()")
@@ -817,12 +818,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             self._decision_connection = None
 
     creation_target_sql = "SELECT current_database(), current_schema()"
-
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
-        self._refuse_elsewhere(
-            duckdb_names_written_elsewhere(lambda sql: self._all_rows(connection, sql), names),
-            "an unqualified insert would write to a temporary or attached table, or to another schema",
-        )
+    _refuse_loads_written_elsewhere = PlatformAdapter._refuse_duckdb_writes_elsewhere
 
     def _require_same_namespace(self, connection: Any, loader: Any, tables: Iterable[str]) -> None:
         if self.force_recreate:
