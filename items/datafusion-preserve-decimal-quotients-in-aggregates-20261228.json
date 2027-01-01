@@ -16,7 +16,7 @@
     "The proof runs through DataFusionAdapter.execute_query. The shared SQL gate runs the engine directly, so a green gate does not count as proof here."
   ],
   "closing_note": "Merged in #5506 (cb22688e60) and #5560 (Q49). Checked on develop 6a9de2a6b5 with DataFusion 55 through DataFusionAdapter.execute_query: SUM(a/b) and SUM(a*b/c) return Decimal 0.010000 alone, mixed with SUM(a)/SUM(b) (0.005000), in a subquery and in a CTE. 365 DataFusion adapter, equivalence and money guard tests pass. DataFusion no longer uses decimal_division_to_double. Criterion 4: 30,000 rows of 1.00/3 total 9999.99, not 10000, because each quotient is cut before adding. test_money_queries.py reads the DuckDB plan of every benchmark query it can read and fails on an unlisted query that uses a rounded quotient before its last step; the listed ones are covered by owner decisions on exact-money-everywhere-20261227. Not covered: no committed test repeats the cancellation case through the adapter.",
-  "context": "Original fault at 9571bef625, DataFusion 55.0.0: SUM(a/b) and SUM(a*b/c) over DECIMAL(18,2) 90071992547409.93 and -90071992547409.92 returned Decimal 0.010000 directly but 0.0 through DataFusionAdapter.execute_query. Not the separate audit fallback. The TPC-DS and OBT Q66 exception is not a blanket permission.\n\nQ49 used the benchbox-sqlglot rewrite from fork #305 (30.41.0.12, adopted in #5547, 4e9c7583db) and merged in BenchBox #5560 (50a356d471): 20 of 20 ordered cases exact and 16 of 16 overflow errors kept through the adapter; the baseline returned 36 rows instead of 33. SF 3: 18 of 18 comparisons passed.",
+  "context": "Original fault at 9571bef625, DataFusion 55.0.0: SUM(a/b) and SUM(a*b/c) over DECIMAL(18,2) 90071992547409.93 and -90071992547409.92 returned Decimal 0.010000 directly but 0.0 through DataFusionAdapter.execute_query. Not the separate audit fallback. The TPC-DS and OBT Q66 exception is not a blanket permission.\n\nQ49 used the benchbox-sqlglot rewrite from fork #305 (30.41.0.12, adopted in #5547, 4e9c7583db) and merged in BenchBox #5560 (50a356d471): 20 of 20 ordered cases exact and 16 of 16 overflow errors kept through the adapter; the baseline returned 36 rows instead of 33. SF 3: 18 of 18 comparisons passed.\n\n2027-01-01, criterion 3: hosted review of the final diffs, no open findings: #5506 at 42cc46a6be, #5560 at b666955b1d. No DataFusion speed comparison found.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -229,6 +229,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "570427164f30462db0777c900989bca0",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T21:50:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "008e608b21df4e37894fa728bd619136",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
