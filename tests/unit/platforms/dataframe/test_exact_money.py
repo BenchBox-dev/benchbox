@@ -17,7 +17,8 @@ import pytest
 from benchbox.core.dataframe.pandas_ops import decimals_to_float, materialize
 from benchbox.core.equivalence.cross_surface import find_cross_surface_divergences
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
-from benchbox.core.execution_variant import FLOAT_MONEY, engine_money_mode
+from benchbox.core.execution_variant import ENGINE_MONEY_MODES, EXACT_MONEY, FLOAT_MONEY, engine_money_mode
+from benchbox.core.loaded_data import dataframe_money_type
 from benchbox.core.tpch.dataframe_queries import exact_share
 from benchbox.core.tpchavoc.validation import ResultValidator
 from tests.utilities.optional_engines import pyspark_usable
@@ -362,6 +363,38 @@ def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
         rows = materialize_rows(table.select("id", "amount"))
     assert row_count == len(rows)
     return rows
+
+
+def _assert_loads_the_declared_money(engine: str, directory: Path) -> None:
+    amounts = {"id": pa.array([1], pa.int64()), "amount": pa.array([Decimal("1.25")], pa.decimal128(16, 2))}
+    pq.write_table(pa.table(amounts), directory / "sales.parquet")
+    (directory / "sales.tbl").write_text("1|1.25\n", encoding="utf-8")
+    expected = "float" if engine_money_mode(engine) == FLOAT_MONEY else "decimal"
+    for path in (directory / "sales.parquet", directory / "sales.tbl"):
+        adapter = _adapter(engine)
+        ctx = adapter.create_context()
+        adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
+        assert dataframe_money_type(_Sales(), "sales", ctx) == expected, (engine, path.name)
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", _TEXT_READERS)
+def test_each_engine_loads_money_as_its_declared_mode(engine: str, tmp_path: Path) -> None:
+    _assert_loads_the_declared_money(engine, tmp_path)
+
+
+@pytest.mark.parametrize("declared", [EXACT_MONEY, FLOAT_MONEY])
+def test_the_load_and_its_check_follow_the_declared_mode_alone(
+    declared: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "dask", declared)
+    _assert_loads_the_declared_money("dask", tmp_path)
+
+
+def test_a_float_engine_declared_exact_fails_the_check(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "pandas", EXACT_MONEY)
+    with pytest.raises(AssertionError, match="sales.tbl"):
+        _assert_loads_the_declared_money("pandas", tmp_path)
 
 
 @pytest.mark.parametrize("engine", _FLOAT_ENGINES)
