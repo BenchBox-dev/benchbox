@@ -366,17 +366,16 @@ def _accumulate(values: Any, keys: Any, how: str) -> Any:
     return getattr(values.groupby(keys, sort=False), how)()
 
 
-def _wide_accumulate(values: Any, keys: Any, how: str) -> Any:
+def _wide_accumulate(values: Any, codes: Any, present: Any, how: str) -> Any:
     import pandas as pd
     import pyarrow as pa
 
-    codes = repeat(0) if keys is None else _group_codes(values.groupby(keys, sort=False))
     step = operator.add if how == "cumsum" else max
     latest: dict[int, Decimal] = {}
     accumulated = []
     with localcontext(prec=_WIDEST_DECIMAL_DIGITS):
-        for code, value in zip(codes, values.array):
-            if code < 0 or value is pd.NA:
+        for code, value, kept in zip(repeat(0) if codes is None else codes, values.array, present):
+            if not kept:
                 accumulated.append(None)
                 continue
             latest[code] = step(latest[code], value) if code in latest else value
@@ -392,8 +391,8 @@ def _fits_int64(units: Any, how: str) -> bool:
         return False
     if how == "cummax":
         return True
-    peak = units.abs().max()
-    return peak is pd.NA or int(peak) * len(units) < 2**63
+    lowest, highest = units.min(), units.max()
+    return lowest is pd.NA or max(-int(lowest), int(highest)) * len(units) < 2**63
 
 
 def _exact_accumulate(values: Any, keys: Any, how: str) -> Any:
@@ -405,9 +404,14 @@ def _exact_accumulate(values: Any, keys: Any, how: str) -> Any:
         single = [part if part is None else part.repartition(npartitions=1) for part in (values, keys)]
         return dd.map_partitions(_exact_accumulate, *single, how, meta=values._meta)
     units = to_units(values)
+    present = values.notna()
+    codes = None
+    if keys is not None:
+        codes = _group_codes(values.groupby(keys, sort=False))
+        present = present & (codes >= 0)
     if not _fits_int64(units, how):
-        return _wide_accumulate(values, keys, how)
-    return from_units(_accumulate(units, keys, how), values.dtype).where(values.notna())
+        return _wide_accumulate(values, codes, present, how)
+    return from_units(_accumulate(units, codes, how), values.dtype).where(present)
 
 
 def running_total(values: Any, keys: Any = None) -> Any:

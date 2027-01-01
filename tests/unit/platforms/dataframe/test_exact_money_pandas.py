@@ -13,6 +13,7 @@ from benchbox.core.tpchavoc.validation import ResultValidator
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
+
 LARGE = Decimal("90071992547409.93")
 _OPEN_ADAPTERS: list[Any] = []
 
@@ -507,6 +508,22 @@ def test_float_money_rounds_only_real_half_cents_up(engine: str) -> None:
     rounded = round_half_up(_for_engine(engine, values), 2)
 
     assert _amounts(rounded) == [1.01, 1.0, -1.0, 2.68, 0.29, -0.29, 1000000000.01, 1000000000.0]
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_the_smallest_int64_amount_and_null_keys_keep_running_values_exact(engine: str) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.dataframe.pandas_ops import running_max, running_total
+
+    smallest = _decimal_series(["-92233720368547758.08"])
+    assert _amounts(running_total(_for_engine(engine, smallest))) == _amounts(smallest)
+
+    values = _decimal_series(["90071992547409.93", "1.00", "0.01"])
+    keys = pd.Series([1, None, 1], dtype="int64[pyarrow]", name="k")
+    for running, last in ((running_total, LARGE + Decimal("0.01")), (running_max, LARGE)):
+        result = running(_for_engine(engine, values), _for_engine(engine, keys))
+
+        assert _amounts(result) == [LARGE, None, last]
 
 
 class _NativeFrames:
