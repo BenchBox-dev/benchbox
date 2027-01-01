@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The failing queries of one ordinary Dask TPC-DS run at SF 1, and the partition count of each table, are recorded here.",
+    "Q12, Q20 and Q54 are recorded as failing or passing on develop with three partitions.",
+    "All 103 queries run on Dask with every table in three partitions on complete data, with no error, and match DuckDB or are recorded as returning no rows.",
+    "Merged with required CI, hosted review and a changelog fragment."
+  ],
+  "description": "## Problem\nAt least 10 TPC-DS queries stop with an error on Dask when tables have several partitions. BenchBox loads inputs up to 64 MiB as one partition (dask_df.py, _SINGLE_PARTITION_MAX_INPUT_BYTES), so small runs do not show it.\n\n## Evidence\nEvery table forced into three partitions, SF 0.01, complete data, on develop, 2027-01-01:\n- Q14, Q14b, Q33, Q56, Q60: a Dask Series is passed to isin.\n- Q10, Q69: the cnt or cnt1 column is missing after grouped size.\n- Q35: metadata inference fails in min.\n- Q46: divisions calculation fails on c_last_name. Q79 fails the same way when values are missing.\n- Q50: a diskshuffle dependency is missing.\n\nSeen only in hosted run 53171825266 on other branches, not checked on develop: Q12 and Q20 (item columns not in index), Q54 (missing groupby-aggregation dependency). Queries after Q60 were not all reached there.\n\nNot known: whether ordinary runs fail. In earlier SF 1 comparison runs only Q66 failed, and those may have used one partition per file.\n\n## Outcome\nEvery TPC-DS query runs on Dask with split tables and matches DuckDB.\n\n## First step\nRun the Dask TPC-DS power phase once at SF 1 with the released loader and record which queries fail and how many partitions each table has. If none fails, tell the owner, because the priority rests on real runs being affected.\n\n## Related\ndataframe-gates-split-tables-missing-values-20270101 covers the other benchmarks and whether to add a permanent check.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T21:47:47Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "986db60b943809a2608a15ec6c5a4257",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

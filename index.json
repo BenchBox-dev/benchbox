@@ -36929,6 +36929,13 @@
       "status": "done",
       "title": "Remove the obsolete dask TPC-H Q10 skip guard and apply a projection-pushdown rework"
     },
+    "dask-tpcds-split-table-failures-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Make TPC-DS queries run on Dask when tables have several partitions"
+    },
     "data-fetch-concurrent-download-race": {
       "claim": null,
       "needs": [],
