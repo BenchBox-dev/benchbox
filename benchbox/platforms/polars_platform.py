@@ -51,6 +51,7 @@ class PolarsDataFrameContext:
 
 class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     stores_load_layout = False
+    has_tuning_metadata_store = False
     stores_staging_ownership = False
     plan_capture_phase_eligible = True
 
@@ -357,6 +358,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        self._table_schemas = self._get_benchmark_schema(benchmark)
         return self.load_data(benchmark, connection, data_dir)
 
     def _detect_file_format(self, file_paths: list[Path]) -> tuple[str, str]:
@@ -544,13 +546,9 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         )
 
     def _get_existing_tables(self, connection) -> list[str]:
-        try:
-            if isinstance(connection, PolarsDataFrameContext):
-                return [name.lower() for name in connection.get_tables()]
-            return []
-        except Exception as e:
-            self.log_verbose(f"Error getting existing tables: {e}")
-            return []
+        if isinstance(connection, PolarsDataFrameContext):
+            return [name.lower() for name in connection.get_tables()]
+        return []
 
     def _validate_data_integrity(
         self, benchmark, connection, table_stats: dict[str, int]

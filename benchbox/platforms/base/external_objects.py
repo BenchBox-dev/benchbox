@@ -129,6 +129,9 @@ class ExternalObjectGuardMixin:
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return {}
 
+    def unlisted_views(self, connection: Any) -> set[str]:
+        return set()
+
     def refuse_to_replace_real_tables(self, connection: Any, table_names: Iterable[str]) -> None:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)

@@ -47,7 +47,7 @@ from benchbox.platforms.base.connection_wrappers import (
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import SQLTranslationError, UnknownSqlDialectError, expand_multi_statement_queries
-from benchbox.utils.printing import quiet_console
+from benchbox.utils.printing import diagnostic, quiet_console
 from benchbox.utils.run_deadline import (
     TIMED_OUT_QUERY_STATUS,
     failed_query_status,
@@ -1343,6 +1343,8 @@ class TestDriversMixin:
 
         op_result = benchmark.execute_operation(query_id, connection, **op_kwargs)
         op_status = getattr(op_result, "status", None) or ("SUCCESS" if op_result.success else "FAILED")
+        if op_status != "FAILED" and op_result.cleanup_warning:
+            diagnostic(f"WARNING: {op_result.cleanup_warning}")
 
         phase_active = getattr(self, "_plan_capture_phase_active", False) and not statements_are_unmeasured()
         executed_sql = getattr(op_result, "executed_sql", None)

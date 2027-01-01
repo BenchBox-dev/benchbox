@@ -217,7 +217,8 @@ class TestPostgreSQLAdapter:
 
         adapter = PostgreSQLAdapter()
 
-        assert adapter.check_server_database_exists() is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists()
 
     def test_drop_database_success(self, postgres_stubs):
         mock_conn = Mock()
@@ -571,6 +572,36 @@ class TestPostgreSQLDataLoading:
 
         assert stats["orders"] == 2
         assert mock_cursor.copy.called
+
+    @pytest.mark.parametrize("failing_step", ["copy", "count"])
+    def test_load_data_stops_and_names_the_failed_table(self, postgres_stubs, tmp_path, failing_step):
+        mock_conn = Mock()
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = (1,)
+        mock_conn.cursor.return_value = mock_cursor
+        self._install_copy_context(mock_cursor)
+        if failing_step == "copy":
+            mock_cursor.copy.side_effect = ValueError("bad row")
+        else:
+
+            def fail_row_count(statement, *args):
+                if "COUNT(*)" in str(statement):
+                    raise ValueError("bad row")
+
+            mock_cursor.execute.side_effect = fail_row_count
+
+        good = tmp_path / "orders.csv"
+        good.write_text("1,a\n")
+        bad = tmp_path / "lineitem.csv"
+        bad.write_text("1,a\n")
+
+        class Benchmark:
+            tables = {"lineitem": bad, "orders": good}
+
+        adapter = PostgreSQLAdapter(schema="public")
+
+        with pytest.raises(RuntimeError, match="table lineitem.*bad row"):
+            adapter.load_data(Benchmark(), mock_conn, tmp_path)
 
     def test_load_data_preserves_dat_trailing_empty_fields(self, postgres_stubs, tmp_path):
         mock_conn = Mock()

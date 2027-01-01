@@ -4,10 +4,11 @@ from datetime import datetime
 from typing import Any
 
 from benchbox.core.dataframe.window_spec import OrderKey
-from benchbox.core.tpcdi.dataframe.common import OPEN_END, arrow_type, table_schema
+from benchbox.core.tpcdi.dataframe.common import OPEN_END, table_schema
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
 from benchbox.core.tpcdi.dataframe.family.staging import FINWIRE, SEQUENCE
 from benchbox.core.tpcdi.dataframe.family.steps import PhaseInputs, TableChange, _surrogate_key, _target
+from benchbox.core.tpcdi.schema import arrow_type
 
 _RATINGS = [
     "AAA",
@@ -151,7 +152,7 @@ def dim_company(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableChange]:
 def _join_company(ctx: FamilyContext, rows: Any) -> Any:
     col, lit = ctx.col, ctx.lit
     key = col("companyref")
-    numeric = key.str.regex_find(r"^[+-]?[0-9]{1,18}$").is_not_null()
+    numeric = key.str.regex_find(r"^[0-9]{1,18}$").is_not_null()
     cik = ctx.when(numeric).then(key).otherwise(lit(None)).cast_int64()
     keyed = rows.with_columns(
         numeric.alias("numeric_key"), ctx.when(numeric).then(cik.cast_string()).otherwise(key).alias("company_key")

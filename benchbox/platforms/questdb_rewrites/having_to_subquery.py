@@ -138,7 +138,7 @@ def _always_one_row(select: exp.Select, ctes: dict[str, exp.Expr]) -> bool:
     if any(value for arg, value in select.args.items() if arg not in ("expressions", "from_")):
         return False
     source = select.args["from_"].this if select.args.get("from_") else None
-    if not isinstance(source, exp.Table) or source.db or source.args.get("joins"):
+    if not isinstance(source, exp.Table) or source.db:
         return False
     query = ctes.get(source.name.lower())
     return isinstance(query, exp.Select) and _keyless_aggregate(query)
