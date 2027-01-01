@@ -246,20 +246,23 @@ def test_typed_secret_never_appears_on_a_real_terminal(tmp_path):
     )
 
     def read_screen_until(condition, expectation):
-        deadline = mono_time() + 60
+        deadline = mono_time() + 45
         while not condition():
             assert mono_time() < deadline, f"{expectation}; screen: {screen.decode(errors='replace')[-400:]}"
             if select.select([keyboard], [], [], 0.02)[0]:
                 screen.extend(os.read(keyboard, 4096))
 
-    def echoes():
-        return bool(termios.tcgetattr(terminal)[3] & termios.ECHO)
+    def typing_is_hidden():
+        return not termios.tcgetattr(terminal)[3] & termios.ECHO
 
+    answered = 0
     try:
         for (platform, name), secret in zip(SECRET_OPTIONS, typed, strict=True):
-            read_screen_until(lambda: not echoes(), f"{platform} {name} was asked for with visible typing")
+            prompt = f"Enter {name}".encode()
+            read_screen_until(lambda: screen.find(prompt, answered) >= 0, f"{platform} {name} was not asked for")
+            read_screen_until(typing_is_hidden, f"{platform} {name} was asked for with visible typing")
+            answered = len(screen)
             os.write(keyboard, f"{secret}\n".encode())
-            read_screen_until(echoes, f"{platform} {name} was not accepted")
         read_screen_until(lambda: process.poll() is not None, "the questions did not end")
         while select.select([keyboard], [], [], 0)[0]:
             screen.extend(os.read(keyboard, 4096))
