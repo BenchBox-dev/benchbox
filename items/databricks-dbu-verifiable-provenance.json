@@ -5,7 +5,7 @@
     "Lookups for removed cells return fallback_used with a reason; unit tests cover them; a changelog fragment states the change.",
     "The PR merges after CI and review."
   ],
-  "context": "2026-12-31: implemented with the Firebolt and Snowflake items on branch fix/pricing-regions-and-families; PR not open yet. The published price list differs outside the US, so lookups outside the verified US regions return no price. Azure Standard sql_pro and sql_serverless were also removed: no Standard price is published for them.\n\n2027-01-01: PR #5703 covers the Databricks, Firebolt and Snowflake items. It waits for #5700, which changes firebolt.py too; then merge develop, run CI again and arm after review. After a review finding, normalized cost is published only for Serverless SQL, because the cloud provider bills the machines of every other Databricks compute type separately.",
+  "context": "2026-12-31: implemented with the Firebolt and Snowflake items on branch fix/pricing-regions-and-families; PR not open yet. The published price list differs outside the US, so lookups outside the verified US regions return no price. Azure Standard sql_pro and sql_serverless were also removed: no Standard price is published for them.\n\n2027-01-01: PR #5703 covers the Databricks, Firebolt and Snowflake items. It waits for #5700, which changes firebolt.py too; then merge develop, run CI again and arm after review. After a review finding, normalized cost is published only for Serverless SQL, because the cloud provider bills the machines of every other Databricks compute type separately.\n\n2027-01-01: the review of #5703 at fab3dca33a has passed (SHIP, no open findings). Its CI also needs #5719 on develop: the short-checks step runs a deleted test folder and collects no tests, on this and at least two other branches. In the same CI run one pytest worker died after 32780 passes, in test_monitor_none_skips_resource_monitoring; the cause is unknown. If that happens again after the refresh, investigate it and do not just rerun.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -95,6 +95,14 @@
       "op": "update",
       "op_id": "d76cc9cd856f45559a81649f0038c0bb",
       "session_id": "f6d5c1bf03a64cfa875532fa3e4ca278"
+    },
+    {
+      "actor": "pricing-databricks-20261231",
+      "at": "2027-01-01T18:23:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1cc9a024e06a42189516eeac757e9220",
+      "session_id": "6430cecdeab44b88beb26839ee6cb741"
     }
   ]
 }
