@@ -534,6 +534,23 @@ def test_float_money_rounds_as_exact_decimals_do(engine: str, amounts: list[str]
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("dropna", [True, False], ids=["drop_null_keys", "keep_null_keys"])
+def test_a_grouped_query_helper_keeps_or_drops_null_keys_as_asked(engine: str, dropna: bool) -> None:
+    from benchbox.core.dataframe.pandas_ops import grouped_agg
+
+    table = pa.table({"k": [1, None, 1, None], "v": [1.0, 2.0, 4.0, 8.0]})
+    frame = _context(engine, table).get_table("t")
+    with duckdb.connect() as connection:
+        connection.register("t", table)
+        where = "WHERE k IS NOT NULL" if dropna else ""
+        expected = connection.execute(f"SELECT k, AVG(v) FROM t {where} GROUP BY k ORDER BY k").fetchall()
+
+    grouped = grouped_agg(frame, ["k"], dropna=dropna, average=("v", "mean"))
+
+    assert sorted(materialize_rows(grouped), key=lambda row: row[0] is None) == expected
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
 def test_the_smallest_int64_amount_and_null_keys_keep_running_values_exact(engine: str) -> None:
     pd = pytest.importorskip("pandas")
     from benchbox.core.dataframe.pandas_ops import running_max, running_total
