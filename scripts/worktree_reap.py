@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import dataclasses
 import functools
 import os
 import subprocess
 import sys
-import zipfile
 from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Set, Tuple
@@ -248,6 +246,22 @@ def remove_worktrees(
             yield remove_worktree(candidate, repo_root, repo_slug, pr_lookup, refresh_target)
 
 
+def _process_folders() -> List[Path]:
+    if Path("/proc/self/cwd").exists():
+        folders = []
+        for link in Path("/proc").glob("[0-9]*/cwd"):
+            try:
+                folders.append(Path(os.readlink(link)))
+            except OSError:
+                continue
+        return folders
+    listing = subprocess.run(["lsof", "-w", "-d", "cwd", "-Fn"], capture_output=True, text=True, check=False)
+    folders = [Path(line[1:]) for line in listing.stdout.splitlines() if line.startswith("n")]
+    if not folders:
+        raise OSError("lsof listed no process folders")
+    return folders
+
+
 def _would_orphan_commits(path: Path, branch: str) -> bool:
     visited_code, visited, _ = _run_git(["rev-list", "-g", "HEAD"], path)
     kept_code, kept, _ = _run_git(["rev-list", "-g", f"refs/heads/{branch}"], path)
@@ -276,9 +290,11 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
         return "no owning session is recorded, so it cannot be shown to have ended"
     if owner_blocks_removal(path):
         return "owning session is still running or its record is unreadable"
-    controller = read_metadata(path).controller_kind
-    if controller:
-        return f"bound to external controller '{controller}'"
+    metadata = read_metadata(path)
+    if metadata.controller_kind:
+        return f"bound to external controller '{metadata.controller_kind}'"
+    if metadata.provenance_state != "managed":
+        return f"lifecycle record is {metadata.provenance_state}"
     batch_code, _, _ = _run_git(["config", "--worktree", "--get-regexp", r"^benchbox\.batch\."], path)
     if batch_code != 1:
         return "belongs to a batch or its batch record is unreadable; the batch leader retires it"
@@ -290,9 +306,11 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
     if _would_orphan_commits(path, entry["branch"]):
         return "its HEAD history holds commits that no branch or tag keeps"
     try:
+        if any(folder.is_relative_to(path) for folder in _process_folders()):
+            return "a running process is working in it"
         unrecognised = unrecognised_ignored_file(path)
-    except (OSError, ValueError, csv.Error, zipfile.BadZipFile) as err:
-        return f"cannot verify its ignored files: {type(err).__name__}"
+    except Exception as err:
+        return f"cannot verify that it is unused and regenerable: {err}"
     if unrecognised:
         return f"ignored file not known to be regenerable: {ascii(unrecognised)}"
     return None

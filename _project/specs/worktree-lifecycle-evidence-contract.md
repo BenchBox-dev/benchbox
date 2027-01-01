@@ -391,10 +391,10 @@ and needs no PR evidence. All of the following must hold, checked again under
 the worktree ownership lock immediately before removal:
 
 1. The worktree is registered, unlocked, on a branch, bound to no external
-   controller and no batch, and is neither the primary clone nor the invoking
-   worktree.
-2. Its recorded owning session has ended. A missing, unreadable or live owner
-   holds.
+   controller and no batch, has a managed lifecycle record, and is neither the
+   primary clone nor the invoking worktree.
+2. Its recorded owning session has ended, and no running process has its working
+   folder inside. A missing, unreadable or live owner holds.
 3. It has no uncommitted or untracked file and no Git operation in progress.
 4. Every commit in its HEAD reflog is kept by a branch, a tag, a
    remote-tracking ref or the branch's own reflog.

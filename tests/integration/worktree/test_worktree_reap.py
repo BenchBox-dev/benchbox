@@ -1012,15 +1012,48 @@ def test_idle_mode_accepts_an_amended_commit_that_the_branch_history_keeps(
     assert before in _git(["reflog", "show", "--format=%H", branch], repo).split()
 
 
-def test_idle_mode_holds_only_the_worktree_with_an_unreadable_manifest(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("damage", ["manifest", "archive"])
+def test_idle_mode_holds_only_the_worktree_with_unreadable_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
 ) -> None:
     repo = _init_repo(tmp_path / "repo")
     damaged = _with_generated_files(repo, "damaged")
     healthy, _ = _idle_worktree(repo, "healthy")
-    manifest = damaged / ".venv/lib/python3.12/site-packages/tool-1.dist-info/RECORD"
-    manifest.write_bytes(b"\xff\xfe,,\n")
+    if damage == "manifest":
+        manifest = damaged / ".venv/lib/python3.12/site-packages/tool-1.dist-info/RECORD"
+        manifest.write_bytes(b"\xff\xfe,,\n")
+    else:
+        archive = next(damaged.glob("benchbox/_vendor/*.zip"))
+        _git(["update-index", "--assume-unchanged", str(archive)], damaged)
+        archive.write_bytes(b"not an archive")
 
     assert _run_idle(repo, monkeypatch, "--apply") == 0
     assert damaged.is_dir()
     assert not healthy.exists()
+
+
+def test_idle_mode_holds_a_worktree_a_process_is_working_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _idle_worktree(repo, "occupied")
+    (wt / "docs").mkdir()
+    occupant = subprocess.Popen([sys.executable, "-c", "input()"], cwd=wt / "docs", stdin=subprocess.PIPE)
+    try:
+        assert _run_idle(repo, monkeypatch, "--apply") == 0
+        assert wt.is_dir()
+    finally:
+        occupant.communicate(b"\n")
+
+    (wt / "docs").rmdir()
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert not wt.exists()
+
+
+def test_idle_mode_holds_a_controller_hidden_by_a_damaged_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _idle_worktree(repo, "controlled")
+    _git(["config", "--worktree", "benchbox.worktree.base-oid", "damaged"], wt)
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.is_dir()
