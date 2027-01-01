@@ -78,6 +78,15 @@ class Commit:
 
 
 @dataclass(frozen=True)
+class PublishMode:
+    draft: bool = False
+    create_only: bool = False
+
+
+DEFAULT_MODE = PublishMode()
+
+
+@dataclass(frozen=True)
 class PublishedPr:
     status: str
     number: int
@@ -223,12 +232,11 @@ def publish(
     title: str | None,
     body_file: Path | None,
     run: Runner = live_run,
-    draft: bool = False,
+    mode: PublishMode = DEFAULT_MODE,
     parent: str | None = None,
     record: str = "",
     unavailable: str = "",
     base_branch: str = BASE_BRANCH,
-    create_only: bool = False,
 ) -> PublishedPr:
     base = parent or base_branch
     if parent:
@@ -236,7 +244,7 @@ def publish(
     existing = find_open_pr(run, repo, head_owner, branch, base)
     if existing is not None:
         pr = _pr_from(existing, "reused")
-        if create_only:
+        if mode.create_only:
             raise PrOpenError(
                 f"CREATE_ONLY=1 and pull request #{pr.number} is already open for {branch}; "
                 "its title and body were not changed"
@@ -278,7 +286,7 @@ def publish(
         cmd += ["-F", f"body=@{body_file}"]
     else:
         cmd += ["-f", f"body={text}"]
-    if draft:
+    if mode.draft:
         cmd += ["-F", "draft=true"]
     return _pr_from(_json(_check(run, cmd, "PR create"), "PR create"), "created")
 
@@ -329,12 +337,11 @@ def main(argv: Sequence[str] | None = None, run: Runner = live_run) -> int:
             args.title or None,
             body_file,
             run,
-            args.draft or bool(args.parent) or bool(args.local_review_unavailable),
+            PublishMode(args.draft or bool(args.parent) or bool(args.local_review_unavailable), args.create_only),
             args.parent or None,
             record,
             args.local_review_unavailable,
             base_branch,
-            args.create_only,
         )
     except (PrOpenError, ValueError, OSError) as exc:
         print(f"pr-open: {exc}", file=sys.stderr)

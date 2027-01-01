@@ -154,7 +154,14 @@ def test_create_only_creates_when_no_pr_is_open() -> None:
     gh = FakeGh([])
 
     pr = pr_open_rest.publish(
-        REPO, "BenchBox-dev", "feat/widget", "feat/widget", "feat: widget", None, gh, create_only=True
+        REPO,
+        "BenchBox-dev",
+        "feat/widget",
+        "feat/widget",
+        "feat: widget",
+        None,
+        gh,
+        mode=pr_open_rest.PublishMode(create_only=True),
     )
 
     assert pr.status == "created"
@@ -299,7 +306,9 @@ def test_malformed_matching_pr_fails_clearly() -> None:
 
 def test_draft_create_sends_the_draft_field_and_default_create_does_not() -> None:
     drafted = FakeGh([], _log(("fix: widget", "")))
-    pr_open_rest.publish(REPO, "BenchBox-dev", "fix/widget", "fix/widget", None, None, drafted, draft=True)
+    pr_open_rest.publish(
+        REPO, "BenchBox-dev", "fix/widget", "fix/widget", None, None, drafted, mode=pr_open_rest.PublishMode(draft=True)
+    )
     assert _fields(drafted.api("POST")[0])["draft"] == "true"
 
     ready = FakeGh([], _log(("fix: widget", "")))
@@ -309,7 +318,9 @@ def test_draft_create_sends_the_draft_field_and_default_create_does_not() -> Non
 
 def test_draft_reuse_leaves_an_existing_pr_untouched() -> None:
     gh = FakeGh([_pull("BenchBox-dev", "fix/widget", 42)])
-    pr = pr_open_rest.publish(REPO, "BenchBox-dev", "fix/widget", "fix/widget", None, None, gh, draft=True)
+    pr = pr_open_rest.publish(
+        REPO, "BenchBox-dev", "fix/widget", "fix/widget", None, None, gh, mode=pr_open_rest.PublishMode(draft=True)
+    )
     assert pr.status == "reused"
     assert gh.api("POST") == [] and gh.api("PATCH") == []
 
@@ -382,7 +393,15 @@ def test_a_stacked_create_targets_the_parent_as_a_draft_after_listing_its_own_co
     gh = ParentGh({"feat/parent": ("BenchBox-dev", "develop")}, _log(("feat: upper", "Upper.")))
 
     pr = pr_open_rest.publish(
-        REPO, "BenchBox-dev", "feat/upper", "feat/upper", None, None, gh, draft=True, parent="feat/parent"
+        REPO,
+        "BenchBox-dev",
+        "feat/upper",
+        "feat/upper",
+        None,
+        None,
+        gh,
+        mode=pr_open_rest.PublishMode(draft=True),
+        parent="feat/parent",
     )
 
     assert pr.status == "created"
@@ -512,7 +531,7 @@ def test_an_unavailable_local_review_creates_a_draft_with_the_marker_after_the_b
         None,
         body,
         gh,
-        draft=True,
+        mode=pr_open_rest.PublishMode(draft=True),
         unavailable="gateway unreachable",
     )
 
