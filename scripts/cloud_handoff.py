@@ -139,8 +139,8 @@ class HandoffError(Exception):
 
 def _run(cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None) -> str:
     deadline = _WAIT_DEADLINE.get()
-    timeout = REPORT_READ_SECONDS if deadline is None else deadline - monotonic()
-    if timeout <= 0:
+    timeout = None if deadline is None else deadline - monotonic()
+    if timeout is not None and timeout <= 0:
         raise HandoffError("wait deadline reached")
     try:
         proc = subprocess.run(
@@ -250,7 +250,12 @@ def push_report(sha: str, message: str, previous: str = "") -> str:
     empty_tree = _run(["git", "hash-object", "-t", "tree", "--stdin"], stdin="")
     commit = _run(["git", "commit-tree", empty_tree, "-m", message])
     ref = REPORT_REF.format(sha=sha)
-    _run(["git", "push", "--quiet", "--no-verify", f"--force-with-lease={ref}:{previous}", "origin", f"{commit}:{ref}"])
+    token = _WAIT_DEADLINE.set(monotonic() + REPORT_READ_SECONDS)
+    try:
+        lease = f"--force-with-lease={ref}:{previous}"
+        _run(["git", "push", "--quiet", "--no-verify", lease, "origin", f"{commit}:{ref}"])
+    finally:
+        _WAIT_DEADLINE.reset(token)
     return commit
 
 
@@ -327,11 +332,16 @@ class _CodexWatch:
                 if report is None:
                     continue
                 kind, _ = parse_report(report[1])
+                if kind == "success":
+                    if self.stopped.wait(max(0, self.deadline - monotonic())):
+                        return
+                    self.expiry = "client did not close after report completion"
+                    break
                 if kind in ("failure", "error"):
                     self.expiry = "cloud session reported a failure"
                     break
                 update = progress.parse(report[1], self.state.sha)
-                if update and update.attempt == self.state.attempt and update.updated >= self.state.updated:
+                if update and update.attempt == self.state.attempt and update.phase != "launch":
                     self.state = update
             except (HandoffError, ValueError):
                 continue

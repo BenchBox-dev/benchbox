@@ -12,13 +12,31 @@ import cloud_progress as progress
 from cloud_handoff import HandoffError, _poll_report, _run, parse_report, push_report
 
 
-def current(sha: str, attempt: str) -> tuple[str, progress.Progress]:
-    report = _poll_report(sha, monotonic() + 30)
+def _pending(report: tuple[str, str] | None, sha: str, attempt: str) -> tuple[str, progress.Progress]:
     if report and parse_report(report[1])[0] == "pending":
         state = progress.parse(report[1], sha)
         if state and state.attempt == attempt:
             return report[0], state
     raise HandoffError("no matching pending handoff; do not publish or restart")
+
+
+def current(sha: str, attempt: str) -> tuple[str, progress.Progress]:
+    return _pending(_poll_report(sha, monotonic() + 30), sha, attempt)
+
+
+def _heartbeat(oid: str, state: progress.Progress) -> tuple[str, progress.Progress]:
+    beat = state.advance(state.phase)
+    try:
+        return push_report(state.sha, beat.message(), oid), beat
+    except HandoffError:
+        try:
+            report = _poll_report(state.sha, monotonic() + 30)
+        except HandoffError:
+            return oid, state
+    oid, latest = _pending(report, state.sha, state.attempt)
+    if latest != state and latest != beat:
+        raise HandoffError("another writer changed the handoff; stop")
+    return oid, latest
 
 
 def supervise(state: progress.Progress, oid: str, command: list[str]) -> int:
@@ -38,16 +56,7 @@ def supervise(state: progress.Progress, oid: str, command: list[str]) -> int:
                 except subprocess.TimeoutExpired:
                     if child.poll() is not None:
                         return child.returncode
-                beat = state.advance(state.phase)
-                try:
-                    oid = push_report(state.sha, beat.message(), oid)
-                except HandoffError:
-                    oid, latest = current(state.sha, state.attempt)
-                    if latest not in (state, beat):
-                        raise HandoffError("another writer changed the handoff; stop") from None
-                    if latest == state:
-                        continue
-                state = beat
+                oid, state = _heartbeat(oid, state)
                 deadline = monotonic() + state.remaining(progress.timestamp())[0]
         finally:
             if child.poll() is None:
@@ -77,6 +86,8 @@ def run(sha: str, attempt: str, phase: str, command: list[str]) -> int:
         raise HandoffError("pending handoff has expired")
     if (_run(["git", "rev-parse", "HEAD"]), _run(["git", "branch", "--show-current"])) != (sha, previous.branch):
         raise HandoffError("wrong branch or commit for this attempt")
+    if previous.phase == "launch" and phase == "bootstrap":
+        previous = previous.advance("checkout")
     if phase == previous.phase:
         raise HandoffError("this handoff stage has already started; do not repeat it")
     state = previous.advance(phase)

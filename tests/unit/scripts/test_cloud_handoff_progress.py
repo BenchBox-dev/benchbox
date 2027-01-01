@@ -80,6 +80,52 @@ def test_stage_lease_preserves_session_and_refuses_duplicates(tmp_path: Path, mo
     assert handoff.read_report(sha)[1] == "error: stopped"
 
 
+def test_missed_checkout_update_allows_matching_bootstrap(tmp_path, monkeypatch):
+    from scripts import cloud_stage
+
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    sha = _git(repo, "rev-parse", "HEAD")
+    state = handoff._initial("claude", sha, "fix/example")
+    handoff.push_report(sha, state.message())
+    with pytest.raises(handoff.HandoffError, match="matching pending"):
+        cloud_stage.run(sha, "other", "bootstrap", [])
+    cloud_stage.run(sha, state.attempt, "bootstrap", [])
+    assert handoff.progress.parse(handoff.read_report(sha)[1], sha).phase == "bootstrap"
+
+
+def test_lost_heartbeat_and_read_do_not_renew_or_abort_healthy_child(monkeypatch):
+    from scripts import cloud_stage
+
+    state = replace(handoff._initial("claude", SHA, "fix/example"), phase="preflight")
+
+    def offline(*args):
+        raise handoff.HandoffError("unreachable")
+
+    monkeypatch.setattr(cloud_stage, "push_report", offline)
+    monkeypatch.setattr(cloud_stage, "_poll_report", offline)
+    assert cloud_stage._heartbeat("old", state) == ("old", state)
+    monkeypatch.setattr(cloud_stage, "_poll_report", lambda *args: ("final", "error: interrupted"))
+    with pytest.raises(handoff.HandoffError, match="matching pending"):
+        cloud_stage._heartbeat("old", state)
+
+
+def test_success_disarms_stale_checkout_watchdog(monkeypatch):
+    state = handoff._initial("codex", SHA, "fix/example").advance("checkout")
+    monitor = handoff._CodexWatch(state, 1800)
+    waits = []
+
+    def wait(seconds):
+        waits.append(seconds)
+        return len(waits) == 2
+
+    monkeypatch.setattr(monitor.stopped, "wait", wait)
+    monkeypatch.setattr(handoff, "_poll_report", lambda *args: ("oid", "success: PR #421 opened"))
+    monitor.watch(None)
+    assert waits[1] > 1700
+    assert not monitor.expiry
+
+
 def test_wrong_attempt_cannot_continue_a_wait(monkeypatch):
     state = handoff._initial("codex", SHA, "fix/example")
     reports = iter([("first", state.message()), ("next", replace(state, attempt="f" * 32).message())])
