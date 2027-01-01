@@ -505,6 +505,9 @@ class TestHudiDataFrameConversion:
         result = ops._convert_to_spark_df(df)
 
         mock_spark.createDataFrame.assert_called_once()
+        data = mock_spark.createDataFrame.call_args.args[0]
+        converted = data.to_pydict() if hasattr(data, "to_pydict") else data.to_dict("list")
+        assert converted == {"id": [1, 2, 3], "name": ["A", "B", "C"]}
         assert result is mock_spark_df
 
     @pytest.mark.skipif(not PYSPARK_AVAILABLE, reason="PySpark not installed")
