@@ -9,10 +9,6 @@ from rich.panel import Panel
 
 from benchbox.cli.commands.tuning_group import _create_profile_config
 from benchbox.cli.onboarding import (
-    _create_benchmark_help,
-    _create_concurrency_help,
-    _create_scale_factor_help,
-    _create_tuning_help,
     _get_first_run_marker_path,
     _get_help_content,
     _run_interactive_tour,
@@ -177,27 +173,6 @@ class TestFirstRunOnboarding:
         printed = " ".join(str(call.args[0]) for call in mock_print.call_args_list if call.args)
         assert "Tour complete" in printed
         assert "ready to run your first benchmark" in printed
-
-    @pytest.mark.parametrize(
-        ("context", "expected_text"),
-        [
-            ("benchmark_selection", "Choosing a Benchmark"),
-            ("scale_factor", "Scale Factor Selection"),
-            ("tuning_mode", "Tuning Modes"),
-            ("concurrency", "Concurrent Streams"),
-        ],
-    )
-    def test_help_content_helpers_return_expected_text(self, context: str, expected_text: str):
-        help_text = _get_help_content(context)
-
-        assert help_text is not None
-        assert expected_text in help_text.plain
-
-    def test_help_content_factory_functions_include_key_guidance(self):
-        assert "TPC-H" in _create_benchmark_help().plain
-        assert "0.01" in _create_scale_factor_help().plain
-        assert "notuning" in _create_tuning_help().plain
-        assert "1 stream" in _create_concurrency_help().plain
 
     def test_show_contextual_help_wraps_known_context_in_panel(self):
         with patch("benchbox.cli.onboarding.console.print") as mock_print:

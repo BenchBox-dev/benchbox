@@ -31,7 +31,7 @@ from benchbox.utils.printing import diagnostic, emit
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.arrow_result import ArrowRows, fetch_result
-from .base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER, duckdb_names_written_elsewhere
+from .base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 from .base.external_scan import (
     detect_external_scan,
@@ -394,12 +394,6 @@ def _create_duckdb_external_views(
     return table_stats, loading_time, None
 
 
-_UNQUALIFIED_ELSEWHERE = (
-    "an unqualified insert would write to a temporary or attached table, or to another schema; drop or rename "
-    "that table, detach that database, or switch back to the schema BenchBox loads into"
-)
-
-
 def duckdb_namespace(connection: Any) -> tuple[str, ...]:
     execute = getattr(connection, "execute", None)
     row = execute("SELECT current_database(), current_schema()").fetchone() if execute else None
@@ -455,16 +449,12 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
     def _creation_target(self, connection: Any) -> tuple[str, ...]:
         return duckdb_namespace(connection) or super()._creation_target(connection)
 
+    _refuse_loads_written_elsewhere = PlatformAdapter._refuse_duckdb_writes_elsewhere
+
     def _proves_ownership(self, connection: Any, existing: set[str]) -> bool:
         if self.database_marker_replaceable_sql:
             return self._is_marked_or_empty(connection) or current_schema_holds(connection, BOOKKEEPING_TABLES)
         return current_schema_holds(connection, {DATABASE_MARKER})
-
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
-        self._refuse_elsewhere(
-            duckdb_names_written_elsewhere(lambda sql: connection.execute(sql).fetchall(), names),
-            _UNQUALIFIED_ELSEWHERE,
-        )
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
