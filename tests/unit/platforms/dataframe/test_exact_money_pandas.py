@@ -13,6 +13,7 @@ from benchbox.core.tpchavoc.validation import ResultValidator
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
+
 LARGE = Decimal("90071992547409.93")
 
 
@@ -327,6 +328,96 @@ def test_a_distributed_shuffle_leaves_amounts_decimal() -> None:
 
     assert shuffled["v"].dtype == pd.ArrowDtype(pa.decimal256(30, 2))
     assert sorted(shuffled["v"].dropna()) == [Decimal("0.01"), Decimal("5.00"), LARGE]
+
+
+def _decimal_series(values: list[Any], precision: int = 38) -> Any:
+    pd = pytest.importorskip("pandas")
+    amounts = [None if value is None else Decimal(value) for value in values]
+    return pd.Series(amounts, dtype=pd.ArrowDtype(pa.decimal256(precision, 2)), name="v")
+
+
+def _amounts(series: Any) -> list[Any]:
+    pd = pytest.importorskip("pandas")
+    series = series.compute() if hasattr(series, "compute") else series
+    return [None if value is pd.NA else value for value in series]
+
+
+def _for_engine(engine: str, series: Any) -> Any:
+    if engine == "pandas":
+        return series
+    return pytest.importorskip("dask.dataframe").from_pandas(series, npartitions=2)
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_a_running_maximum_keeps_negative_amounts_around_missing_ones(engine: str) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.dataframe.pandas_ops import running_max
+
+    values = _decimal_series(["-10.00", None, "-5.00", "-7.00"])
+    keys = pd.Series([1, 1, 1, 1], name="k")
+
+    result = running_max(_for_engine(engine, values), _for_engine(engine, keys))
+
+    assert _amounts(result) == [Decimal("-10.00"), None, Decimal("-5.00"), Decimal("-5.00")]
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize(
+    "amounts",
+    [
+        ["100000000000000000000.01", None, "-5.00", "7.00"],
+        ["92233720368547758.00", "92233720368547758.00", None, "1.00"],
+    ],
+    ids=["each_beyond_int64", "total_beyond_int64"],
+)
+def test_running_amounts_beyond_int64_stay_exact(engine: str, amounts: list[str | None]) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.dataframe.pandas_ops import running_max, running_total
+
+    values = _decimal_series(amounts)
+    keys = pd.Series([1, 1, 1, 2], name="k")
+    totals, highest, groups = [], [], {}
+    for key, value in zip(keys, _amounts(values)):
+        seen = groups.setdefault(key, [])
+        if value is not None:
+            seen.append(value)
+        totals.append(None if value is None else sum(seen))
+        highest.append(None if value is None else max(seen))
+
+    lazy, lazy_keys = _for_engine(engine, values), _for_engine(engine, keys)
+
+    assert _amounts(running_total(lazy, lazy_keys)) == totals
+    assert _amounts(running_max(lazy, lazy_keys)) == highest
+
+
+def test_units_beyond_int64_rank_and_convert_back() -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.dataframe.pandas_ops import from_units, to_units
+
+    values = _decimal_series(["100000000000000000000.01", None, "-5.00"])
+
+    units = to_units(values)
+
+    assert _amounts(units) == [10000000000000000000001, None, -500]
+    assert units.groupby(pd.Series([1, 1, 1])).rank().tolist()[::2] == [2.0, 1.0]
+    assert _amounts(from_units(units, values.dtype)) == _amounts(values)
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize(("precision", "scale"), [(15, 2), (27, 2), (38, 10), (38, 30)])
+def test_amounts_convert_to_the_nearest_float(engine: str, precision: int, scale: int) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.dataframe.pandas_ops import to_float
+
+    limit = 10**precision - 1
+    units = [0, 1, -1, 7, limit, -limit, *[value for value in (2**53 - 1, -(2**53) - 1) if abs(value) <= limit]]
+    units += [limit // 3**power for power in range(1, 30)]
+    amounts = [Decimal((int(unit < 0), tuple(map(int, str(abs(unit)))), -scale)) for unit in units]
+    values = pd.Series([*amounts, None], dtype=pd.ArrowDtype(pa.decimal256(precision, scale)), name="v")
+
+    result = to_float(_for_engine(engine, values))
+
+    assert _amounts(result) == [*map(float, amounts), None]
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
