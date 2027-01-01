@@ -61609,10 +61609,15 @@
       "title": "Retire the dead complexity checker and make curated-release quality targets work"
     },
     "retire-legacy-sibling-worktrees-20261201": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T16:08:26Z",
+        "generation": "02b0865981f040cf99ea96cd67d16b19",
+        "renewals": 0,
+        "worker": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Retire the worktrees left beside the primary clones before the shared worktree folder existed"
     },
     "retire-oracle-review-workflow-20261021": {
