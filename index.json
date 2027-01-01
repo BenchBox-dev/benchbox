@@ -72884,6 +72884,13 @@
       "status": "done",
       "title": "TPC-H power run fails Q13 row-count validation after RF1 changes the data (expected 33, got 34)"
     },
+    "tpch-public-test-wrappers-broken-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Make TPCH.run_power_test and TPCH.run_maintenance_test work, or remove them"
+    },
     "tpch-qphh-missing-refresh-functions": {
       "claim": null,
       "needs": [],
