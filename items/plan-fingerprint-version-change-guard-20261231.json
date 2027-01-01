@@ -28,6 +28,15 @@
       "op": "update",
       "op_id": "b0e7faa7570a4572845809082c6cd078",
       "session_id": "95a95330ca76418193d0482036f67812"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-01T00:13:15Z",
+      "client": "omp-coding-agent",
+      "generation": "5963a4043ded4a68a48bc0f74f24f6d0",
+      "op": "take",
+      "op_id": "8899f5a0221b4c89b3234b6c6c6f6536",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
 }
