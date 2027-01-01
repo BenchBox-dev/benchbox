@@ -54708,9 +54708,9 @@
     },
     "plan-signature-step-normalization-and-spark-scan-regex-20261231": {
       "claim": {
-        "expires_at": "2027-01-02T15:55:04Z",
+        "expires_at": "2027-01-02T22:20:20Z",
         "generation": "48ea99cf3a364102ad82e6624034a050",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "review-plan-signature-20261231"
       },
       "needs": [],
