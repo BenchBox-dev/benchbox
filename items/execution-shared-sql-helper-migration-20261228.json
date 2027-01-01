@@ -4,7 +4,7 @@
     "Embedded SQL engines (DuckDB, DuckLake, MotherDuck including validation, dry-run, and Arrow behavior, and ClickHouse local/server/cloud) are migrated onto the shared SQL lifecycle in independently reviewable PRs while preserving Arrow fetch, profiling, and ClickHouse settings semantics.",
     "Every migrated family passes behavioral characterization before and after cutover, preserves approved typed instrumentation, redacted export/reload contracts, and deferred timing resolution before normalization or closure (MySQL-wire module injection, PgMooncake retry and 4-request accounting, PostgreSQL vector Q5 scoring unchanged), and does not redefine monetary arithmetic, digest identity, or TPC measurement policy."
   ],
-  "context": "Parent umbrella: execution-architecture-20261228. Covers 14 existing execute_sql_query adapters (PostgreSQL, TimescaleDB, Citus, ParadeDB, CedarDB, PgDuckDB, PgMooncake, QuestDB, Doris, SingleStore, StarRocks, GizmoSQL, Hardcharger, InfluxDB) plus DuckDB, DuckLake, MotherDuck (fixing skipped validation/dry-run/Arrow), and ClickHouse variants. Keep each adapter-family PR independently reviewable.\n\nCoordinate ClickHouse cutover safety and timing exclusions with execution-adapter-safety-20261228 and execution-tpc-measurement-boundaries-20261228 rather than blocking unrelated helper consumers.",
+  "context": "Parent umbrella: execution-architecture-20261228. Covers 14 existing execute_sql_query adapters (PostgreSQL, TimescaleDB, Citus, ParadeDB, CedarDB, PgDuckDB, PgMooncake, QuestDB, Doris, SingleStore, StarRocks, GizmoSQL, Hardcharger, InfluxDB) plus DuckDB, DuckLake, MotherDuck (fixing skipped validation/dry-run/Arrow), and ClickHouse variants. Keep each adapter-family PR independently reviewable.\n\nCoordinate ClickHouse cutover safety and timing exclusions with execution-adapter-safety-20261228 and execution-tpc-measurement-boundaries-20261228 rather than blocking unrelated helper consumers.\n\nThe lifecycle conformance tests (#5683) list MotherDuck as returning SUCCESS without checking rows. Fix this during the migration and remove MotherDuck from the gap lists in tests/unit/platforms/test_execution_lifecycle_conformance.py.",
   "description": "Centralize lifecycle finalization inside execute_sql_query for its 14 existing consumers and migrate DuckDB, DuckLake, MotherDuck, and ClickHouse onto the shared SQL execution lifecycle.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "op": "update",
       "op_id": "ea202612280000000000000000000116",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T04:25:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "047889a7e3544f5797179be6018221e0",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
