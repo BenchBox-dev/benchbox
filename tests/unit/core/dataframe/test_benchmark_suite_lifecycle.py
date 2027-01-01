@@ -607,6 +607,25 @@ class TestDataFrameBenchmarkSuiteInit:
         suite = DataFrameBenchmarkSuite()
         assert suite._query_registry is not None
 
+    def test_query_registry_follows_the_requested_benchmark(self):
+        query_ids = DataFrameBenchmarkSuite(BenchmarkConfig(benchmark="ssb"))._query_registry.get_query_ids()
+        assert "Q1.1" in query_ids
+        assert "Q22" not in query_ids
+        assert DataFrameBenchmarkSuite(BenchmarkConfig(benchmark="tpcds"))._query_registry.get("Q99") is not None
+
+    def test_benchmark_without_dataframe_queries_is_refused(self):
+        with patch("benchbox.core.dataframe.benchmark_suite.registry_dataframe_queries", return_value=[]):
+            with pytest.raises(ValueError, match="No DataFrame queries are registered for benchmark tpcds"):
+                DataFrameBenchmarkSuite(BenchmarkConfig(benchmark="tpcds"))
+
+    def test_sql_vs_dataframe_refuses_benchmarks_it_cannot_run(self):
+        with pytest.raises(ValueError, match="supports tpch only, not tpcds"):
+            SQLVsDataFrameBenchmark(BenchmarkConfig(benchmark="tpcds"))
+
+    def test_exported_config_names_the_benchmark(self):
+        result = _make_platform_result(config=BenchmarkConfig(benchmark="ssb"))
+        assert result.to_dict()["config"]["benchmark"] == "ssb"
+
 
 class TestSpeedupMatrix:
     def _suite(self) -> DataFrameBenchmarkSuite:
@@ -1272,6 +1291,60 @@ class TestResolveTablePaths:
         assert loaded["lineitem"] == [tmp_path / "lineitem.1.parquet", tmp_path / "lineitem.2.parquet"]
         assert loaded["nation"] == [tmp_path / "nation.parquet"]
         assert "orders" not in loaded
+
+    @pytest.mark.parametrize(
+        ("benchmark_id", "table"), [("tpcds", "store_sales"), ("ssb", "lineorder"), ("clickbench", "hits")]
+    )
+    def test_create_context_loads_the_requested_benchmark_tables(self, tmp_path, benchmark_id, table):
+        suite = DataFrameBenchmarkSuite(config=BenchmarkConfig(benchmark=benchmark_id))
+        for name in (table, "lineitem"):
+            (tmp_path / f"{name}.parquet").write_text("stub")
+        fake_adapter = MagicMock()
+
+        with patch("benchbox.platforms.get_dataframe_adapter", return_value=fake_adapter):
+            suite._create_context("polars-df", tmp_path)
+
+        assert [call.args[1] for call in fake_adapter.load_table.call_args_list] == [table]
+
+    @pytest.mark.parametrize("benchmark_id", ["h2odb", "tpch", "tpcds", "clickbench"])
+    def test_create_context_loads_generated_text_data(self, tmp_path, benchmark_id):
+        (tmp_path / "data.csv").write_text("generated")
+        manifest = {"version": 2, "tables": {"some_table": {"formats": {"csv": [{"path": "data.csv"}]}}}}
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+        suite = DataFrameBenchmarkSuite(config=BenchmarkConfig(benchmark=benchmark_id, scale_factor=0.5))
+        adapter = MagicMock()
+
+        with patch("benchbox.platforms.get_dataframe_adapter", return_value=adapter):
+            context = suite._create_context("polars-df", tmp_path)
+
+        assert context is adapter.load_benchmark_into_context.return_value
+        benchmark, data_dir = adapter.load_benchmark_into_context.call_args.args
+        assert benchmark.tables == {"some_table": [tmp_path / "data.csv"]}
+        assert benchmark.scale_factor == 0.5
+        assert data_dir == tmp_path
+        assert adapter.load_benchmark_into_context.call_args.kwargs == {"scale_factor": 0.5}
+
+    def test_create_context_refuses_incomplete_generated_data_without_regenerating(self, tmp_path):
+        (tmp_path / "part.tbl").write_text("generated")
+        formats = {name: {"formats": {"tbl": [{"path": f"{name}.tbl"}]}} for name in ("part", "lineorder")}
+        manifest = tmp_path / "_datagen_manifest.json"
+        manifest.write_text(json.dumps({"version": 2, "tables": formats}))
+        before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+        suite = DataFrameBenchmarkSuite(config=BenchmarkConfig(benchmark="ssb", scale_factor=0.01))
+        adapter = MagicMock()
+
+        with patch("benchbox.platforms.get_dataframe_adapter", return_value=adapter):
+            with pytest.raises(ValueError, match="ssb data is incomplete, missing: .*lineorder.tbl"):
+                suite._create_context("polars-df", tmp_path)
+
+        adapter.load_benchmark_into_context.assert_not_called()
+        assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+    def test_create_context_without_data_names_the_benchmark_and_directory(self, tmp_path):
+        suite = DataFrameBenchmarkSuite(config=BenchmarkConfig(benchmark="ssb"))
+        with patch("benchbox.platforms.get_dataframe_adapter", return_value=MagicMock()):
+            with pytest.raises(ValueError, match="No ssb Parquet files or generated data found in"):
+                suite._create_context("polars-df", tmp_path)
 
     def test_single_plus_shards_warns_and_prefers_single(self, tmp_path, caplog):
         single = tmp_path / "lineitem.parquet"

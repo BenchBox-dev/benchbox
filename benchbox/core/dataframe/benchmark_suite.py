@@ -22,6 +22,9 @@ from benchbox.core.dataframe.profiling import (
     plan_capture_support,
     redact_plan_local_paths,
 )
+from benchbox.core.dataframe.query import QueryRegistry
+from benchbox.core.dataframe.query_resolution import registry_dataframe_queries
+from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
 from benchbox.utils.duckdb_paths import duckdb_path
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -134,6 +137,7 @@ class BenchmarkConfig:
     capture_plans: bool = True
     memory_sample_interval_ms: int = 50
     timeout_seconds: float = 300.0
+    benchmark: str = "tpch"
 
 
 @dataclass
@@ -263,6 +267,7 @@ class PlatformBenchmarkResult:
                 "supports_distributed": self.capability.supports_distributed if self.capability else False,
             },
             "config": {
+                "benchmark": self.config.benchmark,
                 "scale_factor": self.config.scale_factor,
                 "query_ids": self.config.query_ids,
                 "warmup_iterations": self.config.warmup_iterations,
@@ -304,10 +309,12 @@ class ComparisonSummary:
 
 class DataFrameBenchmarkSuite:
     def __init__(self, config: BenchmarkConfig | None = None):
-        from benchbox.core.tpch.dataframe_queries import get_tpch_dataframe_queries
-
         self.config = config or BenchmarkConfig()
-        self._query_registry = get_tpch_dataframe_queries()
+        queries = registry_dataframe_queries(self.config.benchmark)
+        if not queries:
+            raise ValueError(f"No DataFrame queries are registered for benchmark {self.config.benchmark}")
+        self._query_registry = QueryRegistry(self.config.benchmark)
+        self._query_registry.register_many(queries)
 
     def get_available_platforms(self) -> list[str]:
         from benchbox.platforms import list_available_dataframe_platforms
@@ -315,7 +322,11 @@ class DataFrameBenchmarkSuite:
         available = list_available_dataframe_platforms()
         from benchbox.core.run_service import decimal_refusal
 
-        return [name for name, installed in available.items() if installed and not decimal_refusal(name, "tpch")]
+        return [
+            name
+            for name, installed in available.items()
+            if installed and not decimal_refusal(name, self.config.benchmark)
+        ]
 
     def get_platform_capability(self, platform_name: str) -> PlatformCapability | None:
         return PLATFORM_CAPABILITIES.get(platform_name)
@@ -336,7 +347,7 @@ class DataFrameBenchmarkSuite:
         from benchbox.core.run_service import refuse_unsupported_run
 
         for platform in platforms:
-            refuse_unsupported_run("tpch", platform=platform)
+            refuse_unsupported_run(self.config.benchmark, platform=platform)
         data_path = Path(data_dir)
         if not data_path.exists():
             raise ValueError(f"Data directory not found: {data_dir}")
@@ -393,21 +404,39 @@ class DataFrameBenchmarkSuite:
         )
 
     def _create_context(self, platform_name: str, data_dir: Path) -> DataFrameContext:
+        from benchbox.core.benchmark_loader import get_core_benchmark_class
+        from benchbox.core.validation.expected_tables import expected_table_names
         from benchbox.platforms import get_dataframe_adapter
 
         parquet_dir = data_dir / "parquet"
         if not parquet_dir.exists():
             parquet_dir = data_dir
 
-        tables = ["lineitem", "orders", "customer", "supplier", "part", "partsupp", "nation", "region"]
-
+        benchmark = get_core_benchmark_class(self.config.benchmark)(
+            scale_factor=self.config.scale_factor, output_dir=data_dir
+        )
+        table_paths = {
+            table: paths
+            for table in expected_table_names(benchmark) or []
+            if (paths := resolve_table_paths(parquet_dir, table))
+        }
         adapter = get_dataframe_adapter(platform_name, working_dir=str(data_dir))
-        ctx = adapter.create_context()
+        if not table_paths:
+            manifest = read_source_manifest(data_dir)
+            benchmark.tables = {
+                table: [data_dir / entry["path"] for entry in get_table_files(manifest, table)]
+                for table in manifest.get("tables", {})
+            }
+            if not benchmark.tables:
+                raise ValueError(f"No {self.config.benchmark} Parquet files or generated data found in {data_dir}")
+            missing = [str(path) for paths in benchmark.tables.values() for path in paths if not path.exists()]
+            if missing:
+                raise ValueError(f"Generated {self.config.benchmark} data is incomplete, missing: {', '.join(missing)}")
+            return adapter.load_benchmark_into_context(benchmark, data_dir, scale_factor=self.config.scale_factor)
 
-        for table in tables:
-            table_paths = resolve_table_paths(parquet_dir, table)
-            if table_paths:
-                adapter.load_table(ctx, table, table_paths)
+        ctx = adapter.create_context()
+        for table, paths in table_paths.items():
+            adapter.load_table(ctx, table, paths)
 
         return ctx
 
@@ -579,6 +608,7 @@ class DataFrameBenchmarkSuite:
                 "benchmark_suite": "dataframe_comparison",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "config": {
+                    "benchmark": self.config.benchmark,
                     "scale_factor": self.config.scale_factor,
                     "query_ids": self.config.query_ids,
                     "warmup_iterations": self.config.warmup_iterations,
@@ -604,6 +634,7 @@ class DataFrameBenchmarkSuite:
 
         lines.append("# DataFrame Cross-Platform Benchmark Report")
         lines.append("")
+        lines.append(f"**Benchmark:** {self.config.benchmark}")
         lines.append(f"**Scale Factor:** {self.config.scale_factor}")
         lines.append(f"**Benchmark Iterations:** {self.config.benchmark_iterations}")
         lines.append(f"**Total Queries:** {summary.total_queries}")
@@ -758,6 +789,8 @@ class SQLVsDataFrameBenchmark:
         from benchbox.core.tpch.dataframe_queries import get_tpch_dataframe_queries
 
         self.config = config or BenchmarkConfig()
+        if self.config.benchmark != "tpch":
+            raise ValueError(f"SQL vs DataFrame comparison supports tpch only, not {self.config.benchmark}")
         self._query_registry = get_tpch_dataframe_queries()
 
     def run_comparison(
