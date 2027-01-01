@@ -2,7 +2,8 @@
   "acceptance": [
     "Decision gate: confirm from the Claude cloud documentation or a measured session which limits apply (foreground tool timeout, background process lifetime) before changing the prompt; record the evidence and the chosen pattern (for example detached run with polling of the log and exit file).",
     "Verification rubric: two consecutive cloud handoffs of a branch whose preflight takes over 15 minutes report one pr-preflight attempt and a passed receipt; scripts/cloud_handoff.py tests cover any prompt or report change.",
-    "Guardrails: the session still edits nothing, makes one push besides pr-open, prints no secrets or log bodies, and follows docs/agent/cloud-builder.md; no preflight step is skipped or shortened to fit the limit."
+    "Guardrails: the session still edits nothing, makes one push besides pr-open, prints no secrets or log bodies, and follows docs/agent/cloud-builder.md; no preflight step is skipped or shortened to fit the limit.",
+    "Use the two measured #5055 interruptions (10-minute foreground and 30-minute background) as prior evidence. Keep one monitored process per attempt with periodic progress; test timeout, cleanup, fast failure and a single receipt. No extra preflight after uncertain launch."
   ],
   "description": "Problem: in cloud handoffs for #5055 on 2026-12-15, the first make pr-preflight was killed once by a 10-minute tool timeout and once by the session's 30-minute background limit (exit 143), then rerun to pass, adding 10-30 minutes per handoff. scripts/cloud_handoff_prompt.txt tells the session to run make pr-preflight > /tmp/pr-preflight.log 2>&1 without saying how to keep it alive past those limits. Expected outcome: a handoff runs pr-preflight once to completion. Related but separate: cloud-handoff-progress-heartbeat-20261208 (stall reporting).",
   "sessions": [
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "def8001a0dc2182b6190df10dd1c1d3f",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T00:20:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "48dadc0682e08e71c808fd0d58d2d7c2",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
 }
