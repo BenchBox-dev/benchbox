@@ -102,6 +102,7 @@ class TestDataGeneration:
             "csv_delimiter": ",",
             "csv_has_header": True,
             "csv_null_marker": "",
+            "csv_quote": '"',
         }
 
         reused_downloader = FlightDataDownloader(scale_factor=1.0, output_dir=tmp_path, seed=42, verbose=1)
