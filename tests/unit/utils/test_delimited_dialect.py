@@ -7,9 +7,12 @@ import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats, write_manifest
+from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin
+from benchbox.platforms.base.data_loading import CsvDialect
+from benchbox.platforms.postgresql import _postgres_copy_sql
 from benchbox.platforms.pyspark_tpcdi import PySparkTPCDIHooks
 from benchbox.utils.format_converters import ConversionOptions
 
@@ -115,6 +118,20 @@ def test_spark_external_table_options_follow_the_same_dialect(tmp_path, name, co
     for option in expected:
         assert option in options
     assert ("nullValue" in options) == ("csv_null_marker" in metadata or name.endswith(".tbl"))
+
+
+@pytest.mark.parametrize("name", ["joinorder_synthetic", "nyctaxi", "flightdata"])
+def test_postgresql_copies_the_parts_of_a_quoting_writer_as_csv(name):
+    declared = native_entry_metadata(name, 2)
+    dialect = CsvDialect(
+        delimiter=declared["csv_delimiter"],
+        has_header=False,
+        null_marker=declared["csv_null_marker"],
+        normalize_booleans=False,
+        quote=declared["csv_quote"],
+    )
+
+    assert "FORMAT csv" in _postgres_copy_sql("t", dialect)
 
 
 class _ReadStarted(Exception):

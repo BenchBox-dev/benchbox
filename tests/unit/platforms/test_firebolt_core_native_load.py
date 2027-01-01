@@ -71,11 +71,12 @@ class TestEligibility:
         f.write_bytes(b"x")
         assert _adapter()._core_native_load_eligible(f, TBL_DIALECT) is False
 
-    def test_quoted_dialect_not_eligible(self, tmp_path):
+    @pytest.mark.parametrize(("quote", "eligible"), [('"', True), ("'", False)])
+    def test_only_the_upload_default_quote_is_eligible(self, tmp_path, quote, eligible):
         f = tmp_path / "a.csv"
         f.write_text("1,2\n")
-        quoted = CsvDialect(delimiter=",", has_header=False, null_marker=None, normalize_booleans=False, quote='"')
-        assert _adapter()._core_native_load_eligible(f, quoted) is False
+        quoted = CsvDialect(delimiter=",", has_header=False, null_marker=None, normalize_booleans=False, quote=quote)
+        assert _adapter()._core_native_load_eligible(f, quoted) is eligible
 
     def test_oversize_file_not_eligible(self, tmp_path):
         f = tmp_path / "a.csv"
