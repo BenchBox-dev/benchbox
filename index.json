@@ -59949,6 +59949,13 @@
       "status": "done",
       "title": "Use an isolated Claude reviewer when Codex quota is exhausted"
     },
+    "remove-061-only-guide-warnings-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Remove the 0.6.1-only warnings from the site guides when the next release is published"
+    },
     "remove-alpha-backward-compatibility-surface": {
       "claim": null,
       "needs": [],
