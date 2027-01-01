@@ -19,13 +19,18 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import metadata as importlib_metadata
 from pathlib import Path
 from typing import Any, Protocol
 
 from benchbox.core.loaded_tables import is_data_loading_skipped
-from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
+from benchbox.core.manifest.file_headers import (
+    FILE_HEADERS_KEY,
+    conflicting_settings,
+    merge_entry_metadata,
+    partition_files_by_header,
+)
 from benchbox.platforms.base.dataset_upload import require_native_sources
 from benchbox.platforms.base.format_capabilities import normalize_platform_key
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -136,12 +141,18 @@ def escape_sql_string_literal(value: str) -> str:
     return value.replace("'", "''")
 
 
+def _record_conflicts(conflicts: dict[str, list[str]], table_name: str, entries: Sequence[Any]) -> None:
+    if differing := conflicting_settings(entries):
+        conflicts[table_name.lower()] = differing
+
+
 @dataclass
 class DataSource:
     source_type: str
     tables: dict[str, Any]
     table_formats: dict[str, str] = None
     table_metadata: dict[str, dict[str, Any]] = None
+    conflicting_settings: dict[str, list[str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.table_formats is None:
@@ -388,6 +399,7 @@ class ManifestFileSource:
             mapping = {}
             formats_mapping: dict[str, str] = {}
             table_metadata: dict[str, dict[str, Any]] = {}
+            conflicts: dict[str, list[str]] = {}
             preferred_format = None
 
             for table_name in manifest.tables.keys():
@@ -400,6 +412,7 @@ class ManifestFileSource:
                         mapping[table_name] = [Path(data_dir) / f for f in files]
                         formats_mapping[table_name.lower()] = preferred_format.lower()
                     format_entries = table_formats_obj.formats.get(preferred_format, [])
+                    _record_conflicts(conflicts, table_name, format_entries)
                     merged = merge_entry_metadata(format_entries)
                     if merged is not None:
                         table_metadata[table_name.lower()] = merged
@@ -408,6 +421,7 @@ class ManifestFileSource:
                         if format_files:
                             mapping[table_name] = [Path(data_dir) / f.path for f in format_files]
                             formats_mapping[table_name.lower()] = _format_name.lower()
+                            _record_conflicts(conflicts, table_name, format_files)
                             merged = merge_entry_metadata(format_files)
                             if merged is not None:
                                 table_metadata[table_name.lower()] = merged
@@ -422,6 +436,7 @@ class ManifestFileSource:
                     tables=mapping,
                     table_formats=formats_mapping,
                     table_metadata=table_metadata,
+                    conflicting_settings=conflicts,
                 )
 
         except ImportError:
@@ -492,6 +507,7 @@ class ManifestFileSource:
         manifest_path: Path,
         table_names: list[str],
         data: dict[str, Any] | None = None,
+        conflicts: dict[str, list[str]] | None = None,
     ) -> dict[str, dict[str, Any]]:
         if not manifest_path.exists():
             return {}
@@ -513,6 +529,8 @@ class ManifestFileSource:
                         if format_files:
                             entries = format_files
                             break
+                if conflicts is not None:
+                    _record_conflicts(conflicts, table_name, entries)
                 merged = merge_entry_metadata(entries)
                 if merged is not None:
                     result[table_name.lower()] = merged
@@ -664,7 +682,7 @@ class DataSourceResolver:
             )
         if not source.table_metadata:
             source.table_metadata = self._manifest_source.read_table_metadata_hints(
-                manifest_path, table_names, manifest_data
+                manifest_path, table_names, manifest_data, source.conflicting_settings
             )
 
         self._select_manifest_override_tables(source, benchmark, data_dir)

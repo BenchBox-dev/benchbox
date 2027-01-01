@@ -52,6 +52,7 @@ NOT_CARRIED = {
     "tests/unit/workflows/test_pr_hold_workflow.py": "tests a workflow the line keeps",
     "tests/unit/workflows/test_release_v2_workflow_reuse_step.py": "tests a workflow the line keeps",
     "tests/unit/scripts/test_preflight_targets.py": "tests the preflight selector",
+    "tests/unit/scripts/test_remote_closeout.py": "tests remote close-out, which the line keeps; it names pr_landing.py only to load a second copy",
     "tests/unit/scripts/test_release_flow.py": "tests the release flow script",
     "tests/unit/scripts/test_release_maintenance_admission.py": "tests the creation and admission scripts",
     "tests/unit/scripts/test_soundness_merge_digest.py": "tests the merge digest script",
