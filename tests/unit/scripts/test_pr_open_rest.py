@@ -137,6 +137,30 @@ def test_reuses_existing_pr_and_updates_body(tmp_path: Path) -> None:
     assert _fields(patch) == {"body": f"@{body}"}
 
 
+def test_create_only_refuses_an_open_pr_without_changing_it(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("replacement body\n", encoding="utf-8")
+    gh = FakeGh([_pull("BenchBox-dev", "feat/widget")])
+    args = ["--repo", REPO, "--head-owner", "BenchBox-dev", "--branch", "feat/widget", "--head-spec", "feat/widget"]
+    args += ["--title", "feat: replacement", "--body-file", str(body), "--create-only"]
+
+    assert pr_open_rest.main(args, gh) == 1
+
+    assert gh.api("PATCH") == [] and gh.api("POST") == []
+    assert "pr-open: CREATE_ONLY=1 and pull request #42 is already open" in capsys.readouterr().err
+
+
+def test_create_only_creates_when_no_pr_is_open() -> None:
+    gh = FakeGh([])
+
+    pr = pr_open_rest.publish(
+        REPO, "BenchBox-dev", "feat/widget", "feat/widget", "feat: widget", None, gh, create_only=True
+    )
+
+    assert pr.status == "created"
+    assert len(gh.api("POST")) == 1
+
+
 def test_reuse_without_body_file_leaves_pr_untouched() -> None:
     gh = FakeGh([_pull("BenchBox-dev", "feat/widget")])
 

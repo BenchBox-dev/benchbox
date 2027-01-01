@@ -228,6 +228,7 @@ def publish(
     record: str = "",
     unavailable: str = "",
     base_branch: str = BASE_BRANCH,
+    create_only: bool = False,
 ) -> PublishedPr:
     base = parent or base_branch
     if parent:
@@ -235,6 +236,11 @@ def publish(
     existing = find_open_pr(run, repo, head_owner, branch, base)
     if existing is not None:
         pr = _pr_from(existing, "reused")
+        if create_only:
+            raise PrOpenError(
+                f"CREATE_ONLY=1 and pull request #{pr.number} is already open for {branch}; "
+                "its title and body were not changed"
+            )
         _reject_prohibited_attribution(title)
         fields = []
         if title and title.strip() != str(existing.get("title") or "").strip():
@@ -288,6 +294,7 @@ def main(argv: Sequence[str] | None = None, run: Runner = live_run) -> int:
     parser.add_argument("--record-file", default="")
     parser.add_argument("--local-review-unavailable", default="")
     parser.add_argument("--draft", action="store_true")
+    parser.add_argument("--create-only", action="store_true", help="refuse when the branch has an open PR")
     parser.add_argument("--parent", default="")
     parser.add_argument("--verify-parent", action="store_true")
     parser.add_argument("--base", default="", help="base branch: develop (default) or a release/X.Y.x line")
@@ -327,6 +334,7 @@ def main(argv: Sequence[str] | None = None, run: Runner = live_run) -> int:
             record,
             args.local_review_unavailable,
             base_branch,
+            args.create_only,
         )
     except (PrOpenError, ValueError, OSError) as exc:
         print(f"pr-open: {exc}", file=sys.stderr)

@@ -265,7 +265,8 @@ def test_prompt_keeps_the_title_and_body_of_an_open_pull_request(provider: str, 
     prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA, provider)
     existing = _prompt_case(prompt, "5b")
     assert f"run {make} pr-open > /tmp/cloud-handoff-pr-open.log 2>&1 exactly" in existing
-    assert "TITLE=" not in existing and "PR_BODY_FILE=" not in existing
+    assert "TITLE=" not in existing and "PR_BODY_FILE=" not in existing and "CREATE_ONLY=" not in existing
+    assert "PR_BODY_FILE=/tmp/cloud-handoff-pr-body.md CREATE_ONLY=1 >" in _prompt_case(prompt, "5a")
     assert "--jq .body > /tmp/cloud-handoff-pr-body-before.md" in existing
     assert "starts with the text of /tmp/cloud-handoff-pr-body-before.md" in _prompt_case(prompt, "5c")
 
