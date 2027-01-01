@@ -7,10 +7,12 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
-from time import monotonic
 
 import cloud_progress as progress
 from cloud_handoff import HandoffError, _poll_report, _run, parse_report, push_report
+from make_timing import _load_clock
+
+monotonic = _load_clock().mono_time
 
 
 def _pending(report: tuple[str, str] | None, sha: str, attempt: str) -> tuple[str, progress.Progress]:
@@ -40,16 +42,35 @@ def _heartbeat(oid: str, state: progress.Progress) -> tuple[str, progress.Progre
     return oid, latest
 
 
+def _stop(child: subprocess.Popen) -> None:
+    if hasattr(os, "killpg") and hasattr(signal, "SIGTERM") and hasattr(signal, "SIGKILL"):
+        try:
+            os.killpg(child.pid, signal.SIGTERM)
+            child.wait(timeout=10)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            pass
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    else:
+        child.kill()
+
+
 def supervise(state: progress.Progress, oid: str, command: list[str]) -> int:
-    timeout, reason = state.remaining(progress.timestamp())
-    deadline = monotonic() + timeout
-    overall = monotonic() + state.started + progress.OVERALL - progress.timestamp()
+    now = progress.timestamp()
+    timeout, reason = state.remaining(now)
     if timeout <= 0:
         raise HandoffError(reason)
+    started = monotonic()
+    deadline = started + state.started + progress.OVERALL - now
+    if state.phase in progress.LIMITS:
+        deadline = min(deadline, started + state.since + progress.LIMITS[state.phase] - now)
+    idle = started + timeout
     with subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True) as child:
         try:
             while True:
-                remaining = min(overall, deadline) - monotonic()
+                remaining = min(deadline, idle) - monotonic()
                 if remaining <= 0:
                     raise HandoffError("handoff stage expired; do not repeat the command")
                 try:
@@ -57,20 +78,14 @@ def supervise(state: progress.Progress, oid: str, command: list[str]) -> int:
                 except subprocess.TimeoutExpired:
                     if child.poll() is not None:
                         return child.returncode
+                before = oid
+                sent = monotonic()
                 oid, state = _heartbeat(oid, state)
-                deadline = monotonic() + state.remaining(progress.timestamp())[0]
+                if oid != before:
+                    idle = sent + progress.IDLE
         finally:
             if child.poll() is None:
-                if hasattr(os, "killpg") and hasattr(signal, "SIGTERM") and hasattr(signal, "SIGKILL"):
-                    try:
-                        os.killpg(child.pid, signal.SIGTERM)
-                        child.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(child.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                else:
-                    child.kill()
+                _stop(child)
 
 
 def _completion(state: progress.Progress) -> Path:
@@ -79,16 +94,21 @@ def _completion(state: progress.Progress) -> Path:
 
 
 def _reconcile(state: progress.Progress) -> progress.Progress:
-    if state.done:
+    if state.done or state.failed:
         return state
     proof = _completion(state)
-    if proof.is_file() and proof.read_text(encoding="ascii") == f"{state.sha}:{state.since}":
-        return replace(state, done=True, updated=int(proof.stat().st_mtime))
+    if proof.is_file():
+        binding, _, result = proof.read_text(encoding="ascii").rpartition(":")
+        if binding == f"{state.sha}:{state.since}" and result in ("passed", "failed"):
+            return replace(
+                state, done=result == "passed", failed=result == "failed", updated=int(proof.stat().st_mtime)
+            )
     return state
 
 
-def _complete(state: progress.Progress) -> None:
-    _completion(state).write_text(f"{state.sha}:{state.since}", encoding="ascii")
+def _complete(state: progress.Progress, status: int = 0) -> None:
+    result = "failed" if status else "passed"
+    _completion(state).write_text(f"{state.sha}:{state.since}:{result}", encoding="ascii")
     try:
         oid, latest = current(state.sha, state.attempt)
         if latest.phase != state.phase or latest.since != state.since:
@@ -114,7 +134,7 @@ def run(sha: str, attempt: str, phase: str, command: list[str]) -> int:
     if (_run(["git", "rev-parse", "HEAD"]), _run(["git", "branch", "--show-current"])) != (sha, previous.branch):
         raise HandoffError("wrong branch or commit for this attempt")
     if phase == "pulse":
-        if not previous.done:
+        if not previous.done and not previous.failed:
             raise HandoffError("cannot extend a running stage")
         push_report(sha, previous.advance(previous.phase).message(), oid)
         return 0
@@ -133,8 +153,7 @@ def run(sha: str, attempt: str, phase: str, command: list[str]) -> int:
     if log:
         command = [sys.executable, "scripts/cloud_verify_log.py", log, *command]
     status = supervise(state, oid, command)
-    if not status:
-        _complete(state)
+    _complete(state, status)
     return status
 
 

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -166,6 +169,59 @@ def test_completed_bootstrap_has_a_fresh_interstage_budget():
     state = replace(handoff._initial("claude", SHA, "fix/example"), phase="bootstrap")
     completed = replace(state, done=True, updated=state.started + 599)
     assert completed.remaining(state.started + 600) == (299, "missing heartbeat")
+
+
+def test_failed_stage_allows_reporting_but_not_publication(tmp_path, monkeypatch):
+    from scripts import cloud_stage
+
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    sha = _git(repo, "rev-parse", "HEAD")
+    state = replace(handoff._initial("claude", sha, "fix/example"), phase="preflight")
+    handoff.push_report(sha, state.message())
+    cloud_stage._complete(state, 2)
+    cloud_stage.run(sha, state.attempt, "pulse", [])
+    failed = handoff.progress.parse(handoff.read_report(sha)[1], sha)
+    assert failed.failed and failed.completed == "bootstrap"
+    with pytest.raises(handoff.HandoffError, match="did not complete"):
+        cloud_stage.run(sha, state.attempt, "publication", ["false"])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_stop_terminates_ignoring_descendant_when_wrapper_exits():
+    from scripts import cloud_stage
+
+    with subprocess.Popen(
+        ["sh", "-c", """(trap '' TERM; echo ready; exec sleep 30) & wait"""],
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as proc:
+        assert proc.stdout.readline().strip() == "ready"
+        cloud_stage._stop(proc)
+        stdout, _ = proc.communicate(timeout=3)
+        assert not stdout
+        assert proc.returncode != 0
+
+
+@pytest.mark.parametrize("jump", [-3600, 3600])
+def test_bootstrap_deadline_does_not_move_with_wall_clock(tmp_path, monkeypatch, jump):
+    from scripts import cloud_stage
+
+    state = replace(handoff._initial("claude", SHA, "fix/example"), phase="bootstrap")
+    ticks = [0]
+    monkeypatch.setattr(cloud_stage, "monotonic", lambda: ticks[0])
+    monkeypatch.setattr(handoff.progress, "timestamp", lambda: state.started + (jump if ticks[0] else 0))
+    monkeypatch.setattr(handoff.progress, "HEARTBEAT", 0.005)
+
+    def heartbeat(oid, previous):
+        ticks[0] += 60
+        return str(ticks[0]), previous.advance("bootstrap")
+
+    monkeypatch.setattr(cloud_stage, "_heartbeat", heartbeat)
+    with pytest.raises(handoff.HandoffError, match="expired"):
+        cloud_stage.supervise(state, "initial", [sys.executable, "-c", "import time; time.sleep(2)"])
+    assert ticks[0] == 600
 
 
 def test_wrong_attempt_cannot_continue_a_wait(monkeypatch):

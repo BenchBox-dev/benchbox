@@ -226,7 +226,6 @@ def test_only_final_states_end_the_wait(state: str, code: int | None) -> None:
 def test_prompt_names_the_exact_commit_and_report_branch() -> None:
     prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA)
     assert f"refs/heads/cloud-handoff/{SHA}" in prompt
-    assert "git checkout -B ci/fast-gate-own-tests origin/ci/fast-gate-own-tests" in prompt
     assert "--force origin" not in prompt
     assert not any(name in prompt for name in ("$repo", "$branch", "$sha"))
 

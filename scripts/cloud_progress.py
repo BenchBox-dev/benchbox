@@ -34,6 +34,7 @@ class Progress:
     updated: int
     session: str = ""
     done: bool = False
+    failed: bool = False
 
     def launching(self) -> Progress:
         now = timestamp()
@@ -54,13 +55,14 @@ class Progress:
 
     def message(self, headline: str = "") -> str:
         provider = "Codex " if self.provider == "codex" else ""
-        first = headline or f"pending: {provider}{self.phase}{' complete' if self.done else ''}"
+        suffix = " failed" if self.failed else " complete" if self.done else ""
+        first = headline or f"pending: {provider}{self.phase}{suffix}"
         link = f"Session: {self.session}\n" if self.session else ""
         return f"{first}\n\n{link}{PREFIX}{json.dumps(asdict(self), separators=(',', ':'))}"
 
     def remaining(self, now: int) -> tuple[int, str]:
         limits = [(self.started + OVERALL, "overall timeout"), (self.updated + IDLE, "missing heartbeat")]
-        if not self.done and self.phase in LIMITS:
+        if not self.done and not self.failed and self.phase in LIMITS:
             limits.append((self.since + LIMITS[self.phase], f"{self.phase} timeout"))
         until, reason = min(limits)
         return until - now, reason
@@ -87,6 +89,8 @@ def parse(message: str, sha: str) -> Progress | None:
             and re.fullmatch(r"[0-9a-f]{32}", state.attempt)
             and isinstance(state.session, str)
             and isinstance(state.done, bool)
+            and isinstance(state.failed, bool)
+            and not (state.done and state.failed)
             and isinstance(state.branch, str)
             and all(type(value) is int for value in (state.started, state.since, state.updated))
             and 0 < state.started <= state.since <= state.updated <= timestamp() + 30
