@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The SQL ran on a real server before the PR opened. The merged PR admits only this engine: profile, hooks and tests, with a completed hosted review and required CI.",
+    "Hosted SF0.01 cell on the merged head: the engine's own audit is 258 of 258 and the 20-table comparison with DuckDB exits 0 with 0 unaccepted differences.",
+    "Reader tests for this engine's publish method pass with at least 20 overlapping reads: each step is seen whole, no table is ever missing, no orphan rows, and prior data is intact after a mid-batch failure (clauses 4.3.5.2, 4.3.5.8).",
+    "Hosted SF3 evidence on the merged head: own audit 258 of 258 within 2 hours and all 20 tables equal to the DuckDB run from the same data.",
+    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
+    "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
+  ],
+  "description": "Owner decision of 2027-01-01 on tpcdi-platform-pg-duckdb-20261227: add Spark before the TPC-DI workstream closes. `spark` is its own platform in the manifest (benchbox/platforms/spark.py) and platform_refusal refuses it, while PySpark SQL is admitted on Spark 4.2.0. Use the PySpark SQL profile and hooks; add no second copy of them.\n\n## Decision gates\n- Same gates as the other engine items. If `spark` starts the same local Spark as `pyspark`, say so and prefer an alias over a second admission, but show it with a run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T23:58:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bc652845f0684fdab77485306251f383",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

@@ -71750,6 +71750,13 @@
       "status": "blocked",
       "title": "TPC-DI: support SingleStore (local container) in SQL mode"
     },
+    "tpcdi-platform-spark-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "TPC-DI: support --platform spark in SQL mode"
+    },
     "tpcdi-platform-sqlite-20261223": {
       "claim": null,
       "needs": [
