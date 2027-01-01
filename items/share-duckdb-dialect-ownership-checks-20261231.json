@@ -4,7 +4,7 @@
     "The existing ownership and direct-load unit tests pass unchanged, and the live GizmoSQL and Hardcharger jobs pass.",
     "No refusal message or load behaviour changes."
   ],
-  "context": "2027-01-01: in progress by load-safety-20261229 on refactor/share-duckdb-dialect-ownership-checks, based on PR #5651's branch because both edit these adapters. Unclaimed until #5651's item closes, since a worker holds one claim. It is rebased onto develop, and its pull request opened, only after #5651 merges.",
+  "context": "2027-01-01: in progress by load-safety-20261229 on refactor/share-duckdb-dialect-ownership-checks, based on PR #5651's branch because both edit these adapters. Unclaimed until #5651's item closes, since a worker holds one claim. It is rebased onto develop, and its pull request opened, only after #5651 merges.\n\n2027-01-01, 17:10 UTC: PR #5701 is at ea46da3c14, waiting for CI and a new review. It is rebuilt on #5704 (1c9feaf973), which gave all four adapters the longer recovery advice and its own shared check; #5701 replaces that check with platforms/base/duckdb_dialect.py and keeps those messages. So criterion 2's \"unchanged\" and criterion 3 are measured against develop after #5704. test_direct_schema_creation_ownership.py passes unchanged. One other test changed: test_hardcharger_is_its_own_platform now checks that no other platform adapter is a parent. The live GizmoSQL and Hardcharger jobs passed at ac9ba34c9f and must pass again at the final head.",
   "description": "After #5583 (83043f4ad4), these adapters each carry their own version of the same lookups: which database and schema a connection uses, which tables exist there, and whether a load would write somewhere else. DuckLake inherits DuckDB's. Move what is identical into one shared place, with no change in behaviour. Agreed with the 0.6.1 release session as a separate pull request after #5583.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5583"
@@ -33,6 +33,14 @@
       "generation": "1c7365bcc7a64f39b168a146b15fef2f",
       "op": "take",
       "op_id": "809537815c074039b0b02a6c289181de",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T17:54:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5b9e8a07718745469bc00a191685b793",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
