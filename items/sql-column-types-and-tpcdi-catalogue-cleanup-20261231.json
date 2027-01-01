@@ -5,7 +5,7 @@
     "benchbox/core/tpcdi/benchmark.py _sql_warehouse_money_type materializes list(adapter.loaded_column_types(...)) so empty generators are not treated as truthy, validates identifiers, and removes the redundant bespoke DESCRIBE fallback where #5634 already covers catalogue engines (unit test covers empty-generator return).",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
-  "context": "Source: 24-hour adversarial review of #5634 (bf0de24c32), #5633 (bbe8f5d796), and #5501 (1f13878688) on 2026-12-30 (finding R16).",
+  "context": "Source: 24-hour adversarial review of #5634 (bf0de24c32), #5633 (bbe8f5d796), and #5501 (1f13878688) on 2026-12-30 (finding R16).\n\n2026-12-31: PR #5669 open, waiting for CI. Arm it only after every TPC-DI SF3 engine job passes: removing the DESCRIBE fallback must leave each engine labelled decimal.",
   "description": "## Problem\nPR `#5634` introduced declarative `PlatformAdapter.column_types_sql` + `loaded_column_types` (`benchbox/platforms/base/adapter.py`) with `validate_sql_identifier` and `escape_sql_string_literal`, but left four earlier `#5501` overrides unmigrated: `clickhouse/tuning.py` (`DESCRIBE TABLE {table}`), `databricks/adapter.py` (which also omits `validate_sql_identifier`), `questdb.py` (`SHOW COLUMNS FROM \"{table}\"`), and `sqlite.py` (`pragma_table_info`). In `#5633`, `_sql_warehouse_money_type` (`benchbox/core/tpcdi/benchmark.py`) added a bespoke `or [(row[0], row[1]) for row in runtime.hooks.execute(connection, f\"DESCRIBE {table}\").fetchall()]` fallback that duplicates `#5634`, skips `validate_sql_identifier`, and silently fails to trigger when `loaded_column_types` returns an empty generator (such as Spark's `catalog_column_types`), because an empty generator is truthy in Python.\n\n## Outcome\nAll SQL adapters with catalogues use the single declarative `column_types_sql` mechanism with identifier validation, and TPC-DI's `_sql_warehouse_money_type` properly handles empty iterators from `loaded_column_types` without an unvalidated `DESCRIBE` fallback.\n\n## Prior art\nExtends `PlatformAdapter.column_types_sql` and `PlatformAdapter.loaded_column_types` introduced in `#5634` (`benchbox/platforms/base/adapter.py`).\n\n## Decision gates\n- Verify whether any TPC-DI SQL adapter lacks `column_types_sql` (or overrides `loaded_column_types` differently) before deleting `_sql_warehouse_money_type`'s `DESCRIBE` fallback; if an adapter genuinely needs a custom lookup, implement `column_types_sql` on that adapter rather than keeping a fallback in `tpcdi/benchmark.py`.\n- Confirm ClickHouse/QuestDB/SQLite/Databricks column-name and column-type row tuple positions match `loaded_column_types`'s unpacking (`row[0], row[1]`) or add a declarative index/projection in SQL.\n\n## Verification rubric\n- Pass: All 4 adapters pass existing and new parametrized `loaded_column_types` tests including identifier-injection rejection; `_sql_warehouse_money_type` correctly handles an empty generator return from `loaded_column_types`; `make duplicate-check-delta` is clean.\n- Fail: Any adapter loses stored money-type detection or executes an unvalidated table name in SQL.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Follow the comment policy (`make comment-policy-check`) and keep adapter SDK imports lazy.\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5634",
@@ -29,6 +29,14 @@
       "op": "take",
       "op_id": "8cf1ef3ae9de431d87952711107209b3",
       "session_id": "fc7d4b40284c44c0b6e2b12d8b0a323f"
+    },
+    {
+      "actor": "review-items-20261231",
+      "at": "2027-01-01T02:58:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "10b22c0ff8a44f8498e33997a1151eef",
+      "session_id": "524c610340d84639a8bbc11ff3da51ba"
     }
   ]
 }
