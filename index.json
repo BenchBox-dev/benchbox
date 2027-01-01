@@ -77561,7 +77561,7 @@
         "worktree-closeout-disposition-20261231"
       ],
       "priority": "low",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Conditional disposable ovnfs trial against native Git with two independent harnesses"
     },
     "worktree-and-primary-clone-guard-residual-gaps-20261118": {
