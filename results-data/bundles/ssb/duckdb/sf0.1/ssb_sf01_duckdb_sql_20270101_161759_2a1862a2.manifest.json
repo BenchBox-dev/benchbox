@@ -1,0 +1,12 @@
+{
+  "bundle_file": "ssb_sf01_duckdb_sql_20270101_161759_2a1862a2.json",
+  "bundle_hash": "8658c740b697741c6ec644fce2e8676b8be8ff655cc0799018d54b444cc1f0b9",
+  "companion_hashes": {
+    "ssb_sf01_duckdb_sql_20270101_161759_2a1862a2.plans.json": "f8510d6432a034306f9e537dbcfc975eda63df5197b5ceb4fea2350fafcb8fab"
+  },
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
