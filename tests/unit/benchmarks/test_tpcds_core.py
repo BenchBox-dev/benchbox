@@ -93,29 +93,6 @@ class TestTPCDSBenchmarkMinimal:
         with pytest.raises(ValueError):
             benchmark.get_query(100)
 
-    @patch("benchbox.core.tpcds.benchmark.TPCDSBenchmark.generate_table_data")
-    def test_generate_data_interface(self, mock_generate_table_data) -> None:
-
-        mock_generate_table_data.return_value = iter(
-            [
-                "1|Customer One|123 Main St|...",
-                "2|Customer Two|456 Oak Ave|...",
-                "3|Customer Three|789 Pine Rd|...",
-            ]
-        )
-
-        benchmark = TPCDSBenchmark(scale_factor=1.0)
-
-        data_gen = benchmark.generate_table_data("customer")
-        data = list(data_gen)
-
-        assert len(data) > 0
-
-        if data:
-            first_row = data[0]
-            assert isinstance(first_row, str)
-            assert len(first_row) > 0
-
     def test_generate_data_error_handling(self) -> None:
         benchmark = TPCDSBenchmark(scale_factor=1.0)
 

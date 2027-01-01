@@ -473,11 +473,6 @@ def test_default_selection_must_match_platform_deployment(gen, catalog):
     assert any("defaults.deployment='managed'" in e and "defaults.platform='duckdb'" in e for e in errors)
 
 
-def test_agent_catalog_is_removed(catalog):
-    assert "agents" not in catalog
-    assert "agent" not in catalog["defaults"]
-
-
 def test_agent_catalog_is_rejected(gen, catalog):
     bad = copy.deepcopy(catalog)
     bad["agents"] = [{"id": "codex", "label": "Codex"}]

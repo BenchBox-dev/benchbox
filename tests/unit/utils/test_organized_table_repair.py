@@ -24,7 +24,7 @@ from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
 from benchbox.utils import native_datagen
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, verify_file_digests
-from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+from benchbox.utils.iceberg_layout import open_iceberg_directory
 from benchbox.utils.organized_publication import remove_superseded_tables
 
 pytestmark = [
@@ -73,10 +73,12 @@ def _read(root: Path, table_format: str, version: int | None = None) -> pa.Table
         from deltalake import DeltaTable
 
         return DeltaTable(str(root), version=version).to_pyarrow_table()
-    from pyiceberg.table import StaticTable
+    snapshot_id = None if version is None else version + 1
+    return open_iceberg_directory(root).scan(snapshot_id=snapshot_id).to_arrow()
 
-    table = StaticTable.from_metadata(str(resolve_iceberg_metadata_file(root)))
-    return table.scan(snapshot_id=None if version is None else version + 1).to_arrow()
+
+def _iceberg_file(location: str) -> Path:
+    return Path(location.removeprefix("file:///" if os.name == "nt" else "file://"))
 
 
 def _keys(table: pa.Table) -> list[int]:
@@ -267,14 +269,12 @@ def _planned_files(root: Path, table_format: str, filters: dict[str, str]) -> tu
         files = [Path(uri.removeprefix("file://")) for uri in table.file_uris(partition_filters=partitions)]
         return files, table.to_pyarrow_table(partitions=partitions)
     from pyiceberg.expressions import AlwaysTrue, And, EqualTo
-    from pyiceberg.table import StaticTable
 
     row_filter = AlwaysTrue()
     for column, value in filters.items():
         row_filter = And(row_filter, EqualTo(term=column, literal=value))
-    table = StaticTable.from_metadata(str(resolve_iceberg_metadata_file(root)))
-    scan = table.scan(row_filter=row_filter)
-    files = [Path(task.file.file_path.removeprefix("file://")) for task in scan.plan_files()]
+    scan = open_iceberg_directory(root).scan(row_filter=row_filter)
+    files = [_iceberg_file(task.file.file_path) for task in scan.plan_files()]
     return files, scan.to_arrow()
 
 
@@ -285,12 +285,11 @@ def _recorded_bounds(root: Path, table_format: str, column: str) -> dict[Path, t
         adds = pa.table(DeltaTable(str(root)).get_add_actions(flatten=True)).to_pylist()
         return {root / add["path"]: (add[f"min.{column}"], add[f"max.{column}"]) for add in adds}
     from pyiceberg.conversions import from_bytes
-    from pyiceberg.table import StaticTable
 
-    table = StaticTable.from_metadata(str(resolve_iceberg_metadata_file(root)))
+    table = open_iceberg_directory(root)
     field = table.schema().find_field(column)
     return {
-        Path(task.file.file_path.removeprefix("file://")): (
+        _iceberg_file(task.file.file_path): (
             from_bytes(field.field_type, task.file.lower_bounds[field.field_id]),
             from_bytes(field.field_type, task.file.upper_bounds[field.field_id]),
         )
