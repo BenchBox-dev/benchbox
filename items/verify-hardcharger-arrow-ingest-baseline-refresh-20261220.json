@@ -4,7 +4,10 @@
     "Compare the refreshed baseline against collected fast IDs. No removed test_gizmosql_loading.py ID remains active. Account for every eligible test_arrow_ingest.py ID under the existing sampling rules and confirm no double counting.",
     "Record a successful baseline integrity check and a fresh duration verdict on the refreshed base. If a mismatch persists, capture the offending IDs and fix or link the blocking defect before closure."
   ],
-  "context": "2026-12-20: old IDs across shards 01,03,04,05,06,07 = 3+7+3+2+4+1. Previous #5048 predates the move. Workflow run 49442816916 failed in the medium-shard job; do not infer fast refresh failure.\n\n2026-12-22: refresh run 50836043590 succeeded (fast and medium jobs) and opened #5201. At head 85fec0bce5 the JSON shards hold no test_gizmosql_loading.py ID and 20 test_arrow_ingest.py IDs (shards 00,02,03,05,06 = 3+4+4+2+7). The one old ID left is a row in the SUMMARY.md removed-tests table, which is history, not data. develop still has the 20 old IDs until #5201 merges. Do not merge #5201 from this item: it puts develop over the fast-tier ceiling, so its order is decided on fast-tier-over-ceiling-issue-5200-20261222.\n\n2027-01-01: unblocked. #5201 was closed and replaced by later refreshes. Refresh run 53160411836 (fast job succeeded; the medium job failed separately) opened #5716, merged as c575d7fbcb. On develop the baseline JSON has no test_gizmosql_loading.py id and 20 base/test_arrow_ingest.py ids. 45,923 of its 46,016 ids are in the collected fast tier of 46,202. Ready to close.",
+  "acceptance_met": [
+    "Record the refresh run, source window, refresh PR and merged SHA. Verify whether the fast job succeeded independently of other jobs."
+  ],
+  "context": "2026-12-20: old IDs across shards 01,03,04,05,06,07 = 3+7+3+2+4+1. Previous #5048 predates the move. Workflow run 49442816916 failed in the medium-shard job; do not infer fast refresh failure.\n\n2026-12-22: refresh run 50836043590 succeeded (fast and medium jobs) and opened #5201. At head 85fec0bce5 the JSON shards hold no test_gizmosql_loading.py ID and 20 test_arrow_ingest.py IDs (shards 00,02,03,05,06 = 3+4+4+2+7). The one old ID left is a row in the SUMMARY.md removed-tests table, which is history, not data. develop still has the 20 old IDs until #5201 merges. Do not merge #5201 from this item: it puts develop over the fast-tier ceiling, so its order is decided on fast-tier-over-ceiling-issue-5200-20261222.\n\n2027-01-01: unblocked. #5201 was closed and replaced by later refreshes. Refresh run 53160411836 (fast job succeeded; the medium job failed separately) opened #5716, merged as c575d7fbcb. On develop the baseline JSON has no test_gizmosql_loading.py id and 20 base/test_arrow_ingest.py ids. 45,923 of its 46,016 ids are in the collected fast tier of 46,202. Ready to close.\n\nCorrection, 2027-01-01: not ready to close yet. The third criterion needs a duration verdict from a pull request tested on the refreshed baseline. The first ones will be #5711 and #5630, both in CI.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -64,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "241dbbdd25af4a308da2f78b0c80b53c",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T18:20:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "696439350a7b4148b940a3a1fc4a4607",
       "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]
