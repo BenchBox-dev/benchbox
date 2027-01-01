@@ -1673,6 +1673,18 @@ def _append_markdown_summary_table(lines: list[str], summary: dict[str, Any]) ->
     lines.append("")
 
 
+def _comparison_scale(comparison: dict[str, Any]) -> str:
+    scale = comparison.get("scale_compatibility", {})
+    baseline, current = scale.get("baseline"), scale.get("current")
+    if scale.get("status") == "same":
+        return str(baseline)
+    if baseline is None and current is None:
+        return "not recorded"
+    left = baseline if baseline is not None else "not recorded"
+    right = current if current is not None else "not recorded"
+    return f"baseline: {left}; current: {right}"
+
+
 def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, current: Any, show_all: bool) -> str:
     lines = [
         "# Benchmark Comparison Report",
@@ -1681,7 +1693,7 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
         f"- **Current:** {_markdown_cell(comparison['current_file'])}",
         f"- **Benchmark:** {_markdown_cell(baseline.benchmark_name)}",
         f"- **Platform:** {_markdown_cell(baseline.platform)}",
-        f"- **Scale:** {_markdown_cell(baseline.scale_factor)}",
+        f"- **Scale:** {_markdown_cell(_comparison_scale(comparison))}",
         "",
     ]
 
@@ -1847,7 +1859,7 @@ def _format_header_section(lines: list[str], comparison: dict[str, Any], baselin
     lines.append("")
     lines.append(f"Benchmark:  {baseline.benchmark_name}")
     lines.append(f"Platform:   {baseline.platform}")
-    lines.append(f"Scale:      {baseline.scale_factor}")
+    lines.append(f"Scale:      {_comparison_scale(comparison)}")
     lines.append("")
 
 
@@ -2184,7 +2196,7 @@ def _append_html_metadata(html: list[str], comparison: dict[str, Any], baseline:
     html.append(
         f"<p><strong>Benchmark:</strong> {_escape_html(baseline.benchmark_name)} | "
         f"<strong>Platform:</strong> {_escape_html(baseline.platform)} | "
-        f"<strong>Scale:</strong> {_escape_html(baseline.scale_factor)}</p>"
+        f"<strong>Scale:</strong> {_escape_html(_comparison_scale(comparison))}</p>"
     )
 
 
