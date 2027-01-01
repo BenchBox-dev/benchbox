@@ -23,6 +23,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, 2026-12-31 21:58:03 UTC, release session. One operation only; the session reported 32 removals at 22:23 UTC. This superseded the earlier keep decision only for that operation.",
       "text": "Yes, remove what the tool proves is finished (recommended)"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T00:48:31Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2027-01-01 00:13 UTC, workspace recovery and storage delivery",
+      "text": "Inspect and group exact candidates for approval. No standing deletion authority or VM reset. (Recommended)"
     }
   ],
   "description": "Audit only. The 31 Dec preview had 28 candidates; five had database concerns, two had mismatched ignored overlays, and the owner chose to keep the remaining 21. That preview is expired. Rebuild using the existing worktree audit, registrations, claims and live PR records. Distinguish abandoned work from intended retention, ambiguous integration and ongoing work. Do not publish private inventory. The separate recovery inventory and restore proof gate all later bulk removal; only a redacted pass/fail crosses stores.",
@@ -61,6 +70,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b1fab5d01101400bbb6607ca40a12a12",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:48:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f605c2e9b71644c09cd046a0c84e4c00",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
