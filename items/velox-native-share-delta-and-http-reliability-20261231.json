@@ -5,7 +5,7 @@
     "All cross-thread reads and writes of _failure and marks in confirm(), close(), and _follow() execute under self._lock, and phase transitions do not require an extra 0.5s idle poll cycle when a completed marker is already recorded (unit test).",
     "PR #5446 description is updated to remove stale Gluten 1.8.0 Dockerfile/README claims not present in the diff, and the fix merges with required CI and hosted review."
   ],
-  "context": "Source: 24-hour adversarial review of PR #5446 (2e2c280e8c / e4f26c4b0b) on 2026-12-30 (findings R30a, R31). Filed as a standalone item because tpcdi-platform-velox-20261223 is already near Tractable's 8 KiB text cap. Note: acda23ebb4 already resolved the top-level SparkSession import in velox_tpcdi.py.",
+  "context": "Source: 24-hour adversarial review of PR #5446 (2e2c280e8c / e4f26c4b0b) on 2026-12-30 (findings R30a, R31). Filed as a standalone item because tpcdi-platform-velox-20261223 is already near Tractable's 8 KiB text cap. Note: acda23ebb4 already resolved the top-level SparkSession import in velox_tpcdi.py.\n\n2026-12-31: PR #5671 open. No recorded Spark UI payloads exist, so the Delta test plans are made up, and the native CSV scan node name is an assumption.",
   "description": "## Problem\nPR `#5446` (`feat/tpcdi-admit-velox`, head `e4f26c4b0b`) has two remaining correctness and reliability defects in `benchbox/platforms/velox_native_share.py`:\n1. `count_operators` returns empty `Operators()` whenever `\"_delta_log\" in planDescription` and `not (native_scans or spark_scans)`. Any Delta write/ingest reading CSV staging (`Scan csv` -> `Project` -> `Filter` -> `HashAggregate` -> `AppendDataExecV1`) whose plan mentions `_delta_log` has **all** operators (native and JVM fallback) silently dropped from the ETL native-share denominator.\n2. `http_fetch` opens a fresh `urllib.request.urlopen` TCP connection per SQL execution sequentially under a single 15 s `_COLLECT_SECONDS` deadline; if a burst of TPC-DI statements takes >15 s to download, `TimeoutError` (`OSError`, in `UNREADABLE`) causes `_follow()` to store `self._failure` and permanently stop collection, failing the run at closeout. In addition, cross-thread accesses to `self._failure` and `self.marks` in `confirm()`, `close()`, and `_follow()` happen outside `self._lock`, and requiring `earlier.get(number) == duration` skips every newly completed marker on first poll (adding 0.5 s sleeps at each phase transition).\n\n## Outcome\nCSV-to-Delta ingest/write operators are accurately counted in Velox native-operator share, Spark UI HTTP polling reuses connections and recovers across ticks without fatal burst timeouts, and all shared follower state is thread-safe.\n\n## Prior art\nExtends `benchbox/platforms/velox_native_share.py` and `tests/unit/platforms/test_velox_native_share.py` (from PR `#5446`, parent item `tpcdi-platform-velox-20261223`).\n\n## Decision gates\n- Check whether PR `#5446` is still open before starting: apply directly on `#5446` if it has not merged yet, or open a follow-up PR on `origin/develop` after `#5446` merges.\n- Confirm real Spark UI execution payloads for pure `_delta_log` metadata reads vs CSV-to-Delta writes so metadata-only queries remain excluded while write/ingest queries are included.\n\n## Verification rubric\n- Pass: Unit tests reproducing a CSV-to-Delta write plan containing `_delta_log`, a slow multi-execution burst exceeding one tick budget, and concurrent `_follow`/`confirm`/`close` state updates fail on `#5446` `e4f26c4b0b` and pass after the fix; existing `test_velox_native_share.py` passes.\n- Fail: Pure `_delta_log` metadata-only executions start polluting native share, or transient polling bursts still abort collection permanently.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Keep `pyspark` and optional SDK imports lazy; follow the comment policy (`make comment-policy-check`).\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5446"
@@ -27,6 +27,14 @@
       "op": "take",
       "op_id": "4f494004d5a84bef98d0d8640a5efd3f",
       "session_id": "502701fb109c4bb19639703f43873362"
+    },
+    {
+      "actor": "review-items-20261231",
+      "at": "2027-01-01T02:58:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f34a733b0a244d5baac0960619643738",
+      "session_id": "524c610340d84639a8bbc11ff3da51ba"
     }
   ]
 }
