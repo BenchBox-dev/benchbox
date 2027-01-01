@@ -148,6 +148,13 @@ def test_databricks_non_aws_cloud_has_no_estimate() -> None:
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(provider="azure"))) is None
 
 
+def test_databricks_non_us_region_has_no_estimate() -> None:
+    data = _databricks_bundle()
+    data["platform"]["cloud"]["region"] = "eu-west-1"
+
+    assert _estimated_normalized_cost(_parse_bundle(data)) is None
+
+
 def test_databricks_unknown_warehouse_size_has_no_estimate() -> None:
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(warehouse_size="Gigantic"))) is None
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(warehouse_size=None))) is None
@@ -187,7 +194,7 @@ def test_non_verified_rate_cell_refuses_estimate() -> None:
 def test_pricing_table_drift_refuses_estimate(monkeypatch: pytest.MonkeyPatch) -> None:
     import benchbox.core.cost.pricing as pricing_module
 
-    monkeypatch.setitem(pricing_module.SNOWFLAKE_CREDIT_PRICES["standard"]["aws"], "us", 2.5)
+    monkeypatch.setitem(pricing_module.SNOWFLAKE_CREDIT_PRICES["standard"]["aws"], "us-east-2", 2.5)
 
     assert _estimated_normalized_cost(_parse_bundle(_snowflake_bundle())) is None
 

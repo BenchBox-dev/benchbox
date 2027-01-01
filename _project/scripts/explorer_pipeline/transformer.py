@@ -1176,7 +1176,9 @@ def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedC
         _bundle_value(cloud_block, "location"),
         _bundle_value(deployment_block, "cloud_region"),
     )
-    price_rate = resolve_databricks_dbu_price(cloud, "premium", "sql_serverless")
+    price_rate = resolve_databricks_dbu_price(
+        cloud, "premium", "sql_serverless", _canonical_cost_region(observed_region) or "us-east-2"
+    )
     if (
         size_rate.value is None
         or size_rate.fallback_used
@@ -1297,7 +1299,8 @@ def _estimated_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
         or size_rate.fallback_used
         or price_rate.value is None
         or price_rate.fallback_used
-        or price_rate.resolved_key != ("standard", "aws", "us")
+        or price_rate.resolved_key[:2] != ("standard", "aws")
+        or not price_rate.resolved_key[2].startswith("us-")
         or Decimal(str(price_rate.value)) != _SNOWFLAKE_ESTIMATE_CREDIT_USD
     ):
         return None
@@ -1308,7 +1311,7 @@ def _estimated_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
         [
             f"Snowflake standard credit rate is ${price_rate.value}/credit from the current Service Consumption Table, effective {_SNOWFLAKE_ESTIMATE_PRICING_DATE}.",
             f"Snowflake {size} standard warehouse rate is {size_rate.value} credit/hour.",
-            "The estimate is restricted to the verified standard/AWS/US rate cell; any pricing-table drift or other edition, cloud, or region refuses to estimate.",
+            "The estimate is restricted to the published standard/AWS commercial US region rates; any pricing-table drift or other edition, cloud, or region refuses to estimate.",
             "The current list rate is applied retrospectively; the historical edition, negotiated rate, and invoice amount are unknown.",
         ]
     )
