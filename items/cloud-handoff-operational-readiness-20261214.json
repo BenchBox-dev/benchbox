@@ -41,6 +41,16 @@
       "recorded_at": "2027-01-01T15:49:52Z",
       "session": "70d1151f3d4b482486eb60ed8d65ab87",
       "text": "Can the owner confirm Claude extra usage and Codex automatic credit reload are disabled before automatic activation? Native probes show ChatGPT ordinary usage allowed without credits and no Claude extra row, not persistent account settings."
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "answers": 4,
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T15:54:12Z",
+      "session": "70d1151f3d4b482486eb60ed8d65ab87",
+      "source": "Joe, 2027-01-01 cloud dev loop subscription-only choice dialog: confirmed",
+      "text": "Joe confirmed Claude extra usage and Codex automatic credit reload are disabled. Activate the default only after all remaining tests and live gates pass. Reject known paid paths and never purchase credits."
     }
   ],
   "description": "After acceptance only, enable auto and explicit Claude/Codex via the shared wrapper. Extend docs/agent/cloud-builder.md and coverage map, no manual prompts or browser relay for normal use. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -99,6 +109,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a8a27eafbdd73ecab234c6fc4acf34f7",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T15:54:12Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f26ddadb5ab24f414f6d0feab9a78854",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
