@@ -76250,6 +76250,15 @@
       "status": "done",
       "title": "Pin (or fix) the three verified separator/dtype collisions in calculate_checksum's raw str-join digest"
     },
+    "variant-engine-tests-switched-off-20270101": {
+      "claim": null,
+      "needs": [
+        "semi-structured-datafusion-mixed-layout"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Run the DataFusion and Spark Variant reader tests in a hosted job"
+    },
     "vector-historical-contract-fix": {
       "claim": null,
       "needs": [],

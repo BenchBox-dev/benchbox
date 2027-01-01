@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A scheduled or release job builds bindings/datafusion_variant and runs test_external_reader_runs_every_supported_query and test_external_reader_matches_oracle_and_preserves_parquet for datafusion and spark; a link to a passing run is recorded.",
+    "The job fails if any of those cases is skipped (shown once by leaving out the binding).",
+    "The required checks of an ordinary pull request do not build the binding.",
+    "Pull request merged with required CI and hosted review."
+  ],
+  "context": "Found on 2027-01-01 while fixing the DataFusion mixed layout. Finding draft: 2027-01-01-184500-tests-behind-unset-switches.",
+  "description": "## Problem\nThe tests that check DataFusion and Spark against the semi-structured oracle run only when BENCHBOX_RUN_VARIANT_EXTERNAL=1. Nothing sets it: on 2027-01-01 the name appeared only in tests/integration/test_semi_structured.py. No workflow builds bindings/datafusion_variant either. Both have been so since #5073 (2026-12-17), so a broken reader passes every check.\n\n## Outcome\nOne hosted job builds the binding and runs both engines against the oracle often enough to find a broken reader before a release.\n\n## Prior art\nrelease-canary.yml already runs the slow tests. The hardcharger live tests use a BENCHBOX_REQUIRE_* switch that turns a skip into a failure.\n\n## Guardrails\nDo not add the job to every pull request: the binding takes an estimated 10 to 20 minutes to build without a cache, and runners are often full. Hosted timings are not benchmark evidence.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5073"
+  ],
+  "sessions": [
+    {
+      "actor": "reconcile-20270101",
+      "at": "2027-01-01T18:17:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "25e7eea1c72e4287acc0d710663b8d30",
+      "session_id": "a30d471948fe4146a13d49df6d5c1b19"
+    }
+  ]
+}
