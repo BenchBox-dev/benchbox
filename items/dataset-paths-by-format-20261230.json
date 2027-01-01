@@ -14,7 +14,7 @@
     "Suites that reuse TPC-H or TPC-DS data find the path for the requested format (tests).",
     "The ADR describes the new paths."
   ],
-  "context": "2026-12-30: implementation started on branch feat/dataset-paths-by-format.\n\n2026-12-30: implemented and reviewed on feat/dataset-paths-by-format at 0c1d329e97, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.\n\n2026-12-31: PR #5648 opened by cloud handoff (preflight passed). Four local-review findings (convert dropping tables, layout folder swap, partition columns, qualify phase) fixed with tests in 93a23e97a9; hosted checks and review pending. Unarmed. Noticed, not changed: --table-format partition columns apply to every table, so partition:l_returnflag on TPC-H fails converting customer.\n\n2027-01-01: criteria 0-4 proven by tests in test_dataset_format_paths.py. MCP has no table-format argument, so its test checks that a text run leaves the Parquet dataset unchanged (c48213cc15, local, goes up with the next refresh of PR #5648). No suite reuses TPC-DS data; tpcds_obt generates its own.",
+  "context": "2026-12-30: implementation started on branch feat/dataset-paths-by-format.\n\n2026-12-30: implemented and reviewed on feat/dataset-paths-by-format at 0c1d329e97, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.\n\n2026-12-31: PR #5648 opened by cloud handoff (preflight passed). Four local-review findings (convert dropping tables, layout folder swap, partition columns, qualify phase) fixed with tests in 93a23e97a9; hosted checks and review pending. Unarmed. Noticed, not changed: --table-format partition columns apply to every table, so partition:l_returnflag on TPC-H fails converting customer.\n\n2027-01-01: criteria 0-4 proven by tests in test_dataset_format_paths.py. MCP has no table-format argument, so its test checks that a text run leaves the Parquet dataset unchanged (c48213cc15, local, goes up with the next refresh of PR #5648). No suite reuses TPC-DS data; tpcds_obt generates its own.\n\n2027-01-01: develop merged into feat/dataset-paths-by-format at 1d77d7ae34 (local; pushed after #5645 merges). The DataFrame comparison accepts generated text again, which #5687 had added, and benchbox compare now finds a dataset stored only as Parquet. The partition-column problem noted on 2026-12-31 is now table-format-partition-columns-every-table-20270101.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -130,6 +130,14 @@
       "op": "update",
       "op_id": "5559d1e0d0ed47228f2f101afa080560",
       "session_id": "c394785f9be44f05899f25cefdbeabc2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:20:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b9acc9de22404d909fa39e210c8e1467",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
