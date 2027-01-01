@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "The check fails for a folder that holds no test_*.py or *_test.py file at any depth, and passes for every path on develop"
+  ],
+  "context": "The owner approved this fix on 2027-01-01 as part of the revised test audit plan.",
+  "description": "test_every_test_path_a_workflow_passes_to_pytest_exists (tests/unit/workflows/test_ci_short_checks.py) checks only that the path exists. A folder whose last test is deleted but which keeps __init__.py or conftest.py still passes, and pytest then exits 5 in CI. That is how deleting one test file blocked several pull requests on 2027-01-01, except that the folder itself was gone then.",
+  "sessions": [
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T21:45:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "eed43f5d1593447796827c2d84dce1c0",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    }
+  ]
+}
