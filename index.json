@@ -70571,8 +70571,7 @@
       "claim": null,
       "needs": [
         "tpcdi-sql-candidate-profiles-20261220",
-        "tpcdi-atomic-replacement-probe-20261223",
-        "tpcdi-review-d-performance-20261226"
+        "tpcdi-atomic-replacement-probe-20261223"
       ],
       "priority": "medium",
       "status": "open",
