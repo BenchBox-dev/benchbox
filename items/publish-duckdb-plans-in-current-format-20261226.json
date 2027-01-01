@@ -6,7 +6,7 @@
     "Live files and viewer checked; result IDs recorded."
   ],
   "blocked_reason": "Waiting for the scheduled Seed Corpus run of 2027-01-01, not started at 15:28 UTC. Its source must contain fcf50949dd. Before merge: check the DuckDB, DataFusion, Polars and Trino plans, and confirm there is no StarRocks TPC-DI result.",
-  "context": "Keep blocked until a live v0.6.1 tag with those four PRs. Owner authorized the existing DuckDB-only path, not a release or an expanded matrix. Count TPC-DS logical query numbers and emitted lettered cases separately. Reject missing parts, bad hashes, unexpected redaction, incorrect identity or viewer/ranking failures. Preserve all legacy companions.\n\nThe owner chose to include the unrecognised-steps fix in v0.6.1 (2026-12-30); it merged as #5594. All four PRs are on develop. Wait for the 0.6.1 release session to confirm the tag before dispatch.\n\nThe query-plan session watches the scheduled run of 2027-01-01 and checks its PR before merge. Until that PR is merged or closed, other sessions hold merges to publication/ledger-seed.json, results-data/compliance-classes.json and results-data/corpus-inventory.json; tell them when it is done.",
+  "context": "Keep blocked until a live v0.6.1 tag with those four PRs. Owner authorized the existing DuckDB-only path, not a release or an expanded matrix. Count TPC-DS logical query numbers and emitted lettered cases separately. Reject missing parts, bad hashes, unexpected redaction, incorrect identity or viewer/ranking failures. Preserve all legacy companions.\n\nThe owner chose to include the unrecognised-steps fix in v0.6.1 (2026-12-30); it merged as #5594. All four PRs are on develop. Wait for the 0.6.1 release session to confirm the tag before dispatch.\n\nThe query-plan session watches the scheduled run of 2027-01-01 and checks its PR before merge. Until that PR is merged or closed, other sessions hold merges to publication/ledger-seed.json, results-data/compliance-classes.json and results-data/corpus-inventory.json; tell them when it is done.\n\nTPC-DI lead, 2027-01-01: agrees to publish the full set. Expected TPC-DI content: at most 16 results from 15 engine modes, DuckDB at two scales, no StarRocks. The Dask, DataFusion, LakeSail, Polars and PySpark DataFrame results are skipped until their new digests are accepted; pandas too if #5685 merges first. Do not accept digests in the seed PR. Send the TPC-DI lead the PR number, source commit and run ID, and merge only after their check.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -124,6 +124,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f310ae88eda349d9b9b35eeb73600608",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-01T15:32:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ae5f01a570784959a24a242d40389560",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
