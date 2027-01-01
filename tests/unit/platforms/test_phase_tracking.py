@@ -367,12 +367,15 @@ def test_expected_row_counts_are_optional():
     assert adapter._get_expected_row_counts(SimpleNamespace()) is None
 
 
-def test_get_table_row_count_uses_cursor_and_returns_zero_on_empty_or_error():
+def test_get_table_row_count_uses_cursor_and_raises_on_empty_or_error():
     adapter = _Adapter()
 
     assert adapter.get_table_row_count(_CursorConnection(fetchone=(12,)), "orders") == 12
-    assert adapter.get_table_row_count(_CursorConnection(fetchone=None), "orders") == 0
-    assert adapter.get_table_row_count(_CursorConnection(fail_cursor=True), "orders") == 0
+    assert adapter.get_table_row_count(_CursorConnection(fetchone=(0,)), "orders") == 0
+    with pytest.raises(RuntimeError, match="returned no rows"):
+        adapter.get_table_row_count(_CursorConnection(fetchone=None), "orders")
+    with pytest.raises(RuntimeError):
+        adapter.get_table_row_count(_CursorConnection(fail_cursor=True), "orders")
 
 
 def test_get_expected_tables_fallbacks_and_exception_paths():
@@ -392,7 +395,7 @@ def test_get_expected_tables_fallbacks_and_exception_paths():
     assert adapter._get_expected_tables(SimpleNamespace(tables=_MappingWithBrokenKeys())) is None
 
 
-def test_get_existing_tables_uses_cursor_then_execute_fallback_then_empty_on_failure():
+def test_get_existing_tables_uses_cursor_then_execute_fallback_then_raises_on_failure():
     adapter = _Adapter()
     cursor_connection = _CursorConnection(rows=[("Orders",), ("LINEITEM",)])
     execute_connection = _ExecuteConnection(rows=[("Part",), ("Supplier",)])
@@ -402,4 +405,5 @@ def test_get_existing_tables_uses_cursor_then_execute_fallback_then_empty_on_fai
     assert adapter._get_existing_tables(cursor_connection) == ["orders", "lineitem"]
     cursor_connection.cursor_obj.close.assert_called_once_with()
     assert adapter._get_existing_tables(execute_connection) == ["part", "supplier"]
-    assert adapter._get_existing_tables(failing_connection) == []
+    with pytest.raises(RuntimeError):
+        adapter._get_existing_tables(failing_connection)

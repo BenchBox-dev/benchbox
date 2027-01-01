@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PySpark and Spark Connect DataFrame queries no longer name a column after the tail of an unaliased `CAST`. LakeSail write statements now cast only integer row counts, and only when reading them fails."
+    }
+  ]
+}

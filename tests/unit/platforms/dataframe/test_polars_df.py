@@ -102,7 +102,7 @@ class TestPolarsExpressionMethods:
 
         expr = adapter.lit(3.14)
 
-        assert isinstance(expr, pl.Expr)
+        assert pl.select(expr).item() == 3.14
 
     def test_cast_date(self):
         adapter = PolarsDataFrameAdapter()

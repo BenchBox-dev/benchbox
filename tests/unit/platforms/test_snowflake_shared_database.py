@@ -204,6 +204,9 @@ class _ExistingTablesAdapter:
     def _get_existing_tables(self, connection: Any) -> list[str]:
         return self._existing
 
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return {}
+
     def log_operation_start(self, *args: Any, **kwargs: Any) -> None: ...
 
     def log_operation_complete(self, *args: Any, **kwargs: Any) -> None: ...
