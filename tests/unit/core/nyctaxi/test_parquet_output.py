@@ -1,6 +1,3 @@
-import shutil
-
-import pandas as pd
 import pyarrow.parquet as pq
 import pytest
 
@@ -15,37 +12,12 @@ from benchbox.utils.datagen_version import PARQUET_WRITER
 from benchbox.utils.format_converters.base import ConversionOptions
 from benchbox.utils.format_converters.parquet_converter import ParquetConverter
 from benchbox.utils.native_datagen import PARQUET_WRITER_METADATA_KEY
+from tests.utilities.local_tlc import local_tlc
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
-
-
-@pytest.fixture
-def local_tlc(tmp_path, monkeypatch):
-    source = tmp_path / "month.parquet"
-    stamps = pd.to_datetime(["2019-01-01 08:00:00", "2019-01-02 09:30:15", None])
-    pd.DataFrame(
-        {
-            "VendorID": [1, 2, None],
-            "passenger_count": [1.0, 2.0, None],
-            "fare_amount": [5.5, -7.25, None],
-            "trip_distance": [1.25, 3.0, None],
-            "store_and_fwd_flag": ["Y", "N", None],
-            "tpep_pickup_datetime": stamps,
-            "tpep_dropoff_datetime": stamps,
-            "lpep_pickup_datetime": stamps,
-            "lpep_dropoff_datetime": stamps,
-            "pickup_datetime": stamps,
-            "dropoff_datetime": stamps,
-            "hvfhs_license_num": ["HV0003", "HV0005", None],
-            "dispatching_base_num": ["B02510", "B02764", None],
-            "SR_Flag": [1.0, None, None],
-        }
-    ).to_parquet(source)
-    monkeypatch.setattr(module, "download_to_file", lambda _url, path, **_kw: shutil.copyfile(source, path))
-    monkeypatch.setattr(module, "PINNED_SOURCE_SHA256", {})
 
 
 def test_row_groups_span_months(tmp_path, local_tlc, monkeypatch):

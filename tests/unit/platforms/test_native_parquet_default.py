@@ -10,11 +10,13 @@ import pytest
 from benchbox.core.benchmark_loader import get_benchmark_instance
 from benchbox.core.benchmark_registry import get_all_benchmarks, get_public_benchmark_class
 from benchbox.core.dryrun import DryRunExecutor
+from benchbox.core.run_service import RunRefusedError
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.core.system import SystemProfiler
 from benchbox.utils.datagen_backend import DIRECT_PARQUET_BENCHMARKS
 from tests.utilities.lakesail_server import require_lakesail_server
+from tests.utilities.local_tlc import local_tlc
 from tests.utilities.optional_engines import pyspark_skip_reason, pyspark_usable
 from tests.utilities.session_isolation import own_environment
 
@@ -26,7 +28,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 SCALE = 0.01
 NATIVE_WRITER = b"benchbox-datagen-0"
-SLOW_OR_UNAVAILABLE = {"nyctaxi", "vector_search"}
+UNSUPPORTED_BY_DATAFUSION = {"vector_search"}
+SOURCE_PARQUET = {"tpcds_obt"}
 
 
 def _generate(root: Path, name: str = "tpch", platform: str = "datafusion", adapter=None, **options):
@@ -77,7 +80,8 @@ def test_the_default_and_text_datasets_do_not_share_a_folder(datasets):
         assert pq.read_metadata(path).metadata[b"benchbox.parquet_writer"] == NATIVE_WRITER
 
 
-@pytest.mark.parametrize("name", sorted((DIRECT_PARQUET_BENCHMARKS | {"tpcds_obt"}) - SLOW_OR_UNAVAILABLE))
+@pytest.mark.usefixtures("local_tlc")
+@pytest.mark.parametrize("name", sorted((DIRECT_PARQUET_BENCHMARKS | SOURCE_PARQUET) - UNSUPPORTED_BY_DATAFUSION))
 def test_datafusion_scans_native_parquet_by_default(tmp_path, name):
     adapter = _datafusion(tmp_path / "working")
 
@@ -88,7 +92,7 @@ def test_datafusion_scans_native_parquet_by_default(tmp_path, name):
     assert sorted(files) == sorted(_files(benchmark.tables))
     assert not [path for path in (tmp_path / "working").rglob("*") if path.is_file()]
     for path in files:
-        assert "__format_parquet" in str(path)
+        assert ("__format_parquet" in str(path)) is (name not in SOURCE_PARQUET)
         assert pq.read_metadata(path).row_group(0).num_rows <= 122_880
 
 
@@ -99,6 +103,20 @@ def test_a_benchmark_without_a_native_binding_uses_the_shared_converter(tmp_path
 
     writers = {pq.read_metadata(path).metadata[b"benchbox.parquet_writer"] for path in _files(adapter._queried_files)}
     assert writers and NATIVE_WRITER not in writers
+
+
+@pytest.mark.parametrize("name", sorted(UNSUPPORTED_BY_DATAFUSION))
+def test_datafusion_refuses_the_benchmarks_it_cannot_run(tmp_path, name):
+    with pytest.raises(RunRefusedError, match="datafusion"):
+        _generate(tmp_path / "data", name, adapter=_datafusion(tmp_path / "working"))
+
+
+@pytest.mark.parametrize("name", sorted(SOURCE_PARQUET))
+def test_parquet_sources_use_one_folder_on_every_engine(tmp_path, name):
+    default_engine = _generate(tmp_path / "data", name, platform="datafusion")
+    text_first_engine = _generate(tmp_path / "data", name, platform="duckdb")
+
+    assert default_engine.output_dir == text_first_engine.output_dir == tmp_path / "data"
 
 
 def test_text_left_by_an_earlier_run_is_converted_with_the_native_layout(datasets, tmp_path):
@@ -174,7 +192,7 @@ def test_dataframe_answers_match_between_text_and_native_parquet(request, monkey
     assert answers(datasets.text, "text") == native
 
 
-@pytest.mark.parametrize("name", ["tpch", "ssb", "clickbench", "h2odb", "flightdata"])
+@pytest.mark.parametrize("name", ["tpch", "tpcds", "ssb", "clickbench", "h2odb", "flightdata"])
 @pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask", "pyspark", "lakesail"])
 def test_dataframe_engines_convert_nothing_by_default(datasets, tmp_path, caplog, engine, name):
     from benchbox.core.dataframe.data_loader import DataFrameDataLoader
@@ -188,6 +206,33 @@ def test_dataframe_engines_convert_nothing_by_default(datasets, tmp_path, caplog
     assert {path.suffix for path in generated} == {".parquet"}
     assert sorted(_files(prepared)) == sorted(generated)
     assert "Conversion to" not in caplog.text
+
+
+@pytest.mark.parametrize("name", ["tpch", "tpcds"])
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask"])
+def test_dataframe_engines_scan_the_generated_files(datasets, monkeypatch, tmp_path, engine, name):
+    from benchbox.platforms import get_adapter
+
+    own_environment(monkeypatch, ["MALLOC_TRIM_THRESHOLD_", "PYTHONHASHSEED", "__DASK_PARENT_PID", "_RJEM_MALLOC_CONF"])
+    pytest.importorskip(engine)
+    benchmark = _generate(datasets.root / f"{name}_sf001", name, platform=f"{engine}-df")
+    options = {"working_dir": str(tmp_path / "working")} if engine == "datafusion" else {}
+    adapter = get_adapter(engine, mode="dataframe", **options)
+    scanned = {}
+    load_table = adapter.load_table
+
+    def spy(ctx, table_name, file_paths, *args, **kwargs):
+        scanned[table_name] = file_paths
+        return load_table(ctx, table_name, file_paths, *args, **kwargs)
+
+    monkeypatch.setattr(adapter, "load_table", spy)
+    try:
+        adapter.load_benchmark_into_context(benchmark, Path(benchmark.output_dir), scale_factor=SCALE)
+    finally:
+        if close := getattr(adapter, "close", None):
+            close()
+
+    assert sorted(_files(scanned)) == sorted(_files(benchmark.tables))
 
 
 def test_pandas_reads_explicit_text_as_text(datasets, tmp_path):

@@ -25,7 +25,7 @@ SQL_PARQUET = {
     "synapse-spark",
 }
 DATAFRAME_PARQUET = {"datafusion", "polars", "pandas", "dask", "pyspark", "lakesail"}
-WITHOUT_DEFAULT = {"tpcdi", "semi_structured", "metadata_primitives"}
+WITHOUT_DEFAULT = {"tpcdi", "joinorder", "tpcds_obt", "semi_structured", "metadata_primitives"}
 PLATFORMS = sorted(
     {entry.key for entry in PLATFORM_MANIFEST} | {"polars-df", "datafusion-df", "lakesail-df", "pandas-df", "dask-df"}
 )

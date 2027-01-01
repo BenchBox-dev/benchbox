@@ -20,8 +20,8 @@ from benchbox.utils.native_datagen import (
     TEXT_TABLE_FORMATS,
 )
 
-_WITHOUT_PARQUET_DEFAULT = frozenset({"tpcdi", "semi_structured", "metadata_primitives"})
-_PARQUET_SOURCE_BENCHMARKS = frozenset({"joinorder", "semi_structured"})
+_PARQUET_SOURCE_BENCHMARKS = frozenset({"joinorder", "tpcds_obt", "semi_structured"})
+_WITHOUT_PARQUET_DEFAULT = _PARQUET_SOURCE_BENCHMARKS | {"tpcdi", "metadata_primitives"}
 
 
 def refuse_unscannable_external_text(
