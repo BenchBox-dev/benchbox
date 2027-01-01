@@ -424,6 +424,7 @@ pytest_add_cli_args = ["-n", "0", "-p", "no:cacheprovider"]
 "benchbox.core.tpcdi.etl" = ["LICENSE-databricks-tpc-di.txt", "PROVENANCE.json", "DEPARTURES.yaml", "ingest/*.sql", "historical/*.sql", "incremental/*.sql", "incremental/ingest/*.sql"]
 "benchbox.core.tsbs_devops" = ["query_catalog.yaml"]
 "benchbox.data.coffeeshop" = ["*.csv"]
+"benchbox.platforms.pyspark" = ["*.properties"]
 
 [tool.ruff]
 line-length = 120

@@ -696,7 +696,9 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             return f'SET search_path TO "{self.schema}", public'
         return (
             "SELECT set_config('search_path', "
-            "concat_ws(', ', 'public', NULLIF(current_setting('search_path'), '')), false)"
+            "CASE WHEN split_part(current_setting('search_path'), ',', 1) = 'public' "
+            "THEN current_setting('search_path') "
+            "ELSE concat_ws(', ', 'public', NULLIF(current_setting('search_path'), '')) END, false)"
         )
 
     def _use_load_schema(self, connection: Any) -> None:

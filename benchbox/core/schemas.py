@@ -100,6 +100,7 @@ class RunConfig(BaseModel):
     analyze_plans: bool | None = None
     strict_plan_capture: bool = False
     plan_capture_scope: Optional[str] = None
+    plan_queries: Optional[str] = None
     normalize_plan_literals: bool = False
     gather_statistics: bool = False
     stats_reset: Optional[bool] = None
@@ -239,6 +240,7 @@ class BenchmarkConfig(BaseModel):
     analyze_plans: bool | None = None
     strict_plan_capture: bool = False
     plan_capture_scope: Literal["all", "power"] = "all"
+    plan_queries: Optional[str] = None
     stats_reset: Optional[bool] = None
     stats_per_table_timing: bool = False
     options: dict[str, Any] = Field(default_factory=dict)
