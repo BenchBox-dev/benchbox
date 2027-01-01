@@ -141,26 +141,23 @@ class TestPlatformCompressionSupport:
 """
             original_file.write_text(test_data)
 
-            for compression_type in self.compression_manager.get_available_compressors():
-                if compression_type == "none":
-                    continue
+            compression_types = [
+                name for name in self.compression_manager.get_available_compressors() if name != "none"
+            ]
+            assert compression_types
 
-                try:
-                    compressor = self.compression_manager.get_compressor(compression_type)
+            for compression_type in compression_types:
+                compressor = self.compression_manager.get_compressor(compression_type)
 
-                    compressed_file = temp_path / f"compressed_{compression_type}.csv{compressor.get_file_extension()}"
-                    compressor.compress_file(original_file, compressed_file)
+                compressed_file = temp_path / f"compressed_{compression_type}.csv{compressor.get_file_extension()}"
+                compressor.compress_file(original_file, compressed_file)
 
-                    decompressed_file = temp_path / f"decompressed_{compression_type}.csv"
-                    compressor.decompress_file(compressed_file, decompressed_file)
+                decompressed_file = temp_path / f"decompressed_{compression_type}.csv"
+                compressor.decompress_file(compressed_file, decompressed_file)
 
-                    original_content = original_file.read_text()
-                    decompressed_content = decompressed_file.read_text()
-
-                    assert original_content == decompressed_content, f"Data integrity failed for {compression_type}"
-
-                except Exception as e:
-                    pytest.skip(f"Compression type {compression_type} not available: {e}")
+                assert decompressed_file.read_bytes() == original_file.read_bytes(), (
+                    f"Data integrity failed for {compression_type}"
+                )
 
     def test_compression_info_utility(self):
 

@@ -230,11 +230,11 @@ def _uv_calls(tmp_path: Path) -> list[str]:
     return (tmp_path / "uv.log").read_text(encoding="utf-8").splitlines()
 
 
-STRATEGY_CALL = "run -- python -m pytest tests/unit/test_marker_strategy.py -q"
+STRATEGY_CALL = "run -- python -m pytest tests/unit/test_marker_strategy.py -q -n 0"
 
 
 def _collect_calls(calls: list[str]) -> list[str]:
-    return [call for call in calls if "pytest --collect-only" in call]
+    return [call for call in calls if "pytest --collect-only -q -n 0 " in call]
 
 
 def _lint_calls(calls: list[str]) -> list[str]:

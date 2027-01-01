@@ -1132,6 +1132,9 @@ class AzureSynapseAdapter(PlatformAdapter):
         database = self._query_creation_target(connection, "SELECT DB_NAME()")[:1]
         return (*database, self.schema) if database else super()._creation_target(connection)
 
+    def execute_on_table(self, connection: Any, cursor: Any, sql: str, table: str) -> None:
+        super().execute_on_table(connection, cursor, sql, f"[{self.schema}].[{table}]")
+
     def _get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()
         try:
