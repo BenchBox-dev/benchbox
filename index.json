@@ -48578,10 +48578,15 @@
       "title": "Close open-table-format loading gaps for Livy-based Spark adapters"
     },
     "load-failures-and-format-lists-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T01:06:06Z",
+        "generation": "81c46445b18844f2b74f04dc6796c3bf",
+        "renewals": 0,
+        "worker": "omp-parquet-inputs-delivery-20261230"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Stop when a table fails to load, and correct the platform format lists"
     },
     "load-path-live-fixes-umbrella-20261106": {
