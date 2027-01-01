@@ -40472,6 +40472,13 @@
       "status": "done",
       "title": "Protect a user's tables in direct create_schema and load_data calls"
     },
+    "direct-load-release-note-breaking-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Mark the change to loading by hand as breaking in the next release notes"
+    },
     "direct-loads-add-rows-to-user-tables-20261228": {
       "claim": null,
       "needs": [

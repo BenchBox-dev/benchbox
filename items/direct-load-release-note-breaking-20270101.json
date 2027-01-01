@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The project's rule for a breaking entry is checked and quoted in the pull request.",
+    "The rendered release notes list the affected platforms and what users must do.",
+    "The notes state what was not tested live.",
+    "Merged pull request with required CI and hosted review, before the next release is cut."
+  ],
+  "description": "changelog.d/fix-direct-load-keeps-user-rows.json (#5583) has \"breaking\": false. Its details say that GizmoSQL, Hardcharger, MotherDuck and DuckLake databases made by earlier versions have no marker, and that loading into them again is refused until they are rebuilt. It also changes code that calls load_data from a new adapter instance. Users who upgrade can find that a working script stops.\n\nExpected: before the next release, the fragment is marked as breaking or the affected part is split into its own breaking entry, with the action to take. The release notes also say that the cloud paths of #5583 and #5651 were tested with stand-in connections, not live.\n\nConstraint: change only release notes and related documentation, not behaviour.",
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T21:49:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f19a8980ae2b4daf966420f0d8311884",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}
