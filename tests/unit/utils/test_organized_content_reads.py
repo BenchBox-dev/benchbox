@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from benchbox.utils import organized_publication
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, SUPERSEDED_TABLES_FILENAME, file_sha256
 from benchbox.utils.organized_publication import (
     converting_table,
@@ -55,9 +56,11 @@ def _count_reads(monkeypatch: pytest.MonkeyPatch, root: Path, paths: list[Path])
     return reads
 
 
-def test_removing_a_superseded_native_table_reads_each_file_twice(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(("change_time_shows_edits", "expected_reads"), [(True, 2), (False, 3)])
+def test_removing_a_superseded_native_table_limits_content_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change_time_shows_edits: bool, expected_reads: int
 ) -> None:
+    monkeypatch.setattr(organized_publication, "_CHANGE_TIME_SHOWS_EDITS", change_time_shows_edits)
     folder = tmp_path / "organized" / "delta" / "orders" / "old"
     members = {"part-0.parquet": "rows", "_delta_log/0.json": "{}"}
     paths = _write(folder, members)
@@ -71,12 +74,14 @@ def test_removing_a_superseded_native_table_reads_each_file_twice(
     remove_superseded_tables(tmp_path)
 
     assert not folder.exists()
-    assert reads == dict.fromkeys(members, 2)
+    assert reads == dict.fromkeys(members, expected_reads)
 
 
-def test_removing_a_stale_converted_table_reads_each_file_twice(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(("change_time_shows_edits", "expected_reads"), [(True, 2), (False, 3)])
+def test_removing_a_stale_converted_table_limits_content_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change_time_shows_edits: bool, expected_reads: int
 ) -> None:
+    monkeypatch.setattr(organized_publication, "_CHANGE_TIME_SHOWS_EDITS", change_time_shows_edits)
     directory, paths = _converted_table(tmp_path, "delta", {"part-0.parquet": "rows", "_delta_log/0.json": "{}"})
     marker = "orders/.benchbox-delta.json"
     receipt = paths[-1]
@@ -91,12 +96,14 @@ def test_removing_a_stale_converted_table_reads_each_file_twice(
     remove_superseded_tables(tmp_path)
 
     assert not directory.exists()
-    assert reads == dict.fromkeys(["part-0.parquet", "_delta_log/0.json", ".benchbox-delta.json"], 2)
+    assert reads == dict.fromkeys(["part-0.parquet", "_delta_log/0.json", ".benchbox-delta.json"], expected_reads)
 
 
-def test_removing_stale_conversion_files_reads_each_of_them_twice(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(("change_time_shows_edits", "expected_reads"), [(True, 2), (False, 3)])
+def test_removing_stale_conversion_files_limits_content_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change_time_shows_edits: bool, expected_reads: int
 ) -> None:
+    monkeypatch.setattr(organized_publication, "_CHANGE_TIME_SHOWS_EDITS", change_time_shows_edits)
     directory, paths = _converted_table(tmp_path, "parquet", {"old.parquet": "rows"})
     reads = _count_reads(monkeypatch, directory, paths[:1])
 
@@ -104,7 +111,7 @@ def test_removing_stale_conversion_files_reads_each_of_them_twice(
         _write(work, {"new.parquet": "new rows"})
 
     assert not (directory / "old.parquet").exists()
-    assert reads == {"old.parquet": 2}
+    assert reads == {"old.parquet": expected_reads}
 
 
 def _delta_manifest(directory: Path, paths: list[Path]) -> dict[str, Any]:

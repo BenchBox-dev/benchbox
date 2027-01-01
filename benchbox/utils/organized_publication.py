@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 STAGING_PREFIX = ".organized-"
 _GENERATION_FORMATS = ("delta", "iceberg")
 _STAGING_OWNER = ".owner"
+_CHANGE_TIME_SHOWS_EDITS = os.name != "nt"
 _STAGING_MOVES = ".moves.json"
 _CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet", "ducklake")}
 _OPEN_TABLE_RECEIPTS = {_CONVERSION_RECORDS[fmt]: fmt for fmt in _GENERATION_FORMATS}
@@ -409,7 +410,8 @@ def _discard_saved(
     verified: tuple[int, int | str, int, int, int] | None = None,
 ) -> None:
     with _pin_parents(saved.parent, Path(saved.name), {Path(): quarantine_key}) as fd:
-        if saved.is_symlink() or (_identity(saved) != verified and not _matches_moved(saved, original)):
+        unchanged = _CHANGE_TIME_SHOWS_EDITS and _identity(saved) == verified
+        if saved.is_symlink() or not (unchanged or _matches_moved(saved, original)):
             raise _unowned_file_error(saved)
         leaf = saved if fd is None else Path(saved.name)
         _verify_moved_identity(leaf, fd, original)
@@ -1656,7 +1658,8 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
     moved = quarantine / folder.name
     try:
         _isolate_generation(folder, moved)
-        if not os.path.samestat(identity, moved.lstat()) or not _inventory_matches(moved, files, expected, _identity):
+        observe = _identity if _CHANGE_TIME_SHOWS_EDITS else _stamp
+        if not os.path.samestat(identity, moved.lstat()) or not _inventory_matches(moved, files, expected, observe):
             return False
         if not _remove_inventory(moved, files, quarantine / f"{folder.name}.retired"):
             return False
