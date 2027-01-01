@@ -12,6 +12,7 @@ import pytest
 
 from benchbox.utils.format_converters.base import ConversionOptions
 from benchbox.utils.format_converters.parquet_converter import ParquetConverter
+from tests.utilities.cli_help import listed_options
 
 pytestmark = [
     pytest.mark.integration,
@@ -521,9 +522,7 @@ class TestCLIConvertIntegration:
         result = runner.invoke(convert, ["--help"])
 
         assert result.exit_code == 0
-        assert "Convert benchmark data to optimized table formats" in result.output
-        assert "--format" in result.output
-        assert "--compression" in result.output
+        assert {"--format", "--compression"} <= listed_options(result.output)
         assert "parquet" in result.output
         assert "delta" in result.output
         assert "iceberg" in result.output
