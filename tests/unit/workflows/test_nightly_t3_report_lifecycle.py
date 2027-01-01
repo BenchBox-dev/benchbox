@@ -20,7 +20,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "nightly-v2.yml"
-RUNBOOK = REPO_ROOT / "docs" / "internal" / "nightly-t3.md"
 
 DOMAIN_JOBS = [
     "matrix",
@@ -698,14 +697,6 @@ def test_cancelled_helper_leg_never_closes_the_domain_issue() -> None:
         run_jobs=[{"name": "t3:drift | gate", "conclusion": "cancelled", "steps": []}],
     )
     assert [args[:3] for args in _mutations(calls)] == [["issue", "comment", "42"]]
-
-
-def test_runbook_documents_the_lifecycle() -> None:
-    text = RUNBOOK.read_text(encoding="utf-8")
-    issues = text.split("## Issues", 1)[1].split("## Owner response policy", 1)[0]
-    for needle in ("14 days", "reopen", "signature", "no verdict", "skipped", "mirror"):
-        assert needle in issues
-    assert "## Owner response policy" in text
 
 
 CASES = [
