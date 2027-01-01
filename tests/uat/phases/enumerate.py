@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
+from benchbox.core.results import corpus_rule
 from tests.uat.compatibility import CompatibilityRule, compatibility_rule_for
 from tests.uat.config import UATConfig
 from tests.uat.matrix import (
@@ -15,6 +16,7 @@ from tests.uat.matrix import (
     resolve_benchmarks,
     resolve_platforms,
 )
+from tests.uat.phases.validate import UNOFFICIAL_REFUSALS
 
 REGISTRY_PRUNE_STATUS = "pruned-registry"
 BENCHMARK_NOT_IN_REGISTRY_RULE_ID = "benchmark-not-in-registry"
@@ -76,6 +78,11 @@ def resolved_platforms(config: UATConfig) -> list[str]:
     )
 
 
+def _refused_as_unofficial(benchmark: str, scale: float) -> bool:
+    facts = corpus_rule.Facts(benchmark, scale, frozenset({corpus_rule.PHASE_POWER}), tpcdi_problems=())
+    return corpus_rule.public_refusal_for_facts(facts) in UNOFFICIAL_REFUSALS
+
+
 def with_derived_pair_floor(config: UATConfig) -> UATConfig:
     stage_minimum = config.report.cross_scale_coverage_min_pairs
     if stage_minimum is None:
@@ -84,8 +91,12 @@ def with_derived_pair_floor(config: UATConfig) -> UATConfig:
     scales_by_pair: dict[tuple[str, str], set[float]] = {}
     for cell in enumerate_cells_with_pruning(config).cells:
         scales_by_pair.setdefault((cell.platform, cell.benchmark), set()).add(cell.scale)
-    eligible = sum(1 for scales in scales_by_pair.values() if rungs <= scales)
-    floor = max(stage_minimum, eligible * 4 // 5)
+    reachable = sum(
+        1
+        for (_, benchmark), scales in scales_by_pair.items()
+        if rungs <= scales and not any(_refused_as_unofficial(benchmark, scale) for scale in rungs)
+    )
+    floor = max(stage_minimum, reachable)
     return replace(config, report=replace(config.report, cross_scale_coverage_min_pairs=floor))
 
 
