@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import os
 import re
 import subprocess
@@ -21,6 +22,7 @@ STAGES = ("uat-stage1", "uat-stage2", "uat-stage3")
 UPLOAD = "actions/upload-artifact@"
 
 
+@functools.cache
 def _load(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
