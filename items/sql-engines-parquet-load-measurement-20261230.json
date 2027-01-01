@@ -15,6 +15,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe, delivery request in the omp session that implements the Parquet input items, 2026-12-30",
       "text": "Implementation go-ahead: the hold 'implementation must not start yet' is lifted. Owner: \"This message is my go-ahead to start, so you may clear their 'implementation must not start yet' blocks.\" Registered batch mode is not authorized."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T20:44:20Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe, decision form in the omp session that implements the Parquet input items, 2027-01-01",
+      "text": "DuckDB, DuckLake, chDB, PySpark and Spark SQL keep text as the default for now; record the measurements. Reason: the gain is load time only and published load times stay comparable."
     }
   ],
   "description": "Problem: engines that load data into their own storage still get text by default. Parquet may load faster and keep types better, but that has not been measured at a useful scale.\n\nOutcome: a recorded default for each engine, based on load time and types.\n\nScope: DuckDB, DuckLake, Hardcharger, GizmoSQL, ClickHouse, Spark, PySpark, Velox, LakeSail, Doris, Trino, Presto, Starburst, and the cloud warehouses. ClickHouse Cloud staging always reads CSVWithNames and needs a fix before it can load Parquet. Keep text for the PostgreSQL family, CedarDB, StarRocks, SingleStore, QuestDB and SQLite, which turn Parquet back into text or rows, and for native loaders that only read text.\n\nConstraint: live cloud runs need the owner's approval for spend.",
@@ -68,6 +77,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7a823dade4a044eab5aeb61c8590427b",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T20:44:20Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d8ff27b346b043b8ae5041d26752e23a",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
