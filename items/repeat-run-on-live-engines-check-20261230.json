@@ -7,7 +7,7 @@
     "The added runner time per week is measured and recorded here before the job is enabled.",
     "The job records whether each second run reused, reloaded or rebuilt the database. A second run that drops or reloads it fails, unless that engine and benchmark are listed with a reason."
   ],
-  "context": "Starting point: the one-off workflow on branch test/primitives-baseline-once, run 52690617373 on develop f81f37b915 (14 engines, 65 of 66 runs passed). It is a temporary branch, not part of develop. Decide first whether this is a UAT option or its own workflow; prefer extending UAT. Expect ClickHouse Server to fail until its item is fixed.\n\n2026-12-30: exit codes alone are not enough. In run 52690617373 eight engines dropped and reloaded the Write Primitives database on the second run and were reported as ok (clickhouse-server-repeat-write-primitives-refused-20261230).",
+  "context": "Starting point: the one-off workflow on branch test/primitives-baseline-once, run 52690617373 on develop f81f37b915 (14 engines, 65 of 66 runs passed). It is a temporary branch, not part of develop. Decide first whether this is a UAT option or its own workflow; prefer extending UAT. Expect ClickHouse Server to fail until its item is fixed.\n\n2026-12-30: exit codes alone are not enough. In run 52690617373 eight engines dropped and reloaded the Write Primitives database on the second run and were reported as ok (clickhouse-server-repeat-write-primitives-refused-20261230).\n\n2027-01-01: three more one-off hosted runs of this check: 52859445955, 53039817780 (8f77f421d9) and 53052719312 (62345d6f26). Each gave 65 of 66, the same as develop f81f37b915, and compared which second runs reused their database as well as the exit codes. That comparison is the one this item needs. They are still started by hand from temporary branches, so nothing in CI protects develop yet.",
   "description": "No scheduled job runs a benchmark a second time on the same live database. The release-gate UAT configs load each cell once and delete the database (cleanup.prune_databases). Faults that appear only on the second run therefore reach develop. Two were found by hand on 2026-12-29 and 2026-12-30: a second local Spark run was refused (#5595), and a second Write Primitives run on ClickHouse Server is still refused (clickhouse-server-repeat-write-primitives-refused-20261230). A one-off hosted check found the second.",
   "sessions": [
     {
@@ -25,6 +25,14 @@
       "op": "update",
       "op_id": "1cee6734306f51f04cc8bfeccb7aa278",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T17:54:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d90ff9577a7144f38b83697142f10538",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
 }
