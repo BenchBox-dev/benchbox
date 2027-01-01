@@ -53688,10 +53688,15 @@
       "title": "Report zero rows read when DuckDB removes a scan"
     },
     "pandas-dask-ops-correctness-and-perf-20261231": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T03:40:13Z",
+        "generation": "9be7bf9331004f5fa3238d66d55b196b",
+        "renewals": 0,
+        "worker": "review-pandas-dask-20261231"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Fix pandas/Dask materialization overhead, decimal ops bugs, and float-money follow-ups"
     },
     "pandas-df-write-primitives-sf1-segfault": {
