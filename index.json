@@ -44774,17 +44774,12 @@
       "title": "Reset the fast-tier ceiling by the agreed rule after reallocation, with auditable sources"
     },
     "fast-tier-collect-fast-files-only-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T16:33:20Z",
-        "generation": "762562f12eb3446886de2a34eab31f1a",
-        "renewals": 0,
-        "worker": "test-audit-session"
-      },
+      "claim": null,
       "needs": [
         "test-repair-hidden-failures-20261230"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Skip files without fast tests when collecting the fast tier"
     },
     "fast-tier-interim-ceiling-raise-20261204": {

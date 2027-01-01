@@ -39,6 +39,15 @@
       "op": "update",
       "op_id": "dc63fa963d7c4967bd5b54748a56b712",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T20:02:27Z",
+      "client": "omp-coding-agent",
+      "generation": "762562f12eb3446886de2a34eab31f1a",
+      "op": "release",
+      "op_id": "aace240b813f4134b006934494f13797",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
 }
