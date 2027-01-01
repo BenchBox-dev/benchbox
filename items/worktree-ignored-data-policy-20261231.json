@@ -6,6 +6,17 @@
     "Run targeted lifecycle integration and direct-entry regression tests. Record evidence on the parent without changing the release-fetch or override decisions. Do not test with another session’s data."
   ],
   "blocked_reason": "Owner decision of 26 Dec on the parent bars implementation until actual ignored-data loss or an explicit disposal policy. The review fixture is not that trigger.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T00:51:01Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2027-01-01 00:13 UTC, workspace recovery and storage delivery",
+      "text": "Drop the ovnfs trial, scratch volume, baseline and separate closeout study. Fold duplicate inventory, ignored-file, ownership and run-data tasks into their successors, preserving all unique checks. Retire the obsolete TypeScript task only on proof. (Recommended)"
+    }
+  ],
   "description": "Implementation gate for gap 1 of worktree-and-primary-clone-guard-residual-gaps-20261118, not a second general cleanup project. Branch retirement can discard ignored data that would block detached retirement. A disposable reproduction is not a confirmed user incident. Respect the existing owner decision: no code until a real loss or an owner policy. Review known generated caches separately from unclassified files; blindly copying the detached rule may hold routine generated packaging output. Use one policy across the existing entry points. No unattended cleanup, bypass, forced removal, new daemon or expansion of reaper eligibility.",
   "links": [
     "worktree-and-primary-clone-guard-residual-gaps-20261118",
@@ -28,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "88a9cfdc906a4f2bb81586f9d3809545",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:51:01Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "13989aafb412454e98fa7122202d1101",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
