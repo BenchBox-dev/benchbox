@@ -200,7 +200,7 @@ def test_postgresql_uses_manifest_delimiter(monkeypatch: Any, manifest_data_dir:
     copy_sql = next((s for s in conn.copies if "COPY" in s.upper()), None)
     assert copy_sql is not None, f"No COPY statement executed; copies: {conn.copies}"
     assert "DELIMITER '|'" in copy_sql, copy_sql
-    assert "FORMAT text" in copy_sql, copy_sql
+    assert "FORMAT csv" in copy_sql, copy_sql
 
 
 @pytest.mark.platform_smoke
