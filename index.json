@@ -42773,7 +42773,9 @@
     },
     "execution-adapter-result-contract-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "execution-ready-delivery-20261231"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Fix Athena, Snowpark Connect, and Fabric Warehouse execute_query result and signature contracts"
