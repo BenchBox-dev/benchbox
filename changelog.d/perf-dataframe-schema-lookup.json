@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "DataFrame queries that average several columns read the frame's schema once instead of once per average, which saves remote calls on Spark Connect and LakeSail."
+    }
+  ]
+}
