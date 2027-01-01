@@ -4,7 +4,7 @@
     "An edited file with a restored modification time is still kept (existing test passes).",
     "Bulk files hold the same rows as before for every codec, and before and after compression times are recorded here."
   ],
-  "context": "Also: verify_dataset_digests hashes open-table control files twice, in _conversion_files and again in recorded_size. Keep the Iceberg location check that only recorded_size makes.",
+  "context": "Also: verify_dataset_digests hashes open-table control files twice, in _conversion_files and again in recorded_size. Keep the Iceberg location check that only recorded_size makes.\n\n2027-01-01: #5728 (eb85ebfc62). Reads per file when removing: native 3 to 2, converted 3 to 2, its receipt 4 to 2; verification of control files 2 to 1. Review found that Windows records no change time, so a late edit could be missed there. The fix keeps the third read on Windows; it is written but not pushed. Still to record: gzip and bzip2 times before and after, measured together on a quiet machine.",
   "description": "## Problem\n- Removing a superseded or stale organized table hashes each file three times. Reading 10 GB three times to delete it is wasteful. Cached runs are not affected.\n- Bulk-load generation compresses gzip and bzip2 files line by line. On 150,000 rows, block copies took gzip from 1.41 s to 0.94 s and bzip2 from 2.19 s to 1.42 s.\n\n## Limits\n- Keep one hash after a file is moved. Without it, an edit that restores the modification time would be deleted.\n- Keep the hash used for crash recovery.\n- Do not cache digests by file times.",
   "links": [
     "benchbox/utils/organized_publication.py",
@@ -34,6 +34,14 @@
       "generation": "9702dc9b23e14cbab4f040c73825ff52",
       "op": "take",
       "op_id": "a036dde5cff246d280867c77b5f6908e",
+      "session_id": "41b333c95b784f939847b3fe43f903dd"
+    },
+    {
+      "actor": "datagen-repeated-reads-20270101",
+      "at": "2027-01-01T17:53:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "73b99c0c57ad47c8b23aeab02cd8595a",
       "session_id": "41b333c95b784f939847b3fe43f903dd"
     }
   ]
