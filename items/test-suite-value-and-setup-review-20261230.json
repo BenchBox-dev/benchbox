@@ -15,6 +15,7 @@
     "The proposal lists fixes in order, each with scope, files, dependencies, verification, expected saving or defect caught, risk, and any owner decision it needs; every upheld finding maps to a fix or a stated reason to leave it",
     "The owner has approved, changed or rejected the proposal, and approved fixes exist as linked items"
   ],
+  "closing_note": "Audit direction upheld, size reduced: of 349 rows, 49 cannot fail, 112 check wording only, 61 are weak and 127 are useful. A fresh sample estimates about 1,000 not-useful tests in six groups (820 to 1,250), against about 1,645 in the audit. Setup time was measured from CI for the fast tier and modelled from a local sample for the medium tier, because medium shards record no phases. An independent reviewer challenged the proposal and its corrections are included. The owner approved all fixes on 2026-12-30; they are filed as 11 linked items. Stress tests (116 of 117 never run in CI) stay manual; no decision was asked. This review changed no repository file.",
   "context": "State on 2026-12-30: audit finished; this review not started; no fix made except the README check, removed by #5589.\n\nAudit evidence is on the owner's Mac in ~/.tractable/finding-drafts/BenchBox/2026-12-29-test-audit/: report.md, candidates.csv (4,769 nominated rows, 349 confirmed) and the scanner and mutation scripts. The scripts expect /tmp/limit-test-audit with src/ as a checkout of 8f2fe0ffed; rebuild it if missing.\n\nReproduced independently: four mutations only (report ranks 1, 3, 5 and 6). All other findings rest on one reviewer. At develop 2c1466e55a, 3 of the 349 were gone and 15 were in files changed since the audit.\n\nSetup time, not covered by the audit. One fast-tier CI run (PR #5609, run 52756050057, artifact fast-junit-*, files phases.jsonl and collection.jsonl), in worker-seconds: collection 464 (about 116 in each of 4 workers), setup 425, teardown 110, test bodies 1,285. Two other runs had similar shares. Median setup plus teardown was 6.5 ms per test; the slowest 1% of tests held 32% of it. The confirmed vacuous tests used 6 of 1,820 seconds, so deleting them will not speed up the suite. The medium tier records no phase split; its CI log lists only the 25 slowest phases per shard.\n\nRelated open work: #5609 (coverage shard workers), #5591 (local test commands). The 0.6.1 release session put test clean-up PRs on hold until its last required PR merges; confirm with that session before merging any fix.\n\nReady to finish; all acceptance criteria are met. It could not be claimed because this worker identity already holds the live 0.6.1 release claim, which must not be released for this. Closing note to use: Audit direction upheld, size reduced: of 349 rows, 49 cannot fail, 112 check wording only, 61 are weak and 127 are useful. A fresh sample estimates about 1,000 not-useful tests in six groups (820 to 1,250), against about 1,645 in the audit. Setup time was measured from CI for the fast tier and modelled from a local sample for the medium tier, because medium shards record no phases. An independent reviewer challenged the proposal; its corrections are included. The owner approved all fixes, filed as 11 linked items. No repository file was changed. Stress tests (116 of 117 never run in CI) stay manual; no decision was asked.",
   "decisions": [
     {
@@ -81,6 +82,15 @@
       "generation": "a941bc3d8f194edebc23e59fd3fe16cd",
       "op": "take",
       "op_id": "b12a97e21ee04df4a15a2728f45fced2",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:19:22Z",
+      "client": "omp-coding-agent",
+      "generation": "a941bc3d8f194edebc23e59fd3fe16cd",
+      "op": "finish",
+      "op_id": "3ad9a669654d4e35bda09eb8b3f9bb4c",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
