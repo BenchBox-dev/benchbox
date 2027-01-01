@@ -7,7 +7,7 @@ from __future__ import annotations
 import codecs
 import logging
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -16,7 +16,13 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.mixins import SparkTableFormat
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
 from benchbox.platforms.base.data_loading import CsvDialect, DataSource, DataSourceResolver, resolve_csv_dialect
-from benchbox.platforms.base.dataset_upload import is_upload_location
+from benchbox.platforms.base.external_objects import (
+    KEEP,
+    REPLACE,
+    ExternalDefinition,
+    ExternalObjectGuardMixin,
+    UploadManifests,
+)
 from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.platforms.base.sql_execution import require_count_result
@@ -84,16 +90,109 @@ def _text_lines(value: Any) -> Iterator[str]:
             yield from _text_lines(item)
 
 
-def _parse_table_details(rows: Any) -> dict[str, dict[str, str]]:
-    details: dict[str, dict[str, str]] = {}
-    current: dict[str, str] | None = None
+_DETAIL_KEYS = ("Type", "Location", "Provider", "Storage Properties", "Partition Columns")
+_SCHEMA_COLUMN = re.compile(r" \|-- (.+?): (\S+) \(nullable")
+_READ_OPTION_DEFAULTS = {
+    "charset": "utf-8",
+    "comment": "",
+    "delimiter": ",",
+    "encoding": "utf-8",
+    "escape": "\\",
+    "header": "false",
+    "multiline": "false",
+    "modifiedafter": "",
+    "modifiedbefore": "",
+    "nullvalue": "",
+    "pathglobfilter": "",
+    "quote": '"',
+    "recursivefilelookup": "false",
+    "sep": ",",
+}
+_SPARK_TYPES = {
+    "int8": "byte",
+    "int16": "short",
+    "int32": "integer",
+    "int64": "long",
+    "uint8": "short",
+    "uint16": "integer",
+    "uint32": "long",
+    "uint64": "decimal(20,0)",
+    "float": "real",
+    "double": "double",
+    "bool": "boolean",
+    "string": "string",
+    "large_string": "string",
+    "binary": "binary",
+    "large_binary": "binary",
+}
+
+
+def _parse_table_details(rows: Any) -> dict[str, dict[str, Any]]:
+    details: dict[str, dict[str, Any]] = {}
+    current: dict[str, Any] | None = None
     for line in _text_lines(rows):
         key, _, value = line.partition(": ")
         if key == "Table":
             current = details.setdefault(value.strip().lower(), {})
-        elif current is not None and key in ("Type", "Location", "Provider"):
+        elif current is None:
+            continue
+        elif key in _DETAIL_KEYS:
             current.setdefault(key, value.strip())
+        elif column := _SCHEMA_COLUMN.match(line):
+            current.setdefault("Columns", []).append((column[1], column[2]))
     return details
+
+
+def _read_options(properties: str) -> str:
+    options = (
+        part.partition("=")[::2] for part in re.split(r", (?=[\w.]+=)", properties.removeprefix("[").removesuffix("]"))
+    )
+    return " ".join(
+        sorted(
+            f"{key.lower()}={value}"
+            for key, value in options
+            if key.lower() in _READ_OPTION_DEFAULTS and value.lower() != _READ_OPTION_DEFAULTS[key.lower()]
+        )
+    )
+
+
+def _spark_settings(details: Mapping[str, Any]) -> str:
+    options = _read_options(details.get("Storage Properties", ""))
+    declared = details.get("Partition Columns", "") if details.get("Provider", "").lower() == "parquet" else ""
+    return " ".join(filter(None, [options, declared and f"partitions={declared}"]))
+
+
+def _spark_columns(details: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
+    partitions = set(re.findall(r"`([^`]*)`", details.get("Partition Columns", "")))
+    return tuple(
+        (name, "real" if kind == "float" else kind)
+        for name, kind in details.get("Columns", [])
+        if name not in partitions
+    )
+
+
+def _spark_type(arrow_type: Any) -> str:
+    import pyarrow as pa
+
+    if pa.types.is_dictionary(arrow_type):
+        arrow_type = arrow_type.value_type
+    if pa.types.is_decimal(arrow_type):
+        return f"decimal({arrow_type.precision},{arrow_type.scale})"
+    if pa.types.is_date(arrow_type):
+        return "date"
+    if pa.types.is_timestamp(arrow_type):
+        return "timestamp"
+    return _SPARK_TYPES.get(str(arrow_type), "")
+
+
+def parquet_source_columns(sources: Iterable[Path]) -> tuple[tuple[str, str], ...]:
+    for source in sources:
+        for path in sorted(source.rglob("*.parquet")) if source.is_dir() else [source]:
+            if path.suffix == ".parquet" and not path.name.startswith((".", "_")) and path.is_file():
+                import pyarrow.parquet as pq
+
+                return tuple((field.name, _spark_type(field.type)) for field in pq.read_schema(path))
+    return ()
 
 
 def _location_key(location: str) -> tuple[str, str, str]:
@@ -101,15 +200,18 @@ def _location_key(location: str) -> tuple[str, str, str]:
     return parsed.scheme or "file", parsed.netloc, parsed.path.rstrip("/")
 
 
-def _is_earlier_upload(location: str, uri: str, table: str) -> bool:
+def _in_scheme_of(location: str, uri: str) -> str:
     _, bucket, path = _location_key(location)
-    _, upload_bucket, upload_path = _location_key(uri)
-    return bucket == upload_bucket and is_upload_location(path, upload_path.rsplit("/", 2)[0], table)
+    scheme, upload_bucket, _ = _location_key(uri)
+    return f"{scheme}://{bucket}{path}" if location and bucket == upload_bucket else location
 
 
-class SparkTableRegistrationMixin:
+class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
     schema_is_namespace_only = True
     stores_staging_ownership = False
+    external_refusal_error = ConfigurationError
+    _external_plan: tuple[dict[str, str], dict[str, str]] | None = None
+    _source_paths: Callable[[str], list[Path]] | None = None
 
     def _load_staged_tables(
         self, benchmark: Any, connection: Any, data_dir: Path, file_format: str, table_format: str
@@ -142,15 +244,23 @@ class SparkTableRegistrationMixin:
         self._csv_definitions = (
             self._prepare_csv_tables(benchmark, source_dir, tables, data_files) if table_format.lower() == "csv" else {}
         )
+        benchmark_name = getattr(benchmark, "name", None) or type(benchmark).__name__
+        self._external_plan = None
+        self._source_paths = lambda table: self._table_sources(source_dir, table, file_format, data_files)
+
+        def plan_before_upload(uris: dict[str, str], _: dict[str, str]) -> None:
+            self._external_plan = (dict(uris), self._plan_spark_tables(connection, uris, table_format, benchmark_name))
+
         table_uris = self._require_staging().stage_dataset(
             tables,
             source_dir,
-            benchmark=getattr(benchmark, "name", None) or type(benchmark).__name__,
+            benchmark=benchmark_name,
             scale=getattr(benchmark, "scale_factor", getattr(benchmark, "scale", None)),
             file_format=file_format,
             platform_name=self.platform_name,
             data_files=data_files,
             force=self.force_upload,
+            before_upload=plan_before_upload,
         )
         return table_uris, self.register_spark_tables(connection, table_uris, table_format)
 
@@ -291,57 +401,93 @@ class SparkTableRegistrationMixin:
         return staging
 
     def register_spark_tables(self, connection: Any, table_uris: dict[str, str], file_format: str) -> dict[str, Any]:
+        actions = self._planned_actions(connection, table_uris, file_format)
+        database = self._registration_database()
+        timings: dict[str, Any] = {}
+        for table, uri in table_uris.items():
+            start_time = mono_time()
+            name = f"{database}.{table}" if database else table
+            if actions[table] != KEEP:
+                location = self._escape_external_location(uri)
+                create = self._create_table_statement(name, table, location, file_format)
+                if actions[table] == REPLACE:
+                    self._run_spark_ddl(f"DROP TABLE {name}")
+                self._run_spark_ddl(create)
+                logger.info(f"Registered table {name}")
+            timings[table] = {"total_ms": elapsed_seconds(start_time) * 1000}
+        return timings
+
+    def _planned_actions(self, connection: Any, table_uris: dict[str, str], file_format: str) -> dict[str, str]:
+        planned, self._external_plan = self._external_plan, None
+        if planned is not None and planned[0] == table_uris:
+            return planned[1]
+        return self._plan_spark_tables(connection, table_uris, file_format)
+
+    def _upload_manifests(self) -> UploadManifests:
+        staging = getattr(self, "_staging", None)
+        return UploadManifests(self._require_staging, str(staging.config.uri) if staging else "")
+
+    def _requested_benchmark(self, manifests: UploadManifests, table_uris: dict[str, str]) -> str:
+        for table, uri in table_uris.items():
+            manifest = manifests.read(table, uri)
+            if manifest is not None:
+                return str(manifest.get("benchmark"))
+        return ""
+
+    def _plan_spark_tables(
+        self, connection: Any, table_uris: dict[str, str], file_format: str, benchmark: str | None = None
+    ) -> dict[str, str]:
         database = self._registration_database()
         if database:
             self._validate_external_identifier(database, "database name")
-        names = {}
         for table in table_uris:
             self._validate_external_identifier(table, "table name")
-            names[table] = f"{database}.{table}" if database else table
 
         existing = self._lookup_spark_tables(connection, database, list(table_uris))
+        current = {table: existing[table.lower()] for table in table_uris if table.lower() in existing}
         refused = [
-            names[table]
-            for table in table_uris
-            if table.lower() in existing and existing[table.lower()].get("Type") != "EXTERNAL"
+            f"{database}.{table}" if database else table
+            for table, details in current.items()
+            if details.get("Type") != "EXTERNAL"
         ]
         if refused:
             raise ConfigurationError(
                 f"Refusing to replace table(s) that are not external: {', '.join(refused)}. "
                 "Dropping them could delete their data; drop or rename them, or use another database."
             )
-        foreign = [
-            names[table]
+        found = {
+            table: ExternalDefinition(
+                _in_scheme_of(details.get("Location", ""), table_uris[table]),
+                details.get("Provider", ""),
+                _spark_columns(details),
+                _spark_settings(details),
+            )
+            for table, details in current.items()
+        }
+        requested = {
+            table: ExternalDefinition(
+                uri,
+                file_format,
+                self._registered_columns(table, file_format, found.get(table)),
+                comparable=file_format.lower() != "csv",
+            )
             for table, uri in table_uris.items()
-            if table.lower() in existing
-            and not _is_earlier_upload(existing[table.lower()].get("Location", ""), uri, table)
-        ]
-        if foreign:
-            raise ConfigurationError(
-                f"Refusing to replace external table(s) BenchBox did not create: {', '.join(foreign)}. "
-                "They do not point at a BenchBox upload in the staging location. Drop or rename them, or use another "
-                "database."
-            )
+        }
+        manifests = self._upload_manifests()
+        if any(not found[table].matches(requested[table]) for table in found):
+            benchmark = benchmark or self._requested_benchmark(manifests, table_uris)
+        return self.plan_external_tables(requested, found, benchmark=benchmark or "", manifests=manifests)
 
-        timings: dict[str, Any] = {}
-        for table, uri in table_uris.items():
-            start_time = mono_time()
-            current = existing.get(table.lower())
-            unchanged = (
-                current is not None
-                and _location_key(current.get("Location", "")) == _location_key(uri)
-                and current.get("Provider", "").lower() == file_format.lower()
-                and file_format.lower() != "csv"
-            )
-            if not unchanged:
-                location = self._escape_external_location(uri)
-                create = self._create_table_statement(names[table], table, location, file_format)
-                if current is not None:
-                    self._run_spark_ddl(f"DROP TABLE {names[table]}")
-                self._run_spark_ddl(create)
-                logger.info(f"Registered table {names[table]}")
-            timings[table] = {"total_ms": elapsed_seconds(start_time) * 1000}
-        return timings
+    def _registered_columns(
+        self, table: str, file_format: str, existing: ExternalDefinition | None
+    ) -> tuple[tuple[str, str], ...]:
+        if file_format.lower() == "csv":
+            return tuple(getattr(self, "_csv_definitions", {}).get(table, ([], ""))[0])
+        if existing is None:
+            return ()
+        if file_format.lower() != "parquet" or self._source_paths is None:
+            return ()
+        return parquet_source_columns(self._source_paths(table))
 
     def _registration_database(self) -> str:
         return getattr(self, "database", "") or ""
@@ -349,17 +495,20 @@ class SparkTableRegistrationMixin:
     def _lookup_spark_tables(self, connection: Any, database: str, tables: list[str]) -> dict[str, dict[str, str]]:
         scope = f" IN {database}" if database else ""
         statement = f"SHOW TABLE EXTENDED{scope} LIKE '{'|'.join(tables)}'"
-        try:
-            return _parse_table_details(self._query_table_details(connection, statement))
-        except Exception as e:
-            logger.warning(f"Could not inspect existing tables, creating all of them: {e}")
-            return {}
+        with self.catalog_lookup(tables):
+            rows = self._query_table_details(connection, statement)
+            if rows is None:
+                raise ValueError("the lookup returned no result")
+            details = _parse_table_details(rows)
+            if rows and not details:
+                raise ValueError(f"no table entry can be read from the lookup result: {str(rows)[:200]}")
+            return details
 
     def _query_table_details(self, connection: Any, statement: str) -> Any:
         result = self.execute_query(connection, statement, query_id="spark-table-lookup")
         if result.get("status") != "SUCCESS":
             raise RuntimeError(result.get("error") or result.get("status"))
-        return result.get("results") or []
+        return result.get("results")
 
     def _count_registered_tables(self, connection: Any, tables: list[str]) -> dict[str, int]:
         table_stats: dict[str, int] = {}

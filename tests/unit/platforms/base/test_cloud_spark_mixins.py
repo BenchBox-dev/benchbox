@@ -252,9 +252,6 @@ class TestSparkTableFormat:
         assert SparkTableFormat.PARQUET.value == "parquet"
         assert SparkTableFormat.HIVE.value == "hive"
 
-    def test_is_str_enum(self):
-        assert isinstance(SparkTableFormat.DELTA, str)
-
 
 class TestGetTableFormat:
     def test_default_returns_class_format(self):

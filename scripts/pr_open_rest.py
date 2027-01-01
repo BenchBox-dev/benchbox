@@ -78,6 +78,15 @@ class Commit:
 
 
 @dataclass(frozen=True)
+class PublishMode:
+    draft: bool = False
+    create_only: bool = False
+
+
+DEFAULT_MODE = PublishMode()
+
+
+@dataclass(frozen=True)
 class PublishedPr:
     status: str
     number: int
@@ -146,6 +155,15 @@ def find_open_pr(
         if str(owner).lower() == head_owner.lower() and head.get("ref") == branch:
             return pull
     return None
+
+
+def refuse_open_pr(run: Runner, repo: str, head_owner: str, branch: str) -> None:
+    pull = find_open_pr(run, repo, head_owner, branch, None)
+    if pull is not None:
+        raise PrOpenError(
+            f"CREATE_ONLY=1 and pull request #{_pr_from(pull, 'open').number} is already open for {branch}; "
+            "its title and body were not changed"
+        )
 
 
 def verify_parent(run: Runner, repo: str, branch: str, parent: str, base_branch: str = BASE_BRANCH) -> None:
@@ -223,7 +241,7 @@ def publish(
     title: str | None,
     body_file: Path | None,
     run: Runner = live_run,
-    draft: bool = False,
+    mode: PublishMode = DEFAULT_MODE,
     parent: str | None = None,
     record: str = "",
     unavailable: str = "",
@@ -232,7 +250,9 @@ def publish(
     base = parent or base_branch
     if parent:
         verify_parent(run, repo, branch, parent, base_branch)
-    existing = find_open_pr(run, repo, head_owner, branch, base)
+    if mode.create_only:
+        refuse_open_pr(run, repo, head_owner, branch)
+    existing = None if mode.create_only else find_open_pr(run, repo, head_owner, branch, base)
     if existing is not None:
         pr = _pr_from(existing, "reused")
         _reject_prohibited_attribution(title)
@@ -272,7 +292,7 @@ def publish(
         cmd += ["-F", f"body=@{body_file}"]
     else:
         cmd += ["-f", f"body={text}"]
-    if draft:
+    if mode.draft:
         cmd += ["-F", "draft=true"]
     return _pr_from(_json(_check(run, cmd, "PR create"), "PR create"), "created")
 
@@ -288,6 +308,8 @@ def main(argv: Sequence[str] | None = None, run: Runner = live_run) -> int:
     parser.add_argument("--record-file", default="")
     parser.add_argument("--local-review-unavailable", default="")
     parser.add_argument("--draft", action="store_true")
+    parser.add_argument("--create-only", action="store_true", help="refuse when the branch has an open PR")
+    parser.add_argument("--check-create-only", action="store_true", help="only run that refusal")
     parser.add_argument("--parent", default="")
     parser.add_argument("--verify-parent", action="store_true")
     parser.add_argument("--base", default="", help="base branch: develop (default) or a release/X.Y.x line")
@@ -314,6 +336,9 @@ def main(argv: Sequence[str] | None = None, run: Runner = live_run) -> int:
         if args.verify_parent:
             verify_parent(run, args.repo, args.branch, args.parent, base_branch)
             return 0
+        if args.check_create_only:
+            refuse_open_pr(run, args.repo, args.head_owner, args.branch)
+            return 0
         pr = publish(
             args.repo,
             args.head_owner,
@@ -322,7 +347,7 @@ def main(argv: Sequence[str] | None = None, run: Runner = live_run) -> int:
             args.title or None,
             body_file,
             run,
-            args.draft or bool(args.parent) or bool(args.local_review_unavailable),
+            PublishMode(args.draft or bool(args.parent) or bool(args.local_review_unavailable), args.create_only),
             args.parent or None,
             record,
             args.local_review_unavailable,

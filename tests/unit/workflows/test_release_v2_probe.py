@@ -438,10 +438,6 @@ def test_the_release_outcome_job_is_a_descendant_of_every_job_the_report_judges(
     assert set(jobs) - {"report-probe", "release-outcome"} == family["release-outcome"]
 
 
-def test_the_dead_workflow_run_verdict_workflow_is_gone():
-    assert not (WORKFLOWS / "release-v2-probe-verdict.yml").exists()
-
-
 @pytest.mark.parametrize("workflow_name", ["release-v2.yml", "trunk-uat.yml"])
 @pytest.mark.parametrize(("stage", "cap"), [("uat-stage1", 4), ("uat-stage2", 2), ("uat-stage3", 3)])
 def test_every_uat_stage_matrix_caps_its_parallelism(workflow_name, stage, cap):

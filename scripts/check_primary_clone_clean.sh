@@ -111,11 +111,13 @@ report_stale_agent_skills() {
   config="$top_abs/skill-sync.conf"
   [ -f "$receipt" ] && [ -f "$config" ] || return 0
   [ "$(pinned_revs "$receipt")" = "$(pinned_revs "$config")" ] && return 0
+  quoted_primary=$(printf '%s\n' "$primary_abs" | sed "s/'/'\\\\''/g")
   cat >&2 <<EOM
 WARNING: the primary clone's .agents/skills copy is not at the catalog revisions
 this branch pins in skill-sync.conf. Codex sessions
 started in the primary clone read that copy, so they see outdated skills.
-Agents may not refresh it. Owner: run 'make skill-sync' in $primary_abs.
+Agents may not refresh it. Owner, run:
+  make -C '$quoted_primary' skill-sync
 EOM
 }
 
