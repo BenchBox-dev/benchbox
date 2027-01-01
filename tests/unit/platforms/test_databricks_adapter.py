@@ -279,9 +279,8 @@ class TestDatabricksAdapter:
             access_token="test_token",
         )
 
-        exists = adapter.check_server_database_exists()
-
-        assert exists is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists()
 
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_drop_database(self, mock_databricks_sql):
@@ -414,6 +413,15 @@ class TestDatabricksAdapter:
         executed = [c.args[0] for c in mock_cursor.execute.call_args_list]
         assert "USE CATALOG test_catalog" not in executed
         assert "USE SCHEMA test_schema" not in executed
+
+        mock_cursor.execute.reset_mock()
+        with adapter.non_destructive_connection_context():
+            adapter.create_connection()
+
+        executed = [c.args[0] for c in mock_cursor.execute.call_args_list]
+        assert "USE CATALOG test_catalog" in executed
+        assert "USE SCHEMA test_schema" in executed
+        assert not any(sql.startswith("CREATE") for sql in executed)
 
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_create_connection_failure(self, mock_databricks_sql):

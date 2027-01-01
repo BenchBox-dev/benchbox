@@ -24,8 +24,8 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
+from benchbox.core.validation.expected_tables import created_table_names
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
-from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
 from benchbox.platforms.base.external_objects import (
     EXTERNAL_TABLE,
     KEEP,
@@ -37,6 +37,7 @@ from benchbox.platforms.base.external_objects import (
 )
 from benchbox.platforms.base.mysql_wire import split_sql_statements
 from benchbox.platforms.base.remote_work import StartedRemoteWork
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -630,41 +631,24 @@ class BigQueryAdapter(PlatformAdapter):
         try:
             client = self._create_admin_client(**connection_config)
             dataset_ref = client.dataset(self.dataset_id, project=self.project_id)
-
-            try:
-                tables = [t for t in client.list_tables(dataset_ref) if t.table_id.lower() not in BOOKKEEPING_TABLES]
-            except Exception as e:
-                self.log_very_verbose(f"Could not list tables for empty table check: {e}")
-                return result
-
-            if not tables:
-                return result
-
-            empty_count = 0
-            empty_tables = []
-
-            for table_info in tables:
-                try:
-                    table = client.get_table(table_info.reference)
-                    if table.num_rows == 0:
-                        empty_count += 1
-                        empty_tables.append(table.table_id)
-                except Exception as e:
-                    self.log_very_verbose(f"Failed to check table {table_info.table_id}: {e}")
-
-            if empty_count > len(tables) / 2:
-                self.log_verbose(
-                    f"Found {empty_count}/{len(tables)} empty tables - database appears to have failed data load"
-                )
-                result.issues.append(
-                    f"Empty tables detected: {empty_count}/{len(tables)} tables have no rows "
-                    f"(indicates failed previous load)"
-                )
-                result.is_valid = False
-                result.can_reuse = False
-
+            names = created_table_names(self._current_benchmark())
+            tables = [t for t in client.list_tables(dataset_ref) if t.table_id.lower() in names]
+            empty_tables = [info.table_id for info in tables if client.get_table(info.reference).num_rows == 0]
         except Exception as e:
-            self.log_very_verbose(f"Empty table check failed: {e}")
+            result.check_error = f"Could not check for empty tables: {str(e) or type(e).__name__}"
+            result.is_valid = result.can_reuse = False
+            return result
+
+        if len(empty_tables) > len(tables) / 2:
+            self.log_verbose(
+                f"Found {len(empty_tables)}/{len(tables)} empty tables - database appears to have failed data load"
+            )
+            result.issues.append(
+                f"Empty tables detected: {len(empty_tables)}/{len(tables)} tables have no rows "
+                f"(indicates failed previous load)"
+            )
+            result.is_valid = False
+            result.can_reuse = False
 
         return result
 
@@ -760,16 +744,12 @@ class BigQueryAdapter(PlatformAdapter):
         return [(field.name, field.field_type) for field in target.schema] if target is not None else []
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        try:
-            resolved_name, _ = self._resolve_target_table(connection, table)
+        resolved_name, _ = self._resolve_target_table(connection, table)
 
-            query = f"SELECT COUNT(*) FROM `{self.project_id}.{self.dataset_id}.{resolved_name}`"
-            query_job = connection.query(query)
-            result = list(query_job.result())
-            return result[0][0] if result else 0
-        except Exception as e:
-            self.log_very_verbose(f"Could not get row count for {table}: {e}")
-            return 0
+        query = f"SELECT COUNT(*) FROM `{self.project_id}.{self.dataset_id}.{resolved_name}`"
+        query_job = connection.query(query)
+        result = list(query_job.result())
+        return require_count_result(result, table)[0][0]
 
     def _create_database_container(self, connection: Any) -> None:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)

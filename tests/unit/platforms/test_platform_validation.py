@@ -231,10 +231,7 @@ class TestSchemaValidator:
         validator = SchemaValidator(mock_adapter, {})
         result = validator.validate(Mock())
 
-        assert result.is_valid is True
-        assert len(result.errors) == 0
-        assert len(result.warnings) == 1
-        assert "benchmark_instance not set" in result.warnings[0]
+        assert "no benchmark is set" in result.check_error
 
     def test_validate_all_tables_present(self):
 
@@ -949,8 +946,7 @@ class TestValidationCoverageGaps:
 
         result = validator.validate(Mock(), {"table1"})
 
-        assert result is not None
-        assert len(result.warnings) > 0
+        assert "table1: Query failed" in result.check_error
 
     def test_database_validator_initialization(self):
 

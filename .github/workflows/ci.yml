@@ -1476,6 +1476,9 @@ jobs:
             -p scripts.pytest_shard_evidence \
             --assigned-nodeids "t2-artifacts/shard-${SHARD_INDEX}-nodeids.txt" \
             --shard-evidence "t2-artifacts/shard-${SHARD_INDEX}-execution.json" \
+            -p scripts.fast_tier_calibration \
+            --collection-timing "t2-artifacts/shard-${SHARD_INDEX}-collection.jsonl" \
+            --phases "t2-artifacts/shard-${SHARD_INDEX}-phases.jsonl" \
             --junitxml "t2-artifacts/shard-${SHARD_INDEX}-junit.xml" \
             --checked-sha "${{ github.sha }}" "${node_ids[@]}"
 
@@ -2483,6 +2486,20 @@ jobs:
           test -n "$result"
           cd "$GITHUB_WORKSPACE"
           uv run -- python -m scripts.check_result_row_counts_validated "$result"
+
+      - name: Write sorted Delta Lake and Iceberg tables with only the published extras
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel=$(find "$PWD/dist" -maxdepth 1 -name '*.whl' -print -quit)
+          tmpdir=$(mktemp -d)
+          cd "$tmpdir"
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python "$wheel[duckdb,table-formats]"
+          for format in delta iceberg; do
+            .venv/bin/benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate \
+              --table-format "$format" --presort "$format-sorted" --output "data/$format" --non-interactive
+          done
 
   dependency-audit:
     name: dependency-audit

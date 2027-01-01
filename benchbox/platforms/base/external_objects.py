@@ -300,6 +300,9 @@ class ExternalObjectGuardMixin:
             )
         return {folded: next(iter(matches))[1] for folded, matches in found.items()}
 
+    def unlisted_views(self, connection: Any) -> set[str]:
+        return set()
+
     def refuse_to_replace_real_tables(self, connection: Any, table_names: Iterable[str]) -> None:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)

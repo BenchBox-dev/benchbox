@@ -1240,6 +1240,9 @@ class AzureSynapseAdapter(PlatformAdapter):
         database = self._query_creation_target(connection, "SELECT DB_NAME()")[:1]
         return (*database, self.schema) if database else super()._creation_target(connection)
 
+    def execute_on_table(self, connection: Any, cursor: Any, sql: str, table: str) -> None:
+        super().execute_on_table(connection, cursor, sql, f"[{self.schema}].[{table}]")
+
     def _get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()
         try:
@@ -1252,6 +1255,21 @@ class AzureSynapseAdapter(PlatformAdapter):
             """
             )
             return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
+    def unlisted_views(self, connection: Any) -> set[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                f"""
+                SELECT TABLE_NAME
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_SCHEMA = '{self.schema}'
+                AND TABLE_TYPE = 'VIEW'
+            """
+            )
+            return {row[0].lower() for row in cursor.fetchall()}
         finally:
             cursor.close()
 

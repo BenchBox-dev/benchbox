@@ -43,7 +43,7 @@ class TestLiveFireboltCoreQueryExecution:
                 query_id="Q0",
                 benchmark_type="tpch",
             )
-            assert result is not None
+            assert result["status"] == "SUCCESS", result
         finally:
             live_firebolt_core_adapter.close_connection(connection)
 
