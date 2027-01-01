@@ -32,6 +32,14 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Authorize necessary Claude and Codex probes, reviews, handoffs and genuine revisions within existing subscriptions and ordinary CI only; no purchased credits, additional metered services or benchmark spend."
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "id": 4,
+      "kind": "question",
+      "recorded_at": "2027-01-01T15:49:52Z",
+      "session": "70d1151f3d4b482486eb60ed8d65ab87",
+      "text": "Can the owner confirm Claude extra usage and Codex automatic credit reload are disabled before automatic activation? Native probes show ChatGPT ordinary usage allowed without credits and no Claude extra row, not persistent account settings."
     }
   ],
   "description": "After acceptance only, enable auto and explicit Claude/Codex via the shared wrapper. Extend docs/agent/cloud-builder.md and coverage map, no manual prompts or browser relay for normal use. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -74,6 +82,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ae50b4145ae8137dc2a56a35e86df00a",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T15:49:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "27a4238d8d22a407f31bd32104665e45",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
