@@ -62940,9 +62940,9 @@
     },
     "say-when-a-database-is-rebuilt-20261229": {
       "claim": {
-        "expires_at": "2027-01-02T22:03:10Z",
-        "generation": "b430af77a5d3485486bd811695a7e1f0",
-        "renewals": 0,
+        "expires_at": "2027-01-02T23:45:34Z",
+        "generation": "6280f7205f0d4c3b81ca92e126cd29c1",
+        "renewals": 1,
         "worker": "load-safety-20261229"
       },
       "needs": [],
