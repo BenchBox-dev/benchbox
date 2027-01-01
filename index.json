@@ -63575,15 +63575,10 @@
       "title": "Many agent sessions share one GitHub user's quota and one host, and nothing owns the resulting transient failures as one problem"
     },
     "shared-parquet-converter-fixes-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T05:21:48Z",
-        "generation": "32e937bb9de7440899eb445f122aa076",
-        "renewals": 0,
-        "worker": "omp-parquet-inputs-delivery-20261230"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Make the shared Parquet converter match native Parquet"
     },
     "shared-primitives-loader-validation-parity": {
