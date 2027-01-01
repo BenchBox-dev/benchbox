@@ -127,10 +127,19 @@ jobs:
       tag: ${{ needs.admit.outputs.tag }}
       head-sha: ${{ needs.plan.outputs.source_sha }}
 
+  images:
+    name: UAT images
+    needs: [plan, admit]
+    if: ${{ !cancelled() && needs.admit.result == 'success' }}
+    uses: ./.github/workflows/uat-images.yml
+    with:
+      tag: ${{ needs.admit.outputs.tag }}
+      head-sha: ${{ needs.plan.outputs.source_sha }}
+
   uat-stage1:
     name: UAT stage 1 ${{ matrix.shard }}
-    needs: [plan, admit, bts-cache]
-    if: ${{ !cancelled() && needs.admit.result == 'success' }}
+    needs: [plan, admit, bts-cache, images]
+    if: ${{ !cancelled() && needs.admit.result == 'success' && needs.images.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -239,8 +248,8 @@ jobs:
 
   uat-stage2:
     name: UAT stage 2 ${{ matrix.shard }}
-    needs: [plan, admit, bts-cache]
-    if: ${{ !cancelled() && needs.admit.result == 'success' }}
+    needs: [plan, admit, bts-cache, images]
+    if: ${{ !cancelled() && needs.admit.result == 'success' && needs.images.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -335,8 +344,8 @@ jobs:
 
   uat-stage3:
     name: UAT stage 3 ${{ matrix.shard }}
-    needs: [plan, admit, bts-cache]
-    if: ${{ !cancelled() && needs.admit.result == 'success' }}
+    needs: [plan, admit, bts-cache, images]
+    if: ${{ !cancelled() && needs.admit.result == 'success' && needs.images.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -588,7 +597,7 @@ jobs:
 
   report:
     name: "Report scheduled trunk UAT result | incidents action=${{ needs.plan.outputs.action }} source=${{ needs.plan.outputs.source_sha }}"
-    needs: [plan, admit, bts-cache, uat-stage1, uat-stage2, uat-stage3, gate, record]
+    needs: [plan, admit, bts-cache, images, uat-stage1, uat-stage2, uat-stage3, gate, record]
     if: ${{ always() && !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

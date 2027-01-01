@@ -1,0 +1,32 @@
+name: Build UAT images
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      head-sha:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.head-sha }}
+
+      - name: Prepare the admitted distribution
+        uses: ./.github/actions/release-uat-env
+        with:
+          tag: ${{ inputs.tag }}
+          head-sha: ${{ inputs.head-sha }}
+
+      - name: Build every image the release gate builds
+        run: .venv/bin/python -m tests.uat.early_checks images
