@@ -2,7 +2,8 @@
   "acceptance": [
     "Verify default, explicit provider, wait, resume, quota reserve, stale usage, refusal, model/effort and rollback to Claude with command examples. Compare comparable tasks for both providers; no silent provider substitution.",
     "Record per provider and exact SHA lane status (passed, failed, skipped, not selected, not run), exact sanitized failure IDs, root/proxy/history/DuckDB/zstd/lock/signal/offline differences, timing per stage and actual costs or unknown. No blanket exclusions.",
-    "Document safe environment setup, gateway restart, troubleshooting, live limitations and rollback; hosted CI stays authoritative. Verify actual wrapper and both paths; normal merged PR and final pilot reconciliation."
+    "Document safe environment setup, gateway restart, troubleshooting, live limitations and rollback; hosted CI stays authoritative. Verify actual wrapper and both paths; normal merged PR and final pilot reconciliation.",
+    "Only after parity: switch to automatic by default, verify both explicit overrides and rollback, document stage deadlines, live evidence, failure fields and safe retry instructions. Do not treat a role label as served-model evidence."
   ],
   "decisions": [
     {
@@ -66,6 +67,14 @@
       "op": "decide",
       "op_id": "240ad9c2f33b6c12277bf54b8207b2f6",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T00:23:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ae50b4145ae8137dc2a56a35e86df00a",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
 }

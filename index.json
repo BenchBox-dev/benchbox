@@ -33202,7 +33202,8 @@
     "cloud-handoff-operational-readiness-20261214": {
       "claim": null,
       "needs": [
-        "cloud-codex-parity-acceptance-20261214"
+        "cloud-codex-parity-acceptance-20261214",
+        "cloud-review-claude-5-6-served-check-20261222"
       ],
       "priority": "medium",
       "status": "open",
