@@ -4,7 +4,7 @@
     "Only the fast-tier marker expression triggers the hook",
     "Collection time per worker before and after is reported"
   ],
-  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: not started. #5591 and #5632 both edit tests/conftest.py; start after both merge.",
+  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: not started. #5591 and #5632 both edit tests/conftest.py; start after both merge.\n\n2027-01-01: replaces the earlier plan to wait for #5632, which edits other parts of tests/conftest.py. #5730 is open at 9e3719d010: skip a test file that never contains the word fast, only for the exact fast-tier expression. Measured locally: the same 46,219 tests selected, CPU per collecting process about 46 s before and 22 s after. Still to report: collection seconds per CI worker, from fast-junit/collection.jsonl of the #5730 run against a develop-based run. Known limit: only the Linux pull request job compares the selection, so a fast marker set only on Windows from outside the test file would be missed; none was found.",
   "description": "Each worker collects about 77,700 tests and discards 41%. An ignore hook cut collection CPU by about 29%, about 34 s per CI worker. Passing file names instead gives no gain. PR #5591 also edits tests/conftest.py; land after it.",
   "sessions": [
     {
@@ -30,6 +30,14 @@
       "generation": "762562f12eb3446886de2a34eab31f1a",
       "op": "take",
       "op_id": "ae4fd4b9285643bfb0428d17dc573d3c",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T18:18:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dc63fa963d7c4967bd5b54748a56b712",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
