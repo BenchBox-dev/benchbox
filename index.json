@@ -27050,7 +27050,9 @@
     },
     "aborted-batch-worktrees-have-no-cleanup-path-20261107": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "worktree-and-primary-clone-guard-residual-gaps-20261118"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Aborted batch worktrees have no supported cleanup path"
