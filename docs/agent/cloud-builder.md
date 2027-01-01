@@ -300,7 +300,8 @@ make cloud-handoff PROVIDER=codex
   background and leave it running. Stopping it can stop the session. The
   command reserves the report branch before starting Codex. If it drops the
   connection, check `ACTION=wait` before starting another session. It stops
-  waiting after three hours; the cloud session may still finish and report.
+  waiting at the handoff deadline. A terminal client error stops the local
+  client immediately. The cloud session may still finish and report.
 - `MODEL=` takes a Codex model ID. `EFFORT=` is refused, because
   `codex exec --cloud` accepts no effort setting.
 - Codex machines have a 32 GB disk, so the prompt lowers the free-disk floor to
@@ -329,6 +330,20 @@ preflight fails, `make pr-open` refuses, or the review reports findings, and
 session's full report. It uses a branch because the session's GitHub proxy
 refuses commit-status writes, while pushes work; no workflow runs on these
 branches.
+
+Both providers check subscription sign-in before pushing (30 seconds for
+readiness), then reserve the report before launching. Allow two minutes for a
+session ID, two more for checkout and push access, and ten minutes for
+bootstrap. The cloud stage runner updates the same report every minute while
+a command runs. Give the preflight tool the full handoff timeout, keep its
+session open and run it once. Never restart it after a disconnect.
+
+A five-minute gap in these updates or a missed stage deadline stops the
+caller. A `failure_detail` JSON object gives the reason, phase, last completed
+step, elapsed seconds and `retry_safe`. When false, check the existing session
+and report rather than starting another handoff. A resumed wait does not
+reset stage deadlines or the 90-minute overall limit. Older pending reports
+without stage data retain the ordinary wait timeout.
 
 Run `make cloud-handoff ACTION=wait` from the branch that started the handoff.
 It prints the commit before polling. If the branch is missing for five minutes,

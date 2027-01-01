@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from tests.unit.scripts.test_cloud_handoff import SHA, _git, _with_bare_origin, handoff
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+@pytest.mark.parametrize(
+    ("phase", "age", "expected", "reason"),
+    [
+        ("launch", 0, 120, "launch timeout"),
+        ("checkout", 119, 1, "checkout timeout"),
+        ("bootstrap", 580, 20, "bootstrap timeout"),
+        ("preflight", 0, 300, "missing heartbeat"),
+        ("publication", 5399, 1, "overall timeout"),
+    ],
+)
+def test_wait_respects_persisted_deadlines(monkeypatch, capsys, phase, age, expected, reason):
+    clock = [0.0]
+    monkeypatch.setattr(handoff, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(handoff, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(handoff.progress, "timestamp", lambda: 10000 + int(clock[0]))
+    state = handoff._initial("codex", SHA, "fix/example")
+    state = replace(state, phase=phase, since=10000 - age, started=10000 - age)
+    monkeypatch.setattr(handoff, "read_report", lambda sha: ("oid", state.message()))
+    assert handoff.wait(SHA, 150, 600) == 3
+    assert clock[0] == expected
+    detail = json.loads(capsys.readouterr().err.split("failure_detail: ")[1])
+    assert detail["reason"] == reason
+    assert detail["elapsed_seconds"] == age + expected
+    assert not detail["retry_safe"]
+    assert detail["phase"] == phase
+
+
+def test_healthy_preflight_runs_thirty_minutes_without_stalling(monkeypatch, capsys):
+    clock = [0]
+    monkeypatch.setattr(handoff, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(handoff, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(handoff.progress, "timestamp", lambda: 10000 + int(clock[0]))
+    state = replace(handoff._initial("codex", SHA, "fix/example"), phase="preflight")
+
+    def read(sha):
+        if clock[0] >= 1800:
+            return "final", state.message("failure: real test failure")
+        return str(clock[0]), state.advance("preflight").message()
+
+    monkeypatch.setattr(handoff, "read_report", read)
+    monkeypatch.setattr(handoff, "_run", lambda *args: "")
+    assert handoff.wait(SHA, 90, 60) == 1
+    assert clock[0] == 1800
+    output = capsys.readouterr()
+    assert "real test failure" in output.out
+    assert '"last_completed": "bootstrap"' in output.err
+
+
+def test_stage_lease_preserves_session_and_refuses_duplicates(tmp_path: Path, monkeypatch):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    sha = _git(repo, "rev-parse", "HEAD")
+    state = handoff._initial("codex", sha, "fix/example").advance("checkout", "Codex test-thread")
+    handoff.push_report(sha, state.message())
+    from scripts import cloud_stage
+
+    assert cloud_stage.run(sha, state.attempt, "bootstrap", []) == 0
+    oid, message = handoff.read_report(sha)
+    assert "Session: Codex test-thread" in message
+    assert handoff.progress.parse(message, sha).phase == "bootstrap"
+    with pytest.raises(handoff.HandoffError, match="already started"):
+        cloud_stage.run(sha, state.attempt, "bootstrap", [])
+    assert handoff.read_report(sha)[0] == oid
+    handoff.push_report(sha, "error: stopped", oid)
+    with pytest.raises(handoff.HandoffError, match="no matching pending"):
+        cloud_stage.run(sha, state.attempt, "preflight", ["false"])
+    assert handoff.read_report(sha)[1] == "error: stopped"
+
+
+def test_wrong_attempt_cannot_continue_a_wait(monkeypatch):
+    state = handoff._initial("codex", SHA, "fix/example")
+    reports = iter([("first", state.message()), ("next", replace(state, attempt="f" * 32).message())])
+    monkeypatch.setattr(handoff, "read_report", lambda sha: next(reports))
+    with pytest.raises(handoff.HandoffError, match="attempt changed"):
+        handoff.wait(SHA, 90, 0)
