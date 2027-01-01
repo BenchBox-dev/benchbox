@@ -77949,10 +77949,15 @@
       "title": "Say that a subagent's worktree claim never goes stale"
     },
     "worktree-cleanup-corpus-rule-older-rounds-20261126": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T22:20:12Z",
+        "generation": "199fe874f1274fdb997c18d04c5d8735",
+        "renewals": 0,
+        "worker": "omp:workspace-review-20270101"
+      },
       "needs": [],
       "priority": "low",
-      "status": "blocked",
+      "status": "active",
       "title": "Verify retained corpus-rule refs after earlier worktree removals"
     },
     "worktree-closeout-disposition-20261231": {
