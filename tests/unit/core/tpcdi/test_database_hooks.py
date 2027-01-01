@@ -3,10 +3,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, time
 from typing import Any
 
+import pyarrow as pa
 import pytest
 
 from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks
+from benchbox.core.tpcdi.dataframe.common import table_schema
 from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
+from benchbox.core.tpcdi.schema import arrow_type
 from benchbox.platforms.postgresql_tpcdi import PostgreSQLTPCDIHooks, copy_options
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
@@ -64,6 +67,18 @@ def test_export_gives_times_flags_and_naive_timestamps():
     assert times.column("TimeValue").to_pylist() == [time(1, 2, 3)]
     assert times.column("MarketHoursFlag").to_pylist() == [True]
     assert messages.column("MessageDateAndTime").to_pylist() == [stamp.replace(tzinfo=None)]
+
+
+def test_hooks_and_dataframe_arrow_types_keep_their_time_and_string_widths():
+    times = Hooks(None).export_arrow(Connection([(1, "1:02:03", 1, "h", 2, "m", 3, "s", 1, 0)]), "DimTime")
+    staged = table_schema("DimTime")
+
+    assert times.schema.field("TimeValue").type == pa.time64("us")
+    assert times.schema.field("HourDesc").type == pa.string()
+    assert staged.field("TimeValue").type == pa.time64("ns")
+    assert staged.field("HourDesc").type == pa.large_string()
+    with pytest.raises(ValueError, match="BLOB"):
+        arrow_type("BLOB")
 
 
 def test_postgresql_copy_options_follow_the_ingest_spec():

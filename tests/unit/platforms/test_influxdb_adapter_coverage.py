@@ -35,10 +35,11 @@ class TestInfluxAdapterCoverage:
         assert adapter.table_exists("cpu", conn) is True
         assert adapter.table_exists("disk", conn) is False
 
-    def test_get_tables_fallback_on_error(self, adapter):
+    def test_get_tables_raises_on_error(self, adapter):
         conn = MagicMock()
         conn.execute.side_effect = ConnectionError("down")
-        assert adapter.get_tables(conn) == []
+        with pytest.raises(ConnectionError, match="down"):
+            adapter.get_tables(conn)
 
     def test_load_data_skips_without_influxdb3(self, adapter, tmp_path):
         conn = MagicMock()

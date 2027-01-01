@@ -98,7 +98,6 @@ tests/unit/scripts/test_sqlglot_delivery.py
 tests/unit/scripts/test_sqlite_extract_repro.py
 tests/unit/scripts/test_submission_workflow_waiver.py
 tests/unit/scripts/test_timing_policy_check.py
-tests/unit/scripts/test_todo_review_own_edit_freshness.py
 tests/unit/scripts/test_todo_state_contract_check.py
 tests/unit/scripts/test_todo_state_workflow.py
 tests/unit/scripts/test_tpcds_divergence_report.py

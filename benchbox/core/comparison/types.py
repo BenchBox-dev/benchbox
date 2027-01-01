@@ -127,13 +127,17 @@ class UnifiedPlatformResult:
     geometric_mean_ms: float = 0.0
     success_rate: float = 0.0
 
+    @property
+    def completed_every_query(self) -> bool:
+        return self.success_rate >= 100.0
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "platform": self.platform,
             "platform_type": self.platform_type.value,
             "query_results": [r.to_dict() for r in self.query_results],
-            "total_time_ms": self.total_time_ms,
-            "geometric_mean_ms": self.geometric_mean_ms,
+            "total_time_ms": self.total_time_ms if self.completed_every_query else None,
+            "geometric_mean_ms": self.geometric_mean_ms if self.completed_every_query else None,
             "success_rate": self.success_rate,
         }
 

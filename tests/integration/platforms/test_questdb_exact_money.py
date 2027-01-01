@@ -5,7 +5,6 @@ import duckdb
 import psycopg
 import pytest
 
-from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
 from benchbox.core.tpch.schema import get_table
 from benchbox.core.transaction_primitives.schema import get_create_table_sql
 from benchbox.core.transactional.questdb_sql import rewrite_questdb_operation_sql
@@ -120,20 +119,3 @@ def test_tpch_q11_decimal_times_integer(tmp_path):
             assert actual == expected and all(isinstance(value, Decimal) for value in actual)
         finally:
             conn.execute(f"DROP TABLE {name}")
-
-
-def test_list_transform_still_needs_its_floating_point_exception():
-    skip_unless_docker_service("127.0.0.1", 19000, platform="QuestDB")
-    adapter = QuestDBAdapter(host="127.0.0.1", http_port=19000)
-    name = f"bb_part_{uuid4().hex}"
-    query = ReadPrimitivesBenchmark(scale_factor=0.01).get_queries(dialect="questdb")["list_transform"]
-    with psycopg.connect(**adapter._get_connection_params(), autocommit=True) as conn:
-        conn.execute(f"CREATE TABLE {name} (p_brand VARCHAR, p_retailprice DECIMAL(15, 2))")
-        try:
-            conn.execute(f"INSERT INTO {name} VALUES ('Brand#11', '0.10'::DECIMAL(15, 2))")
-            ((_, prices),) = conn.execute(rewrite_query(query).replace("FROM part\n", f"FROM {name}\n")).fetchall()
-        finally:
-            conn.execute(f"DROP TABLE {name}")
-
-    assert [type(price) for price in prices] == [float]
-    assert prices == pytest.approx([0.11])

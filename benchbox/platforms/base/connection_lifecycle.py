@@ -218,6 +218,11 @@ class ConnectionLifecycleMixin:
 
     def _check_managed_database(self, **connection_config: Any) -> None:
         tables_exist = self.check_benchmark_tables_exist(**connection_config)
+        if tables_exist is None and self._current_benchmark() is not None:
+            raise RuntimeError(
+                f"Could not check existing database '{self._server_database_name(**connection_config)}': "
+                f"{self.platform_name} cannot tell whether its benchmark tables are loaded. It was left unchanged."
+            )
         retains_tables = tables_exist is False and getattr(self, "_managed_load_retains_tables", False)
         if tables_exist is False and not retains_tables:
             self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
@@ -343,13 +348,13 @@ class ConnectionLifecycleMixin:
             self._check_load_source(benchmark)
 
     def _existence_check_failed(self, error: Exception) -> bool:
-        if not self.force_recreate:
-            return False
-        if self.drop_unrelated_tables:
+        if self.force_recreate and self.drop_unrelated_tables:
             return True
         failure = f"Could not check whether database '{self._server_database_name()}' exists: {error}. "
         if self._database_removed:
             raise RuntimeError(f"{failure}Fix the problem and re-run.") from error
+        if not self.force_recreate:
+            raise RuntimeError(f"{failure}It was left unchanged. Fix the problem and re-run.") from error
         raise RuntimeError(
             f"{failure}It was left unchanged. Fix the problem and re-run{self._replacement_advice('replace it')}"
         ) from error
@@ -385,8 +390,11 @@ class ConnectionLifecycleMixin:
         if tables and not self.drop_unrelated_tables:
             raise RuntimeError(self._unrelated_tables_refusal(tables))
 
+    @staticmethod
+    def _first_names(tables: tuple[str, ...]) -> str:
+        return ", ".join(tables[:10]) + (f" and {len(tables) - 10} more" if len(tables) > 10 else "")
+
     def _unrelated_tables_refusal(self, tables: tuple[str, ...]) -> str:
-        shown = ", ".join(tables[:10]) + (f" and {len(tables) - 10} more" if len(tables) > 10 else "")
         remedy = (
             self.manual_drop_hint + "."
             if self.manual_drop_hint
@@ -394,8 +402,8 @@ class ConnectionLifecycleMixin:
             "to delete everything."
         )
         return (
-            f"refusing to drop the database: it holds objects that do not belong to this benchmark ({shown}), "
-            f"and recreating it would delete them. {remedy}"
+            f"refusing to drop the database: it holds objects that do not belong to this benchmark "
+            f"({self._first_names(tables)}), and recreating it would delete them. {remedy}"
         )
 
     def _needs_replacing(self, validation_result: Any, db_info: str, is_file_based: Any) -> bool:
@@ -411,13 +419,22 @@ class ConnectionLifecycleMixin:
         self.log_operation_complete("Database validation", details="Existing database kept for loading")
         return False
 
+    def _rebuild_loss_warning(self, validation_result: Any) -> str:
+        unrelated = getattr(validation_result, "foreign_tables", None)
+        if not isinstance(unrelated, tuple) or not unrelated or self.manual_drop_hint or self.resets_tables_in_place:
+            return ""
+        return (
+            f" That option would also delete objects that do not belong to this benchmark: "
+            f"{self._first_names(unrelated)}."
+        )
+
     def _refuse_unsafe_replacement(self, validation_result: Any, db_info: str) -> None:
         check_error = getattr(validation_result, "check_error", None)
         if isinstance(check_error, str):
             raise RuntimeError(
                 f"Could not check existing database {db_info}: {check_error}. "
                 "BenchBox will not drop a database it could not inspect. Fix the problem and re-run"
-                f"{self._replacement_advice('replace it')}"
+                f"{self._replacement_advice('replace it')}{self._rebuild_loss_warning(validation_result)}"
             )
         issue = getattr(validation_result, "object_type_issue", None)
         if isinstance(issue, str):
@@ -425,7 +442,7 @@ class ConnectionLifecycleMixin:
             raise RuntimeError(
                 f"Existing database {db_info} cannot be used for {mode} run. {issue}. "
                 "BenchBox will not drop or replace it. Use another database or schema, or remove those objects"
-                f"{self._replacement_advice('recreate it')}"
+                f"{self._replacement_advice('recreate it')}{self._rebuild_loss_warning(validation_result)}"
             )
 
     def _clear_stale_refresh_marker(self, **connection_config) -> None:
