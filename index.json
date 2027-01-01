@@ -77601,7 +77601,7 @@
         "worktree-retention-triage-20261231"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Account for each worktree at merge or interruption without unattended deletion"
     },
     "worktree-concurrent-session-ownership-guard-20261028": {
