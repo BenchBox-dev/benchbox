@@ -228,18 +228,8 @@ class TestTPCDSBenchmarkEnhanced:
     def test_tpcds_specific_features(self, mock_generate, tpcds_benchmark):
         mock_generate.return_value = "SELECT COUNT(*) FROM store_sales"
 
-        query_ranges = [1, 25, 50, 75, 99]
-
-        valid_queries = 0
-        for query_id in query_ranges:
-            try:
-                query = tpcds_benchmark.get_query(query_id)
-                if isinstance(query, str) and len(query) > 0:
-                    valid_queries += 1
-            except Exception:
-                pass
-
-        assert valid_queries >= 2
+        for query_id in [1, 25, 50, 75, 99]:
+            assert "SELECT" in tpcds_benchmark.get_query(query_id)
 
     @patch("benchbox.core.tpcds.c_tools.DSQGenBinary.generate")
     def test_complex_query_structure(self, mock_generate, tpcds_benchmark):

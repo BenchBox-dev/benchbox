@@ -118,14 +118,7 @@ class TestTPCHBenchmarkEnhanced:
     def test_query_manager_functionality(self, tpch_benchmark):
         query_manager = tpch_benchmark.query_manager
 
-        assert query_manager is not None
-        assert hasattr(query_manager, "get_query")
-
-        try:
-            query = query_manager.get_query(1)
-            assert isinstance(query, str)
-        except Exception:
-            pass
+        assert "l_returnflag" in query_manager.get_query(1)
 
     def test_benchmark_inheritance(self, tpch_benchmark):
         from benchbox.base import BaseBenchmark
