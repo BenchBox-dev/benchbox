@@ -9,6 +9,17 @@
     "Keep diagnosis separate from disposal. If uv can be addressed without test-folder deletion, proceed only with that safe part until owner policy is recorded; never delete unknown folders or unlink active locks."
   ],
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.\n\n25 Dec 2026: free space is back to 200 GiB, so nothing is blocked today. The two causes are not fixed and will fill the disk again.\n\n2026-12-31: A normal uv cache prune timed out after four minutes with active users, including tracker processes. No forced prune or measured recovery. The earlier free-space figure is not current. Keep the cache and environments on the same filesystem unless paired measurements support separation.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T00:48:39Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2027-01-01 00:13 UTC, workspace recovery and storage delivery",
+      "text": "Inspect and group exact candidates for approval. No standing deletion authority or VM reset. (Recommended)"
+    }
+  ],
   "description": "On 24 December free space fell to 36 GiB and make pr-preflight refused to run below its 50 GiB floor, which delayed one pull request for hours. Two causes are not covered by benchmark-run-output-retention-20261201. (1) Killed pytest runs leave folders under the user temp directory's pytest-of-<user>; three were 7.5, 2.1 and 0.9 GiB, two days old. (2) uv cache prune could not run: long-lived tractable-mcp processes started through uv hold the 57 GiB cache's lock for as long as they run.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5298"
@@ -44,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "43cecc900f804134832d54316ca84f23",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:48:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b7734794d7fd4cbe8950526244a168a6",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
