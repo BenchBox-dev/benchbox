@@ -144,6 +144,27 @@ def test_results_without_lazy_values_are_not_computed_again(tmp_path, monkeypatc
     assert calls == []
 
 
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda context: context.scalar_to_df({"total": context.get_table("t")["a"].sum()}),
+        lambda context: dask.delayed(lambda: pd.DataFrame({"total": [dask.delayed(sum)([1, 2])]}))(),
+    ],
+    ids=["wrapped_frame", "delayed_frame"],
+)
+def test_lazy_cells_in_a_plain_frame_are_still_computed(build, tmp_path):
+    from benchbox.core.dataframe.query import DataFrameQuery
+
+    query = DataFrameQuery(query_id="1", query_name="cells", description="cells", pandas_impl=build)
+    with closing(DaskDataFrameAdapter(working_dir=tmp_path, execution_engine="threaded")) as adapter:
+        context = adapter.create_context()
+        context.register_table("t", dd.from_pandas(pd.DataFrame({"a": [1, 2]}), npartitions=2))
+        result = adapter.execute_query(context, query)
+
+    assert result["status"] == "SUCCESS", result.get("error")
+    assert result["first_row"] == (3,)
+
+
 def test_lazy_values_in_one_result_share_a_single_computation():
     calls = []
     scan = dask.delayed(lambda: calls.append(1) or 5, pure=True)()
