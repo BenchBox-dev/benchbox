@@ -838,7 +838,6 @@ WHERE DATE '1994-01-01' <= DATE '1995-01-01'"""
                 "output_dir": tmpdir,
                 "memory_limit": "8G",
                 "partitions": 8,
-                "format": "parquet",
                 "batch_size": 16384,
             }
 

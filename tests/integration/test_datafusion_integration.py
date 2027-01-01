@@ -288,7 +288,6 @@ class TestDataFusionIntegration:
             "output_dir": str(temp_working_dir),
             "memory_limit": "8G",
             "partitions": 4,
-            "format": "parquet",
         }
 
         adapter = DataFusionAdapter.from_config(config)

@@ -82,12 +82,7 @@ def _open_locally(engine: str, table_mode: str, benchmark: _Benchmark, directory
             connection.execute(benchmark.get_create_tables_sql())
     else:
         work = str(directory / "work")
-        name, _, data_format = engine.partition("-")
-        adapter = (
-            PolarsAdapter(working_dir=work)
-            if name == "polars"
-            else DataFusionAdapter(working_dir=work, data_format=data_format or "parquet")
-        )
+        adapter = PolarsAdapter(working_dir=work) if engine == "polars" else DataFusionAdapter(working_dir=work)
         connection = adapter.create_connection()
         adapter.create_schema(benchmark, connection)
     adapter.table_mode = table_mode
@@ -102,7 +97,6 @@ def _load_locally(engine: str, table_mode: str, paths: list[Path], directory: Pa
 
 
 ENGINES = pytest.mark.parametrize("engine", ["duckdb", "polars", "datafusion"])
-LOCAL_READERS = pytest.mark.parametrize("engine", ["duckdb", "polars", "datafusion", "datafusion-csv"])
 MODES = pytest.mark.parametrize("table_mode", ["native", "external"])
 
 
@@ -135,7 +129,7 @@ def _csv(path: Path, *rows: int) -> Path:
     return _text(path, "".join(f"{row}\n" for row in rows))
 
 
-@LOCAL_READERS
+@ENGINES
 @pytest.mark.parametrize("extra", ["missing.parquet", "empty.parquet", "orders.csv", "orders.vortex"])
 @pytest.mark.parametrize("parquet_first", [True, False])
 def test_local_external_mode_refuses_a_file_it_would_leave_out(
@@ -152,7 +146,7 @@ def test_local_external_mode_refuses_a_file_it_would_leave_out(
         _load_locally(engine, "external", paths if parquet_first else paths[::-1], tmp_path)
 
 
-@LOCAL_READERS
+@ENGINES
 def test_local_external_mode_refuses_delimited_files_with_different_delimiters(tmp_path: Path, engine: str) -> None:
     paths = [_csv(tmp_path / "orders.csv", 1), _csv(tmp_path / "orders.tbl", 2)]
 
@@ -160,7 +154,7 @@ def test_local_external_mode_refuses_delimited_files_with_different_delimiters(t
         _load_locally(engine, "external", paths, tmp_path)
 
 
-@LOCAL_READERS
+@ENGINES
 @pytest.mark.parametrize("name", ["part-1.csv", "part-1.vortex", "notes.txt", "year=2024/part-1.parquet"])
 def test_local_external_mode_refuses_a_folder_holding_a_file_it_would_leave_out(
     tmp_path: Path, engine: str, name: str
@@ -173,7 +167,7 @@ def test_local_external_mode_refuses_a_folder_holding_a_file_it_would_leave_out(
         _load_locally(engine, "external", [folder], tmp_path)
 
 
-@LOCAL_READERS
+@ENGINES
 @pytest.mark.parametrize("name", ["part-0.parquet.bak", "part-0.parquet.tmp", "orders.csv.bak", "orders.csv.md5"])
 def test_local_external_mode_refuses_backup_and_checksum_files(tmp_path: Path, engine: str, name: str) -> None:
     folder = tmp_path / "orders"
@@ -187,7 +181,7 @@ def test_local_external_mode_refuses_backup_and_checksum_files(tmp_path: Path, e
         _load_locally(engine, "external", [folder], tmp_path)
 
 
-@LOCAL_READERS
+@ENGINES
 def test_local_external_mode_refuses_a_folder_listed_with_its_own_file(tmp_path: Path, engine: str) -> None:
     folder = tmp_path / "orders"
     shard = _parquet(folder / "orders.parquet")
@@ -197,7 +191,7 @@ def test_local_external_mode_refuses_a_folder_listed_with_its_own_file(tmp_path:
             _load_locally(engine, "external", paths, tmp_path)
 
 
-@LOCAL_READERS
+@ENGINES
 def test_local_external_mode_reads_every_file_of_a_plain_folder(tmp_path: Path, engine: str) -> None:
     _parquet(tmp_path / "a" / "part-0.parquet", 2)
     _parquet(tmp_path / "a" / "part-1.parquet.1", 1)
@@ -210,7 +204,7 @@ def test_local_external_mode_reads_every_file_of_a_plain_folder(tmp_path: Path, 
     assert _load_locally(engine, "external", [tmp_path / "b"], tmp_path) == {"orders": 3}
 
 
-@LOCAL_READERS
+@ENGINES
 def test_local_external_mode_refuses_an_empty_folder(tmp_path: Path, engine: str) -> None:
     folder = tmp_path / "orders"
     folder.mkdir()
@@ -219,7 +213,7 @@ def test_local_external_mode_refuses_an_empty_folder(tmp_path: Path, engine: str
         _load_locally(engine, "external", [folder], tmp_path)
 
 
-@LOCAL_READERS
+@ENGINES
 def test_local_external_mode_reads_only_the_listed_delimited_files(tmp_path: Path, engine: str) -> None:
     shards = [_csv(tmp_path / "a" / "orders_1.csv", 1), _csv(tmp_path / "a" / "orders_2.csv", 2)]
     _csv(tmp_path / "a" / "orders_3.csv", 3)
@@ -231,21 +225,21 @@ def test_local_external_mode_reads_only_the_listed_delimited_files(tmp_path: Pat
     assert _load_locally(engine, "external", [bracketed], tmp_path) == {"orders": 1}
 
 
-@LOCAL_READERS
+@ENGINES
 def test_local_external_mode_reads_parquet_with_brackets_in_its_name(tmp_path: Path, engine: str) -> None:
     source = _parquet(tmp_path / "orders[1].parquet", 3)
 
     assert _load_locally(engine, "external", [source], tmp_path) == {"orders": 3}
 
 
-@LOCAL_READERS
+@ENGINES
 def test_external_parquet_shards_with_a_number_after_the_extension_load(tmp_path: Path, engine: str) -> None:
     shards = [_parquet(tmp_path / f"orders.parquet.{index}", index) for index in (1, 2)]
 
     assert _load_locally(engine, "external", shards, tmp_path) == {"orders": 3}
 
 
-@LOCAL_READERS
+@ENGINES
 def test_a_refused_table_stops_the_run_before_any_table_exists(tmp_path: Path, engine: str) -> None:
     good, bad = _parquet(tmp_path / "customer.parquet"), _parquet(tmp_path / "orders.parquet")
     benchmark = _Benchmark([bad, tmp_path / "missing.parquet"])
@@ -296,26 +290,24 @@ def test_every_local_adapter_refuses_an_inexact_list_before_using_its_connection
     assert not connection.mock_calls
 
 
-@pytest.mark.parametrize("data_format", ["csv", "parquet"])
 @pytest.mark.parametrize("table_mode", ["native", "external"])
-def test_datafusion_reads_exactly_the_listed_files(tmp_path: Path, data_format: str, table_mode: str) -> None:
+def test_datafusion_reads_exactly_the_listed_files(tmp_path: Path, table_mode: str) -> None:
     shards = [_csv(tmp_path / "a" / "orders_1.csv", 1), _csv(tmp_path / "a" / "orders_2.csv", 2)]
     _csv(tmp_path / "a" / "orders_3.csv", 30)
     paths = [*shards, _csv(tmp_path / "b" / "orders_1.csv", 4, 5)]
     benchmark = _Benchmark(paths)
-    adapter, connection = _open_locally(f"datafusion-{data_format}", table_mode, benchmark, tmp_path)
+    adapter, connection = _open_locally("datafusion", table_mode, benchmark, tmp_path)
 
     load = adapter.load_data if table_mode == "native" else adapter.create_external_tables
     assert load(benchmark, connection, tmp_path)[0] == {"orders": 4}
     assert connection.sql("SELECT id FROM orders ORDER BY id").to_pydict() == {"id": [1, 2, 4, 5]}
 
 
-@pytest.mark.parametrize("data_format", ["csv", "parquet"])
 @pytest.mark.parametrize("table_mode", ["native", "external"])
 @PATTERN_NAMES
 @pytest.mark.parametrize("write", [_csv, None], ids=["csv", "parquet"])
 def test_datafusion_does_not_read_a_file_name_as_a_pattern(
-    tmp_path: Path, data_format: str, table_mode: str, name: str, write: Any
+    tmp_path: Path, table_mode: str, name: str, write: Any
 ) -> None:
     if write is None:
         _parquet(tmp_path / "orders1.parquet", 5)
@@ -324,7 +316,7 @@ def test_datafusion_does_not_read_a_file_name_as_a_pattern(
         _csv(tmp_path / "orders1.csv", 7, 8)
         source = _csv(tmp_path / f"{name}.csv", 0, 1, 2)
     benchmark = _Benchmark([source])
-    adapter, connection = _open_locally(f"datafusion-{data_format}", table_mode, benchmark, tmp_path)
+    adapter, connection = _open_locally("datafusion", table_mode, benchmark, tmp_path)
 
     (adapter.load_data if table_mode == "native" else adapter.create_external_tables)(benchmark, connection, tmp_path)
 
@@ -333,7 +325,7 @@ def test_datafusion_does_not_read_a_file_name_as_a_pattern(
 
 def test_datafusion_reads_its_converted_file_from_a_folder_named_like_a_pattern(tmp_path: Path) -> None:
     benchmark = _Benchmark([_csv(tmp_path / "orders.csv", 1, 2)])
-    adapter, connection = _open_locally("datafusion-parquet", "native", benchmark, tmp_path / "run[1]")
+    adapter, connection = _open_locally("datafusion", "native", benchmark, tmp_path / "run[1]")
     adapter.working_dir.mkdir(parents=True, exist_ok=True)
 
     adapter.load_data(benchmark, connection, tmp_path)

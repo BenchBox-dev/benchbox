@@ -67,7 +67,7 @@ REFUSED = {
     "tbl.xz": ["orders.tbl.xz"],
     "tbl.lz4": ["orders.tbl.lz4"],
 }
-ENGINES = ["duckdb", "motherduck", "hardcharger", "polars", "datafusion", "datafusion-csv"]
+ENGINES = ["duckdb", "motherduck", "hardcharger", "polars", "datafusion"]
 DATAFRAMES = {
     "polars": PolarsDataFrameAdapter,
     "pandas": PandasDataFrameAdapter,
@@ -110,20 +110,19 @@ def _source(path: Path, content: str, ids: list[int]) -> Path:
 
 
 def _open(engine: str, benchmark: _Benchmark, directory: Path) -> tuple[Any, Any]:
-    name, _, data_format = engine.partition("-")
     work = str(directory / "work")
-    if name == "polars":
+    if engine == "polars":
         adapter: Any = PolarsAdapter(working_dir=work)
-    elif name == "datafusion":
-        adapter = DataFusionAdapter(working_dir=work, data_format=data_format or "parquet")
-    elif name == "hardcharger":
+    elif engine == "datafusion":
+        adapter = DataFusionAdapter(working_dir=work)
+    elif engine == "hardcharger":
         adapter = HardchargerAdapter(dry_run=True, schema="bench")
-    elif name == "motherduck":
+    elif engine == "motherduck":
         adapter = MotherDuckAdapter(token="token", database="db")
     else:
         adapter = DuckDBAdapter(database_path=":memory:")
     adapter.table_mode = "external"
-    if name not in {"polars", "datafusion"}:
+    if engine not in {"polars", "datafusion"}:
         return adapter, duckdb.connect()
     connection = adapter.create_connection()
     adapter.create_schema(benchmark, connection)
@@ -175,7 +174,7 @@ def test_datafusion_header_only_shards_register_an_empty_table(tmp_path: Path, c
     assert _rows(connection) == []
 
 
-@pytest.mark.parametrize("engine", ["datafusion", "datafusion-csv"])
+@pytest.mark.parametrize("engine", ["datafusion"])
 def test_datafusion_streams_numbered_zstd_shards_without_a_system_decoder(
     tmp_path: Path, engine: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -217,7 +216,7 @@ def test_external_mode_loads_every_row_of_a_readable_name(tmp_path: Path, engine
         benchmark = _Benchmark({"orders": paths})
         adapter, connection = _open(engine, benchmark, tmp_path)
 
-        if engine.startswith("datafusion") and detect_compression(name) and detect_data_format(name) != "parquet":
+        if engine == "datafusion" and detect_compression(name) and detect_data_format(name) != "parquet":
             with pytest.raises(ValueError, match="--table-format parquet"):
                 _load(adapter, connection, benchmark, tmp_path)
             assert not _tables(connection)
@@ -242,7 +241,7 @@ def test_external_mode_refuses_an_unreadable_name_before_creating_a_table(
     assert not _tables(connection)
 
 
-@pytest.mark.parametrize("engine", ["hardcharger", "polars", "datafusion", "datafusion-csv"])
+@pytest.mark.parametrize("engine", ["hardcharger", "polars", "datafusion"])
 @pytest.mark.parametrize("name", ["orders.vortex", "orders.VORTEX", "orders.vortex.1"])
 def test_external_mode_refuses_vortex_on_engines_without_a_reader(tmp_path: Path, engine: str, name: str) -> None:
     good = _source(tmp_path / "customer.parquet", "parquet", [1])

@@ -74,7 +74,7 @@ class TestDataFusionCtasSortIntegration:
         pytest.importorskip("datafusion")
 
     def test_datafusion_apply_ctas_sort_orders_rows(self, tmp_path):
-        adapter = DataFusionAdapter(working_dir=str(tmp_path / "df_workdir"), data_format="csv")
+        adapter = DataFusionAdapter(working_dir=str(tmp_path / "df_workdir"))
         connection = adapter.create_connection()
 
         connection.execute(
@@ -98,7 +98,7 @@ class TestDataFusionCtasSortIntegration:
         from benchbox.core.tuning.applied_ledger import AppliedTuningLedger
         from benchbox.core.tuning.interface import TuningColumn, TuningType
 
-        adapter = DataFusionAdapter(working_dir=str(tmp_path / "df_workdir"), data_format="csv")
+        adapter = DataFusionAdapter(working_dir=str(tmp_path / "df_workdir"))
         adapter._applied_tuning_ledger = AppliedTuningLedger()
         connection = adapter.create_connection()
 

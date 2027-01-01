@@ -33,6 +33,11 @@ _ENGINE_REPLACEMENTS: Mapping[tuple[str, str], str] = MappingProxyType(
 )
 
 
+_UNVERSIONED_REPLACEMENTS: Mapping[tuple[str, str], str] = MappingProxyType(
+    {("datafusion", key): "'--table-format' (parquet or text)" for key in ("data_format", "format")}
+)
+
+
 def manifest_key(platform: str) -> str:
     from benchbox.core.platform_manifest import PLATFORM_MANIFEST_BY_KEY, get_all_platform_aliases
 
@@ -95,7 +100,8 @@ def removed_option_replacement(platform: str, key: str) -> str | None:
     name = key.lower()
     if name in DEPLOYMENT_OPTION_KEYS.get(platform_key, ()):
         return _selector_replacement(platform_key)
-    engine = _ENGINE_REPLACEMENTS.get((platform_key, name))
+    pair = (platform_key, name)
+    engine = _ENGINE_REPLACEMENTS.get(pair) or _UNVERSIONED_REPLACEMENTS.get(pair)
     if engine is not None:
         return engine
     return _compute_replacement(platform_key, name)
@@ -105,7 +111,7 @@ def removed_option_pairs() -> tuple[tuple[str, str], ...]:
     from benchbox.core.compute_resource import COMPUTE_RESOURCE_OPTION, COMPUTE_SIZE_OPTION, get_compute_declaration
     from benchbox.core.platform_manifest import PLATFORM_MANIFEST
 
-    pairs: set[tuple[str, str]] = set(_ENGINE_REPLACEMENTS)
+    pairs: set[tuple[str, str]] = {*_ENGINE_REPLACEMENTS, *_UNVERSIONED_REPLACEMENTS}
     pairs.update((platform, key) for platform, keys in DEPLOYMENT_OPTION_KEYS.items() for key in keys)
     for entry in PLATFORM_MANIFEST:
         declaration = get_compute_declaration(entry.key)
@@ -118,7 +124,8 @@ def removed_option_pairs() -> tuple[tuple[str, str], ...]:
 
 def removed_message(subject: str, platform: str, replacement: str) -> str:
     kind = "Option" if subject.startswith("-") else "Platform option"
-    return f"{kind} '{subject}' for '{platform}' was removed in BenchBox {REMOVED_IN}; use {replacement} instead."
+    release = "" if (platform, subject.lower()) in _UNVERSIONED_REPLACEMENTS else f" in BenchBox {REMOVED_IN}"
+    return f"{kind} '{subject}' for '{platform}' was removed{release}; use {replacement} instead."
 
 
 def removed_option_message(platform: str, key: str) -> str | None:

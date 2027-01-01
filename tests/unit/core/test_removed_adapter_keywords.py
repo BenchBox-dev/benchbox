@@ -30,12 +30,12 @@ def test_every_registered_adapter_class_maps_to_its_manifest_key(entry) -> None:
 @pytest.mark.parametrize(("platform", "key"), ADAPTER_PAIRS)
 def test_adapter_constructor_rejects_removed_keyword(platform: str, key: str) -> None:
     cls = _adapter_class(platform)
-    with pytest.raises(TypeError, match=f"Platform option '{key}' for '{platform}' was removed in BenchBox 0.6.0"):
+    with pytest.raises(TypeError, match=f"Platform option '{key}' for '{platform}' was removed"):
         cls(**{key: "x"})
 
 
 @pytest.mark.parametrize(("platform", "key"), ADAPTER_PAIRS)
 def test_adapter_from_config_rejects_removed_keyword(platform: str, key: str) -> None:
     cls = _adapter_class(platform)
-    with pytest.raises(TypeError, match=f"Platform option '{key}' for '{platform}' was removed in BenchBox 0.6.0"):
+    with pytest.raises(TypeError, match=f"Platform option '{key}' for '{platform}' was removed"):
         cls.from_config({key: "x"})

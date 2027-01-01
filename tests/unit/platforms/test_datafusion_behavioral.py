@@ -257,7 +257,6 @@ class TestFromConfig:
                 "scale_factor": 0.01,
                 "output_dir": str(tmp_path),
                 "memory_limit": "128MB",
-                "format": "parquet",
                 "batch_size": 2048,
             }
         )
