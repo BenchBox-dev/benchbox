@@ -74321,7 +74321,7 @@
         "release-v0-6-1-decision-20261220"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Decide whether tuning metadata needs an explicit state schema"
     },
     "tuning-mode-explicit-notuning-recording-20260801": {
