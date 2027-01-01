@@ -2,14 +2,16 @@
   "schema": 1,
   "entries": [
     {
-      "category": "fixed",
-      "breaking": false,
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Loading by hand no longer adds rows to tables BenchBox cannot show it made",
       "text": "Calling load_data by hand from Python no longer adds rows to your own tables, unless the adapter was built with force_recreate, which skips the check and appends to the tables that are there. Every platform that inserts into existing tables otherwise stops and names a table BenchBox cannot show it made, even an empty one, with two rare exceptions: on DuckDB after a create_schema that was rolled back, and on SingleStore when a temporary table has a benchmark table name.",
       "details": [
         "create_schema followed by load_data keeps working with the same adapter instance. On DuckDB and SQLite, a database that was empty when create_schema ran also loads from a new adapter instance.",
         "GizmoSQL, Hardcharger, MotherDuck and DuckLake now mark a database or schema that holds only the benchmark's tables, so a new adapter instance can load it again. Databases that BenchBox made before this change have no marker, and loading into them again is refused: rebuild them with --force datagen (force_recreate=true from Python), or on MotherDuck delete the database in the MotherDuck UI first. A fully loaded GizmoSQL or Hardcharger database that passes the reuse check is still queried as before.",
         "On Doris, SingleStore, StarRocks, Firebolt, GizmoSQL and Hardcharger, BenchBox asks the server which database the connection uses. If the server does not say, BenchBox cannot connect a table to the create_schema call that made it, so load_data stops unless the database is marked.",
-        "Athena and InfluxDB keep no marker, so a new adapter instance cannot load into tables an earlier one created. On Athena use another database or --force datagen; on InfluxDB delete the database first."
+        "Athena and InfluxDB keep no marker, so a new adapter instance cannot load into tables an earlier one created. On Athena use another database or --force datagen; on InfluxDB delete the database first.",
+        "On cloud platforms these checks were tested with stand-in connections, not with live services."
       ]
     }
   ]

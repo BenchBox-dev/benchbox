@@ -143,7 +143,7 @@ def test_q6_named_aggregate_runs_on_dask(monkeypatch):
             "ss_sold_date_sk": [1] * 11,
             "ss_item_sk": [1] * 10 + [2],
         },
-        "date_dim": {"d_date_sk": [1], "d_year": [2001], "d_moy": [1]},
+        "date_dim": {"d_date_sk": [1], "d_year": [2001], "d_moy": [1], "d_month_seq": [1200]},
         "item": {"i_item_sk": [1, 2], "i_category": ["Books", "Books"], "i_current_price": [100.0, 10.0]},
     }
     _assert_same("q6_pandas_impl", tables, {"year": 2001, "month": 1}, monkeypatch, [("CA", 10)])

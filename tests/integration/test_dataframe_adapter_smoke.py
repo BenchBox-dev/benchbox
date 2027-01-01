@@ -338,7 +338,7 @@ class TestPySparkSmoke:
         collected = collect_result(result, pyspark_adapter)
 
         assert pyspark_adapter.get_row_count(collected) == 5
-        assert "c_name" in collected.columns
+        assert "c_name" in collected.column_names
 
     def test_group_by_with_aggregations(self, pyspark_adapter):
 

@@ -23,6 +23,16 @@ and `fetch-depth: 0`:
 
 Jobs with `fetch-depth: 0` download the full commit history, all branches, and all tags,
 averaging 20–26 seconds of runner time per job before dependency caching or compilation begins.
+The repository has grown since: in run 52644085180 (30 December 2026) the same checkouts took
+48–70 s, against 7 s at depth 1.
+
+### Full history without old file contents
+
+In `ci.yml`, `ci-paths`, `content-guard`, `code-lint`, `code-test`, `medium-collect` and `results-data` use
+`fetch-depth: 0` with `filter: blob:none`. They get every commit and tree, so merge bases,
+ancestry checks and name-only diffs work as before, but Git downloads the contents of an old file only when a
+command reads it. Do not use the filter where a job reads many old files one at a time: each read is a
+separate download. `short-checks` and `medium-test` keep the full download because `test_ledger_seed.py` does that.
 
 ## 2. Checkout Classification
 
