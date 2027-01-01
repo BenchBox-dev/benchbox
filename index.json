@@ -68452,10 +68452,15 @@
       "title": "Cover the real combined power->maintenance plan-capture checkpoint call site"
     },
     "test-repair-hidden-failures-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T01:21:06Z",
+        "generation": "157c096c30e74c85a57ff664ef5f627d",
+        "renewals": 0,
+        "worker": "test-audit-session"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Repair tests that pass or skip when the product is broken"
     },
     "test-rule-swallowed-assertions-20261230": {
