@@ -462,17 +462,38 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      default to `parquet` (pandas and Dask by the owner's decision of
      2027-01-01). cuDF keeps delimited text. TPC-DI,
      Semi-Structured, Metadata Primitives, an attached external table and a
-     file layout that writes another format keep their own format. An explicit
+     file layout that writes another format keep their own format. Join Order
+     and TPC-DS OBT already generate Parquet on every engine, so they get no
+     default and use one directory everywhere. An explicit
      `--table-format` wins and `text` selects the delimited files. An explicit
      codec becomes the Parquet codec; a compression level is refused.
      Benchmarks without native Parquet go through the shared converter, which
-     DataFusion also uses for text left by an earlier run. Timings of
-     DataFusion and DataFrame runs are not comparable with earlier releases;
-     layout is not part of the ranking key. `benchbox compare` still compares a
-     delimited-text run with a Parquet run of the same source data: a Parquet
-     result records `data_generation_source_hash`, the source-level identity,
-     and when it matches the other run's identity the difference is reported
-     as an input-layout difference, not as different data.
+     DataFusion also uses for text left by an earlier run. DataFusion reads an
+     empty field of that text as NULL when the dataset declares no null marker.
+     Timings of DataFusion and DataFrame runs are not comparable with earlier
+     releases; layout is not part of the ranking key. `benchbox compare` still
+     compares a delimited-text run with a Parquet run of the same source data:
+     a Parquet result records `data_generation_source_hash`, the source-level
+     identity, and when it matches the other run's identity the difference is
+     reported as an input-layout difference, not as different data. Two cases
+     differ. External-table results keep their external format, so external
+     text and external Parquet stay separate in rankings and in compare. A
+     TPC-DS OBT run generated as delimited text (`output_format=dat`) records
+     no source identity shared with Parquet, so compare reports it against a
+     Parquet run as different data.
+   - **Speed on pandas and Dask.** pandas loads much faster from Parquet, but
+     many TPC-H queries are slower: at SF 1 the geometric mean is about 8%
+     slower and ten queries are slower in every run. Dask queries are mostly
+     faster.
+   - **Not yet covered by the default.** Python code that calls
+     `run_with_platform` or `adapter.run_benchmark`, and
+     `benchbox compare --run` on DataFrame engines, choose no format and read
+     what is already there.
+   - **A default format and an existing database.** Only a format the user
+     names is checked against the layout recorded in a database. A run without
+     `--table-format` reuses the database, whatever it was loaded from, and its
+     result records `table_format` only when the recorded layout matches the
+     current Parquet data.
    - **Reuse.** A cache is reused only when its recorded format and codec match
      the request, so a warm rerun makes no generator call and a codec change
      regenerates inside the format's directory. A Parquet cache is never reused

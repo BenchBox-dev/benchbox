@@ -12,9 +12,15 @@
         "`--table-mode external --table-format text` is refused before data is generated on platforms that read no text files there, including Athena, Azure Synapse, Trino, Presto, Starburst, Snowflake, BigQuery, Databricks, ClickHouse Cloud and Redshift when it creates the external tables.",
         "`--phases generate` with `--platform` writes the format that platform reads.",
         "CoffeeShop TM1 now casts `order_time` to TIME on engines whose external tables read it as text.",
+        "On pandas, loading is much faster from Parquet but many TPC-H queries are slower: at SF 1 the geometric mean is about 8% slower and ten queries are slower in every run. Dask queries are mostly faster.",
+        "Python code that calls `run_with_platform` or `adapter.run_benchmark`, and `benchbox compare --run` on DataFrame engines, do not use the new default yet.",
+        "External-table results from text and from Parquet stay separate in rankings and in `benchbox compare`. A TPC-DS OBT run generated with `output_format=dat` also still compares with a Parquet run as different data.",
+        "A run without `--table-format` reuses an existing database as before, including one loaded from text. Its result records the input as Parquet only when the database is recorded as loaded from that data.",
+        "Join Order and TPC-DS OBT already use Parquet and keep their existing folders.",
+        "DataFusion SQL still reads empty fields of delimited text as NULL when a dataset declares no null marker.",
         "cuDF keeps its previous default. Polars, pandas and cuDF now accept `--table-format parquet`.",
         "DataFrame conversion caches are rebuilt once with 122,880-row groups and integer decimals.",
-        "The `--datafusion-format` option and the DataFusion `format` setting are removed."
+        "The `--datafusion-format` option is removed. The DataFusion `format` and `data_format` settings are refused; use `--table-format`."
       ]
     }
   ]
