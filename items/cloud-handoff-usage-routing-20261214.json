@@ -2,7 +2,8 @@
   "acceptance": [
     "Normalize relevant windows to remaining percentages, use the minimum per provider; >=20% eligible, highest wins, Claude ties. Test 19.99/20/20.01, dissimilar windows, stale/partial/missing data, throttling and resets.",
     "Known eligible capacity wins. If none, only unknown Claude without known rate limit may run, else stop before dispatch. Explicit pins never switch; unsupported options fail clearly. No retry under a different provider after an uncertain launch.",
-    "Test pinned, auto and unavailable CLI paths, no paid spillover; record supported data source, freshness rule and observable unknown behavior for each. Activation waits for parity acceptance."
+    "Test pinned, auto and unavailable CLI paths, no paid spillover; record supported data source, freshness rule and observable unknown behavior for each. Activation waits for parity acceptance.",
+    "Integrate the useful parts of #5087 only after fail-fast and recovery. Keep explicit provider behavior and no uncertain retries; default switch remains gated by parity. Check both real CLI shapes without printing identities or secrets."
   ],
   "context": "2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.",
   "decisions": [
@@ -75,6 +76,14 @@
       "op": "update",
       "op_id": "6e7288ae8e2fe884166485beb0afbfcf",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T00:21:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "148b8345ace51f8004a7ac59d559cc30",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
 }
