@@ -5,7 +5,6 @@
     "Document safe environment setup, gateway restart, troubleshooting, live limitations and rollback; hosted CI stays authoritative. Verify actual wrapper and both paths; normal merged PR and final pilot reconciliation.",
     "Only after parity: switch to automatic by default, verify both explicit overrides and rollback, document stage deadlines, live evidence, failure fields and safe retry instructions. Do not treat a role label as served-model evidence."
   ],
-  "blocked_reason": "Awaiting owner confirmation of subscription-only billing settings before default activation; implementation and offline testing remain independent.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -117,6 +116,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f26ddadb5ab24f414f6d0feab9a78854",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T15:54:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "57fde2adfa7d1707b6c8ffa7cc008afc",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
