@@ -362,10 +362,14 @@ pr-open:
 		DRAFT_FLAG=--draft; \
 	fi; \
 	$(MAKE) -s pr-conflict-scan BRANCH="$$CURRENT" REPO="$$REPOSITORY" BASE="$$BASE_BRANCH" || true; \
+	CREATE_ONLY_FLAG=; \
+	if [ "$$PR_OPEN_CREATE_ONLY" = 1 ]; then \
+		CREATE_ONLY_FLAG=--create-only; \
+		uv run -- python scripts/pr_open_rest.py --repo "$$REPOSITORY" --head-owner "$$ORIGIN_OWNER" --branch "$$CURRENT" \
+			--head-spec "$$HEAD_SPEC" --check-create-only || { echo "Refusing to open PR: CREATE_ONLY=1 did not clear this branch. Nothing was pushed." >&2; exit 1; }; \
+	fi; \
 	git push origin "$$REVIEWED:refs/heads/$$CURRENT" || { echo "Push failed for $$CURRENT — aborting before opening a PR (remote branch may be stale)." >&2; exit 1; }; \
 	git branch --set-upstream-to="origin/$$CURRENT" "$$CURRENT" >/dev/null 2>&1 || true; \
-	CREATE_ONLY_FLAG=; \
-	if [ "$$PR_OPEN_CREATE_ONLY" = 1 ]; then CREATE_ONLY_FLAG=--create-only; fi; \
 	PUBLISHED=$$(uv run -- python scripts/pr_open_rest.py --repo "$$REPOSITORY" --head-owner "$$ORIGIN_OWNER" \
 		--branch "$$CURRENT" --head-spec "$$HEAD_SPEC" --base "$$BASE_BRANCH" --title "$$PR_OPEN_TITLE" --body-file "$$PR_OPEN_BODY_FILE" --record-file "$$RECORD_FILE" $${UNAVAILABLE_CAUSE:+--local-review-unavailable "$$UNAVAILABLE_CAUSE"} $$DRAFT_FLAG $$CREATE_ONLY_FLAG $$PARENT_ARGS); \
 	PR_STATUS="$${PUBLISHED%% *}"; \

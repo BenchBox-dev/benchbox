@@ -254,10 +254,13 @@ def test_prompt_looks_for_an_open_pull_request_before_choosing_a_case(provider: 
     lookup = _prompt_case(prompt, "5")
     assert (
         "gh api --method GET repos/BenchBox-dev/benchbox/pulls -f head=BenchBox-dev:ci/fast-gate-own-tests "
-        "-f base=develop -f state=open" in lookup
+        "-f state=open --jq" in lookup
     )
-    assert "If it prints nothing, follow 5a" in lookup
-    assert "If it prints a number, follow 5b" in lookup
+    assert "base=" not in lookup
+    assert '"\\(.number) \\(.base.ref)"' in lookup
+    assert "If any line names a base other than develop, report the lines and stop without running pr-open" in lookup
+    assert "if it prints nothing, follow 5a" in lookup
+    assert "if it prints a line, follow 5b" in lookup
 
 
 @pytest.mark.parametrize(("provider", "make"), [(name, parts["make"]) for name, parts in handoff.PROMPT_PARTS.items()])

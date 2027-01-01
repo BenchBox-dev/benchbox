@@ -58,7 +58,11 @@ class FakeGh:
         if self.fail == method:
             return 1, "HTTP 422: Validation Failed"
         if method == "GET":
-            return 0, json.dumps(self.open_pulls)
+            base = _fields(cmd).get("base")
+            pulls = self.open_pulls
+            if base is not None:
+                pulls = [pull for pull in pulls if pull.get("base", {}).get("ref", "develop") == base]
+            return 0, json.dumps(pulls)
         return 0, json.dumps({"number": 77, "html_url": "https://github.com/BenchBox-dev/BenchBox/pull/77"})
 
     def api(self, method: str) -> list[list[str]]:
@@ -148,6 +152,18 @@ def test_create_only_refuses_an_open_pr_without_changing_it(tmp_path: Path, caps
 
     assert gh.api("PATCH") == [] and gh.api("POST") == []
     assert "pr-open: CREATE_ONLY=1 and pull request #42 is already open" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flag", ["--create-only", "--check-create-only"])
+def test_create_only_refuses_an_open_pr_into_another_base(flag: str, capsys: pytest.CaptureFixture[str]) -> None:
+    pull = _pull("BenchBox-dev", "feat/widget") | {"base": {"ref": "release/0.6.x"}}
+    gh = FakeGh([pull], _log(("feat: add widget", "")))
+    args = ["--repo", REPO, "--head-owner", "BenchBox-dev", "--branch", "feat/widget", "--head-spec", "feat/widget"]
+
+    assert pr_open_rest.main([*args, flag], gh) == 1
+
+    assert gh.api("PATCH") == [] and gh.api("POST") == []
+    assert "pull request #42 is already open" in capsys.readouterr().err
 
 
 def test_create_only_creates_when_no_pr_is_open() -> None:
@@ -624,7 +640,7 @@ def test_a_pull_request_into_a_line_is_looked_up_and_created_against_that_line()
 
 
 def test_an_existing_line_pull_request_is_reused_and_a_develop_one_is_not_taken_for_it() -> None:
-    gh = FakeGh([_pull("BenchBox-dev", "fix/widget", 9)])
+    gh = FakeGh([_pull("BenchBox-dev", "fix/widget", 9) | {"base": {"ref": LINE}}])
     pr = pr_open_rest.publish(REPO, "BenchBox-dev", "fix/widget", "fix/widget", None, None, gh, base_branch=LINE)
     assert (pr.status, pr.number) == ("reused", 9)
     assert _fields(gh.api("GET")[0])["base"] == LINE
@@ -651,7 +667,7 @@ def test_a_line_is_an_integration_branch_and_not_a_parent() -> None:
 
 def test_the_command_takes_the_line_and_refuses_any_other_base(capsys: pytest.CaptureFixture[str]) -> None:
     args = ["--repo", REPO, "--head-owner", "BenchBox-dev", "--branch", "feat/w", "--head-spec", "feat/w"]
-    gh = FakeGh([_pull("BenchBox-dev", "feat/w")])
+    gh = FakeGh([_pull("BenchBox-dev", "feat/w") | {"base": {"ref": LINE}}])
     assert pr_open_rest.main([*args, "--base", LINE], gh) == 0
     assert _fields(gh.api("GET")[0])["base"] == LINE
     refused = FakeGh([])
