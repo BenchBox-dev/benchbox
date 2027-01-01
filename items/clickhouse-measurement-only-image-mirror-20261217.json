@@ -5,6 +5,7 @@
     "Production ClickHouse pin unchanged at the merge or mirror commit (compose file and CLICKHOUSE_IMAGE diff empty).",
     "For (b): the mirror change merged through make pr-preflight, pr-open and pr-arm, and one dispatch mirrored only the measurement pin."
   ],
+  "closing_note": "Merged as PR #5673 (6676821290). Run 53083284321 mirrored only clickhouse-26-10. GHCR serves index sha256:0423b6d76626fe2868e8bfbeda848131464d65507978264fbed2bebca3649005 with linux/amd64 manifest sha256:9e6fc470006fa244217172494883c58312995c0918fc9059f67022d2549531a1, checked with an authenticated pull (the package is private). The compose file and CLICKHOUSE_IMAGE did not change. To repeat: gh workflow run mirror-ci-images.yml -f images=[\"clickhouse-26-10\"]. This unblocks clickhouse-upstream-140281-followup-20261212.",
   "context": "2026-12-31: PR #5673 open. After it merges: gh workflow run mirror-ci-images.yml -f images='[\"clickhouse-26-10\"]', then inspect the GHCR digest.",
   "decisions": [
     {
@@ -87,6 +88,15 @@
       "op": "update",
       "op_id": "c25301032c054372a56a523212b86b01",
       "session_id": "524c610340d84639a8bbc11ff3da51ba"
+    },
+    {
+      "actor": "infra-clickhouse-mirror-20261231",
+      "at": "2027-01-01T03:39:31Z",
+      "client": "omp-coding-agent",
+      "generation": "11cfee79db63402982d07811e41fa99e",
+      "op": "finish",
+      "op_id": "27633a20bec1465ba641a9ed4e3abb42",
+      "session_id": "d76624a5eda4409cab6f8a82cf7cbea2"
     }
   ]
 }

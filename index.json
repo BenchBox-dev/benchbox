@@ -32609,15 +32609,10 @@
       "title": "ClickHouse map_access returns 0 for a missing key where DuckDB returns NULL"
     },
     "clickhouse-measurement-only-image-mirror-20261217": {
-      "claim": {
-        "expires_at": "2027-01-02T00:22:11Z",
-        "generation": "11cfee79db63402982d07811e41fa99e",
-        "renewals": 0,
-        "worker": "infra-clickhouse-mirror-20261231"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Mirror a measurement-only ClickHouse pin to GHCR without changing the production pin"
     },
     "clickhouse-multicolumn-partition-corroboration-20260801": {
