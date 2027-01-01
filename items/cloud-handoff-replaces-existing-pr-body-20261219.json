@@ -5,6 +5,7 @@
     "One real hand-off on an existing PR after the merge keeps the reviewed body; the PR number is recorded here.",
     "Verify a normal update preserves the reviewed title and body and still runs review, receipt and head checks. Test races and new-PR mismatch refusal; retain the ordinary local publication path."
   ],
+  "closing_note": "Merged as PR #5672 (fc1e65dfdc). A hand-off of a branch with an open pull request no longer writes a title or body; it verifies and pushes. New pull requests are published with CREATE_ONLY=1, which refuses if one was opened meanwhile, and values other than empty, 0 or 1 are refused. First real hand-off with the merged code: #5703 on 2027-01-01. Its title and hand-edited description came through unchanged except for one removed blank line, and preflight, receipt and head checks ran as usual.",
   "context": "2026-12-24/25, seen again on #5323: both hand-offs that updated the open PR (heads 68fe7e56b5 and 81dfa850be) replaced its body with a session-written one. The author's body was restored by hand each time. That body held the list of make variables that still reach the shell, which the task required, so the loss mattered. Three PRs are now affected: #5105, #5129 and #5323. The owner question is still open.\n\n2026-12-31: PR #5672 open. Its own second hand-off kept the edited body; only the lines pr-open manages changed. The check after the merge is still to do.\n\n2027-01-01: PR #5672 was refreshed (e51b8930b5) and waits for CI and a new review. After it merges, one hand-off of an open pull request must still show that the title and body stay unchanged.\n\n2027-01-01: PR #5672 merged (fc1e65dfdc). Left to do: compare the title and body of an open pull request before and after one hand-off that runs the merged code, then close.",
   "decisions": [
     {
@@ -111,6 +112,15 @@
       "op": "update",
       "op_id": "180c5bf38aa14f7ea4e2426e8b11d486",
       "session_id": "e2376d9db0604524b6f5bff8c3ed7ddd"
+    },
+    {
+      "actor": "infra-handoff-body-20261231",
+      "at": "2027-01-01T22:19:37Z",
+      "client": "omp-coding-agent",
+      "generation": "cdb7332c86494d08b8ace3716775a4d2",
+      "op": "finish",
+      "op_id": "84933cab39114e8eb029ca451f7710a9",
+      "session_id": "e52907de1ab34f05bbe8512768e059a2"
     }
   ]
 }

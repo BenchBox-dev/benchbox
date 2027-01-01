@@ -33294,15 +33294,10 @@
       "title": "Make cloud-handoff refuse a branch that belongs to a contributor fork pull request"
     },
     "cloud-handoff-replaces-existing-pr-body-20261219": {
-      "claim": {
-        "expires_at": "2027-01-02T00:22:38Z",
-        "generation": "cdb7332c86494d08b8ace3716775a4d2",
-        "renewals": 0,
-        "worker": "infra-handoff-body-20261231"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Cloud hand-off replaces an existing PR's reviewed body with a session-written one"
     },
     "cloud-handoff-report-ownership-and-wait-20261228": {
