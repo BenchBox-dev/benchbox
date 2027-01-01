@@ -5,10 +5,11 @@
     "Check plan-fingerprint-version-change-guard-20261231 rules: if v0.6.1 is already tagged and any persisted plan fingerprint changes, bump FINGERPRINT_VERSION accordingly.",
     "All existing query-plan parser conformance and structural-signature tests pass; pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
-  "context": "Source: 24-hour adversarial review of #5594 (46590787ed) on 2026-12-30 (finding S5c / P9). Split out from validation-view-only-schema-and-plan-signatures-20261231 so plan-fingerprint versioning does not couple with validation.py. Cross-reference plan-ignored-details-not-reported-20261230.",
+  "context": "Source: 24-hour adversarial review of #5594 (46590787ed) on 2026-12-30 (finding S5c / P9). Split out from validation-view-only-schema-and-plan-signatures-20261231 so plan-fingerprint versioning does not couple with validation.py. Cross-reference plan-ignored-details-not-reported-20261230.\n\n2027-01-01: PR #5718 raises FINGERPRINT_VERSION to 4. Do not arm it before the monthly results PR #5723 has merged: seed intake refuses plans saved at version 3 once develop is at 4, and the whole monthly run would have to be repeated (see seed-intake-refuses-plans-after-version-change-20270101). Session 26933 will report the merge. The changelog lists the version change as an upgrade note.",
   "description": "## Problem\nTwo plan-comparison defects remain from `#5594`:\n1. `QueryPlan._structural_signature_obj(normalize_literals=True)` (`benchbox/core/results/query_plan_models.py`) normalizes all other text fields but leaves `node[\"step\"]` (`unrecognized_step`) raw, even though `benchbox/core/query_plans/parsers/sqlite.py` now stores full raw detail text in `op_type_str` for `OTHER` steps.\n2. `benchbox/core/query_plans/parsers/spark.py`'s `_SCAN_COLUMNS_RE` (`^\\w*Scan\\b[^\\[]*(?=\\[)`) captures `DataFilters: [...]` as `projection_expressions` on any scan line lacking a column bracket list.\n\n## Outcome\nNormalized plan signatures normalize `unrecognized_step` text consistently, and Spark scan projection parsing stops before filter clauses so filter predicates are never recorded as projected columns.\n\n## Prior art\nExtends `benchbox/core/results/query_plan_models.py` and `benchbox/core/query_plans/parsers/spark.py` from `#5594`.\n\n## Decision gates\n- Check whether `v0.6.1` has already been tagged before merging: if `v0.6.1` is already released and any stored plan fingerprint changes, bump `FINGERPRINT_VERSION` per `plan-fingerprint-version-change-guard-20261231`.\n- Confirm whether `PushedFilters:` or `PartitionFilters:` can also appear before any bracket list on Spark/LakeSail/Velox scan lines and guard all three prefixes.\n\n## Verification rubric\n- Pass: Unit tests reproducing a SQLite `OTHER` step with differing literals under `normalize_literals=True` and a Spark `Scan` line with `DataFilters: [...]` (and no column bracket list) fail on `origin/develop` and pass after the fix; normal bracketed Spark scan lines retain exact `projection_expressions`.\n- Fail: Normal Spark scan projections regress, or stored v0.6.1 fingerprints silently change without a version bump.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Do not edit published result JSON or committed plan fixtures unless justified by a version bump; follow the comment policy (`make comment-policy-check`).\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
-    "https://github.com/BenchBox-dev/BenchBox/pull/5594"
+    "https://github.com/BenchBox-dev/BenchBox/pull/5594",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5718"
   ],
   "sessions": [
     {
@@ -27,6 +28,14 @@
       "op": "take",
       "op_id": "061f6888af5a4690abba3b5103770847",
       "session_id": "f7b896a6da7e40c49c1acf513647b163"
+    },
+    {
+      "actor": "review-plan-signature-20261231",
+      "at": "2027-01-01T18:18:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3740e02589a34b12a2bfce9e66ee033a",
+      "session_id": "779a612906f04373be96876b74487a8d"
     }
   ]
 }
