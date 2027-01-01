@@ -48,6 +48,15 @@
       "op": "update",
       "op_id": "1acbd3dbeb302178fb7aa4c8717f3d43",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "ClickHouseRerun",
+      "at": "2027-01-01T17:31:25Z",
+      "client": "omp-coding-agent",
+      "generation": "405872b36ec348fe97721b98d24c2b04",
+      "op": "take",
+      "op_id": "73356a2fdb8d452fa2c83613f5cf7d76",
+      "session_id": "9e77ed9a193643ffb1daa226d0c84af1"
     }
   ]
 }
