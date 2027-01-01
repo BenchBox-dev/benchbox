@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote, urlparse
 
 from benchbox.core.manifest.file_headers import table_file_headers
-from benchbox.core.results.platform_timing import StatementTiming
+from benchbox.core.results.platform_timing import StatementTiming, is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
@@ -2745,7 +2745,13 @@ class DatabricksAdapter(PlatformAdapter):
                 first_row=result[0] if result else None,
                 validation_result=validation_result,
                 materialized_rows=result,
-                timing_fields=self.timing_fields_for(connection, ledger, rows=result, elapsed_seconds=execution_time),
+                timing_fields=self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=result,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                ),
             )
 
             result_dict["translated_query"] = None

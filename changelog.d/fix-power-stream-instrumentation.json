@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS power runs now look up server timing for every measured iteration on ClickHouse and on platforms that use the shared SQL path, and keep result digests when digests are turned on. They were wrongly treated as throughput streams."
+    }
+  ]
+}

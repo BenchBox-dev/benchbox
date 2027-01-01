@@ -12,7 +12,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.results.platform_timing import StatementTiming, history_lookup_minutes
+from benchbox.core.results.platform_timing import StatementTiming, history_lookup_minutes, is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_BEGIN,
     REQUEST_KIND_COMMIT,
@@ -1836,7 +1836,11 @@ class SnowflakeAdapter(PlatformAdapter):
                     stats_connection, final_statement_ids[-1] if final_statement_ids else None
                 )
                 timing_fields = self.timing_fields_for(
-                    stats_connection, ledger, rows=result, elapsed_seconds=execution_time
+                    stats_connection,
+                    ledger,
+                    rows=result,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
                 )
 
                 if validate_row_count and benchmark_type:

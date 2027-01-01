@@ -8,6 +8,7 @@ import logging
 from typing import TYPE_CHECKING, Any, Callable
 
 from benchbox.core.removed_options import reject_removed_adapter_keywords
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import RequestLedger, excluded_from_query_timer, outside_query_timer
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter, _normalize_table_format
@@ -209,7 +210,13 @@ class DatabricksDataFrameAdapter(DatabricksAdapter):
                 actual_row_count=actual_row_count,
                 first_row=tuple(result[0]) if result else None,
                 validation_result=validation_result,
-                timing_fields=self.timing_fields_for(connection, ledger, rows=result, elapsed_seconds=execution_time),
+                timing_fields=self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=result,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                ),
                 materialized_rows=result,
             )
 

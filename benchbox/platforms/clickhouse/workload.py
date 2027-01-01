@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.expected_results.models import row_count_validation_record
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, RequestLedger, excluded_from_query_timer
 from benchbox.core.tuning.introspection import has_order_by_clause
 from benchbox.platforms.base.arrow_result import fetch_result
@@ -861,7 +862,11 @@ class ClickHouseWorkloadMixin:
             self._apply_result_validation(result_dict, query_id, fetched.rows)
             result_dict.update(
                 self.timing_fields_for(
-                    connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, stream_id=stream_id
+                    connection,
+                    ledger,
+                    rows=fetched.rows,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
                 )
             )
 

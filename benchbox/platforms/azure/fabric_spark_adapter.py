@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -388,7 +389,13 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistr
             result, execution_time = self._execute_statement_measured(query, ledger, kind="sql")
             with outside_query_timer():
                 columns, rows = self._livy_sql_result(result, f"result of query {query_id}")
-                timing_fields = self.timing_fields_for(connection, ledger, rows=rows, elapsed_seconds=execution_time)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=rows,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                )
             return {
                 "query_id": query_id,
                 "stream_id": stream_id,
