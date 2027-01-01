@@ -27035,10 +27035,15 @@
       "title": "A dedicated DTYPE-asserting cross-surface gate cell (compare each loaded column's dtype, not just its values, against the SQL reference)."
     },
     "abandoned-session-worktrees-for-closed-doc-prs-20261029": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T22:20:00Z",
+        "generation": "169235a68dd7480abeb9b5404b66fb5e",
+        "renewals": 0,
+        "worker": "omp:workspace-review-20270101"
+      },
       "needs": [],
       "priority": "low",
-      "status": "blocked",
+      "status": "active",
       "title": "Verify remaining work from superseded EULA and anchor PRs before retirement close-out"
     },
     "abfs-scheme-classifies-as-local-and-provider-strings-diverge": {
