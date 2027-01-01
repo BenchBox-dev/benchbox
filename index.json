@@ -45792,6 +45792,13 @@
       "status": "open",
       "title": "Prove the fork release-probe job on a live fork PR and make a crashed run post a failing status"
     },
+    "fork-silent-generator-meaning-changes-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop benchbox-sqlglot from changing savepoint rollbacks and end-exclusive ranges without a warning"
+    },
     "formalize-mcp-internal-apis": {
       "claim": null,
       "needs": [],

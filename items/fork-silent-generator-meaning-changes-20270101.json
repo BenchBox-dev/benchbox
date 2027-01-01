@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "On BigQuery, ROLLBACK TO SAVEPOINT x is never written as a full rollback: the generator reports it as unsupported, and strict translation raises.",
+    "DuckDB RANGE(a, b) in a FROM clause and inside UNNEST keeps its exclusive end on ClickHouse, StarRocks and Doris, with tests that fail on 30.41.0.16. Redshift output for the UNNEST form is valid SQL or reported as unsupported; today it is an empty select item.",
+    "A sweep over every sqlglot dialect that a BenchBox platform resolves to runs both constructs, and lists each output that drops the savepoint name or the exclusive end. The list is empty or each entry is reported as unsupported.",
+    "The fork release that carries the fix is adopted by BenchBox, and the recorded SQL corpus changes only where this item explains it."
+  ],
+  "context": "Found while reviewing the adapter rewrites in benchbox-sqlglot #311. Output was checked by transpiling with the released source; no statement was run on a live engine. BenchBox exposure today is small: its BigQuery savepoint operations are skipped, and a search of benchbox/ found no RANGE(a, b) table function or UNNEST. After BenchBox #5692 the BigQuery adapter regenerates every write operation, so a custom override containing ROLLBACK TO SAVEPOINT would reach the first defect. The array_join_series_to_range rewrite already handles exclusive ends for ClickHouse, but only where it is called.",
+  "description": "benchbox-sqlglot 30.41.0.16 (1e1c6de33bb6) generates SQL with a different meaning in two cases and reports nothing.\n1. BigQuery: ROLLBACK TO SAVEPOINT x becomes ROLLBACK TRANSACTION, which undoes the whole transaction. The other seven dialects tested keep the savepoint name.\n2. ClickHouse, StarRocks and Doris: DuckDB RANGE(1, 10), which excludes 10, becomes GENERATE_SERIES(1, 10). Where the engine has that function it includes 10 and returns one extra row. PostgreSQL, QuestDB, SQLite, BigQuery, Databricks, Trino and Snowflake output is correct.\nExpected: the output keeps the meaning, or the generator reports the construct as unsupported.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/311"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T17:52:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e9d4e02e20d54390a0d6bc33cc91594b",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
