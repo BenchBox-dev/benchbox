@@ -59122,17 +59122,12 @@
       "title": "Prevent delegated agents' relative-path edits from landing in the primary clone"
     },
     "relax-help-text-tests-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T15:34:24Z",
-        "generation": "dd8a5af4e6e740118d29a99b94225b0f",
-        "renewals": 0,
-        "worker": "test-audit-session"
-      },
+      "claim": null,
       "needs": [
         "test-repair-hidden-failures-20261230"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Remove help-sentence checks and keep option and command checks"
     },
     "release-0-6-0-changelog-clickhouse-defaults-20261211": {
