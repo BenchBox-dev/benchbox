@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "pandas and Dask decimal calculations now keep negative running maximums across missing values, handle running totals beyond 64-bit integers, and average grouped amounts without rounding to their stored scale."
+      "text": "pandas and Dask decimal calculations now keep negative running maximums across missing values, handle running totals and TPC-DS Q78 totals beyond 64-bit integers, and average grouped amounts without rounding to their stored scale."
     },
     {
       "category": "fixed",

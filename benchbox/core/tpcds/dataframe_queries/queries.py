@@ -22,7 +22,6 @@ from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_ops import (
     float_cents,
     from_float_cents,
-    from_units,
     group_mean,
     grouped_agg,
     is_decimal,
@@ -35,7 +34,6 @@ from benchbox.core.dataframe.pandas_ops import (
     running_total,
     stored_value_below_scaled_half,
     to_datetime as pandas_to_datetime,
-    to_units,
 )
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
@@ -5924,14 +5922,8 @@ def q78_pandas_impl(ctx: DataFrameContext) -> Any:
         )
         joined = joined.merge(date_dim, left_on=date_key, right_on="d_date_sk")
         kept = joined[joined[return_null_col].isna()]
-        money = {alias: kept[source].dtype for alias, source in value_cols.items() if is_decimal(kept[source])}
-        if money:
-            kept = kept.assign(**{value_cols[alias]: to_units(kept[value_cols[alias]]) for alias in money})
         sums = {alias: (source, "sum") for alias, source in value_cols.items()}
-        grouped = _grouped_pandas_aggregates(kept, group_cols, sums, dropna=False)
-        for alias, dtype in money.items():
-            grouped[alias] = from_units(grouped[alias], dtype)
-        return grouped.rename(columns=aliases)
+        return _grouped_pandas_aggregates(kept, group_cols, sums, dropna=False).rename(columns=aliases)
 
     ss_agg = channel(
         "store_sales",

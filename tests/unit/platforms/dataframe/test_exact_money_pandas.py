@@ -566,6 +566,45 @@ def test_the_smallest_int64_amount_and_null_keys_keep_running_values_exact(engin
         assert _amounts(result) == [LARGE, None, last]
 
 
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_q78_totals_beyond_int64_stay_exact(engine: str) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.tpcds.dataframe_queries.queries import q78_pandas_impl
+
+    huge = Decimal("92233720368547758.00")
+    tables: dict[str, dict[str, Any]] = {"date_dim": {"d_date_sk": [1], "d_year": [2000]}}
+    for prefix, sales, returns, order, customer in (
+        ("ss", "store_sales", "store_returns", "ss_ticket_number", "ss_customer_sk"),
+        ("cs", "catalog_sales", "catalog_returns", "cs_order_number", "cs_bill_customer_sk"),
+        ("ws", "web_sales", "web_returns", "ws_order_number", "ws_bill_customer_sk"),
+    ):
+        amounts = pd.array([huge, huge], dtype=pd.ArrowDtype(pa.decimal256(38, 2)))
+        tables[sales] = {
+            order: [1, 2],
+            f"{prefix}_item_sk": [1, 1],
+            customer: [1, 1],
+            f"{prefix}_sold_date_sk": [1, 1],
+            f"{prefix}_quantity": [1, 1],
+            f"{prefix}_wholesale_cost": amounts,
+            f"{prefix}_sales_price": amounts,
+        }
+        letter = returns[0] + "r"
+        returned = "ticket_number" if prefix == "ss" else "order_number"
+        tables[returns] = {f"{letter}_{returned}": [9], f"{letter}_item_sk": [9], f"{letter}_returned_date_sk": [1]}
+    ctx = _context(engine, pa.table({"k": [1]}))
+    for name, columns in tables.items():
+        frame = pd.DataFrame(columns)
+        if engine == "dask":
+            frame = pytest.importorskip("dask.dataframe").from_pandas(frame, npartitions=2)
+        ctx.register_table(name, frame)
+
+    result = q78_pandas_impl(ctx)
+    result = result.compute() if hasattr(result, "compute") else result
+
+    assert result["store_wholesale_cost"].tolist() == [huge + huge]
+    assert result["other_chan_sales_price"].tolist() == [4 * huge]
+
+
 class _NativeFrames:
     def __init__(self, **frames: Any) -> None:
         self.get_table = frames.__getitem__
