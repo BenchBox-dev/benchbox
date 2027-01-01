@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The two setup messages and docs/agent/heavy-work.md state the rule and give commands that take the lock; a search for `container build` and `container machine` in make, scripts and docs finds no instruction to run them for this machine without it.",
+    "The printed commands are shown to work as written, including quoting inside CMD, by a dry run that starts nothing.",
+    "Existing tests of these messages pass or are updated for the new text.",
+    "Merged pull request with required CI and hosted review."
+  ],
+  "description": "Owner rule, 2027-01-01: any use of the benchbox-agent image or machine requires the heavy-work lock.\n\nProblem: `make ci-linux` takes the lock, but the setup commands printed when the machine is missing do not. make/quality.mk and scripts/linux_preflight_pytest.sh print plain `container build` and `container machine create`, and docs/agent/heavy-work.md describes the setup `create` as a documented command outside `make heavy-run`. An agent that follows them builds an image and starts a 6 GB machine without the lock.\n\nExpected: every printed or documented build, create, start, delete and run for this image and machine goes through `make heavy-run CMD=...` or a command that already takes the lock. Read-only listing stays free. The text says not to wrap `make ci-linux`, which takes the lock itself.\n\nConstraints: change the instructions only. Do not build, create or delete the machine as part of this item, and do not change lock behaviour.",
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T17:53:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a163403081994c118e20d0bcb64d82a8",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}

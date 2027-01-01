@@ -48461,6 +48461,13 @@
       "status": "done",
       "title": "Lint lane reports ALL guard failures in one CI round trip (no fail-fast between independent guards)"
     },
+    "linux-machine-setup-heavy-lock-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Require the heavy-work lock for every use of the Linux test machine and its image"
+    },
     "linux-preflight-pytest-garbage-temp-dirs-not-removed-20261119": {
       "claim": null,
       "needs": [],
