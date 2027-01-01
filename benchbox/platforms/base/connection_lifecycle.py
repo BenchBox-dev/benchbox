@@ -687,12 +687,23 @@ class ConnectionLifecycleMixin:
             existing = {name.lower() for name in self._get_existing_tables(connection)}
             self._refuse_loads_written_elsewhere(connection, sources | created_table_names(benchmark), existing)
             targets = self._tables_of_this_benchmark(existing) | (existing & sources) - BOOKKEEPING_TABLES
-            self.require_ownership(connection, targets, existing)
+            self._require_proof(connection, targets, existing)
         finally:
             self.benchmark_instance = previous
 
     def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         return None
+
+    @staticmethod
+    def _duckdb_rows(connection: Any, sql: str) -> Any:
+        return connection.execute(sql).fetchall()
+
+    def _refuse_duckdb_writes_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        self._refuse_elsewhere(
+            duckdb_names_written_elsewhere(lambda sql: self._duckdb_rows(connection, sql), names),
+            "an unqualified insert would write to a temporary or attached table, or to another schema; drop or rename "
+            "that table, detach that database, or switch back to the schema BenchBox loads into",
+        )
 
     def _refuse_upload_elsewhere(self, connection: Any, names: set[str], method: str) -> None:
         current = self._creation_target(connection)[:1]
@@ -770,6 +781,9 @@ class ConnectionLifecycleMixin:
             return
         if self._session_created_tables:
             self._scope_created_tables(connection)
+        self._require_proof(connection, table_names, existing)
+
+    def _require_proof(self, connection: Any, table_names: Iterable[str], existing: set[str] | None) -> None:
         unproven = {name.strip('"`').lower() for name in table_names} - self._session_created_tables
         if not unproven:
             return
