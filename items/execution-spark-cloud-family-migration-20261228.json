@@ -4,7 +4,7 @@
     "The 8 remote Cloud Spark adapters (Athena Spark, EMR Serverless, AWS Glue, Fabric Spark, Synapse Spark, Dataproc, Dataproc Serverless, Quanton) are migrated second in independently reviewable family PRs; extract any shared polling/cancellation helper only after two real migrations demonstrate a common contract.",
     "Before each cutover, the migrated Spark or Cloud Spark adapter passes behavioral characterization. It preserves cancellation ownership and propagates polling and retrieval errors. Row-count and materialized-result validation respect adapter capabilities without forcing unnecessary row materialization. Deferred timing resolves before strict QueryExecution normalization or connection closure. Approved typed instrumentation survives redacted export and reload. Monetary arithmetic, digest identity and TPC measurement policy stay unchanged."
   ],
-  "context": "Parent umbrella: execution-architecture-20261228. Covers 13 Spark/Cloud Spark adapters verified at origin/develop e03d26d4c9e8. Defer abstracting a generic cloud-job polling strategy until two real Cloud Spark migrations prove the common polling and cancellation contract.\n\nThe lifecycle conformance tests (#5683) list the managed Spark services (Athena Spark, Dataproc, Dataproc Serverless, EMR Serverless, Fabric Spark, Glue, Quanton and Synapse Spark) as returning SUCCESS without checking rows. Fix this during the migration and remove them from the gap lists in tests/unit/platforms/test_execution_lifecycle_conformance.py.",
+  "context": "Parent umbrella: execution-architecture-20261228. Covers 13 Spark/Cloud Spark adapters verified at origin/develop e03d26d4c9e8. Defer abstracting a generic cloud-job polling strategy until two real Cloud Spark migrations prove the common polling and cancellation contract.\n\nThe lifecycle conformance tests (#5683) list the managed Spark services (Athena Spark, Dataproc, Dataproc Serverless, EMR Serverless, Fabric Spark, Glue, Quanton and Synapse Spark) as returning SUCCESS without checking rows. Fix this during the migration and remove them from the gap lists in tests/unit/platforms/test_execution_lifecycle_conformance.py.\n\ntests/unit/platforms/test_execution_lifecycle_conformance.py also records that Snowpark Connect counts session.sql and collect as two requests for one statement (REQUEST_COUNT_GAPS). Decide the correct count during the migration and remove the entry.",
   "description": "Migrate SparkQueryExecutionMixin, Snowpark Connect, and the eight remote Cloud Spark adapters incrementally onto the shared execution lifecycle while preserving cancellation, polling, and retrieval error semantics.",
   "sessions": [
     {
@@ -37,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2f9b4af17f2a4b50a42c0a5e3dd1d1c3",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:00:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "abd95fa3292b404aa0dd64a0102d665c",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
