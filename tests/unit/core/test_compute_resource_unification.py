@@ -1,3 +1,4 @@
+import importlib
 import json
 from datetime import datetime
 from unittest.mock import MagicMock, patch
@@ -242,13 +243,30 @@ def test_conflicting_section_fails_only_for_its_own_platform(tmp_path) -> None:
     assert manager.get_platform_credentials("redshift")["compute_resource"] == "c1"
 
 
-COMPUTE_BUILDER_PLATFORMS = sorted(
-    platform for platform in PlatformHookRegistry._config_builders if declares_compute(platform)
+BUILDERS_REGISTERED_ON_ADAPTER_IMPORT = ("athena", "redshift", "snowflake")
+
+COMPUTE_BUILDER_PLATFORMS = (
+    "athena",
+    "athena-spark",
+    "clickhouse-cloud",
+    "databend",
+    "databricks",
+    "firebolt",
+    "quanton",
+    "redshift",
+    "snowflake",
 )
+
+
+def test_every_registered_compute_builder_is_covered() -> None:
+    registered = {platform for platform in PlatformHookRegistry._config_builders if declares_compute(platform)}
+    assert registered <= set(COMPUTE_BUILDER_PLATFORMS)
 
 
 @pytest.mark.parametrize("platform", COMPUTE_BUILDER_PLATFORMS)
 def test_saved_compute_keys_reach_the_built_platform_config(platform: str) -> None:
+    if platform in BUILDERS_REGISTERED_ON_ADAPTER_IMPORT:
+        importlib.import_module(f"benchbox.platforms.{platform}")
     declaration = get_compute_declaration(platform)
     saved = {}
     if declaration.native_resource_keys:
