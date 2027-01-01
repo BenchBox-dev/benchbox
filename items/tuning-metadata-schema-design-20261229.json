@@ -55,6 +55,15 @@
       "op": "decide",
       "op_id": "ff108bcf5407402386123fe2370646f9",
       "session_id": "d7f376c7622a4620a88aea8e285973b7"
+    },
+    {
+      "actor": "designnotes-20270101",
+      "at": "2027-01-01T16:48:44Z",
+      "client": "omp-coding-agent",
+      "generation": "aa47b28a34ee498db2d4b937a4d89bb9",
+      "op": "release",
+      "op_id": "d698a6f4099c400fb93e3fe5649a968f",
+      "session_id": "d7f376c7622a4620a88aea8e285973b7"
     }
   ]
 }
