@@ -6764,6 +6764,11 @@ def _q35_aggregates(params: Any) -> tuple[str, str, str]:
     return params.get("aggone", "avg"), params.get("aggtwo", "max"), params.get("aggthree", "sum")
 
 
+def _q35_aggregate_expression(ctx: DataFrameContext, column: str, aggregate: str) -> Any:
+    value = ctx.col(column)
+    return _sum_or_null_expression(ctx, value) if aggregate == "sum" else getattr(value, aggregate)()
+
+
 def q35_expression_impl(ctx: DataFrameContext) -> Any:
     params = get_parameters(35)
     year = params.get("year", 2002)
@@ -6791,15 +6796,15 @@ def q35_expression_impl(ctx: DataFrameContext) -> Any:
         .agg(
             [
                 ctx.count().alias("cnt1"),
-                getattr(col("cd_dep_count"), aggone)().alias("aggone1"),
-                getattr(col("cd_dep_count"), aggtwo)().alias("aggtwo1"),
-                getattr(col("cd_dep_count"), aggthree)().alias("aggthree1"),
-                getattr(col("cd_dep_employed_count"), aggone)().alias("aggone2"),
-                getattr(col("cd_dep_employed_count"), aggtwo)().alias("aggtwo2"),
-                getattr(col("cd_dep_employed_count"), aggthree)().alias("aggthree2"),
-                getattr(col("cd_dep_college_count"), aggone)().alias("aggone3"),
-                getattr(col("cd_dep_college_count"), aggtwo)().alias("aggtwo3"),
-                getattr(col("cd_dep_college_count"), aggthree)().alias("aggthree3"),
+                _q35_aggregate_expression(ctx, "cd_dep_count", aggone).alias("aggone1"),
+                _q35_aggregate_expression(ctx, "cd_dep_count", aggtwo).alias("aggtwo1"),
+                _q35_aggregate_expression(ctx, "cd_dep_count", aggthree).alias("aggthree1"),
+                _q35_aggregate_expression(ctx, "cd_dep_employed_count", aggone).alias("aggone2"),
+                _q35_aggregate_expression(ctx, "cd_dep_employed_count", aggtwo).alias("aggtwo2"),
+                _q35_aggregate_expression(ctx, "cd_dep_employed_count", aggthree).alias("aggthree2"),
+                _q35_aggregate_expression(ctx, "cd_dep_college_count", aggone).alias("aggone3"),
+                _q35_aggregate_expression(ctx, "cd_dep_college_count", aggtwo).alias("aggtwo3"),
+                _q35_aggregate_expression(ctx, "cd_dep_college_count", aggthree).alias("aggthree3"),
             ]
         )
         .with_columns([col("cnt1").alias("cnt2"), col("cnt1").alias("cnt3")])
@@ -6862,7 +6867,7 @@ def q35_pandas_impl(ctx: DataFrameContext) -> Any:
         "aggtwo3": ("cd_dep_college_count", aggtwo),
         "aggthree3": ("cd_dep_college_count", aggthree),
     }
-    result = base.groupby(group_cols, as_index=False, dropna=False).agg(**agg_spec)
+    result = _grouped_pandas_aggregates(base, group_cols, agg_spec, dropna=False)
     result["cnt2"] = result["cnt1"]
     result["cnt3"] = result["cnt1"]
     result = _none_for_null(
@@ -10236,10 +10241,8 @@ def q64_expression_impl(ctx: DataFrameContext) -> Any:
         .agg(
             [
                 _sum_or_null_expression(ctx, ctx.col("cs_ext_list_price")).alias("sale"),
-                (
-                    _sum_or_null_expression(ctx, ctx.col("cr_refunded_cash"))
-                    + _sum_or_null_expression(ctx, ctx.col("cr_reversed_charge"))
-                    + _sum_or_null_expression(ctx, ctx.col("cr_store_credit"))
+                _sum_or_null_expression(
+                    ctx, col("cr_refunded_cash") + col("cr_reversed_charge") + col("cr_store_credit")
                 ).alias("refund"),
             ]
         )
@@ -10463,17 +10466,15 @@ def q64_pandas_impl(ctx: DataFrameContext) -> Any:
         left_on=["cs_item_sk", "cs_order_number"],
         right_on=["cr_item_sk", "cr_order_number"],
     )
+    cs_cr["refund"] = cs_cr["cr_refunded_cash"] + cs_cr["cr_reversed_charge"] + cs_cr["cr_store_credit"]
     cs_agg = _grouped_pandas_aggregates(
         cs_cr,
         "cs_item_sk",
         {
             "sale": ("cs_ext_list_price", "sum"),
-            "refund_cash": ("cr_refunded_cash", "sum"),
-            "refund_charge": ("cr_reversed_charge", "sum"),
-            "refund_credit": ("cr_store_credit", "sum"),
+            "refund": ("refund", "sum"),
         },
     )
-    cs_agg["refund"] = cs_agg["refund_cash"] + cs_agg["refund_charge"] + cs_agg["refund_credit"]
     cs_ui_items = set(cs_agg[cs_agg["sale"] > 2 * cs_agg["refund"]]["cs_item_sk"])
 
     item_filtered = item[

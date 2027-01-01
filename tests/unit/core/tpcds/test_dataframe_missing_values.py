@@ -307,11 +307,31 @@ DEMOGRAPHIC_COLUMNS = {
         "cd_credit_rating",
         "COUNT(*)",
     ],
+    "Q35": [
+        "'KY'",
+        "cd_gender",
+        "cd_marital_status",
+        "cd_dep_count",
+        "COUNT(*)",
+        "MIN(cd_dep_count)",
+        "MAX(cd_dep_count)",
+        "SUM(cd_dep_count)",
+        "cd_dep_employed_count",
+        "COUNT(*)",
+        "MIN(cd_dep_employed_count)",
+        "MAX(cd_dep_employed_count)",
+        "SUM(cd_dep_employed_count)",
+        "cd_dep_college_count",
+        "COUNT(*)",
+        "MIN(cd_dep_college_count)",
+        "MAX(cd_dep_college_count)",
+        "SUM(cd_dep_college_count)",
+    ],
 }
 
 
 @pytest.mark.parametrize(
-    ("query_id", "web_customers"), [("Q10", "1, 2, 3"), ("Q69", "99")], ids=["store-and-web", "store-only"]
+    ("query_id", "web_customers"), [("Q10", "1, 2, 3"), ("Q35", "1, 2, 3"), ("Q69", "99")], ids=["Q10", "Q35", "Q69"]
 )
 def test_customer_demographics_keep_groups_with_a_missing_value(
     adapter, tmp_path: Path, query_id: str, web_customers: str
@@ -322,20 +342,20 @@ def test_customer_demographics_keep_groups_with_a_missing_value(
         """,
         "customer_address": "SELECT 1 AS ca_address_sk, 'here' AS ca_county, 'KY' AS ca_state",
         "customer_demographics": DEMOGRAPHICS,
-        "date_dim": "SELECT 1 AS d_date_sk, 2001 AS d_year, 4 AS d_moy",
+        "date_dim": "SELECT 1 AS d_date_sk, 2001 AS d_year, 4 AS d_moy, 2 AS d_qoy",
         "store_sales": "SELECT 1 AS ss_sold_date_sk, i AS ss_customer_sk FROM range(1, 4) t(i)",
         "web_sales": f"SELECT 1 AS ws_sold_date_sk, unnest([{web_customers}]) AS ws_bill_customer_sk",
         "catalog_sales": "SELECT 1 AS cs_sold_date_sk, 98 AS cs_ship_customer_sk",
     }
     columns = DEMOGRAPHIC_COLUMNS[query_id]
     sql = f"SELECT {', '.join(columns)} FROM customer_demographics GROUP BY ALL ORDER BY cd_gender NULLS LAST"
-    parameters = {"year": 2001, "month": 4, "counties": ["here"], "states": ["KY"]}
+    parameters = {"year": 2001, "month": 4, "counties": ["here"], "states": ["KY"], "aggone": "min"}
 
     with parameter_overrides({int(query_id[1:]): parameters}):
         actual, expected = _rows(adapter, tmp_path, query_id, tables, sql)
 
     assert _with_nan_as_missing(actual) == expected
-    assert [row[0] for row in expected] == ["F", "M", None]
+    assert [row[columns.index("cd_gender")] for row in expected] == ["F", "M", None]
 
 
 def test_q13_reports_no_total_when_every_wholesale_cost_is_missing(adapter, tmp_path: Path) -> None:
