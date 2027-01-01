@@ -68759,6 +68759,13 @@
       "status": "done",
       "title": "Extend the real-container-command guard from tests/uat to every test that is not a live container test"
     },
+    "tests-with-tight-real-time-limits-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop two tests from failing when a CI runner is slow"
+    },
     "theseus-028-review-effect-measurement-20261205": {
       "claim": null,
       "needs": [],

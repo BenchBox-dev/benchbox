@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "The lock test passes when the clock moves forward by more than one second between the two passes, or no longer depends on real time, and fails if the stale lock is not removed.",
+    "The cause of the slow terminal test is measured and recorded here. Its waits end before the pytest limit, so a timeout prints the screen contents.",
+    "The terminal test still fails if the typed secret is echoed.",
+    "Pull request merged with required CI and hosted review."
+  ],
+  "context": "Same class as finding draft 2026-12-30-133000-medium-tests-near-time-limit-unseen, which also lists other tests near the limit.",
+  "description": "## Problem\nTwo tests failed pull requests that did not touch the code they check, and passed on a rerun.\n1. tests/unit/platforms/test_datafusion_adapter.py::TestDataFusionAdapter::test_working_dir_lock_recovers_stale_dead_owner failed #5667 (run 53080731592). It calls _acquire_working_dir_lock(timeout_seconds=1). Recovery needs two passes of the loop, so a pause of one real second after the first pass makes it return False.\n2. tests/unit/cli/test_guided_platform_options.py::test_typed_secret_never_appears_on_a_real_terminal reached the 60-second pytest limit on #5671 (run 53069116634) and, by another session's report, on #5645. Its own waits also allow 60 seconds, so pytest stops it first and the message that shows the screen is never printed.\n\n## Outcome\nNeither test depends on how fast the runner is, and a real failure still says what went wrong.\n\n## Guardrails\nDo not rerun, skip or loosen the tests to hide the problem. Recovery from a dead owner's lock and the hidden secret must still be checked. Measure what takes the time in the terminal test before changing it; the cause is not known.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5667",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5671"
+  ],
+  "sessions": [
+    {
+      "actor": "reconcile-20270101",
+      "at": "2027-01-01T18:18:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f6ca79cba62446f5a5ef00ca7c209d5c",
+      "session_id": "f2393c8bc6bd4188bc8963080da16e15"
+    }
+  ]
+}
