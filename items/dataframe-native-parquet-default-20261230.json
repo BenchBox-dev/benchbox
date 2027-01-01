@@ -15,7 +15,7 @@
     "Remaining conversions use 122,880-row groups and integer decimals, and the cache key includes the layout (test).",
     "DataFrame format preferences come from the platform format table; the second table is gone."
   ],
-  "context": "2027-01-01: both step 2 items are on feat/native-parquet-default (b6c0182f31, pushed, no PR), including the pandas and Dask default and the compare wording. Proven there by tests: criteria 0 and 2-4, and the answer checks for Polars, DataFusion, pandas, Dask and PySpark. Before the PR: merge #5645 and #5648, and refresh _project/design/api-public-symbols.json for data_generation_source_hash (make api-contract-check). The LakeSail answer check runs only in CI.\n\nIf refactor/shared-delimited-dialect merges first, DataFusionAdapter._convert_and_register_parquet must use its helpers from benchbox/utils/file_format.py: delimited_null_marker(path) only when the dialect leaves the marker unset, delimited_quote(path, quote), and pass dialect.encoding to ConversionOptions; quote=\"\" will then mean never quoted.\n\n2027-01-01: measured at SF 1 on commit 77fee80ff4, TPC-H, three runs each, all queries passed. Medians as load s / sum of query medians s / peak GiB. pandas: text 8.60 / 8.64 / 4.38, Parquet 0.60 / 9.06 / 3.81. Dask: text 6.99 / 20.73 / 2.41, Parquet 0.24 / 13.35 / 3.35. cuDF not measured: no GPU. Swap was about 90% full, with no other heavy work known to be running. Results: ~/Developer/benchmark_runs/native-parquet-measurements/results/m2-pandas-dask-sf1-77fee80ff4.json. Owner's choice: both default to Parquet (decision 8).",
+  "context": "2027-01-01: both step 2 items are on feat/native-parquet-default (b6c0182f31, pushed, no PR), including the pandas and Dask default and the compare wording. Proven there by tests: criteria 0 and 2-4, and the answer checks for Polars, DataFusion, pandas, Dask and PySpark. Before the PR: merge #5645 and #5648, and refresh _project/design/api-public-symbols.json for data_generation_source_hash (make api-contract-check). The LakeSail answer check runs only in CI.\n\nIf refactor/shared-delimited-dialect merges first, DataFusionAdapter._convert_and_register_parquet must use its helpers from benchbox/utils/file_format.py: delimited_null_marker(path) only when the dialect leaves the marker unset, delimited_quote(path, quote), and pass dialect.encoding to ConversionOptions; quote=\"\" will then mean never quoted.\n\n2027-01-01: measured at SF 1 on commit 77fee80ff4, TPC-H, three runs each, all queries passed. Medians as load s / sum of query medians s / peak GiB. pandas: text 8.60 / 8.64 / 4.38, Parquet 0.60 / 9.06 / 3.81. Dask: text 6.99 / 20.73 / 2.41, Parquet 0.24 / 13.35 / 3.35. cuDF not measured: no GPU. Swap was about 90% full, with no other heavy work known to be running. Results: ~/Developer/benchmark_runs/native-parquet-measurements/results/m2-pandas-dask-sf1-77fee80ff4.json. Owner's choice: both default to Parquet (decision 8).\n\n2027-01-01: after #5700 merges, pass quote=dialect.quote or \"\" when building ConversionOptions from a CsvDialect. There, dialect.quote=None means not quoted, but ConversionOptions(quote=None) means not declared, and an undeclared .csv is read as quoted.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -222,6 +222,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "38ab2bd32d784e679b4c904af621a914",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T22:06:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a0f188051b56464991225ae667bca91c",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
