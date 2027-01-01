@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import inspect
-
 import pytest
 
 from benchbox.core.results.models import (
@@ -477,11 +475,13 @@ class TestQueryResultInput:
         assert result.run_type == "measurement"
         assert result.row_count_validation == {"status": "PASSED"}
 
-    def test_new_parameters_follow_every_existing_positional_parameter(self) -> None:
+    def test_run_details_are_kept_and_unknown_names_are_rejected(self) -> None:
 
-        parameters = list(inspect.signature(QueryResultInput).parameters)
+        result = QueryResultInput("1", 1.0, 1, "SUCCESS", run=2, fetch_mode="arrow", execution_engine="streaming")
 
-        assert parameters[-3:] == ["run", "fetch_mode", "execution_engine"]
+        assert (result.run, result.fetch_mode, result.execution_engine) == (2, "arrow", "streaming")
+        with pytest.raises(TypeError):
+            QueryResultInput("1", 1.0, 1, "SUCCESS", unknown_detail="x")
 
     def test_from_execution_preserves_every_field(self) -> None:
 

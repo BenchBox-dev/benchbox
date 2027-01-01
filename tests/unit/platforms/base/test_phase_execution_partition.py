@@ -14,6 +14,8 @@ from benchbox.core.results.platform_timing import (
 )
 from benchbox.core.results.query_execution import PHASE_INSTRUMENTATION_FIELDS, iter_phase_query_executions
 from benchbox.core.throughput.result import ThroughputStreamResult, timed_out_query_rows
+from benchbox.core.tpcds.throughput_test import TPCDSThroughputTest, TPCDSThroughputTestConfig
+from benchbox.core.tpch.throughput_test import TPCHThroughputTest, TPCHThroughputTestConfig
 from benchbox.platforms.base.execution import TestDriversMixin as _TestDriversMixin
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
@@ -215,6 +217,53 @@ def test_throughput_phase_keeps_only_approved_instrumentation() -> None:
     assert {field: getattr(execution, field) for field in PHASE_INSTRUMENTATION_FIELDS} == INSTRUMENTATION
     assert execution.query_plan is None
     assert execution.plan_fingerprint is None
+    assert not hasattr(execution, "unapproved_field")
+
+
+class _InstrumentedConnection:
+    def execute(self, _query: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            platform_result={"status": "SUCCESS", **INSTRUMENTATION, "unapproved_field": "secret"},
+            fetchall=lambda: [(1,)],
+        )
+
+    def close(self) -> None:
+        return None
+
+
+def _tpcds_harness_row() -> dict[str, Any]:
+    query = SimpleNamespace(query_id=1, variant=None)
+    harness = TPCDSThroughputTest(
+        benchmark=SimpleNamespace(), connection_factory=_InstrumentedConnection, scale_factor=1.0
+    )
+    harness._pregenerated_queries = {1: [(query, "SELECT 1")]}
+    stream = _throughput([1], 1)[0].stream_results[0]
+    stream.query_results = []
+    harness._execute_single_query(_InstrumentedConnection(), 1, 0, query, TPCDSThroughputTestConfig(), stream)
+    (row,) = stream.query_results
+    return row
+
+
+def _tpch_harness_row() -> dict[str, Any]:
+    harness = TPCHThroughputTest(
+        benchmark=SimpleNamespace(get_query=lambda _query_id, **_kwargs: "SELECT 1"),
+        connection_factory=_InstrumentedConnection,
+        scale_factor=0.01,
+    )
+    config = TPCHThroughputTestConfig(scale_factor=0.01, num_streams=1, query_subset=["1"])
+    (row,) = harness._execute_stream(1, 42, config).query_results
+    return row
+
+
+@pytest.mark.parametrize("harness_row", [_tpch_harness_row, _tpcds_harness_row])
+def test_throughput_harness_keeps_adapter_instrumentation_into_the_phase(harness_row: Any) -> None:
+    result, _rows = _throughput([1], 1)
+    result.stream_results[0].query_results = [harness_row()]
+
+    (execution,) = _Capture()._create_throughput_phase(result).streams[0].query_executions
+
+    assert execution.status == "SUCCESS", execution.error_message
+    assert {field: getattr(execution, field) for field in PHASE_INSTRUMENTATION_FIELDS} == INSTRUMENTATION
     assert not hasattr(execution, "unapproved_field")
 
 
