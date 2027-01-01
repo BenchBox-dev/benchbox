@@ -4,6 +4,7 @@
     "A test goes through the CLI option path for every SQL adapter that captures plans, and fails on the 0.6.1 code.",
     "The documentation limit is removed for the release that contains the fix."
   ],
+  "context": "PR #5668 (068fb1ac54), open 2026-12-31. Cause: RunConfig and BenchmarkConfig carried strict and scope but not queries. The #5190 test passed the filter straight to the adapter. New tests run the CLI on DuckDB and SQLite and apply those run settings to every SQL adapter that captures plans; they fail on the old code (22 queries captured). Not run: a live PostgreSQL server. Left: remove the documented limit from the site for the release with the fix.",
   "description": "Seen with the published 0.6.1 on DuckDB: TPC-H with --plan-config queries:1 saved 22 plans; SQLite SSB with queries:Q1.1 saved 13. DataFusion SQL and Polars DataFrames respect it. Cause: benchbox/cli/commands/run.py puts plan_queries in the nested database options, benchbox/core/platform_config.py does not lift it, and adapters such as duckdb.py read only top-level keys. With --analyze-plans every SELECT also runs again. plan-config-query-scope-ignored-sql-run-20261220 was closed for the same symptom, so find out why its test did not catch this. The 0.6.1 docs state the limit.",
   "sessions": [
     {
@@ -21,6 +22,14 @@
       "generation": "bd42c5ff8b434c61b04960ee7ee55d9f",
       "op": "take",
       "op_id": "ac0df5475e4f4a68950c90f1db85343c",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-01T01:03:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "93156c4265e3478a9fac0c6273f04de8",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
