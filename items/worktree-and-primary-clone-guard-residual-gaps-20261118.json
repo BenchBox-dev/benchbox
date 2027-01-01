@@ -22,7 +22,7 @@
     "Use focused lifecycle and direct-entry tests on isolated fixtures. Retain documented decisions for other guard gaps. Gap 2 is tracked independently at worktree-release-ref-refresh-20261231."
   ],
   "blocked_reason": "Await #5682 review, CI and merge for 9d1b9b0195.",
-  "context": "Ignored loss reproduced in a fixture only. Absorbs ignored-file policy and same-PID ownership. Retain magic, same-repo override and outside-checkout guidance; self-removal is tested. Revisit reflog resets only on recurrence. #5682 D1/D2 resolved (4fedacc9f4). 9d1b9b0195 fixes CI length (99 lines); 51 focused tests and static gates passed. No live removal.",
+  "context": "Ignored loss reproduced in a fixture only. Absorbs ignored-file policy and same-PID ownership. Retain magic, same-repo override and outside-checkout guidance; self-removal is tested. Revisit reflog resets only on recurrence. #5682 D1/D2 resolved (4fedacc9f4). 9d1b9b0195 fixes CI length (99 lines); 51 focused tests and static gates passed. No live removal.\n\n2027-01-01 exposure to check after #5682: removing any worktree deletes its HEAD reflog. #5722 holds idle worktrees when that history has commits no ref keeps. #5682 checks it for detached worktrees only, so finish, default reap, explicit removal and batch cleanup on a branch do not. Probe: commit on a detached HEAD, return to the branch, then run each path. Pass: held or reported. Fail: removed silently.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -250,6 +250,14 @@
       "op": "update",
       "op_id": "26fc1c50d42f4aaea9532055a5f03e1f",
       "session_id": "a995fd4e12c7441686496e383ad0463e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T17:54:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c810c0006e364ca7b527ce863c936226",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
