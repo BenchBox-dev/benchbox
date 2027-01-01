@@ -5,6 +5,17 @@
   ],
   "blocked_reason": "Superseded in BenchBox: #2821 merged the fix and #3096 removed the scanner and test. Await terminal reconciliation by the owner or authorized closing session; do not revive a removed component.",
   "context": "Implemented in /Users/joe/Developer/BenchBox.wt-scanner-enhancements on feat/comment-scanner-enhancements: scripts/comment_syntax_js.cjs resolves TypeScript from COMMENT_POLICY_TYPESCRIPT, local results-explorer/node_modules, then the primary git-common-dir path; Python skip logic shares resolve_typescript_dir. Fresh linked-worktree Node test passed 19/19 without environment configuration. The item is not terminal until PR #2821 merges. Current PR head f4eed2d403ec53aa254b96e249c52bf232b09038; PR is open with required CI and Oracle review pending. Added a CI setup step for locked TypeScript in code-test and medium-test because current CI failed test_mdx_esm_intertoken_comments_are_reported when Node could not load typescript; local Node tests 19/19 and targeted MDX cases 4/4 passed. New Oracle findings D10-D12 also require scanner fixes before closeout. Claim is being released while the related scanner work proceeds under its stdin-pipeline tracker item; re-adopt after the PR merges and finish only with merged-head evidence.\n\n2026-12-31: Live merge history: #2821 at 3b4d7e51c9 delivered worktree TypeScript resolution. #3096 at 364a6e9cdf removed scripts/comment_syntax_js.cjs and its test; neither exists on current develop. Earlier CI-wait note is stale. Verify historical checks before finishing as delivered, or request an owner drop as superseded; do not recreate or assume site coverage.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T00:51:13Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2027-01-01 00:13 UTC, workspace recovery and storage delivery",
+      "text": "Drop the ovnfs trial, scratch volume, baseline and separate closeout study. Fold duplicate inventory, ignored-file, ownership and run-data tasks into their successors, preserving all unique checks. Retire the obsolete TypeScript task only on proof. (Recommended)"
+    }
+  ],
   "description": "A linked checkout originally needed a manual COMMENT_POLICY_TYPESCRIPT override for the JS scanner. The fix merged in #2821 and the scanner and test left core in #3096. Review the original outcome against historical checks, not a reimplementation. This does not authorize site changes.",
   "sessions": [
     {
@@ -106,6 +117,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8c35b1bf70104040876f35371645e189",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:51:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "15fb041786a446c3ac8e6808a8ddde69",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
