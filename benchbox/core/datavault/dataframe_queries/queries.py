@@ -16,6 +16,7 @@ from benchbox.core.dataframe.pandas_ops import (
     mean,
     ratio,
     where as pandas_where,
+    wide_decimal,
 )
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 from benchbox.core.datavault.dataframe_queries.parameters import get_parameters
@@ -76,7 +77,7 @@ def q1_pandas_impl(ctx: DataFrameContext) -> Any:
     df = ll.merge(sl, on="hk_lineitem_link")
     df = df[df["l_shipdate"] <= cutoff]
     df["disc_price"] = df["l_extendedprice"] * (1 - df["l_discount"])
-    df["charge"] = df["disc_price"] * (1 + df["l_tax"])
+    df["charge"] = wide_decimal(df["disc_price"]) * (1 + df["l_tax"])
 
     result = df.groupby(["l_returnflag", "l_linestatus"]).agg(
         sum_qty=("l_quantity", "sum"),
@@ -691,7 +692,7 @@ def q9_pandas_impl(ctx: DataFrameContext) -> Any:
     df = df.merge(lsn, on="hk_supplier").merge(sn, on="hk_nation").merge(so, on="hk_order")
 
     df["o_year"] = df["o_orderdate"].apply(lambda d: d.year if hasattr(d, "year") else d)
-    df["amount"] = df["l_extendedprice"] * (1 - df["l_discount"]) - df["ps_supplycost"] * df["l_quantity"]
+    df["amount"] = df["l_extendedprice"] * (1 - df["l_discount"]) - wide_decimal(df["ps_supplycost"]) * df["l_quantity"]
 
     result = df.groupby(["n_name", "o_year"]).agg(sum_profit=("amount", "sum")).reset_index()
     return result.sort_values(["n_name", "o_year"], ascending=[True, False])
@@ -1426,7 +1427,7 @@ def q20_pandas_impl(ctx: DataFrameContext) -> Any:
     li = ll.merge(sl, on="hk_lineitem_link")
     li = li[(li["l_shipdate"] >= start_date) & (li["l_shipdate"] < end_date)]
     li_qty = li.groupby(["hk_part", "hk_supplier"])["l_quantity"].sum().reset_index()
-    li_qty["half_qty"] = li_qty["l_quantity"] / 2
+    li_qty["half_qty"] = wide_decimal(li_qty["l_quantity"]) / 2
 
     ps = lps.merge(sps, on="hk_part_supplier").merge(color_parts[["hk_part"]], on="hk_part")
     ps = ps.merge(li_qty[["hk_part", "hk_supplier", "half_qty"]], on=["hk_part", "hk_supplier"])

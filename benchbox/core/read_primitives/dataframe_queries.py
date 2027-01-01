@@ -26,6 +26,7 @@ from benchbox.core.dataframe.pandas_ops import (
     select as pandas_select,
     to_float,
     to_units,
+    wide_decimal,
     window_sums,
 )
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
@@ -1112,7 +1113,8 @@ def decimal_arithmetic_expression_impl(ctx: DataFrameContext) -> Any:
 def decimal_arithmetic_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = ctx.get_table("lineitem")
     filtered = filtered[filtered["l_quantity"] > 0].copy()
-    filtered["final_price"] = filtered["l_extendedprice"] * (1 - filtered["l_discount"]) * (1 + filtered["l_tax"])
+    discounted = filtered["l_extendedprice"] * (1 - filtered["l_discount"])
+    filtered["final_price"] = wide_decimal(discounted) * (1 + filtered["l_tax"])
     filtered["unit_price"] = fixed_quotient(filtered["l_extendedprice"], filtered["l_quantity"])
     return filtered[["l_orderkey", "final_price", "unit_price"]].head(1000)
 
@@ -2581,9 +2583,8 @@ def optimizer_common_subexpression_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = lineitem[
         (lineitem["l_shipdate"] >= date(1995, 1, 1)) & (lineitem["l_shipdate"] < date(1996, 1, 1))
     ].copy()
-    revenue = narrow_decimal(filtered["l_quantity"] * filtered["l_extendedprice"] * (1 - filtered["l_discount"])) * (
-        1 + filtered["l_tax"]
-    )
+    gross = wide_decimal(filtered["l_quantity"]) * filtered["l_extendedprice"]
+    revenue = narrow_decimal(gross * (1 - filtered["l_discount"])) * (1 + filtered["l_tax"])
     filtered["revenue_with_tax"] = revenue
     filtered = filtered[filtered["revenue_with_tax"] > 1000].copy()
     rev = filtered["revenue_with_tax"]

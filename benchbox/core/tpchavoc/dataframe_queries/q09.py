@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
+from benchbox.core.dataframe.pandas_ops import wide_decimal
 from benchbox.core.tpch.dataframe_queries import (
     get_tpch_parameters,
     q9_expression_impl as _q9_expr_base,
@@ -77,7 +78,8 @@ def q9_v2_pandas_impl(ctx: DataFrameContext) -> Any:
 
     joined["o_year"] = joined["o_orderdate"].dt.year
     joined["amount"] = (
-        joined["l_extendedprice"] * (1 - joined["l_discount"]) - joined["ps_supplycost"] * joined["l_quantity"]
+        joined["l_extendedprice"] * (1 - joined["l_discount"])
+        - wide_decimal(joined["ps_supplycost"]) * joined["l_quantity"]
     )
 
     return (
@@ -192,7 +194,7 @@ def q9_v5_pandas_impl(ctx: DataFrameContext) -> Any:
     joined = joined.merge(nation, left_on="s_nationkey", right_on="n_nationkey").copy()
 
     joined["disc_price"] = joined["l_extendedprice"] * (1 - joined["l_discount"])
-    joined["supply_cost"] = joined["ps_supplycost"] * joined["l_quantity"]
+    joined["supply_cost"] = wide_decimal(joined["ps_supplycost"]) * joined["l_quantity"]
     joined["amount"] = joined["disc_price"] - joined["supply_cost"]
     joined["o_year"] = joined["o_orderdate"].dt.year
 
@@ -305,7 +307,7 @@ def q9_v10_pandas_impl(ctx: DataFrameContext) -> Any:
     joined = joined.merge(nation, left_on="s_nationkey", right_on="n_nationkey").copy()
     joined["o_year"] = joined["o_orderdate"].dt.year
     joined["disc_price"] = joined["l_extendedprice"] - joined["l_extendedprice"] * joined["l_discount"]
-    joined["amount"] = joined["disc_price"] - joined["ps_supplycost"] * joined["l_quantity"]
+    joined["amount"] = joined["disc_price"] - wide_decimal(joined["ps_supplycost"]) * joined["l_quantity"]
 
     return (
         joined.groupby(["n_name", "o_year"], as_index=False)

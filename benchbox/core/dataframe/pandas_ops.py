@@ -7,8 +7,8 @@ from typing import Any
 
 import numpy as np
 
-_DIGITS_FOR_LARGE_SUMS = 12
-_PRODUCT_SAFE_DIGITS = 17
+_DIGITS_FOR_LARGE_SUMS = 8
+_PRODUCT_SAFE_DIGITS = 15
 _SQL_DECIMAL_DIGITS = 38
 _FLOAT_NOISE_DIGITS = 6
 _HALF_REVENUE_UNIT = 0.00005
@@ -270,7 +270,7 @@ def aggregate_exactly(frame: Any, agg_spec: dict[str, Any], aggregate: Callable[
     spec = dict(named)
     for name, (column, function) in exact.items():
         if function == "std":
-            wide = frame[column].astype(loaded_decimal(frame[column].dtype.pyarrow_dtype))
+            wide = wide_decimal(frame[column])
             frame = frame.assign(**{f"__wide_{name}": wide, f"__square_{name}": wide * wide})
             column = f"__wide_{name}"
             spec[f"__square_{name}"] = (f"__square_{name}", "sum")
@@ -349,12 +349,19 @@ def grouped_agg(frame: Any, keys: list[str], **aggregates: tuple[str, Any]) -> A
     )
 
 
-def loaded_decimal(kind: Any) -> Any:
+def loaded_decimal(kind: Any, *, for_products: bool = False) -> Any:
     import pandas as pd
     import pyarrow as pa
 
     digits = max(kind.precision, min(kind.precision + _DIGITS_FOR_LARGE_SUMS, _PRODUCT_SAFE_DIGITS))
-    return pd.ArrowDtype(pa.decimal256(digits, kind.scale))
+    storage = pa.decimal256 if for_products or digits > _SQL_DECIMAL_DIGITS else pa.decimal128
+    return pd.ArrowDtype(storage(digits, kind.scale))
+
+
+def wide_decimal(values: Any) -> Any:
+    if not is_decimal(values):
+        return values
+    return values.astype(loaded_decimal(values.dtype.pyarrow_dtype, for_products=True))
 
 
 def cast_columns(frame: Any, types: dict[str, Any]) -> Any:

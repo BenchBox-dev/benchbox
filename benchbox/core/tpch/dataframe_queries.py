@@ -17,7 +17,7 @@ from typing import Any
 from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.engine import SPARK_ENGINES, DataFrameEngine
-from benchbox.core.dataframe.pandas_ops import is_top_revenue, mean, ratio
+from benchbox.core.dataframe.pandas_ops import is_top_revenue, mean, ratio, wide_decimal
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
 
 TPCH_DEFAULT_PARAMS: dict[int, dict[str, Any]] = {
@@ -911,7 +911,7 @@ def q1_pandas_impl(ctx: DataFrameContext) -> Any:
 
     filtered = filtered.copy()
     filtered["disc_price"] = filtered["l_extendedprice"] * (1 - filtered["l_discount"])
-    filtered["charge"] = filtered["disc_price"] * (1 + filtered["l_tax"])
+    filtered["charge"] = wide_decimal(filtered["disc_price"]) * (1 + filtered["l_tax"])
 
     return (
         filtered.groupby(["l_returnflag", "l_linestatus"], as_index=False)
@@ -1262,7 +1262,8 @@ def q9_pandas_impl(ctx: DataFrameContext) -> Any:
     joined = joined.copy()
     joined["o_year"] = joined["o_orderdate"].dt.year
     joined["amount"] = (
-        joined["l_extendedprice"] * (1 - joined["l_discount"]) - joined["ps_supplycost"] * joined["l_quantity"]
+        joined["l_extendedprice"] * (1 - joined["l_discount"])
+        - wide_decimal(joined["ps_supplycost"]) * joined["l_quantity"]
     )
 
     return (
@@ -1572,7 +1573,7 @@ def q20_pandas_impl(ctx: DataFrameContext) -> Any:
     shipped_qty = filtered_lineitem.groupby(["l_partkey", "l_suppkey"], as_index=False).agg(
         threshold=("l_quantity", "sum")
     )
-    shipped_qty["threshold"] = shipped_qty["threshold"] / 2
+    shipped_qty["threshold"] = wide_decimal(shipped_qty["threshold"]) / 2
 
     forest_partsupp = partsupp[partsupp["ps_partkey"].isin(forest_parts)]
 

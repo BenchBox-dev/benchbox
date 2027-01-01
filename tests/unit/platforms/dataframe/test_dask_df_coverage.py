@@ -377,7 +377,7 @@ def test_read_parquet_keeps_decimal_columns_exact_through_reductions(tmp_path):
     try:
         frame = adapter.read_parquet(tmp_path / "t.parquet")
 
-        assert str(frame.dtypes["amount"]) == "decimal256(17, 2)[pyarrow]"
+        assert str(frame.dtypes["amount"]) == "decimal128(15, 2)[pyarrow]"
         projected = frame[["id", "amount"]]
         assert projected["amount"].sum().compute() == decimal.Decimal("5.50")
         assert float(projected["amount"].count().compute()) == 2
