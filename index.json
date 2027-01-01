@@ -46975,7 +46975,7 @@
     "host-test-scratch-and-uv-cache-20261224": {
       "claim": null,
       "needs": [],
-      "priority": "medium",
+      "priority": "low",
       "status": "open",
       "title": "Stop leftover test folders and a locked uv cache filling the development Mac"
     },
