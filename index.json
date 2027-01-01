@@ -70463,6 +70463,13 @@
       "status": "done",
       "title": "Run timeout step 1a: the deadline, --timeout on every surface, result marker, exit code and backstop"
     },
+    "tpc-get-query-ignores-unknown-params-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Report unknown query parameters instead of ignoring them in TPC-H and TPC-DS get_query"
+    },
     "tpc-h-stream-processing-implementation": {
       "claim": null,
       "needs": [],
