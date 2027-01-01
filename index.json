@@ -58039,7 +58039,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Record the layout of queried files for external runs on all engines"
+      "title": "Record the layout of queried files on every engine that scans generated files"
     },
     "queried-file-layout-in-results-20261230": {
       "claim": null,
