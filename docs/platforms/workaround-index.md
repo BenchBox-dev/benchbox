@@ -156,3 +156,22 @@ digits.
   ClickHouse text that stores the same cents as DuckDB.
 - **Verify**: remove this entry when the SQLGlot fork rewrites fractional
   literals beside amounts to `Decimal` and the queries above return decimals.
+
+## Spark Connect 4.0 closes a thread pool that every session shares
+
+- **Symptom**: a remote Velox run fails with `RuntimeError: cannot schedule new
+  futures after shutdown`, and every later Spark statement in the process fails
+  the same way. Seen once in six hosted TPC-DI reader jobs with the pyspark
+  4.0.2 client.
+- **Cause**: `SparkSession.__del__` closes the client, which shuts down one
+  release pool shared by all sessions. If Python collects a session on a thread
+  of that pool, the thread cannot join itself, so the closed pool stays in
+  place.
+- **Workaround**: `_keep_until_exit` in `benchbox/platforms/velox.py` keeps a
+  reference to every remote session, so none is collected during a run. Closing
+  a session still releases it on the server.
+- **Upstream**: the pyspark 4.2.0 client closes the pool only when it is idle
+  and does not wait for its threads.
+- **Verify**: remove this entry and `_keep_until_exit` when the Velox server and
+  its matching client no longer use Spark 4.0, and the client's
+  `ExecutePlanResponseReattachableIterator` has `shutdown_threadpool_if_idle`.

@@ -554,6 +554,8 @@ CREATION_LANDING_PATHS = (
     "scripts/check_added_test_usefulness.py",
     "scripts/check_primary_clone_clean.sh",
     "scripts/check_primary_clone_stale.py",
+    "scripts/cloud_codex_proxy.py",
+    "scripts/cloud_gateway.sh",
     "scripts/make_timing.py",
     "scripts/make_timing_shell.sh",
     "scripts/delta_base.py",

@@ -42,6 +42,7 @@ from benchbox.utils.datagen_manifest import (
     compute_entry_size,
     file_sha256,
     get_table_files,
+    layout_requested,
     read_source_generator,
     read_source_manifest,
     recorded_sha256,
@@ -611,9 +612,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         )
         metadata.update({field: source[field] for field in PARQUET_SOURCE_FIELDS if field in source})
         if layout := source.get("data_organization"):
-            metadata.update(
-                data_organization=layout, data_generation_identity_hash=source["data_generation_identity_hash"]
-            )
+            metadata["data_organization"] = layout
+            if layout_requested(layout):
+                metadata["data_generation_identity_hash"] = source["data_generation_identity_hash"]
             if identity := source.get("parquet_data_generation_identity_hash"):
                 metadata["parquet_data_generation_identity_hash"] = identity
         return DataGenerationManifest(

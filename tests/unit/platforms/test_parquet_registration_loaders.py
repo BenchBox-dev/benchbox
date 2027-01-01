@@ -229,6 +229,7 @@ def test_motherduck_inserts_the_parquet_rows(tmp_path: Path) -> None:
     adapter = _request_parquet(MotherDuckAdapter(token="token"))
     connection = duckdb.connect()
     connection.execute("CREATE TABLE title (id BIGINT, name VARCHAR, amount DECIMAL(15,2), day DATE, flag BOOLEAN)")
+    connection.execute("CREATE TABLE benchbox_database_marker (id BIGINT)")
 
     stats, _, _ = adapter.load_data(SimpleNamespace(tables={}), connection, tmp_path)
 
@@ -238,7 +239,12 @@ def test_motherduck_inserts_the_parquet_rows(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "module_name, class_name",
-    [("timescaledb", "TimescaleDBAdapter"), ("paradedb", "ParadeDBAdapter"), ("citus", "CitusAdapter")],
+    [
+        ("timescaledb", "TimescaleDBAdapter"),
+        ("paradedb", "ParadeDBAdapter"),
+        ("citus", "CitusAdapter"),
+        ("cedardb", "CedarDBAdapter"),
+    ],
 )
 def test_postgres_family_copies_parquet_rows_as_csv(
     title: Benchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module_name: str, class_name: str
@@ -299,6 +305,7 @@ def test_dask_loads_the_parquet_values_through_the_resolver(tmp_path: Path, monk
 def _create_table(execute, types: str, suffix: str = "") -> None:
     columns = ", ".join(f"{name} {kind}" for name, kind in zip(NAMES, types.split(";"), strict=True))
     execute(f"CREATE TABLE title ({columns}){suffix}")
+    execute(f"CREATE TABLE benchbox_database_marker (id {types.split(';')[0]}){suffix}")
 
 
 def test_clickhouse_server_inserts_the_parquet_bytes(title: Benchmark, tmp_path: Path) -> None:
@@ -412,6 +419,9 @@ def test_starburst_inserts_the_parquet_rows(title: Benchmark, tmp_path: Path) ->
     cursor = MagicMock()
 
     def execute(sql: str) -> None:
+        if sql.startswith("SHOW TABLES"):
+            cursor.fetchall.return_value = [("title",), ("benchbox_database_marker",)]
+            return
         if sql.startswith("DESCRIBE"):
             cursor.fetchall.return_value = list(zip(NAMES, types, strict=True))
             return
@@ -506,7 +516,6 @@ NAME_VARIANTS = {
     "databricks-df": [{"execution_mode": mode} for mode in ("sql", "dataframe")],
 }
 UNRESOLVED_PLATFORMS = {
-    "CedarDB": "no loader test loads Parquet",
     "Polars": "no loader test loads Parquet",
 }
 

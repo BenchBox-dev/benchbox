@@ -264,6 +264,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
     _STAGING_MANIFEST_TABLE = "benchbox_staging_manifest_v3"
     _STAGING_TABLE_NAMES: tuple[str, ...] = ()
+    _PRIOR_STAGING_TABLE_NAMES: tuple[tuple[str, ...], ...] = ()
 
     _LEGACY_STAGING_MANIFEST_TABLES: tuple[str, ...] = (
         "benchbox_staging_manifest_v2",
@@ -402,11 +403,15 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             "SELECT source_digest, scale, spec_version, created_at FROM "
             f"{self._quote_identifier(manifest)} WHERE benchmark = '{_sql_escape(benchmark_id)}'"
         )
+        return self._fetch_unsampled_rows(connection, sql, "Failed to read the staging manifest")
+
+    @staticmethod
+    def _fetch_unsampled_rows(connection: DatabaseConnection, sql: str, failure: str) -> list[tuple[Any, ...]]:
         if fetch_all := getattr(type(connection), "fetch_unsampled_rows", None):
             return fetch_all(connection, sql)
         cursor = connection.execute(sql)
         if (error := failed_platform_error(cursor)) is not None:
-            raise RuntimeError(f"Failed to read the staging manifest: {error}")
+            raise RuntimeError(f"{failure}: {error}")
         return cursor.fetchall()
 
     @staticmethod
@@ -451,11 +456,8 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             return ()
         if digest.startswith("created:"):
             fingerprint, _, receipt = digest.removeprefix("created:").partition(":")
-            if (
-                fingerprint != self._staging_names_digest()
-                or not re.fullmatch(r"[1-9a-f][0-9a-f]*", receipt)
-                or int(receipt, 16).bit_length() > len(self._STAGING_TABLE_NAMES)
-            ):
+            names = self._staging_names_for_digest(fingerprint)
+            if not re.fullmatch(r"[1-9a-f][0-9a-f]*", receipt) or int(receipt, 16).bit_length() > len(names):
                 return ()
         elif digest not in {"unfinished", "released"} and not re.fullmatch(r"[0-9a-f]{64}", digest):
             return ()
@@ -481,8 +483,9 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             if not row or row[0] in {"released", "unfinished"}:
                 return set()
             if row[0].startswith("created:"):
-                bits = int(row[0].rsplit(":", 1)[1], 16)
-                return {name for index, name in enumerate(sorted(self._STAGING_TABLE_NAMES)) if bits & (1 << index)}
+                _, fingerprint, receipt = row[0].split(":")
+                names = self._staging_names_for_digest(fingerprint)
+                return {name for index, name in enumerate(names) if int(receipt, 16) & (1 << index)}
             return set(self._STAGING_TABLE_NAMES)
         for legacy in self._LEGACY_STAGING_MANIFEST_TABLES:
             try:
@@ -567,8 +570,14 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         if (error := failed_platform_error(connection.execute(self._clear_table_sql(table_name)))) is not None:
             raise RuntimeError(f"Failed to clear {table_name}: {error}")
 
-    def _staging_names_digest(self) -> str:
-        return hashlib.sha256(",".join(sorted(self._STAGING_TABLE_NAMES)).encode()).hexdigest()
+    def _staging_names_digest(self, names: tuple[str, ...] | None = None) -> str:
+        return hashlib.sha256(",".join(sorted(names or self._STAGING_TABLE_NAMES)).encode()).hexdigest()
+
+    def _staging_names_for_digest(self, digest: str) -> list[str]:
+        for names in (self._STAGING_TABLE_NAMES, *self._PRIOR_STAGING_TABLE_NAMES):
+            if digest == self._staging_names_digest(names):
+                return sorted(names)
+        return []
 
     def record_created_staging_table(self, connection: DatabaseConnection, table_name: str) -> None:
         if table_name in self._STAGING_TABLE_NAMES:
