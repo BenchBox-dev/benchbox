@@ -10,9 +10,8 @@ from pathlib import Path
 
 import cloud_progress as progress
 from cloud_handoff import HandoffError, _poll_report, _run, parse_report, push_report
-from make_timing import _load_clock
 
-monotonic = _load_clock().mono_time
+monotonic = progress.mono_time
 
 
 def _pending(report: tuple[str, str] | None, sha: str, attempt: str) -> tuple[str, progress.Progress]:
@@ -59,11 +58,11 @@ def _stop(child: subprocess.Popen) -> None:
 
 def supervise(state: progress.Progress, oid: str, command: list[str]) -> int:
     now = progress.timestamp()
-    timeout, reason = state.remaining(now)
+    timeout, reason = state.remaining(now, worker=True)
     if timeout <= 0:
         raise HandoffError(reason)
     started = monotonic()
-    deadline = started + state.started + progress.OVERALL - now
+    deadline = started + state.worker_start + progress.OVERALL - now
     if state.phase in progress.LIMITS:
         deadline = min(deadline, started + state.since + progress.LIMITS[state.phase] - now)
     idle = started + timeout
@@ -98,17 +97,15 @@ def _reconcile(state: progress.Progress) -> progress.Progress:
         return state
     proof = _completion(state)
     if proof.is_file():
-        binding, _, result = proof.read_text(encoding="ascii").rpartition(":")
+        binding, result, completed = proof.read_text(encoding="ascii").rsplit(":", 2)
         if binding == f"{state.sha}:{state.since}" and result in ("passed", "failed"):
-            return replace(
-                state, done=result == "passed", failed=result == "failed", updated=int(proof.stat().st_mtime)
-            )
+            return replace(state, done=result == "passed", failed=result == "failed", updated=int(completed))
     return state
 
 
 def _complete(state: progress.Progress, status: int = 0) -> None:
     result = "failed" if status else "passed"
-    _completion(state).write_text(f"{state.sha}:{state.since}:{result}", encoding="ascii")
+    _completion(state).write_text(f"{state.sha}:{state.since}:{result}:{progress.timestamp()}", encoding="ascii")
     try:
         oid, latest = current(state.sha, state.attempt)
         if latest.phase != state.phase or latest.since != state.since:
@@ -129,17 +126,18 @@ def run(sha: str, attempt: str, phase: str, command: list[str]) -> int:
         first, _, body = message.partition("\n")
         push_report(sha, previous.message(first) + "\n\n" + body.strip(), oid)
         return 0
-    if previous.remaining(progress.timestamp())[0] <= 0:
+    previous = previous.on_worker()
+    if previous.remaining(progress.timestamp(), worker=True)[0] <= 0:
         raise HandoffError("pending handoff has expired")
     if (_run(["git", "rev-parse", "HEAD"]), _run(["git", "branch", "--show-current"])) != (sha, previous.branch):
         raise HandoffError("wrong branch or commit for this attempt")
+    if previous.phase == "launch":
+        previous = previous.advance("workspace")
     if phase == "pulse":
-        if not previous.done and not previous.failed:
+        if previous.phase != "workspace" and not previous.done and not previous.failed:
             raise HandoffError("cannot extend a running stage")
         push_report(sha, previous.advance(previous.phase).message(), oid)
         return 0
-    if phase == "bootstrap" and previous.phase == "launch":
-        previous = previous.advance("workspace")
     if phase == previous.phase:
         raise HandoffError("this handoff stage has already started; do not repeat it")
     if phase != "bootstrap" and (not previous.done or not command):

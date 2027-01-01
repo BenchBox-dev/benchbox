@@ -4,7 +4,10 @@ import json
 import re
 import sys
 from dataclasses import asdict, dataclass, replace
-from datetime import UTC, datetime
+
+from make_timing import _load_clock
+
+mono_time = _load_clock().mono_time
 
 READINESS = 30
 CREATION = 120
@@ -19,7 +22,7 @@ PREFIX = "Handoff: "
 
 
 def timestamp() -> int:
-    return int(datetime.now(UTC).timestamp())
+    return int(mono_time())
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,13 @@ class Progress:
     session: str = ""
     done: bool = False
     failed: bool = False
+    worker_start: int = 0
+
+    def on_worker(self) -> Progress:
+        if self.worker_start:
+            return self
+        now = timestamp()
+        return replace(self, since=now, updated=now, worker_start=now)
 
     def launching(self) -> Progress:
         now = timestamp()
@@ -60,12 +70,13 @@ class Progress:
         link = f"Session: {self.session}\n" if self.session else ""
         return f"{first}\n\n{link}{PREFIX}{json.dumps(asdict(self), separators=(',', ':'))}"
 
-    def remaining(self, now: int) -> tuple[int, str]:
-        limits = [(self.started + OVERALL, "overall timeout"), (self.updated + IDLE, "missing heartbeat")]
+    def remaining(self, now: int, *, worker: bool = False) -> tuple[int, str]:
+        origin = self.worker_start if worker else self.started
+        age = 0 if self.worker_start and not worker else max(0, now - self.updated)
+        limits = [(OVERALL - max(0, now - origin), "overall timeout"), (IDLE - age, "missing heartbeat")]
         if not self.done and not self.failed and self.phase in LIMITS:
-            limits.append((self.since + LIMITS[self.phase], f"{self.phase} timeout"))
-        until, reason = min(limits)
-        return until - now, reason
+            limits.append((LIMITS[self.phase] - (self.updated - self.since) - age, f"{self.phase} timeout"))
+        return min(limits)
 
     @property
     def completed(self) -> str:
@@ -92,8 +103,10 @@ def parse(message: str, sha: str) -> Progress | None:
             and isinstance(state.failed, bool)
             and not (state.done and state.failed)
             and isinstance(state.branch, str)
-            and all(type(value) is int for value in (state.started, state.since, state.updated))
-            and 0 < state.started <= state.since <= state.updated <= timestamp() + 30
+            and all(type(value) is int for value in (state.started, state.since, state.updated, state.worker_start))
+            and state.started > 0
+            and state.worker_start >= 0
+            and 0 < (state.worker_start or state.started) <= state.since <= state.updated
         ):
             return state
     except (TypeError, ValueError):

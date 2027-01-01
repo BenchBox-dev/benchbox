@@ -21,7 +21,7 @@ Steps. Record the wall time of each. While a stage command runs it sends heartbe
     test -z "$$(git status --porcelain)"
     git push --dry-run --no-verify origin HEAD:refs/heads/$branch
     CHECKOUT
-2. Require exit 0 from that block. If it times out, report checkout timeout. Do not repeat a failed command.
+2. Require exit 0 from that block. If it times out, report checkout timeout. Do not repeat a failed command. Once checked out and Git identity is pinned, send a workspace pulse if preparing bootstrap takes a minute.
 3. Ensure Git uses the target commit's human author name and email locally before the first progress push. Run the following command, omitting `env` and everything after it if bootstrap's marker is already present:
     python3 scripts/cloud_stage.py $sha $attempt bootstrap env $bootstrap
    $gateway

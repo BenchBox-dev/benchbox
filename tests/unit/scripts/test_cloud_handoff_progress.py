@@ -208,7 +208,7 @@ def test_stop_terminates_ignoring_descendant_when_wrapper_exits():
 def test_bootstrap_deadline_does_not_move_with_wall_clock(tmp_path, monkeypatch, jump):
     from scripts import cloud_stage
 
-    state = replace(handoff._initial("claude", SHA, "fix/example"), phase="bootstrap")
+    state = replace(handoff._initial("claude", SHA, "fix/example"), phase="bootstrap").on_worker()
     ticks = [0]
     monkeypatch.setattr(cloud_stage, "monotonic", lambda: ticks[0])
     monkeypatch.setattr(handoff.progress, "timestamp", lambda: state.started + (jump if ticks[0] else 0))
@@ -222,6 +222,34 @@ def test_bootstrap_deadline_does_not_move_with_wall_clock(tmp_path, monkeypatch,
     with pytest.raises(handoff.HandoffError, match="expired"):
         cloud_stage.supervise(state, "initial", [sys.executable, "-c", "import time; time.sleep(2)"])
     assert ticks[0] == 600
+
+
+@pytest.mark.parametrize("offset", [-6000, 6000])
+def test_separate_worker_clock_does_not_move_caller_deadline(monkeypatch, offset):
+    monkeypatch.setattr(handoff.progress, "timestamp", lambda: 10000)
+    state = handoff._initial("codex", SHA, "fix/example").advance("workspace")
+    monkeypatch.setattr(handoff.progress, "timestamp", lambda: 10000 + offset)
+    state = state.on_worker().advance("bootstrap")
+    monkeypatch.setattr(handoff.progress, "timestamp", lambda: 10000)
+    received = handoff.progress.parse(state.message(), SHA)
+    assert received.remaining(10010) == (300, "missing heartbeat")
+    assert received.remaining(15399) == (1, "overall timeout")
+    assert received.remaining(10000 + offset + 299, worker=True) == (1, "missing heartbeat")
+
+
+def test_workspace_pulse_preserves_attempt_and_allows_bootstrap(tmp_path, monkeypatch):
+    from scripts import cloud_stage
+
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    sha = _git(repo, "rev-parse", "HEAD")
+    state = handoff._initial("codex", sha, "fix/example").advance("workspace")
+    handoff.push_report(sha, state.message())
+    cloud_stage.run(sha, state.attempt, "pulse", [])
+    observed = handoff.progress.parse(handoff.read_report(sha)[1], sha)
+    assert observed.worker_start > 0 and observed.phase == "workspace"
+    cloud_stage.run(sha, state.attempt, "bootstrap", [])
+    assert handoff.progress.parse(handoff.read_report(sha)[1], sha).completed == "bootstrap"
 
 
 def test_wrong_attempt_cannot_continue_a_wait(monkeypatch):

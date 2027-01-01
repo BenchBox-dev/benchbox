@@ -312,7 +312,8 @@ def _initial(provider: str, sha: str, branch: str) -> progress.Progress:
 class _CodexWatch:
     def __init__(self, state: progress.Progress, timeout: float) -> None:
         self.state = state
-        self.deadline = monotonic() + timeout
+        self.observed = monotonic()
+        self.deadline = self.observed + timeout
         self.timeout = timeout
         self.stopped = threading.Event()
         self.expiry = ""
@@ -325,6 +326,8 @@ class _CodexWatch:
             if self.state.phase == "launch":
                 remaining = self.state.since + progress.CREATION - progress.timestamp()
                 reason = "launch timeout"
+            elif self.state.worker_start:
+                remaining -= int(monotonic() - self.observed)
             budget = self.deadline - monotonic()
             if min(remaining, budget) <= 0:
                 self.expiry = reason if remaining <= 0 else f"stopped after the {self.timeout / 60:g}-minute limit"
@@ -347,13 +350,9 @@ class _CodexWatch:
                     self.expiry = "cloud session reported a failure"
                     break
                 update = progress.parse(report[1], self.state.sha)
-                if (
-                    update
-                    and update.attempt == self.state.attempt
-                    and update.updated >= self.state.updated
-                    and update.phase != "launch"
-                ):
+                if update and update.attempt == self.state.attempt and update.worker_start and update != self.state:
                     self.state = update
+                    self.observed = monotonic()
             except (HandoffError, ValueError):
                 continue
         if not self.stopped.is_set():
