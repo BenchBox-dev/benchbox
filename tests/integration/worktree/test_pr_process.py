@@ -184,7 +184,10 @@ def test_wrong_pr_branch_never_mutates() -> None:
     assert len(run.calls) == 1 and all("merge" not in " ".join(c) for c in run.calls)
 
 
-def test_all_green_control_arms_exactly_once(tmp_path: Path) -> None:
+def test_all_green_control_arms_exactly_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import pr_stale_base
+
+    monkeypatch.setattr(pr_stale_base, "stale_base_refusals", lambda *_args: [])
 
     repo, head = _repo(tmp_path / "r")
     run = FakeRun(
