@@ -60217,6 +60217,13 @@
       "status": "open",
       "title": "Rerun the 61 cloud bundles built with the defective macOS dbgen"
     },
+    "rerun-command-omits-plan-query-scope-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Include the plan query scope in the saved rerun command"
+    },
     "rerun-native-parquet-results-20261230": {
       "claim": null,
       "needs": [
