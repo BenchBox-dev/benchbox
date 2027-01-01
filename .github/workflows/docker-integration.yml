@@ -846,6 +846,26 @@ jobs:
           nproc
           docker compose -f docker/firebolt/docker-compose.yml exec -T firebolt bash -c 'ulimit -l' || true
 
+      - name: Run TPC-H on the empty Firebolt Core server
+        env:
+          BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM: "1"
+          BENCHBOX_RESULTS_DIR: /tmp/firebolt_results
+        run: |
+          status=0
+          uv run --extra firebolt -- benchbox run --platform firebolt:core --benchmark tpch --scale 0.01 \
+            --non-interactive || status=$?
+          result=$(find "$BENCHBOX_RESULTS_DIR" -name 'tpch_*.json' ! -name '*.*.json' -print -quit)
+          if [ -z "$result" ]; then
+            echo "::error::Firebolt Core TPC-H saved no result file."
+            exit 1
+          fi
+          cp "$result" /tmp/firebolt_tpch_result.json
+          jq -r '.queries[] | select(.status != "SUCCESS") | "::error::query \(.id) \(.run_type) \(.status)"' "$result"
+          jq -e '[.queries[] | select(.run_type == "measurement" and .status == "SUCCESS") | .id] | unique | length == 22' "$result"
+          jq -e 'all(.queries[]; .status == "SUCCESS")' "$result"
+          uv run -- python -m scripts.check_result_row_counts_validated "$result"
+          exit "$status"
+
       - name: Run Firebolt Core native load verification
         run: |
           set -o pipefail
@@ -867,6 +887,7 @@ jobs:
         with:
           name: firebolt-core-native-load-logs
           path: |
+            /tmp/firebolt_tpch_result.json
             /tmp/firebolt_docker_output.txt
             /tmp/firebolt_core_container.log
           if-no-files-found: warn

@@ -186,15 +186,20 @@ class TestFireboltConnection:
         ):
             connection = adapter.create_connection()
 
-        call_kwargs = mock_connect.call_args.kwargs
+        server_kwargs, call_kwargs = (call.kwargs for call in mock_connect.call_args_list)
+        assert "database" not in server_kwargs
         assert call_kwargs["url"] == "http://localhost:3473"
         assert call_kwargs["database"] == "test_db"
         assert "auth" in call_kwargs
+        assert [call.args[0] for call in mock_cursor.execute.call_args_list] == [
+            'CREATE DATABASE IF NOT EXISTS "test_db"',
+            "SELECT 1",
+        ]
 
-        assert connection == mock_connection
-        mock_cursor.execute.assert_called_with("SELECT 1")
+        connection.commit()
+        mock_connection.commit.assert_not_called()
+        assert connection.cursor() is mock_cursor
         mock_cursor.fetchone.assert_called_once()
-        mock_cursor.close.assert_called_once()
 
     def test_create_connection_cloud_mode(self):
         try:
@@ -219,7 +224,7 @@ class TestFireboltConnection:
         ):
             connection = adapter.create_connection()
 
-        assert connection == mock_connection
+        assert connection.cursor() is mock_connection.cursor.return_value
         mock_connect.assert_called_once()
 
     def test_close_connection(self):
