@@ -207,7 +207,7 @@ class TestMakefileCommands:
         commands = _makefile_target_body(makefile_content, target).split("python -m pytest")[1:]
 
         assert commands
-        assert all(re.search(r"--timeout=\d+", command) for command in commands)
+        assert all(re.search(r"--timeout=[1-9]", command) for command in commands)
 
     def test_pytest_ini_declares_baseline_timeout(self):
         repo_root = Path(__file__).resolve().parent.parent.parent
