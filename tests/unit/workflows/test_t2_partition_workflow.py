@@ -46,12 +46,6 @@ def test_jobs_that_read_many_old_files_download_them_with_the_checkout() -> None
         assert not [step for step in job["steps"] if "filter" in step.get("with", {})], name
 
 
-@pytest.mark.parametrize("filename", ["ci.yml", "trunk.yml"])
-def test_the_medium_tier_runs_three_workers(filename: str) -> None:
-    step = _steps_by_name(_jobs(filename)["medium-test"])["Run medium speed tier"]
-    assert step["env"]["BENCHBOX_MAX_XDIST_WORKERS"] == "3"
-
-
 def test_correctness_partitions_preserve_each_gate_once() -> None:
     from benchbox.core.equivalence.cross_surface import GATES
 

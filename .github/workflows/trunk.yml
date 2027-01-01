@@ -227,7 +227,6 @@ jobs:
         shell: bash
         env:
           SHARD_INDEX: ${{ matrix.shard_index }}
-          BENCHBOX_MAX_XDIST_WORKERS: "3"
         run: |
           set -euo pipefail
           test -s "t2-artifacts/shard-${SHARD_INDEX}-nodeids.txt"
