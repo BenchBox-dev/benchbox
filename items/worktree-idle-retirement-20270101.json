@@ -47,6 +47,15 @@
       "op": "update",
       "op_id": "71e55f145cbc41e18120d8561b23a32f",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-01T22:20:35Z",
+      "client": "omp-coding-agent",
+      "generation": "d25f339661884a338b5ced48ce9e7995",
+      "op": "take",
+      "op_id": "bf02228080f84835939e08a3f3af978a",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
 }
