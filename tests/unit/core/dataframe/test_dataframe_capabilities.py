@@ -338,6 +338,9 @@ class TestTpcdiEstimate:
             ("lakesail", 1.0),
             ("lakesail", 3.0),
             ("lakesail", 5.0),
+            ("pyspark", 1.0),
+            ("pyspark", 3.0),
+            ("pyspark", 5.0),
         ],
     )
     def test_estimate_stays_above_each_measured_peak_by_the_margin(self, platform, scale_factor):
@@ -383,7 +386,7 @@ class TestTpcdiEstimate:
         assert not any("streaming" in suggestion for suggestion in refused.suggestions)
         assert not any("Dask" in suggestion for suggestion in refused.suggestions)
 
-    @pytest.mark.parametrize(("name", "platform"), [("tpch", "polars"), ("tpcds", "polars"), ("tpcdi", "pyspark")])
+    @pytest.mark.parametrize(("name", "platform"), [("tpch", "polars"), ("tpcds", "polars"), ("tpcdi", "datafusion")])
     def test_other_estimates_keep_the_overhead_factor_model(self, name, platform):
         estimate = estimate_memory_required(name, 10.0, platform)
 

@@ -35,6 +35,18 @@ def _moved(job: dict) -> list[dict]:
     return [step for step in job["steps"] if step.get("name") in names]
 
 
+def _runs_ledger_seed_tests(job: dict) -> bool:
+    text = "\n".join(step.get("run", "") for step in job.get("steps", []))
+    return "test_ledger_seed.py" in text or "-p scripts.pytest_shard_evidence" in text
+
+
+def test_jobs_that_read_many_old_files_download_them_with_the_checkout() -> None:
+    jobs = {name: job for name, job in _jobs("ci.yml").items() if _runs_ledger_seed_tests(job)}
+    assert {"short-checks", "medium-test"} <= set(jobs)
+    for name, job in jobs.items():
+        assert not [step for step in job["steps"] if "filter" in step.get("with", {})], name
+
+
 def test_correctness_partitions_preserve_each_gate_once() -> None:
     from benchbox.core.equivalence.cross_surface import GATES
 
