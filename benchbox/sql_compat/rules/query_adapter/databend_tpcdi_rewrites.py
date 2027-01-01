@@ -1,7 +1,13 @@
 from __future__ import annotations
 
 from benchbox.core.tpcdi.platform_profile import APPLY_SHADOW_SWAP, XML_CLIENT, TPCDIPlatformProfile
-from benchbox.core.tpcdi.profile_columns import staged_columns, table_column_types
+from benchbox.core.tpcdi.profile_columns import MARKET_DATE_COLUMNS, staged_columns, table_column_types
+
+TRADE_LOOKUP_COLUMNS = {
+    "TradeRaw": {"t_id": "BIGINT", "t_s_symb": "VARCHAR", "batchid": "INTEGER"},
+    "TradeHistoryRaw": {"tradeid": "BIGINT", "th_dts": "TIMESTAMP", "status": "VARCHAR", "batchid": "INTEGER"},
+    "DimSecurity": table_column_types()["DimSecurity"],
+}
 
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="databend",
@@ -19,10 +25,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "boolean": "boolean",
     },
     etl_rewrites=(
-        (
-            "year_range_frames_to_numeric_key",
-            {"columns": {"DailyMarketRaw": {"dm_date": "DATE"}, "DimDate": {"DateValue": "DATE"}}},
-        ),
+        ("prejoin_distinct_range_lookups", {"lookups": {"DimSecurity": "trades"}, "columns": TRADE_LOOKUP_COLUMNS}),
+        ("year_window_extremes_to_month_joins", {"columns": MARKET_DATE_COLUMNS, "partition_null_safe": False}),
         ("cast_time_to_text", {}),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("update_to_rebuild", {"columns": table_column_types()}),

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, XML_CLIENT, TPCDIPlatformProfile
-from benchbox.core.tpcdi.profile_columns import staged_columns
+from benchbox.core.tpcdi.profile_columns import MARKET_DATE_COLUMNS, staged_columns
 
 COMPANION_PACKAGES = {"psycopg": "3.3.3", "psycopg-binary": "3.3.3"}
 STRATEGIES = {
@@ -22,7 +22,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     companion_packages=COMPANION_PACKAGES,
     strategies=STRATEGIES,
     etl_rewrites=(
-        ("range_windows_to_self_join", {"partition_null_safe": False}),
+        ("year_window_extremes_to_month_joins", {"columns": MARKET_DATE_COLUMNS, "partition_null_safe": False}),
         ("arg_extremes_to_array_agg", {}),
         ("ignore_nulls_to_array_agg", {}),
         ("try_cast_to_input_check", {}),
