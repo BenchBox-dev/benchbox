@@ -42895,7 +42895,9 @@
     },
     "execution-preserve-fetch-and-engine-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "execution-ready-delivery-20261231"
+      ],
       "priority": "critical",
       "status": "open",
       "title": "Preserve fetch_mode and execution_engine through QueryResultInput normalization and export"
