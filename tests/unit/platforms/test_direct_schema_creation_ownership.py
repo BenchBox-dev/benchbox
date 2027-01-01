@@ -524,7 +524,7 @@ def test_a_table_created_by_someone_else_after_schema_creation_is_refused(
         adapter.require_ownership_to_load(benchmark, connection)
 
 
-def test_postgresql_search_path_names_public_once(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_selecting_the_postgresql_load_schema_again_keeps_the_search_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("benchbox.platforms.postgresql.check_platform_dependencies", lambda *a, **k: (True, []))
     adapter = PostgreSQLAdapter(username="u", password="p", schema="public")
     server = sqlite3.connect(":memory:")
