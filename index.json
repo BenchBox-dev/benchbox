@@ -33231,7 +33231,7 @@
     "cloud-handoff-progress-heartbeat-20261208": {
       "claim": null,
       "needs": [],
-      "priority": "low",
+      "priority": "high",
       "status": "open",
       "title": "Record per-step progress in cloud handoffs so a stalled session is detected early"
     },

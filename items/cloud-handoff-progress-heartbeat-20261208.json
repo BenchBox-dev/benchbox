@@ -1,10 +1,11 @@
 {
   "acceptance": [
-    "A handoff report branch shows each step as it starts.",
-    "ACTION=wait exits with a distinct stall status after 20 minutes of no change, naming the last step.",
-    "Focused tests for scripts/cloud_handoff.py; no change to exit codes 0, 1 or 3."
+    "Enforce 30 s for provider readiness, 120 s to create a session, 120 s for checkout and push access, 600 s bootstrap and a 90 min overall deadline. Do not extend limits on reconnect or heartbeat. Check edge timings with a controlled clock.",
+    "Publish step changes and periodic progress independent of long-running preflight output. Detect a missing heartbeat in 5 minutes, name the last completed step, and distinguish absent reports from transport errors. Exercise a healthy 30-minute task, stalled phases and legacy reports.",
+    "Return promptly on explicit terminal errors even if the child keeps stdout open. Report a structured, redacted reason, elapsed time, last completed step and retry safety. Never assume a timeout, missing ID or disconnected stream proves no session exists; no second dispatch or stale reservation deletion. Preserve success verification, existing exit codes and report cleanup.",
+    "Run focused Python, bare Git, CLI and caller tests plus normal CI and hosted review. Only approved subscription probes. No raw logs, credentials, bypasses or paid fallback."
   ],
-  "description": "Three cloud handoffs ended with exit 3 after 90 minutes and no report, so slow and dead sessions look the same. Smallest fix: the handoff prompt writes 'pending: step N <name>' before each step, and make cloud-handoff ACTION=wait reports a stall after 20 minutes without a state change. Tracked separately by owner decision 2026-12-08; not part of the corpus workstream.",
+  "description": "A silent session can hold its caller for 90 minutes. Extend scripts/cloud_handoff.py and the handoff prompt, not a second publishing path. The approved five-minute heartbeat replaces the old 20-minute idle threshold. Bound the attached Codex client as well as ACTION=wait. Preserve both provider paths, leases, attribution and verification.",
   "links": [
     "scripts/cloud_handoff.py",
     "scripts/cloud_handoff_prompt.txt"
@@ -17,6 +18,14 @@
       "op": "create",
       "op_id": "dc2f5414d146425c9a4feb42f38056f2",
       "session_id": "a3aff8e369154c508434baa399a08ef1"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T00:20:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e4e3581a2a56ebc9b2675a31db418ee1",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
 }
