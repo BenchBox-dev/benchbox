@@ -3,7 +3,7 @@
     "Shard time and lowest free memory are reported for 2 and 3 workers",
     "The change is kept only if no worker is killed and shard time falls"
   ],
-  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: #5630 already sets three workers for the medium shards. Remaining here: compare shard time and lowest free memory after it merges.\n\n2026-12-31 adversarial review of #5630 (b1826bb3f5): Critical blocker before merge — #5630 adds `filter: blob:none` to `short-checks` (which sets `persist-credentials: false`), even though `short-checks` runs `tests/unit/scripts/publication/test_ledger_seed.py` whenever `unit-results-data == 'true'` (reading 666+ historical blobs one-by-one via `git cat-file blob`, contradicting #5630's own `docs/internal/ci-checkout-depth.md` exclusion of `medium-test` for that test). Drop `filter: blob:none` from `short-checks` or batch-prefetch `RECORDED_SOURCE` blobs first. Minor: `ci.yml`, `trunk.yml`, and `trunk-coverage.yml` still pass `-n 5` clamped to `BENCHBOX_MAX_XDIST_WORKERS: \"3\"`, and `test_trunk_workflow.py` lacks an assertion for `trunk.yml`'s worker cap.",
+  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: #5630 already sets three workers for the medium shards. Remaining here: compare shard time and lowest free memory after it merges.\n\n2026-12-31 adversarial review of #5630 (b1826bb3f5): Critical blocker before merge — #5630 adds `filter: blob:none` to `short-checks` (which sets `persist-credentials: false`), even though `short-checks` runs `tests/unit/scripts/publication/test_ledger_seed.py` whenever `unit-results-data == 'true'` (reading 666+ historical blobs one-by-one via `git cat-file blob`, contradicting #5630's own `docs/internal/ci-checkout-depth.md` exclusion of `medium-test` for that test). Drop `filter: blob:none` from `short-checks` or batch-prefetch `RECORDED_SOURCE` blobs first. Minor: `ci.yml`, `trunk.yml`, and `trunk-coverage.yml` still pass `-n 5` clamped to `BENCHBOX_MAX_XDIST_WORKERS: \"3\"`, and `test_trunk_workflow.py` lacks an assertion for `trunk.yml`'s worker cap.\n\n2027-01-01: session 27333 removed the three-worker change from #5630 because three workers made a test hit its 60-second limit. The medium shards stay at two workers. Reconsider only with phase data from medium-tier-phase-timing-20261230.",
   "description": "Shards request 5 workers and get 2. The coverage shards moved to 3 in #5609; read their memory figures first. About 3 GB is expected to stay free, which is an estimate. --max-worker-restart=0 makes one out-of-memory kill fatal.",
   "sessions": [
     {
@@ -29,6 +29,14 @@
       "op": "update",
       "op_id": "b2000000000000000000000000000001",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T02:47:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "20799e3b2bde47048c0499836ae2322a",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
 }
