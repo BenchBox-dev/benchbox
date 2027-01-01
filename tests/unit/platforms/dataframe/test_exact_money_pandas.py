@@ -117,6 +117,42 @@ def test_grouped_totals_are_exact_for_negative_missing_and_very_large_amounts(en
     assert {key: count for key, _, count, *_ in rows} == {key: keys.count(key) for key in expected}
 
 
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("dropna", [True, False], ids=["drop_null_keys", "keep_null_keys"])
+def test_grouped_extremes_are_exact_and_missing_only_for_groups_without_amounts(engine: str, dropna: bool) -> None:
+    beyond_64_bits = Decimal("99999999999999999999999.99")
+    keys = [2, None, 1, 2, 3, 1, None, 4, 2, 4]
+    amounts = [
+        beyond_64_bits,
+        Decimal("7.01"),
+        Decimal("-1.10"),
+        beyond_64_bits - Decimal("0.01"),
+        None,
+        Decimal("-1.11"),
+        Decimal("-0.02"),
+        -beyond_64_bits,
+        None,
+        Decimal("0.01"),
+    ]
+    table = pa.table({"k": pa.array(keys, pa.int64()), "v": pa.array(amounts, pa.decimal256(30, 2))})
+    present: dict[Any, list[Decimal]] = {}
+    for key, amount in zip(keys, amounts, strict=True):
+        if key is not None or not dropna:
+            present.setdefault(key, []).extend([] if amount is None else [amount])
+
+    grouped = (
+        _context(engine, table)
+        .get_table("t")
+        .groupby("k", as_index=False, dropna=dropna)
+        .agg(low=("v", "min"), high=("v", "max"), total=("v", "sum"))
+    )
+
+    assert {key: (low, high, total) for key, low, high, total in materialize_rows(grouped)} == {
+        key: (min(found, default=None), max(found, default=None), sum(found, Decimal(0)))
+        for key, found in present.items()
+    }
+
+
 def _categorical_money() -> Any:
     pd = pytest.importorskip("pandas")
     kind = pd.ArrowDtype(pa.decimal256(30, 2))
@@ -143,6 +179,17 @@ def test_a_category_without_rows_totals_exactly_zero(as_index: bool) -> None:
         "c": Decimal("0.00"),
         "d": Decimal("5.00"),
     }
+
+
+@pytest.mark.parametrize("function", ["min", "max"])
+def test_a_category_without_rows_has_no_smallest_or_largest_amount(function: str) -> None:
+    from benchbox.core.dataframe.pandas_ops import aggregate_groups
+
+    grouped = aggregate_groups(_categorical_money(), ["k"], {"v": ("v", function)}, as_index=False, observed=False)
+
+    expected = {"min": Decimal("1.01"), "max": Decimal("1.02")}[function]
+    assert grouped["v"].isna().tolist() == [True, False, True, False]
+    assert grouped["v"].dropna().tolist() == [expected, Decimal("5.00")]
 
 
 def test_several_functions_for_one_column_keep_the_pandas_result_shape() -> None:

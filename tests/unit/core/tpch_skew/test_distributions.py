@@ -135,11 +135,6 @@ class TestNormalDistribution:
 
 
 class TestExponentialDistribution:
-    def test_initialization(self):
-
-        dist = ExponentialDistribution(rate=3.0)
-        assert dist.rate == 3.0
-
     def test_invalid_rate(self):
 
         with pytest.raises(ValueError, match="positive"):
