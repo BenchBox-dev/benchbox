@@ -5,6 +5,16 @@
     "Close only with a recoverable source, verified integration, or explicit owner disposition for each candidate. Missing is not merged."
   ],
   "context": "2026-12-31: Both originals closed; replacements merged. Anchor branch still points to #3571 head 9e8712fe0. Git cannot resolve 176a9e8bb locally and GitHub returned 422 for the abbreviation. Neither proves loss. Look for a full ID and saved diff in prior records or backups.\n\nA 26 October transcript links missing 176a9e8bbbd2531b277410d76604628a5a544083 to generated documentation. The object did not resolve locally with lazy fetching disabled. This is provenance only; do not infer integration. Seek a recoverable source or owner disposition.",
+  "decisions": [
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2027-01-01T01:11:53Z",
+      "session": "b9e2c97a082a40da995e156d52733450",
+      "text": "Accept the unresolved fate of 176a9e8bbbd2531b277410d76604628a5a544083, or identify a backup to try?"
+    }
+  ],
   "description": "The two worktrees formerly associated with #3542 and #3571 are no longer registered. #3664 and #3662 merged, but that alone cannot establish every change survived. Check historical EULA commit 176a9e8bb reported outside #3664, and the retained ci/markdown-anchor-check ref. No deletion, remote publication or rewrite on branch name or PR status alone.",
   "links": [
     "BenchBox-dev/BenchBox: scripts/worktree_finish.py"
@@ -33,6 +43,14 @@
       "op": "update",
       "op_id": "9b296d8f49794819a97dd115457cbafb",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T01:11:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b5a7c4cd7d8a452f83b1d2f8526a205a",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
 }
