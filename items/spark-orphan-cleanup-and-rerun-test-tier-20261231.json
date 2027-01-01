@@ -18,6 +18,15 @@
       "op": "create",
       "op_id": "a1000000000000000000000000000007",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "review-spark-orphan-20261231",
+      "at": "2027-01-01T00:19:55Z",
+      "client": "omp-coding-agent",
+      "generation": "f97360f9f2be4e7c8c765971d67ce146",
+      "op": "take",
+      "op_id": "8a8a50806db7468ea549cc7db5a2e457",
+      "session_id": "5e926b00a305420b8887fe9ad83ad9cf"
     }
   ]
 }
