@@ -18,7 +18,6 @@ READ_PRIMITIVES_UNIT_PRICE_REVISION_PLAIN = "plain-division"
 READ_PRIMITIVES_UNIT_PRICE_REVISION_FIXED = "fixed-quotient"
 _FIXED_QUOTIENT_ENGINES = frozenset({"polars", "datafusion", "pyspark", "lakesail"})
 _FIXED_QUOTIENT_RELEASE = "0.6.1"
-_FIXED_QUOTIENT_FIRST_RUN_DATE = "2026-12-29"
 VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
 VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
 VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE = "not-supported"
@@ -440,10 +439,8 @@ def stored_comparison_metadata(
     if benchmark_id != READ_PRIMITIVES_BENCHMARK_ID:
         return metadata
     info = metadata.get("platform_info") or {}
-    version = metadata.get("benchbox_version")
+    version, _ = resolve_benchbox_version(metadata.get("benchbox_version"), timestamp)
     dataframe = info.get("execution_mode") == "dataframe" or str(info.get("variant", "")).endswith("-df")
-    if version is None and timestamp < _FIXED_QUOTIENT_FIRST_RUN_DATE:
-        dataframe = False
     revisions, _ = _compared_revisions(benchmark_id, metadata.get("query_revisions"), platform, dataframe, version)
     return {**metadata, "query_revisions": revisions}
 

@@ -674,3 +674,14 @@ def test_only_released_fixed_quotient_results_are_kept_apart(baseline, current, 
     assert list(find_query_revision_transitions(*runs)) == expected
     assert list(find_results_query_revision_transitions(results)) == expected
     assert [bundle_query_workload_tag(run) for run in runs] == [None, None]
+
+
+@pytest.mark.parametrize(("run_date", "separated"), [("2026-12-20", False), ("2026-12-31", True), ("2027-01-02", True)])
+def test_a_result_without_a_version_is_placed_by_its_run_date(run_date: str, separated: bool) -> None:
+    unversioned = _unit_price_run("Polars", "dataframe", "0.6.1")
+    del unversioned["export"]
+    unversioned["run"] = {"timestamp": f"{run_date}T10:00:00"}
+
+    transitions = find_query_revision_transitions(unversioned, _unit_price_run("Polars", "dataframe", None))
+
+    assert list(transitions) == (["decimal_arithmetic"] if separated else [])
