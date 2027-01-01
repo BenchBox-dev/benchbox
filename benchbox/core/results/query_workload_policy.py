@@ -5,6 +5,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from itertools import chain
 from typing import Any
 
+from benchbox.core.results.release_history import resolve_benchbox_version
+
 CLICKBENCH_BENCHMARK_ID = "clickbench"
 CLICKBENCH_Q43_QUERY_ID = "Q43"
 CLICKBENCH_Q43_REVISION_UNPAGINATED = "unpaginated"
@@ -15,6 +17,7 @@ READ_PRIMITIVES_UNIT_PRICE_QUERY_ID = "decimal_arithmetic"
 READ_PRIMITIVES_UNIT_PRICE_REVISION_PLAIN = "plain-division"
 READ_PRIMITIVES_UNIT_PRICE_REVISION_FIXED = "fixed-quotient"
 _FIXED_QUOTIENT_ENGINES = frozenset({"polars", "datafusion", "pyspark", "lakesail"})
+_FIXED_QUOTIENT_RELEASE = "0.6.1"
 VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
 VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
 VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE = "not-supported"
@@ -378,12 +381,13 @@ def _compared_revisions(
     recorded: object,
     platform: object,
     dataframe: bool,
+    version: str | None,
 ) -> tuple[dict[str, str], set[str]]:
     revisions, inferred = _effective_revisions_for(benchmark_id, recorded)
     if benchmark_id != READ_PRIMITIVES_BENCHMARK_ID:
         return revisions, inferred
     stamp = revisions.pop(READ_PRIMITIVES_UNIT_PRICE_QUERY_ID, None)
-    if stamp is None and dataframe and _had_fixed_quotient(platform):
+    if stamp is None and dataframe and _had_fixed_quotient(platform) and version in (None, _FIXED_QUOTIENT_RELEASE):
         revisions[READ_PRIMITIVES_UNIT_PRICE_QUERY_ID] = READ_PRIMITIVES_UNIT_PRICE_REVISION_FIXED
         inferred.add(READ_PRIMITIVES_UNIT_PRICE_QUERY_ID)
     return revisions, inferred
@@ -396,15 +400,25 @@ def compared_bundle_revisions(data: Mapping[str, Any], benchmark_id: str) -> tup
     config = data.get("config")
     config = config if isinstance(config, Mapping) else {}
     mode = config.get("execution_mode") or config.get("mode")
+    export = data.get("export")
+    run = data.get("run")
+    version, _ = resolve_benchbox_version(
+        export.get("benchbox_version") if isinstance(export, Mapping) else None,
+        run.get("timestamp") if isinstance(run, Mapping) else None,
+    )
     return _compared_revisions(
         benchmark_id,
         benchmark.get("query_revisions") if isinstance(benchmark, Mapping) else None,
         platform.get("name"),
         mode == "dataframe" or str(platform.get("variant", "")).endswith("-df"),
+        version,
     )
 
 
 def _compared_result_revisions(result: Any, benchmark_id: str) -> dict[str, str]:
+    data = getattr(result, "_corpus_rule_data", None)
+    if data is not None:
+        return compared_bundle_revisions(data, benchmark_id)[0]
     info = getattr(result, "platform_info", None) or {}
     mode = (getattr(result, "execution_metadata", None) or {}).get("mode") or info.get("execution_mode")
     return _compared_revisions(
@@ -412,6 +426,7 @@ def _compared_result_revisions(result: Any, benchmark_id: str) -> dict[str, str]
         getattr(result, "query_revisions", None),
         getattr(result, "platform", None),
         mode == "dataframe" or str(info.get("variant", "")).endswith("-df"),
+        None,
     )[0]
 
 

@@ -645,36 +645,30 @@ def test_detect_regressions_separates_transitioned_q43(tmp_path: Path):
     assert result["separated_queries"][0]["current_revision"] == CLICKBENCH_Q43_REVISION_LIMIT_OFFSET
 
 
-def _unit_price_run(platform: str, mode: str, *, released: bool) -> dict:
-    revisions = None if released else current_query_revisions("read_primitives", platform=platform, mode=mode)
+def _unit_price_run(platform: str, mode: str, version: str | None) -> dict:
+    revisions = None if version else current_query_revisions("read_primitives", platform=platform, mode=mode)
     return {
         "benchmark": {"id": "read_primitives", "query_revisions": revisions},
         "platform": {"name": platform},
         "config": {"mode": mode},
+        "export": {"benchbox_version": version or "0.6.1"},
     }
 
 
 @pytest.mark.parametrize(
     ("baseline", "current", "separated"),
     [
-        (("Polars", "dataframe", True), ("Polars", "dataframe", False), True),
-        (("Polars", "dataframe", False), ("DataFusion", "sql", False), False),
-        (("Pandas", "dataframe", True), ("Pandas", "dataframe", False), False),
-        (("DataFusion", "sql", True), ("DataFusion", "sql", False), False),
+        (("Polars", "dataframe", "0.6.1"), ("Polars", "dataframe", None), True),
+        (("Polars", "dataframe", "0.6.0"), ("Polars", "dataframe", None), False),
+        (("Polars", "dataframe", None), ("DataFusion", "sql", None), False),
+        (("Pandas", "dataframe", "0.6.1"), ("Pandas", "dataframe", None), False),
+        (("DataFusion", "sql", "0.6.1"), ("DataFusion", "sql", None), False),
     ],
-    ids=["old-polars-new", "new-polars-new-sql", "old-pandas-new", "old-sql-new"],
+    ids=["0.6.1-polars-new", "0.6.0-polars-new", "new-polars-new-sql", "old-pandas-new", "old-sql-new"],
 )
 def test_only_released_fixed_quotient_results_are_kept_apart(baseline, current, separated) -> None:
-    runs = [_unit_price_run(platform, mode, released=released) for platform, mode, released in (baseline, current)]
-    results = [
-        SimpleNamespace(
-            benchmark_id="read_primitives",
-            platform=run["platform"]["name"],
-            execution_metadata={"mode": run["config"]["mode"]},
-            query_revisions=run["benchmark"]["query_revisions"],
-        )
-        for run in runs
-    ]
+    runs = [_unit_price_run(*run) for run in (baseline, current)]
+    results = [SimpleNamespace(benchmark_id="read_primitives", _corpus_rule_data=run) for run in runs]
     expected = ["decimal_arithmetic"] if separated else []
 
     assert list(find_query_revision_transitions(*runs)) == expected
