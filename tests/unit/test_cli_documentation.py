@@ -1,12 +1,23 @@
+import click
 import pytest
 from click.testing import CliRunner
 
+from benchbox.cli.commands import LazyCommand
 from benchbox.cli.main import cli
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+def _command_paths(group, prefix=()):
+    for name, command in group.commands.items():
+        yield [*prefix, name]
+        if isinstance(command, LazyCommand):
+            command = command._load()
+        if isinstance(command, click.Group):
+            yield from _command_paths(command, [*prefix, name])
 
 
 class TestCLIDocumentation:
@@ -134,31 +145,13 @@ class TestCLIDocumentation:
 
     def test_all_commands_have_help(self):
 
-        result = self.runner.invoke(cli, ["--help"])
-        assert result.exit_code == 0
+        command_paths = list(_command_paths(cli))
+        assert command_paths
 
-        commands = []
-        lines = result.output.split("\n")
-        in_commands_section = False
-
-        for line in lines:
-            if "Commands:" in line:
-                in_commands_section = True
-                continue
-            if in_commands_section and line.strip():
-                if line.startswith("  ") and not line.startswith("    "):
-                    stripped = line.strip()
-
-                    if stripped.endswith(":"):
-                        continue
-                    command_name = stripped.split()[0]
-                    commands.append(command_name)
-
-        for command in commands:
-            if command:
-                result = self.runner.invoke(cli, [command, "--help"])
-                assert result.exit_code == 0, f"Help failed for command: {command}"
-                assert "Usage:" in result.output, f"No usage info for command: {command}"
+        for command_path in command_paths:
+            result = self.runner.invoke(cli, [*command_path, "--help"])
+            assert result.exit_code == 0, f"Help failed for command: {command_path}"
+            assert "Usage:" in result.output, f"No usage info for command: {command_path}"
 
     @pytest.mark.parametrize(
         "command,expected_content",
