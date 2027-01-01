@@ -50,9 +50,10 @@ def write_stage(
 ) -> Path:
     from tests.uat import gate_summary
     from tests.uat.config import load_config
+    from tests.uat.phases.enumerate import with_derived_pair_floor
 
     config_path = configs / f"{STAGE_CONFIGS[stage - 1]}.yaml"
-    config = load_config(config_path)
+    config = with_derived_pair_floor(load_config(config_path))
     plan = gate_summary.load_stage_plan(config_path)
     platforms = sorted({key[0] for key in plan.cells})
     cells = sorted(plan.cells)

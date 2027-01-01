@@ -24,6 +24,7 @@ sys.path.insert(0, str(examples_dir))
 import unified_runner
 
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
+from tests.utilities.cli_help import listed_options
 
 
 class TestUnifiedRunner:
@@ -751,9 +752,7 @@ class TestUnifiedRunnerIntegration:
         result = subprocess.run([sys.executable, str(script_path), "--help"], capture_output=True, text=True)
 
         assert result.returncode == 0
-        assert "Unified Multi-Platform Benchmark Runner" in result.stdout
-        assert "--platform" in result.stdout
-        assert "--benchmark" in result.stdout
+        assert {"--platform", "--benchmark"} <= listed_options(result.stdout)
 
     def test_unified_runner_list_platforms(self):
 

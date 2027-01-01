@@ -23,6 +23,7 @@ from benchbox.core.results.timer_scope import (
 )
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
+from benchbox.platforms.base.local_sources import refuse_unreadable_data_files
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
@@ -45,7 +46,7 @@ from ..core.gateway import (
     is_loopback_host,
     resolve_gateway_endpoint,
 )
-from ..utils.cloud_storage import get_cloud_path_info, snowflake_stage_mode_error
+from ..utils.cloud_storage import get_cloud_path_info, is_cloud_path, snowflake_stage_mode_error
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from ..utils.sql_identifier import is_valid_sql_identifier
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -148,6 +149,9 @@ _INFER_FILE_FORMAT = "BENCHBOX_INFER_PARQUET"
 
 def _variant_value(stored_name: str) -> str:
     return 'VALUE:"' + stored_name.replace('"', '""') + '"'
+
+
+_SNOWFLAKE_MISSING_OBJECT_ERRNOS = frozenset({2003, 2043})
 
 
 class SnowflakeAdapter(PlatformAdapter):
@@ -821,8 +825,9 @@ class SnowflakeAdapter(PlatformAdapter):
 
                     if tables:
                         return True
-            except Exception:
-                pass
+            except Exception as exc:
+                if getattr(exc, "errno", None) not in _SNOWFLAKE_MISSING_OBJECT_ERRNOS:
+                    raise
 
             return False
 
@@ -976,13 +981,12 @@ class SnowflakeAdapter(PlatformAdapter):
         if self.force_recreate:
             self.log_verbose("Force recreate enabled - schema creation required")
             return False
+        expected_tables = self._get_expected_tables(benchmark)
+        if not expected_tables:
+            return False
+
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
-
-            expected_tables = self._get_expected_tables(benchmark)
-            if not expected_tables:
-                return False
-
             for table_name in expected_tables:
                 table_upper = table_name.upper()
 
@@ -1002,13 +1006,11 @@ class SnowflakeAdapter(PlatformAdapter):
                 if row_count == 0:
                     self.log_verbose(f"Table {table_upper} empty - schema creation required")
                     return False
+        finally:
+            cursor.close()
 
-            self.log_verbose(f"All {len(expected_tables)} tables exist with data - skipping schema creation")
-            return True
-
-        except Exception as e:
-            self.log_very_verbose(f"Schema check failed: {e} - proceeding with creation")
-            return False
+        self.log_verbose(f"All {len(expected_tables)} tables exist with data - skipping schema creation")
+        return True
 
     def _create_database_container(self, connection: Any) -> None:
         self._guard_greybeam_database_write()
@@ -1473,7 +1475,18 @@ class SnowflakeAdapter(PlatformAdapter):
         """)
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> DataSource:
-        return resolve_adapter_data_source(self, benchmark, data_dir)
+        source = resolve_adapter_data_source(self, benchmark, data_dir)
+        if self.table_mode == "external":
+            self._select_external_sources(benchmark, source.tables)
+        return source
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> None:
+        refuse_unreadable_data_files(tables, platform="Snowflake", formats=("delta", "iceberg", "parquet"))
+
+    def _check_load_source(self, benchmark: Any) -> None:
+        super()._check_load_source(benchmark)
+        if self.table_mode == "external" and is_cloud_path(getattr(benchmark, "output_dir", "")):
+            self._select_external_sources(benchmark, getattr(benchmark, "tables", None) or {})
 
     _normalize_existing_files = staticmethod(normalize_existing_files)
 
@@ -1966,6 +1979,17 @@ class SnowflakeAdapter(PlatformAdapter):
         try:
             cursor.execute(self._schema_tables_sql("information_schema", "CURRENT_SCHEMA()"))
             return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
+    def unlisted_views(self, connection: Any) -> set[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = CURRENT_SCHEMA() AND table_type LIKE '%VIEW'"
+            )
+            return {row[0].lower() for row in cursor.fetchall()}
         finally:
             cursor.close()
 

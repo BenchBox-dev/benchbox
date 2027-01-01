@@ -302,13 +302,12 @@ class TestCheckServerDatabaseExists:
 
         assert result is False
 
-    def test_returns_false_on_exception(self):
+    def test_raises_on_exception(self):
         adapter = _make_adapter()
 
         with patch.object(adapter, "_create_admin_client", side_effect=RuntimeError("auth error")):
-            result = adapter.check_server_database_exists()
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists()
 
 
 class TestExecuteQueryFailure:
@@ -489,6 +488,7 @@ class TestDropDatabase:
 class TestValidateDatabaseCompatibility:
     def test_empty_table_detected_as_failed_load(self):
         adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
+        adapter.benchmark_instance = Mock(get_schema=lambda: {"lineitem": {}, "orders": {}})
 
         from unittest.mock import MagicMock
 
@@ -732,7 +732,7 @@ class TestGetTableRowCount:
         call_args = mock_conn.query.call_args[0][0]
         assert "LINEITEM" in call_args
 
-    def test_returns_zero_on_empty_result(self):
+    def test_raises_on_empty_result(self):
         adapter = _make_adapter(project_id="test-proj", dataset_id="test_ds")
 
         mock_conn = Mock()
@@ -740,17 +740,17 @@ class TestGetTableRowCount:
         mock_job.result.return_value = []
         mock_conn.query.return_value = mock_job
 
-        count = adapter.get_table_row_count(mock_conn, "orders")
-        assert count == 0
+        with pytest.raises(RuntimeError, match="returned no rows"):
+            adapter.get_table_row_count(mock_conn, "orders")
 
-    def test_returns_zero_on_exception(self):
+    def test_propagates_query_failure(self):
         adapter = _make_adapter(project_id="test-proj", dataset_id="test_ds")
 
         mock_conn = Mock()
         mock_conn.query.side_effect = RuntimeError("table not found")
 
-        count = adapter.get_table_row_count(mock_conn, "missing_table")
-        assert count == 0
+        with pytest.raises(RuntimeError, match="table not found"):
+            adapter.get_table_row_count(mock_conn, "missing_table")
 
 
 class TestGenerateTuningClause:

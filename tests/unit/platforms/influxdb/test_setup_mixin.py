@@ -194,16 +194,15 @@ def test_check_benchmark_tables_exist_returns_false_for_force_recreate(monkeypat
     connection_factory.assert_not_called()
 
 
-def test_check_benchmark_tables_exist_returns_false_when_connection_creation_fails(monkeypatch):
+def test_check_benchmark_tables_exist_raises_when_connection_creation_fails(monkeypatch):
     adapter = _Adapter()
     adapter.benchmark = MagicMock()
     adapter.benchmark.tables = {"cpu": None}
     connection_factory = MagicMock(side_effect=RuntimeError("cannot create client"))
     monkeypatch.setattr("benchbox.platforms.influxdb.setup.InfluxDBConnection", connection_factory)
 
-    assert adapter.check_benchmark_tables_exist() is False
-
-    adapter.logger.debug.assert_called_once()
+    with pytest.raises(RuntimeError, match="Could not check existing InfluxDB tables: cannot create client"):
+        adapter.check_benchmark_tables_exist()
 
 
 def test_core_mode_creates_the_database_before_the_connection_test(monkeypatch):
