@@ -3,6 +3,10 @@
     "quality/doc-lock-tests.json and _project/inert-doc-readers.json are updated",
     "No test of the publication state machine or of a licence notice is removed"
   ],
+  "acceptance_met": [
+    "quality/doc-lock-tests.json and _project/inert-doc-readers.json are updated",
+    "No test of the publication state machine or of a licence notice is removed"
+  ],
   "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch test/remove-document-wording-tests at 0fb1746be8, not pushed. 33 rows removed, 8 repaired or narrowed, 5 kept. Rows 122 and 123 are kept because they lock recorded owner licence decisions. Per-row evidence is beside the proposal: test-doc-wording.csv. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. Opens after #5630, which edits the same ledger. PR not open yet. Branch head fc4575fe33.\n\n2027-01-01: no longer waits for #5630. Rebased; 952 tests in the edited files and registry checks pass; opens after 08:00 UTC because CI is saturated.",
   "decisions": [
     {
@@ -64,6 +68,14 @@
       "generation": "caab4f6bd35349219ce828aa7115b6e5",
       "op": "take",
       "op_id": "29e26fbad0264af7ae6d6585ba755b4d",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T15:34:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f9d3ab852f024bf193961d2c9405e44a",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
