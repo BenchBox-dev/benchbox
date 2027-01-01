@@ -4,6 +4,7 @@
     "Demonstrate a smaller safe producer change or verify the precise reproducible set. Preserve editor and plain ty resolution established by #3584, concurrent run isolation and failure exits. An unknown note, modified module, link or extra file anywhere in generated trees must survive both ordinary tool runs and preview-to-apply. Never execute a target checkout to classify it.",
     "No policy exemption for environments, shared mutable environments, removal of existing outputs or editor-contract change without a separate recorded decision. Use isolated positive and negative fixtures before changing behavior; keep branch preservation and all owner checks intact."
   ],
+  "context": "2027-01-01 evidence for criterion 0, from #5722: checking each environment file against its package's recorded SHA-256 recognised sampled real environments without changing any producer. The typing copy compares equal to its archive, and the import-linter cache has three fixed file names. What still held otherwise clean worktrees was evil.duckdb and memory.db from the DuckDB fuzz test, which #5682 moves to a temporary folder. Re-run criterion 0 after both merge; it may close without a producer change.",
   "description": "Reconcile routine idle retirement with the ignored-file safety contract. A prior sample would hold 12 of 13 otherwise eligible checkouts. Evaluate producer-side options for import-linter, the SQLGlot typing overlay and virtual environments. Reuse the shared lifecycle check; do not fork cleanup policy. Inspect the idle-reaper change first and do not duplicate it. No live cleanup or blanket directory exemptions.",
   "links": [
     "scripts/typecheck.py",
@@ -19,6 +20,14 @@
       "op": "create",
       "op_id": "759a5166e0a64a0d8ac47049327bd560",
       "session_id": "a995fd4e12c7441686496e383ad0463e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T17:53:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e71f377eb00140c0844efdf41df0ca1e",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
