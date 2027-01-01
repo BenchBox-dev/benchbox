@@ -20,7 +20,7 @@ from benchbox.core.benchmark_registry import (
 )
 from benchbox.core.constants import VALID_PHASES
 from benchbox.core.generation_estimate import generation_estimate_messages
-from benchbox.core.results.platform_options import sanitize_platform_options
+from benchbox.core.results.platform_options import is_secret_option_key, sanitize_platform_options
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS, BenchmarkConfig
 from benchbox.core.tpcdi.run_gate import scale_limit_warning
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
@@ -1199,10 +1199,10 @@ def _prompt_single_option(name: str, spec: Any, current: Any = None) -> Any:
     default_display = f" [default: {spec.default}]" if spec.default is not None else ""
     console.print(f"\n[cyan]{name}[/cyan]: {description}{default_display}")
 
-    if current not in (None, "", spec.default) and sanitize_platform_options({name: current})[name] != current:
-        value = Prompt.ask(
-            f"Enter {name} (a value is saved; leave empty to keep it)", default="", password=True, show_default=False
-        )
+    saved = current not in (None, "", spec.default)
+    if is_secret_option_key(name) or (saved and sanitize_platform_options({name: current})[name] != current):
+        hint = "a value is saved; leave empty to keep it" if saved else "input is hidden; leave empty to skip"
+        value = Prompt.ask(f"Enter {name} ({hint})", default="", password=True, show_default=False)
         return spec.parse(value) if value.strip() else _SENTINEL
 
     shown = spec.default if current is None else current
