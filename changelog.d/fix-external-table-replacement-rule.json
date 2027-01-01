@@ -12,7 +12,7 @@
         "Trino, Starburst, Presto and Databricks: BenchBox cannot read a manifest there, so it refuses every table that differs. Drop such a table yourself. Databricks also compares column types with local Parquet files.",
         "Redshift: a run now also replaces this benchmark's external tables from another scale factor. Use a separate `external_schema` to keep both.",
         "AWS Glue: a table marked `benchbox_managed` can still be replaced, unless it records another benchmark.",
-        "ClickHouse Cloud: a view is re-issued with the current credentials only when the run has both the key and the secret and the view's folder holds this benchmark's manifest. Drop the view if it cannot be read.",
+        "ClickHouse Cloud: a view is re-issued with the current credentials only when the run has both the key and the secret and the view's folder holds this benchmark's manifest. An existing view is checked for the benchmark's column names, not their types. Drop the view if it cannot be read.",
         "Managed Spark services: the run stops when BenchBox cannot list the existing tables. A CSV table is never kept, because its delimiter and header settings cannot be checked: each run re-creates one BenchBox can show it made and stops on any other.",
         "Native runs on BigQuery, Snowflake, Synapse and ClickHouse Cloud now stop on a view or external table with a benchmark table's name even when another object whose name differs only by case hid it before."
       ]

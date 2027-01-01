@@ -276,8 +276,11 @@ class ClickHouse(Platform):
         self.adapter.table_mode = "external"
         self.count_error: Exception | None = None
         self.real_tables: set[str] = set()
+        self.columns: dict[str, list[str]] = {}
 
     def execute(self, sql):
+        if "system.columns" in sql:
+            return [(table, name) for table in self.tables for name in self.columns.get(table, dict(COLUMNS))]
         if "as_select" in sql:
             return list(self.tables.items())
         if "system.tables" in sql:
@@ -1485,6 +1488,7 @@ def _failing_glue_lookup(platform: Platform, error: Exception) -> None:
         (Databricks, lambda platform, error: _failing_query(platform, "DESCRIBE TABLE", error)),
         (ClickHouse, lambda platform, error: _failing_query(platform, "name, engine FROM system.tables", error)),
         (ClickHouse, lambda platform, error: _failing_query(platform, "as_select FROM system.tables", error)),
+        (ClickHouse, lambda platform, error: _failing_query(platform, "system.columns", error)),
         (Snowflake, lambda platform, error: _failing_query(platform, "information_schema.tables", error)),
         (Snowflake, lambda platform, error: _failing_query(platform, "information_schema.external_tables", error)),
     ],
@@ -1499,6 +1503,7 @@ def _failing_glue_lookup(platform: Platform, error: Exception) -> None:
         "databricks definition",
         "clickhouse kinds",
         "clickhouse definitions",
+        "clickhouse columns",
         "snowflake kinds",
         "snowflake definitions",
     ],
@@ -2115,3 +2120,25 @@ def test_synapse_keeps_a_float_column_only_at_the_requested_width(reported, sour
     existing = ExternalDefinition("abfss://box/orders", "parquet", (("ratio", reported),))
 
     assert existing.matches(ExternalDefinition("abfss://box/orders", "parquet", (("ratio", requested),))) is kept
+
+
+@pytest.mark.parametrize("manifest", [True, False], ids=["manifest", "no manifest"])
+@pytest.mark.parametrize("change", [[], ["renamed"]], ids=["missing column", "renamed column"])
+def test_clickhouse_does_not_keep_a_view_without_the_benchmark_columns(change, manifest, tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
+    monkeypatch.delenv("AWS_SECRET_ACCESS_KEY", raising=False)
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    platform.load("first")
+    assert platform.load("first") == []
+    platform.columns["orders"] = [*[name for name, _ in COLUMNS][:-1], *change]
+
+    if manifest:
+        [write] = platform.load("first")
+        assert write.startswith("CREATE OR REPLACE VIEW orders ")
+    else:
+        _delete_manifests(platform)
+        before = _state(platform)
+        with pytest.raises(REFUSED, match="(?i)will not replace the .*orders"):
+            platform.load("first")
+        assert platform.writes == []
+        assert _state(platform) == before

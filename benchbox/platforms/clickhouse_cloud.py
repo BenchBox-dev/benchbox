@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
+from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
@@ -573,8 +574,16 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         for file_format in formats:
             upload(file_format, record)
         manifests = UploadManifests(staging_client, root)
+        declared = get_benchmark_schema_columns(benchmark)
         actions = self.plan_external_tables(
-            {table: ExternalDefinition(url, sources[table][0]) for table, url in planned.items()},
+            {
+                table: ExternalDefinition(
+                    url,
+                    sources[table][0],
+                    tuple((column["name"], "") for column in declared.get(table.lower(), [])),
+                )
+                for table, url in planned.items()
+            },
             existing,
             benchmark=dataset_identity(benchmark)[0],
             manifests=manifests,
@@ -641,6 +650,11 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             rows = connection.execute(
                 "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
             )
+            columns: dict[str, list[tuple[str, str]]] = {}
+            for table, column in connection.execute(
+                "SELECT table, name FROM system.columns WHERE database = currentDatabase()"
+            ):
+                columns.setdefault(table, []).append((column, ""))
         for name, query in rows:
             if name not in views:
                 continue
@@ -655,7 +669,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 and arguments[2:] == ([] if function == "iceberg" else ["'Parquet'"])
             )
             file_format = ("iceberg" if function == "iceberg" else "parquet") if written else ""
-            found[name] = ExternalDefinition(url, file_format)
+            found[name] = ExternalDefinition(url, file_format, tuple(columns.get(name, ())))
         return found
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
