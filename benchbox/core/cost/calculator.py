@@ -5,6 +5,11 @@ from typing import Any, Callable, Optional
 
 import yaml
 
+from benchbox.core.cost.estimate_gate import (
+    has_concurrent_runtime_estimates,
+    has_runtime_estimate,
+    judge_runtime_estimate,
+)
 from benchbox.core.cost.models import BenchmarkCost, DeploymentMetadata, NormalizedCost, PhaseCost, QueryCost
 from benchbox.core.cost.pricing import (
     CURRENCY,
@@ -151,95 +156,35 @@ def _firebolt_fbu_rate(platform_config: dict[str, Any]) -> PriceResolution:
     return resolve_firebolt_fbu_rate(_setting(platform_config, "node_type"), _setting(platform_config, "node_family"))
 
 
-def _cluster_count(platform_lower: str, platform_config: dict[str, Any]) -> PriceResolution:
-    count = platform_config.get("cluster_count", None if platform_lower == "firebolt" else 1)
-    table = {"snowflake": "snowflake_credit_prices", "firebolt": "firebolt_node_fbu_rates"}.get(
-        platform_lower, "databricks_dbu_prices"
-    )
-    return PriceResolution(
-        value=count or None,
-        table=table,
-        resolved_key=(),
-        fallback_used=not count,
-        reason=None if count else f"{platform_lower} running cluster count is unknown",
-    )
-
-
 def _unpriced_lookups(
     platform_lower: str, platform_config: dict[str, Any], benchmark_cost: BenchmarkCost
 ) -> list[PriceResolution]:
 
     if platform_lower == "snowflake":
         lookups = [_snowflake_credit_price(platform_config)]
-        if not benchmark_cost.phase_costs:
-            lookups.append(_cluster_count(platform_lower, platform_config))
     elif platform_lower in {"databricks", "databricks-df"}:
         lookups = [_databricks_dbu_price(platform_config)]
-        if not benchmark_cost.phase_costs:
-            lookups.append(_cluster_count(platform_lower, platform_config))
-            if platform_config.get("cluster_size_dbu_per_hour") is None:
-                lookups.append(
-                    PriceResolution(
-                        value=None,
-                        table="databricks_dbu_prices",
-                        resolved_key=(),
-                        fallback_used=True,
-                        reason="databricks warehouse size is missing or unknown, so it has no DBU per hour",
-                    )
-                )
     elif platform_lower == "firebolt":
         lookups = [_firebolt_fbu_price(platform_config)]
         if not benchmark_cost.phase_costs:
-            lookups.extend([_firebolt_fbu_rate(platform_config), _cluster_count(platform_lower, platform_config)])
+            lookups.append(_firebolt_fbu_rate(platform_config))
     else:
         return []
     return [resolution for resolution in lookups if resolution.value is None]
-
-
-_RUNTIME_ESTIMATE_PLATFORMS = {
-    "snowflake": "Snowflake",
-    "databricks": "Databricks",
-    "databricks-df": "Databricks",
-    "firebolt": "Firebolt",
-}
-
-
-def _has_runtime_estimate(query_costs: list[QueryCost]) -> bool:
-    return any(
-        query.pricing_details.get("credits_used_estimated") or query.pricing_details.get("is_estimated")
-        for query in query_costs
-    )
-
-
-def has_concurrent_runtime_estimates(benchmark_cost: BenchmarkCost) -> bool:
-
-    return any(
-        (phase.concurrent_streams or 1) > 1 and _has_runtime_estimate(phase.query_costs or [])
-        for phase in benchmark_cost.phase_costs or []
-    )
 
 
 def _runtime_estimate_warnings(
     platform_lower: str, platform_config: dict[str, Any], benchmark_cost: BenchmarkCost
 ) -> list[str]:
 
-    label = _RUNTIME_ESTIMATE_PLATFORMS.get(platform_lower)
-    if label is None or not any(
-        _has_runtime_estimate(phase.query_costs or []) for phase in benchmark_cost.phase_costs or []
-    ):
+    estimated = any(has_runtime_estimate(phase.query_costs or []) for phase in benchmark_cost.phase_costs or [])
+    if benchmark_cost.phase_costs and not estimated:
         return []
-    warnings = []
-    if has_concurrent_runtime_estimates(benchmark_cost):
-        warnings.append(f"normalized cost unavailable: runtime-estimated {label} costs overlap concurrent streams")
-    required = ["cluster_count"]
-    if platform_lower == "snowflake":
-        required += ["warehouse_type", "warehouse_generation"]
-    warnings.extend(
-        f"normalized cost unavailable: {key} metadata missing for {platform_lower}"
-        for key in required
-        if platform_config.get(key) is None
+    verdict = judge_runtime_estimate(
+        platform_lower, platform_config, overlapping=has_concurrent_runtime_estimates(benchmark_cost)
     )
-    return warnings
+    reasons = verdict.refusals + verdict.withheld if estimated else verdict.refusals
+    return [f"normalized cost unavailable: {reason}" for reason in reasons]
 
 
 def redshift_nodes(platform_config: dict[str, Any]) -> tuple[str, int] | None:
@@ -570,18 +515,13 @@ class CostCalculator:
         if execution_seconds is None or warehouse_size is None:
             return None
 
-        warehouse_type = _setting(platform_config, "warehouse_type", "standard").lower()
-        generation = _setting(platform_config, "warehouse_generation", "1")
-        if warehouse_type != "standard" or generation != "1":
-            return None
-
         size_resolution = resolve_snowflake_warehouse_credits_per_hour(str(warehouse_size))
         if size_resolution.value is None:
             return None
-        cluster_count = _cluster_count("snowflake", platform_config).value
-        if cluster_count is None:
+        verdict = judge_runtime_estimate("snowflake", platform_config)
+        if verdict.refusals:
             return None
-        credits_per_hour = size_resolution.value * cluster_count
+        credits_per_hour = size_resolution.value * verdict.cluster_count
 
         credits_used_estimated = (execution_seconds / 3600.0) * credits_per_hour
         compute_cost = credits_used_estimated * price_per_credit
@@ -691,12 +631,12 @@ class CostCalculator:
             execution_time_seconds = resource_usage.get("execution_time_seconds")
             cluster_size_dbu_per_hour = platform_config.get("cluster_size_dbu_per_hour")
 
-            cluster_count = _cluster_count("databricks", platform_config).value
-            if execution_time_seconds is None or cluster_size_dbu_per_hour is None or cluster_count is None:
+            verdict = judge_runtime_estimate("databricks", platform_config)
+            if execution_time_seconds is None or verdict.refusals:
                 return None
 
             hours = execution_time_seconds / 3600.0
-            dbu_consumed = hours * cluster_size_dbu_per_hour * cluster_count
+            dbu_consumed = hours * cluster_size_dbu_per_hour * verdict.cluster_count
             is_estimated = True
         else:
             is_estimated = False
@@ -897,12 +837,12 @@ class CostCalculator:
 
             rate_resolution = _firebolt_fbu_rate(platform_config)
             node_count = platform_config.get("node_count")
-            cluster_count = _cluster_count("firebolt", platform_config).value
-            if rate_resolution.value is None or not node_count or cluster_count is None:
+            verdict = judge_runtime_estimate("firebolt", platform_config)
+            if rate_resolution.value is None or not node_count or verdict.refusals:
                 return None
 
             hours = execution_time_seconds / 3600.0
-            fbu_consumed = hours * rate_resolution.value * node_count * cluster_count
+            fbu_consumed = hours * rate_resolution.value * node_count * verdict.cluster_count
             is_estimated = True
         else:
             is_estimated = False

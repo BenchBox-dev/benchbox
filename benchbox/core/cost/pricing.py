@@ -427,15 +427,6 @@ def resolve_databricks_dbu_price(cloud: str, tier: str, workload_type: str, regi
     return PriceResolution(value=value, table=table, resolved_key=key, fallback_used=False)
 
 
-def fixed_cluster_count(minimum: Any, maximum: Any) -> int | None:
-
-    if minimum is not None and minimum == maximum:
-        return int(minimum)
-    if any(int(value) > 1 for value in (minimum, maximum) if value is not None):
-        return None
-    return 1
-
-
 def resolve_databricks_warehouse_dbu_per_hour(warehouse_size: str) -> PriceResolution:
 
     table = "databricks_warehouse_dbu_per_hour"

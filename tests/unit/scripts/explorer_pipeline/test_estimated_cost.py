@@ -171,6 +171,21 @@ def test_estimate_bills_a_fixed_cluster_count_and_refuses_a_variable_one(bundle)
     assert _estimated_normalized_cost(_parse_bundle(variable)) is None
 
 
+def test_snowflake_estimate_refuses_a_generation_2_warehouse_and_assumes_1_when_unrecorded() -> None:
+    unrecorded = _estimated_normalized_cost(_parse_bundle(_snowflake_bundle()))
+    first = _snowflake_bundle()
+    first["platform"].setdefault("compute", {})["generation"] = "1"
+    second = _snowflake_bundle()
+    second["platform"].setdefault("compute", {})["generation"] = "2"
+
+    assert unrecorded is not None
+    assert any("generation 1 warehouse is assumed" in a.lower() for a in unrecorded.cost_estimate_assumptions)
+    recorded = _estimated_normalized_cost(_parse_bundle(first))
+    assert recorded is not None
+    assert recorded.estimated_cost_usd == unrecorded.estimated_cost_usd
+    assert _estimated_normalized_cost(_parse_bundle(second)) is None
+
+
 def test_databricks_unknown_warehouse_size_has_no_estimate() -> None:
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(warehouse_size="Gigantic"))) is None
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(warehouse_size=None))) is None

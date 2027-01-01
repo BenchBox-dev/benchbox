@@ -5,9 +5,9 @@ from typing import Any, Optional
 
 import yaml
 
-from benchbox.core.cost.calculator import CostCalculator, has_concurrent_runtime_estimates, redshift_nodes
+from benchbox.core.cost.calculator import CostCalculator, redshift_nodes
+from benchbox.core.cost.estimate_gate import has_concurrent_runtime_estimates, recorded_cluster_inputs
 from benchbox.core.cost.models import PhaseCost
-from benchbox.core.cost.pricing import fixed_cluster_count
 from benchbox.core.results.execution_variant import gateway_payload
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.subscale_policy import platform_info_gateway
@@ -389,8 +389,7 @@ def _record_cluster_count(config: dict[str, Any], compute: Mapping[str, Any], di
         compute.get(key) if compute.get(key) is not None else _first_present(dicts, [key])
         for key in ("min_cluster_count", "max_cluster_count")
     )
-    if minimum is not None or maximum is not None:
-        config["cluster_count"] = fixed_cluster_count(minimum, maximum)
+    config.update(recorded_cluster_inputs(minimum, maximum))
 
 
 def _record_snowflake_warehouse(
@@ -755,10 +754,8 @@ def _calculate_phase_costs(
 
     if not phase_costs and results.query_results:
         _calculate_fallback_costs(results.query_results, platform, platform_config, calculator, phase_costs)
-        streams = {_stream_of(query_result) for query_result in results.query_results}
-        overlapping_type = getattr(results, "test_execution_type", None) in ("throughput", "combined")
-        if phase_costs and (len(streams) > 1 or overlapping_type):
-            phase_costs[0].concurrent_streams = max(len(streams), 2)
+
+    _mark_overlapping_streams(results, phase_costs)
 
     return phase_costs
 
@@ -850,6 +847,19 @@ def _calculate_maintenance_test_cost(
             phase_cost.wall_clock_duration_seconds = maintenance_phase.duration_ms / 1000.0
         phase_cost.concurrent_streams = 1
         phase_costs.append(phase_cost)
+
+
+def _mark_overlapping_streams(results: BenchmarkResults, phase_costs: list[PhaseCost]) -> None:
+    phases = results.execution_phases
+    if phases and phases.throughput_test:
+        return
+    executions = list(results.query_results or [])
+    if phases and phases.power_test:
+        executions.extend(phases.power_test.query_executions)
+    streams = {_stream_of(execution) for execution in executions}
+    if len(streams) > 1 or getattr(results, "test_execution_type", None) in ("throughput", "combined"):
+        for phase_cost in phase_costs:
+            phase_cost.concurrent_streams = max(len(streams), 2)
 
 
 def _stream_of(query_result: Any) -> str:

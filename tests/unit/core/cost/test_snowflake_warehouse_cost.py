@@ -4,7 +4,8 @@ from datetime import datetime
 
 import pytest
 
-from benchbox.core.cost.calculator import CostCalculator, has_concurrent_runtime_estimates, validate_resource_usage
+from benchbox.core.cost.calculator import CostCalculator, validate_resource_usage
+from benchbox.core.cost.estimate_gate import has_concurrent_runtime_estimates
 from benchbox.core.cost.integration import (
     _apply_cost_model_and_warnings,
     add_cost_estimation_to_results,

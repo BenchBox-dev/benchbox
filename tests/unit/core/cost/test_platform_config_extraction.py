@@ -120,3 +120,37 @@ def test_flat_query_results_record_overlapping_streams(stream_ids, expected) -> 
     phases = _calculate_phase_costs(results, "snowflake", {"region": "us-east-1"}, CostCalculator())
 
     assert (phases[0].concurrent_streams or 1) == expected
+
+
+@pytest.mark.parametrize(
+    ("test_type", "stream_ids", "expected"),
+    [("standard", (0, 0), 1), ("standard", (0, 1), 2), ("combined", (0, 0), 2)],
+)
+def test_power_phase_holding_a_combined_run_records_overlapping_streams(test_type, stream_ids, expected) -> None:
+    executions = [SimpleNamespace(stream_id=str(stream), resource_usage={"credits_used": 1.0}) for stream in stream_ids]
+    results = SimpleNamespace(
+        execution_phases=SimpleNamespace(
+            power_test=SimpleNamespace(query_executions=executions), throughput_test=None, maintenance_test=None
+        ),
+        test_execution_type=test_type,
+        query_results=[],
+    )
+
+    phases = _calculate_phase_costs(results, "snowflake", {"region": "us-east-1"}, CostCalculator())
+
+    assert phases[0].concurrent_streams == expected
+
+
+@pytest.mark.parametrize("recorded", [{"min_cluster_count": 1}, {"max_cluster_count": 1}])
+def test_one_sided_cluster_count_is_not_a_single_cluster(recorded) -> None:
+    results = _results_with(
+        {
+            "platform_type": "databricks",
+            "cloud_provider": "aws",
+            "region": "us-east-1",
+            "compute_configuration": {"warehouse_type": "PRO", "warehouse_size": "Small", **recorded},
+        }
+    )
+    config = _extract_platform_config_from_results(results)
+
+    assert CostCalculator().calculate_query_cost("databricks", {"execution_time_seconds": 60.0}, config) is None
