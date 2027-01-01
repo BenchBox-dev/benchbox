@@ -229,7 +229,7 @@ resource-heavy and live tests, and needs services and credentials. The final `py
 equivalent that writes an HTML report.
 
 The fast lane does not import a test file that never contains the word `fast`. Write `pytest.mark.fast` in the test file
-itself, not only in a base class or a shared marker list. CI fails if the fast run leaves out a fast test.
+itself, not only in a base class or a shared marker list. The lint job fails if a fast test is in a skipped file.
 ```bash
 make test-fast
 uv run -- python -m pytest -m fast

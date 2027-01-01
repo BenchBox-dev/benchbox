@@ -32,6 +32,10 @@ def _policy(**overrides):
 
 
 def _write_manifest(path: Path, items: list[tuple[str, list[str]]], version: int = 1) -> Path:
+    for nodeid, _ in items:
+        test_file = path.parent / nodeid.partition("::")[0]
+        test_file.parent.mkdir(parents=True, exist_ok=True)
+        test_file.write_text("pytestmark = pytest.mark.fast\n", encoding="utf-8")
     path.write_text(
         json.dumps(
             {
@@ -49,14 +53,11 @@ _FORBIDDEN = ["resource_heavy", "stress", "live_integration"]
 
 def test_empty_or_disabled_policy_reads_nothing(tmp_path: Path) -> None:
     missing = tmp_path / "absent.json"
-    assert mod._check_fast_lane_policy(Path("/nonexistent"), {}, missing) == []
+    assert mod._check_fast_lane_policy(tmp_path, {}, missing) == []
     assert (
-        mod._check_fast_lane_policy(
-            Path("/nonexistent"), {"enabled": False, "forbidden_marker_expressions": ["x"]}, missing
-        )
-        == []
+        mod._check_fast_lane_policy(tmp_path, {"enabled": False, "forbidden_marker_expressions": ["x"]}, missing) == []
     )
-    assert mod._check_fast_lane_policy(Path("/nonexistent"), _policy(), missing) == []
+    assert mod._check_fast_lane_policy(tmp_path, _policy(), missing) == []
 
 
 @pytest.mark.parametrize("marker", _FORBIDDEN)
@@ -69,9 +70,7 @@ def test_fast_test_with_each_forbidden_marker_is_a_violation(tmp_path: Path, mar
             (f"tests/a.py::test_slow_{marker}", ["slow", marker]),
         ],
     )
-    violations = mod._check_fast_lane_policy(
-        Path("/nonexistent"), _policy(forbidden_marker_expressions=_FORBIDDEN), manifest
-    )
+    violations = mod._check_fast_lane_policy(tmp_path, _policy(forbidden_marker_expressions=_FORBIDDEN), manifest)
     assert violations == [f"fast lane unexpectedly includes 1 test(s) matching 'fast and {marker}'"]
 
 
@@ -84,9 +83,7 @@ def test_counts_are_per_expression_and_a_test_can_hit_several(tmp_path: Path) ->
             ("t.py::c", ["fast"]),
         ],
     )
-    violations = mod._check_fast_lane_policy(
-        Path("/nonexistent"), _policy(forbidden_marker_expressions=_FORBIDDEN), manifest
-    )
+    violations = mod._check_fast_lane_policy(tmp_path, _policy(forbidden_marker_expressions=_FORBIDDEN), manifest)
     assert violations == [
         "fast lane unexpectedly includes 1 test(s) matching 'fast and resource_heavy'",
         "fast lane unexpectedly includes 2 test(s) matching 'fast and stress'",
@@ -99,7 +96,7 @@ def test_compound_marker_expressions_follow_pytest_semantics(tmp_path: Path) -> 
         [("t.py::a", ["fast", "duckdb"]), ("t.py::b", ["fast", "duckdb", "sqlite"])],
     )
     policy = _policy(forbidden_marker_expressions=["duckdb and not sqlite", "sqlite or missing"])
-    assert mod._check_fast_lane_policy(Path("/nonexistent"), policy, manifest) == [
+    assert mod._check_fast_lane_policy(tmp_path, policy, manifest) == [
         "fast lane unexpectedly includes 1 test(s) matching 'fast and duckdb and not sqlite'",
         "fast lane unexpectedly includes 1 test(s) matching 'fast and sqlite or missing'",
     ]
@@ -110,10 +107,27 @@ def test_clean_manifest_passes(tmp_path: Path) -> None:
         tmp_path / "m.json",
         [("t.py::a", ["fast"]), ("t.py::b", ["slow", "stress"])],
     )
-    assert (
-        mod._check_fast_lane_policy(Path("/nonexistent"), _policy(forbidden_marker_expressions=_FORBIDDEN), manifest)
-        == []
+    assert mod._check_fast_lane_policy(tmp_path, _policy(forbidden_marker_expressions=_FORBIDDEN), manifest) == []
+
+
+def test_a_fast_test_in_a_file_the_fast_tier_skips_is_a_violation(tmp_path: Path) -> None:
+    manifest = _write_manifest(
+        tmp_path / "m.json",
+        [
+            ("tests/test_inherits.py::TestChild::test_a", ["fast"]),
+            ("tests/test_slow.py::test_b", ["fast", "slow"]),
+            ("tests/test_marked.py::test_c", ["fast"]),
+        ],
     )
+    for name in ("test_inherits.py", "test_slow.py"):
+        (tmp_path / "tests" / name).write_text("from shared import Base\n", encoding="utf-8")
+
+    violations = mod._check_fast_lane_policy(tmp_path, _policy(forbidden_marker_expressions=["stress"]), manifest)
+
+    assert len(violations) == 1
+    assert "tests/test_inherits.py" in violations[0]
+    assert "test_slow.py" not in violations[0]
+    assert "test_marked.py" not in violations[0]
 
 
 def test_forbidden_path_applies_to_fast_tests_only(tmp_path: Path) -> None:
@@ -125,9 +139,7 @@ def test_forbidden_path_applies_to_fast_tests_only(tmp_path: Path) -> None:
             ("tests/unit/core/test_y.py::test_b", ["fast"]),
         ],
     )
-    violations = mod._check_fast_lane_policy(
-        Path("/nonexistent"), _policy(forbidden_path_substrings=["/spark/"]), manifest
-    )
+    violations = mod._check_fast_lane_policy(tmp_path, _policy(forbidden_path_substrings=["/spark/"]), manifest)
     assert len(violations) == 1
     assert "tests/unit/spark/test_x.py::test_a" in violations[0]
     assert "test_slow.py" not in violations[0]
@@ -139,13 +151,13 @@ def test_unreadable_manifest_is_an_environment_error(tmp_path: Path, content: st
     manifest = tmp_path / "m.json"
     manifest.write_text(content, encoding="utf-8")
     with pytest.raises(mod.FastLaneCollectError, match="marker manifest"):
-        mod._check_fast_lane_policy(Path("/nonexistent"), _policy(forbidden_marker_expressions=["stress"]), manifest)
+        mod._check_fast_lane_policy(tmp_path, _policy(forbidden_marker_expressions=["stress"]), manifest)
 
 
 def test_missing_manifest_is_an_environment_error(tmp_path: Path) -> None:
     with pytest.raises(mod.FastLaneCollectError, match="marker manifest"):
         mod._check_fast_lane_policy(
-            Path("/nonexistent"), _policy(forbidden_marker_expressions=["stress"]), tmp_path / "absent.json"
+            tmp_path, _policy(forbidden_marker_expressions=["stress"]), tmp_path / "absent.json"
         )
 
 
@@ -153,7 +165,7 @@ def test_missing_manifest_is_an_environment_error(tmp_path: Path) -> None:
 def test_unsupported_marker_expression_is_an_environment_error(tmp_path: Path, expr: str) -> None:
     manifest = _write_manifest(tmp_path / "m.json", [("t.py::a", ["fast", "stress"])])
     with pytest.raises(mod.FastLaneCollectError):
-        mod._check_fast_lane_policy(Path("/nonexistent"), _policy(forbidden_marker_expressions=[expr]), manifest)
+        mod._check_fast_lane_policy(tmp_path, _policy(forbidden_marker_expressions=[expr]), manifest)
 
 
 def _planted_project(root: Path, files: dict[str, str], addopts: str = '-m "not stress"') -> Path:
@@ -188,7 +200,7 @@ def test_collection_error_fails_the_check(tmp_path: Path) -> None:
 def test_manifest_with_no_collected_tests_is_an_environment_error(tmp_path: Path) -> None:
     manifest = _write_manifest(tmp_path / "m.json", [])
     with pytest.raises(mod.FastLaneCollectError, match="records no collected tests"):
-        mod._check_fast_lane_policy(Path("/nonexistent"), _policy(forbidden_marker_expressions=["stress"]), manifest)
+        mod._check_fast_lane_policy(tmp_path, _policy(forbidden_marker_expressions=["stress"]), manifest)
 
 
 def test_collection_that_finds_no_tests_fails_the_check(tmp_path: Path) -> None:

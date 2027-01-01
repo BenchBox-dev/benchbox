@@ -10,15 +10,9 @@ from tests.utilities.fast_tier_collection import FAST_TIER_EXPRESSION, cannot_ho
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-def _skipped(path: Path, text: str, expression: str = FAST_TIER_EXPRESSION, args: tuple[str, ...] = (".",)) -> bool:
+def _skipped(path: Path, text: str, expression: str = FAST_TIER_EXPRESSION) -> bool:
     path.write_text(text, encoding="utf-8")
-    config = SimpleNamespace(
-        option=SimpleNamespace(markexpr=expression),
-        args=list(args),
-        invocation_params=SimpleNamespace(dir=path.parent),
-        stash=pytest.Stash(),
-    )
-    return cannot_hold_fast_tests(path, config)
+    return cannot_hold_fast_tests(path, SimpleNamespace(option=SimpleNamespace(markexpr=expression)))
 
 
 @pytest.mark.parametrize("name", ["test_other.py", "other_test.py"])
@@ -39,8 +33,3 @@ def test_files_that_are_not_test_modules_are_never_skipped(tmp_path: Path, name:
 @pytest.mark.parametrize("expression", ["", "fast", "not slow", "medium and not (slow or stress)"])
 def test_other_expressions_collect_every_file(tmp_path: Path, expression: str) -> None:
     assert not _skipped(tmp_path / "test_other.py", "def test_a(): pass\n", expression)
-
-
-@pytest.mark.parametrize("argument", ["test_other.py", "test_other.py::test_a"])
-def test_a_file_named_on_the_command_line_is_always_collected(tmp_path: Path, argument: str) -> None:
-    assert not _skipped(tmp_path / "test_other.py", "def test_a(): pass\n", args=(argument,))

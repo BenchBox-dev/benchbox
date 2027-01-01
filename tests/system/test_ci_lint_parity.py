@@ -408,10 +408,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Runs the medium tests that `pr-preflight` maps from the changed paths; covered locally by `pr-preflight`."
     ),
     ("ci.yml", "code-test", "Pre-build the assertion-rewrite cache"): (
-        "Cache warm-up for the fast lane; it also records the full collection that the selection check compares with."
-    ),
-    ("ci.yml", "code-test", "Check that the fast run selected every fast test"): (
-        "Compares two collections made earlier in the hosted job; `tests/conftest.py` applies the same selection locally."
+        "Cache warm-up for the fast lane; it asserts nothing and only shortens collection in the step after it."
     ),
     ("ci.yml", "medium-test", "Run medium speed tier"): "Covered by the local `test-medium` target.",
     ("ci.yml", "correctness-gate", "Load generated Delta and Iceberg tables on Spark 4.1"): (
