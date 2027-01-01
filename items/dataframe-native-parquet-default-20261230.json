@@ -49,6 +49,14 @@
       "recorded_at": "2027-01-01T18:20:20Z",
       "session": "0193e93808414af7938980d1169701fe",
       "text": "Criterion 5 asks for matching TPC-H answers on each DataFrame engine, and cuDF needs a GPU this Mac does not have. May cuDF be recorded as not tested? It keeps its current default. Recommended: yes."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 5,
+      "kind": "question",
+      "recorded_at": "2027-01-01T18:20:24Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "text": "Should benchbox compare describe an old text run against a new native Parquet run as a file-layout difference instead of 'incompatible'? It would be part of the same pull request. Recommended: yes."
     }
   ],
   "description": "Problem: DataFrame runs generate text, then convert it to a private Parquet cache with 1,048,576-row groups and byte-array decimals. The loader already passes native Parquet through unchanged, but the default never supplies it. Polars and pandas refuse --table-format parquet, because they have no format entry; cuDF has none either. The cache key does not include the default layout, so a layout change would reuse old files.\n\nOutcome: DataFrame engines read native Parquet by default. The remaining conversions use the standard layout.\n\nOwner decision, 2026-12-30: make this change together with the DataFusion SQL default. Deliver both items in one pull request.\n\nConstraint: databricks-df has no registered DataFrame adapter, so it is out of scope. Changing integer column types can change pandas timings.",
@@ -127,6 +135,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6c8f5672cf374fb7b77a0afc14a4aa9b",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:20:24Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f8f9304c26654c7981fd306ed20d4890",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
