@@ -33239,9 +33239,9 @@
     },
     "cloud-handoff-progress-heartbeat-20261208": {
       "claim": {
-        "expires_at": "2027-01-02T00:33:03Z",
-        "generation": "be7465eeb65c4664869319aecf70c79d",
-        "renewals": 0,
+        "expires_at": "2027-01-02T00:36:26Z",
+        "generation": "229766f3636d4066bda1c7ec8830599a",
+        "renewals": 1,
         "worker": "cloud-handoff-reliability-20261231"
       },
       "needs": [],
