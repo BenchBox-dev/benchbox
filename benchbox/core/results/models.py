@@ -405,6 +405,7 @@ _TPCDI_AUDIT_RULE_FIELDS = frozenset(
         "_benchmark_id_override",
         "scale_factor",
         "data_generation_hash",
+        "data_generation_source_hash",
         "data_generator_backend",
         "data_generator_backend_version",
         "data_generator_output_contract",
@@ -437,6 +438,7 @@ class BenchmarkResults:
     table_statistics: dict[str, int] = field(default_factory=dict)
     data_generation_version: int | None = None
     data_generation_hash: str | None = None
+    data_generation_source_hash: str | None = None
     data_generation_seed: int | None = None
     vector_dimensions: int | None = field(default=None, kw_only=True)
     vector_layout: dict[str, Any] | None = field(default=None, kw_only=True)

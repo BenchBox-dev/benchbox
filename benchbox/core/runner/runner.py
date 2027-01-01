@@ -791,6 +791,9 @@ def _attach_datagen_version(
             manifest,
             table_format=effective_table_format,
         )
+        source_hash = resolve_manifest_datagen_hash(manifest, table_format="tbl")
+        if source_hash != result.data_generation_hash:
+            result.data_generation_source_hash = source_hash
         if getattr(result, "benchmark_id", None) == "vector_search":
             result.vector_dimensions = manifest["data_generation_configuration"]["options"]["dimensions"]
             fields = ["data_organization"] if layout_requested(manifest.get("data_organization")) else []

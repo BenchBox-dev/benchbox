@@ -32,6 +32,7 @@ from benchbox.core.results.anonymization import (
 )
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences
+from benchbox.core.results.input_layout_compatibility import input_layout_difference
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.normalizer import (
     NormalizedQuery,
@@ -758,6 +759,9 @@ class ResultExporter:
             )
             return outcome
         if baseline_hash != current_hash:
+            if layout := input_layout_difference(baseline_data, current_data):
+                outcome.update(layout)
+                return outcome
             outcome["status"] = "incompatible"
             outcome["compatible"] = False
             outcome["warning"] = (

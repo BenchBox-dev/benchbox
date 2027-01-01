@@ -536,6 +536,7 @@ def _datagen_fields(benchmark_section: dict[str, Any], benchmark_id: str | None)
         "vector_layout": layout,
         "data_generation_version": _coerce_datagen_version(benchmark_section.get("data_generation_version")),
         "data_generation_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
+        "data_generation_source_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_source_hash")),
         "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),
         "data_generator_backend": _coerce_datagen_hash(benchmark_section.get("data_generator_backend")),
         "data_generator_backend_version": _coerce_datagen_hash(benchmark_section.get("data_generator_backend_version")),
