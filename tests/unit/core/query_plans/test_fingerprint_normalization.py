@@ -16,6 +16,7 @@ from benchbox.core.manifest.plan_metadata_utils import (
     merge_plan_metadata,
     update_plan_versions,
 )
+from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
     LogicalOperatorType,
@@ -77,6 +78,17 @@ class TestStructuralSignatureNormalization:
             projection_expressions=["l_orderkey", "l_extendedprice"],
         )
         assert op.get_structural_signature(normalize_literals=True) == op.get_structural_signature()
+
+    def test_an_unrecognized_sqlite_step_matches_with_other_literals_only_when_normalized(self):
+        cheap, dear = (
+            get_parser_for_platform("sqlite").parse_explain_output(
+                "q1", f"1|0|SCAN orders\n2|0|FUTURE STEP WHERE price > {price}"
+            )
+            for price in (5, 7)
+        )
+
+        assert cheap.plan_fingerprint != dear.plan_fingerprint
+        assert cheap.normalized_fingerprint == dear.normalized_fingerprint
 
     def test_projection_literal_is_masked_but_column_kept(self):
         op = LogicalOperator(

@@ -9,7 +9,13 @@ from benchbox.core.query_plans.comparison import compare_query_plans
 from benchbox.core.query_plans.parsers.clickhouse import ClickHouseQueryPlanParser
 from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
 from benchbox.core.query_plans.parsers.spark import SparkQueryPlanParser
-from benchbox.core.results.query_plan_models import JoinType, LogicalOperator, LogicalOperatorType, QueryPlanDAG
+from benchbox.core.results.query_plan_models import (
+    FINGERPRINT_VERSION,
+    JoinType,
+    LogicalOperator,
+    LogicalOperatorType,
+    QueryPlanDAG,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -291,13 +297,13 @@ def test_photon_global_aggregate_keeps_its_function():
     assert comparison.comparable and not comparison.plans_identical
 
 
-def test_spark_plan_from_released_v2_cannot_match_v3_after_reload():
+def test_spark_plan_from_an_earlier_fingerprint_version_cannot_match_after_reload():
     plan = _parse("spark", "base")
     stored = plan.to_dict()
     stored["fingerprint_version"] = 2
     legacy = QueryPlanDAG.from_dict(stored)
     result = compare_query_plans(legacy, plan)
-    assert not result.comparable and "version 2 vs 3" in result.summary
+    assert not result.comparable and f"version 2 vs {FINGERPRINT_VERSION}" in result.summary
 
 
 def test_spark_truncated_scan_metadata_does_not_depend_on_column_ids():
