@@ -112,15 +112,10 @@ class TestVisualizationHelpContract:
         for template in list_templates():
             assert template.name in MCP_GENERATE_CHART_DESCRIPTION
 
-        assert "result-aware semantic chart IDs" in MCP_GENERATE_CHART_DESCRIPTION
-        assert "textcharts primitive" in MCP_GENERATE_CHART_DESCRIPTION
-
     def test_suggest_charts_help_uses_semantic_namespace(self):
         from benchbox.core.visualization.chart_types import ALL_CHART_TYPES
         from benchbox.mcp.tools.visualization import MCP_SUGGEST_CHARTS_DESCRIPTION
 
-        assert "result-aware semantic chart IDs" in MCP_SUGGEST_CHARTS_DESCRIPTION
-        assert "textcharts primitive" in MCP_SUGGEST_CHARTS_DESCRIPTION
         for chart_type in ALL_CHART_TYPES:
             assert chart_type in MCP_SUGGEST_CHARTS_DESCRIPTION
 

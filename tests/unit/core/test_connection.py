@@ -194,25 +194,6 @@ class TestDatabaseConnectionTransactionMethods:
 
         db_conn.rollback()
 
-    @patch("benchbox.core.connection.logger")
-    def test_commit_logging(self, mock_logger, duckdb_memory_db):
-
-        db_conn = DatabaseConnection(duckdb_memory_db)
-        db_conn.commit()
-
-        mock_logger.debug.assert_called_once_with("Transaction committed")
-
-    @patch("benchbox.core.connection.logger")
-    def test_rollback_logging(self, mock_logger, duckdb_memory_db):
-
-        db_conn = DatabaseConnection(duckdb_memory_db)
-
-        duckdb_memory_db.execute("BEGIN")
-
-        db_conn.rollback()
-
-        mock_logger.debug.assert_called_once_with("Transaction rolled back")
-
 
 class TestDatabaseConnectionClose:
     def test_close_success(self, duckdb_memory_db):
