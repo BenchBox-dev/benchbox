@@ -11,6 +11,7 @@
     "Normal reuse on file and server databases still works.",
     "A file-layout mismatch is reported as that, not as a failed inspection, and the message does not suggest drop_unrelated_tables=true; the run still stops before any reuse or drop (test)."
   ],
+  "closing_note": "Merged in PR #5651 as 4e522f7dbf76d9b955caf32370ec20aa21a9c798 on 2027-01-01. CI and hosted review passed at d7dedb302b.\n\n0. Denied listing: test_a_denied_table_listing_stops_names_the_cause_and_drops_nothing, plus Databend, QuestDB, TimescaleDB Cloud, Databricks, Snowflake and InfluxDB cases.\n1. Failed count: test_a_failed_row_count_is_unknown_in_the_saved_result_and_a_real_zero_stays_zero and test_a_denied_row_count_stops_and_drops_nothing.\n2. Reuse: test_a_file_database_is_still_reused, test_a_server_database_is_still_reused, and a live check of two runs per benchmark on 14 engines at 62345d6f26 (run 53052719312): 65 of 66 pass, the same as develop, with the same databases reused. The one failure is the known second Write Primitives run on ClickHouse Server.\n3. Layout mismatch: test_a_layout_mismatch_is_reported_as_one_and_changes_nothing, which also checks that the message does not mention drop_unrelated_tables.\n\nTests are in tests/unit/platforms/test_failed_inspection.py and test_file_layout_reload.py; they also pass on develop after the merge.\n\nNot covered: the last live check ran at 62345d6f26, before later merges of develop, and no cloud platform was tested live.",
   "context": "A layout mismatch used to be caught in DatabaseValidator.validate() and shown as \"Could not check existing database\", with advice that turned off protection for other tables. Both layout checks are kept: the later one is the only check on managed databases.\n\nLive evidence: two runs per benchmark on 14 engines, runs 52859445955, 53039817780 and 53052719312, each the same as develop (65 of 66). Doris and StarRocks reuse their TPC-H database on the second run.\n\nAn adversarial review of an earlier version (7e30b9448c) raised four points. Fixed: Fabric Warehouse's existence check, and cursors left open. Left as they are: BigQuery and Snowflake repeat some count queries when checking a database, and adapters differ on a benchmark that has no tables.",
   "description": "## Problem\nWhen the table listing is denied, the Redshift lifecycle reuses the database as if it were valid (reproduced on develop 0fdb0f5cdc with the test server in test_no_implicit_database_drop.py: reused, no error). Separately, the reused-database path in benchbox/platforms/base/result_capture.py sets a table's row count to 0 when its count query fails.\n\n## Change\nTreat a failed or skipped inspection as unknown: stop with the reason instead of reusing. Keep a failed row count as unknown in the result, not 0.\n\n## Decision gates\n- Start after server-database-drop-needs-marker-20261226 merges; it changes the same lifecycle code.\n- If a benchmark without a schema makes inspection impossible in normal use, keep reuse there and record why.\n- If an unknown count needs a new result schema version, stop and ask.\n\n## Verification rubric\nPass: a denied listing stops on Redshift, PostgreSQL and Synapse without a drop; a valid database is still reused; a failed count is shown as unknown in the saved result.\nFail: any inspection error ends in reuse or a drop, or a normal reuse run starts failing.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
@@ -174,6 +175,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0531672a16044c8f984e40d33e1f191b",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T06:23:04Z",
+      "client": "omp-coding-agent",
+      "generation": "d612890617b6494d88b568ccc9b440b2",
+      "op": "finish",
+      "op_id": "6ffd130eab814a7e85db7afc1f3100ea",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
