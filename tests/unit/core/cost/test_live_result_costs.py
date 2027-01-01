@@ -1,0 +1,262 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pytest
+
+from benchbox.core.cost.integration import add_cost_estimation_to_results
+from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.loader import load_result_file
+from benchbox.core.tpch.benchmark import TPCHBenchmark
+from benchbox.platforms.databricks.adapter import DatabricksAdapter
+from benchbox.platforms.databricks.dataframe_adapter import DatabricksDataFrameAdapter
+from benchbox.platforms.firebolt import FireboltAdapter
+from benchbox.platforms.snowflake import SnowflakeAdapter
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.usefixtures("fresh_pricing")]
+
+SECONDS = 60.0
+
+WAREHOUSE_COLUMNS = ("name", "type", "size", "generation", "min_cluster_count", "max_cluster_count")
+
+
+def _connection(answer):
+    cursor = Mock()
+
+    def execute(sql, *_args):
+        rows = answer(sql)
+        cursor.fetchone.return_value = rows[0] if rows else None
+        cursor.fetchall.return_value = rows
+        return cursor
+
+    cursor.execute.side_effect = execute
+    cursor.description = [(name,) for name in (*WAREHOUSE_COLUMNS, "enable_query_acceleration")]
+    connection = Mock()
+    connection.cursor.return_value = cursor
+    return connection
+
+
+def _snowflake(warehouses=None, acceleration="false"):
+    rows = warehouses or [("WH", "STANDARD", "X-Small", "1", 1, 1, acceleration)]
+
+    def answer(sql):
+        if "SHOW WAREHOUSES" in sql:
+            return rows
+        if "CURRENT_REGION" in sql:
+            return [("AWS_US_EAST_1",)]
+        if "current_version" in sql:
+            return [("9.0",)]
+        return []
+
+    adapter = SnowflakeAdapter(
+        account="a", username="u", password="p", compute_resource="WH", database="DB", edition="standard"
+    )
+    return adapter, adapter.get_platform_info, _connection(answer)
+
+
+def _firebolt():
+    answers = iter([[("3.0",)], [("engine", "M", "COMPUTE_OPTIMIZED", 2, "RUNNING", 1, 1)]])
+    adapter = FireboltAdapter(
+        account_name="acct",
+        client_id="id",
+        client_secret="secret",
+        compute_resource="engine",
+        database="DB",
+        region="us-east-1",
+        edition="standard",
+    )
+    return adapter, adapter.get_platform_info, _connection(lambda _sql: next(answers, []))
+
+
+def _databricks(adapter_class=DatabricksAdapter, **options):
+    with patch("benchbox.platforms.databricks.adapter.databricks_sql"):
+        adapter = adapter_class(
+            server_hostname="dbc.cloud.databricks.com",
+            http_path="/sql/1.0/warehouses/wh",
+            access_token="token",
+            region="us-east-1",
+            tier="premium",
+            **options,
+        )
+    warehouse = SimpleNamespace(
+        id="wh",
+        name="wh",
+        cluster_size="2X-Small",
+        warehouse_type=SimpleNamespace(value="PRO"),
+        enable_serverless_compute=False,
+        enable_photon=True,
+        channel=None,
+        min_num_clusters=1,
+        max_num_clusters=1,
+    )
+
+    def platform_info(connection):
+        with patch("databricks.sdk.WorkspaceClient") as client:
+            client.return_value.warehouses.get.return_value = warehouse
+            return adapter.get_platform_info(connection)
+
+    return adapter, platform_info, _connection(lambda _sql: [("15.0",)])
+
+
+PLATFORMS = {
+    "snowflake": (_snowflake, 2.0 / 60),
+    "databricks": (_databricks, 4 * 0.55 / 60),
+    "firebolt": (_firebolt, 16 * 0.23 / 60),
+}
+
+
+def _rows(test_type, streams, status="SUCCESS", run=None):
+    rows = []
+    for stream in streams:
+        row = {
+            "query_id": "Q1",
+            "execution_time_seconds": SECONDS,
+            "status": status,
+            "rows_returned": 1,
+        }
+        if status == "SUCCESS":
+            row["resource_usage"] = {"execution_time_seconds": SECONDS}
+        if test_type:
+            row["test_type"] = test_type
+        if stream is not None:
+            row["stream_id"] = stream
+        if run:
+            row["run"] = run
+        rows.append(row)
+    return rows
+
+
+def _throughput_result(rows):
+    streams = [
+        SimpleNamespace(
+            stream_id=row["stream_id"],
+            query_results=[{"query_id": "Q1", "execution_time_seconds": SECONDS, "success": True}],
+            duration=SECONDS,
+            start_time=0.0,
+            end_time=SECONDS,
+            success=True,
+            queries_executed=1,
+            queries_successful=1,
+            queries_failed=0,
+        )
+        for row in rows
+    ]
+    return SimpleNamespace(
+        stream_results=streams,
+        total_time=SECONDS,
+        start_time="",
+        end_time=None,
+        config=SimpleNamespace(num_streams=len(streams)),
+        streams_executed=len(streams),
+        streams_successful=len(streams),
+        errors=[],
+    )
+
+
+def _live_cost(platform_setup, mode, rows):
+    adapter, get_platform_info, connection = platform_setup
+    executions = adapter._create_standard_execution_phase(rows, "standard")
+    throughput_rows = [row for row in rows if row.get("test_type") == "throughput"]
+    adapter._last_throughput_test_result = _throughput_result(throughput_rows) if throughput_rows else None
+    phases = adapter._build_execution_phases(rows, executions, {"test_execution_type": mode}, None)[0]
+    info = get_platform_info(connection)
+    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+        platform=adapter.platform_name,
+        query_results=rows,
+        execution_metadata={},
+        phases=phases,
+        platform_info=info,
+        **adapter._resolve_normalized_metadata(connection, info),
+        test_execution_type=mode,
+    )
+    return add_cost_estimation_to_results(result).cost_summary["normalized_cost"]
+
+
+MODES = {
+    "standard": lambda: _rows(None, [None, None]),
+    "power": lambda: _rows("power", [None, None]),
+    "throughput": lambda: _rows("throughput", [1, 2]),
+    "combined": lambda: _rows("power", [None]) + _rows("throughput", [1, 2]),
+}
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+@pytest.mark.parametrize("mode", MODES)
+def test_live_run_is_normalized_only_when_its_costed_queries_did_not_overlap(platform, mode) -> None:
+    setup, price_per_query = PLATFORMS[platform]
+    rows = MODES[mode]()
+
+    cost = _live_cost(setup(), mode, rows)
+
+    if mode in ("standard", "power"):
+        assert cost["cost_status"] == "normalized", cost.get("unavailability_reasons")
+        assert float(cost["normalized_cost_usd"]) == pytest.approx(len(rows) * price_per_query)
+    else:
+        assert cost["cost_status"] == "unavailable"
+        assert cost["normalized_cost_usd"] is None
+        assert any("overlap concurrent streams" in reason for reason in cost["unavailability_reasons"])
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+@pytest.mark.parametrize(
+    "unpriced", [lambda: _rows("power", [None], status="FAILED"), lambda: _rows("power", [None], run=2)]
+)
+def test_live_run_with_an_uncosted_query_is_not_normalized(platform, unpriced) -> None:
+    extra = unpriced()
+
+    cost = _live_cost(PLATFORMS[platform][0](), "power", _rows("power", [None]) + extra)
+
+    assert cost["cost_status"] == "unavailable"
+    assert "normalized cost unavailable: 1 executed queries have no cost" in cost["unavailability_reasons"]
+
+
+def test_live_databricks_dataframe_run_is_not_priced_from_the_sql_warehouse() -> None:
+    with patch("benchbox.platforms.databricks.dataframe_adapter.DATABRICKS_CONNECT_AVAILABLE", True):
+        setup = _databricks(DatabricksDataFrameAdapter, execution_mode="dataframe", compute_resource="cluster-1")
+
+    cost = _live_cost(setup, "power", _rows("power", [None]))
+
+    assert cost["cost_status"] == "unavailable"
+    assert any("DataFrame runs use a cluster" in reason for reason in cost["unavailability_reasons"])
+
+
+def test_live_snowflake_run_with_query_acceleration_is_not_normalized() -> None:
+    cost = _live_cost(_snowflake(acceleration="true"), "power", _rows("power", [None]))
+
+    assert cost["cost_status"] == "unavailable"
+    assert any("query acceleration" in reason for reason in cost["unavailability_reasons"])
+
+
+def test_live_snowflake_sizing_comes_from_the_warehouse_with_the_exact_name() -> None:
+    warehouses = [
+        ("WHX", "STANDARD", "X-Large", "1", 4, 4, "false"),
+        ("WH", "STANDARD", "X-Small", "1", 1, 1, "false"),
+    ]
+
+    cost = _live_cost(_snowflake(warehouses), "power", _rows("power", [None]))
+
+    assert float(cost["normalized_cost_usd"]) == pytest.approx(2.0 / 60)
+
+
+def test_reexporting_a_reloaded_result_keeps_its_recorded_cost(tmp_path) -> None:
+    adapter, get_platform_info, connection = _snowflake()
+    rows = _rows("power", [None])
+    executions = adapter._create_standard_execution_phase(rows, "standard")
+    phases = adapter._build_execution_phases(rows, executions, {"test_execution_type": "power"}, None)[0]
+    info = get_platform_info(connection)
+    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+        platform=adapter.platform_name,
+        query_results=rows,
+        execution_metadata={},
+        phases=phases,
+        platform_info=info,
+        **adapter._resolve_normalized_metadata(connection, info),
+        test_execution_type="power",
+    )
+    first = ResultExporter(output_dir=tmp_path / "first").export_result(result, ["json"])["json"]
+
+    reloaded = load_result_file(first)[0]
+    second = ResultExporter(output_dir=tmp_path / "second").export_result(reloaded, ["json"])["json"]
+
+    assert load_result_file(second)[0].cost_summary == load_result_file(first)[0].cost_summary

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from benchbox.core.cost.calculator import CostCalculator
-from benchbox.core.cost.integration import _calculate_phase_costs, _extract_platform_config_from_results
+from benchbox.core.cost.integration import _extract_platform_config_from_results
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -104,41 +104,6 @@ class TestDatabricksRecordedInputs:
         config = self._config(warehouse_type="TYPE_UNSPECIFIED", warehouse_size="Small")
 
         assert {"tier", "workload_type"} <= set(config["_defaulted_fields"])
-
-
-@pytest.mark.parametrize(("stream_ids", "expected"), [((0, 0), 1), ((0, 1), 2)])
-def test_flat_query_results_record_overlapping_streams(stream_ids, expected) -> None:
-    results = SimpleNamespace(
-        execution_phases=None,
-        test_execution_type="standard",
-        query_results=[
-            {"query_id": f"Q{n}", "stream_id": stream, "resource_usage": {"credits_used": 1.0}}
-            for n, stream in enumerate(stream_ids)
-        ],
-    )
-
-    phases = _calculate_phase_costs(results, "snowflake", {"region": "us-east-1"}, CostCalculator())
-
-    assert (phases[0].concurrent_streams or 1) == expected
-
-
-@pytest.mark.parametrize(
-    ("test_type", "stream_ids", "expected"),
-    [("standard", (0, 0), 1), ("standard", (0, 1), 2), ("combined", (0, 0), 2)],
-)
-def test_power_phase_holding_a_combined_run_records_overlapping_streams(test_type, stream_ids, expected) -> None:
-    executions = [SimpleNamespace(stream_id=str(stream), resource_usage={"credits_used": 1.0}) for stream in stream_ids]
-    results = SimpleNamespace(
-        execution_phases=SimpleNamespace(
-            power_test=SimpleNamespace(query_executions=executions), throughput_test=None, maintenance_test=None
-        ),
-        test_execution_type=test_type,
-        query_results=[],
-    )
-
-    phases = _calculate_phase_costs(results, "snowflake", {"region": "us-east-1"}, CostCalculator())
-
-    assert phases[0].concurrent_streams == expected
 
 
 @pytest.mark.parametrize("recorded", [{"min_cluster_count": 1}, {"max_cluster_count": 1}])

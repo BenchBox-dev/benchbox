@@ -186,6 +186,13 @@ def test_snowflake_estimate_refuses_a_generation_2_warehouse_and_assumes_1_when_
     assert _estimated_normalized_cost(_parse_bundle(second)) is None
 
 
+def test_databricks_dataframe_run_has_no_warehouse_estimate() -> None:
+    data = _databricks_bundle()
+    data["platform"]["config"] = {"execution_mode": "dataframe"}
+
+    assert _estimated_normalized_cost(_parse_bundle(data)) is None
+
+
 def test_databricks_unknown_warehouse_size_has_no_estimate() -> None:
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(warehouse_size="Gigantic"))) is None
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(warehouse_size=None))) is None

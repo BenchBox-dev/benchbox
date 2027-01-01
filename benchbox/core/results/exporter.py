@@ -70,6 +70,13 @@ ResultLike = BenchmarkResults
 QueryResultLike = "QueryResult | dict[str, Any]"
 
 
+def _has_only_recorded_cost(result: BenchmarkResults) -> bool:
+    return bool(result.cost_summary) and not any(
+        (row.get("resource_usage") if isinstance(row, dict) else getattr(row, "resource_usage", None))
+        for row in result.query_results or []
+    )
+
+
 class ResultExportError(RuntimeError):
     pass
 
@@ -208,7 +215,7 @@ class ResultExporter:
         result: ResultLike,
         formats: list[str] | None = None,
     ) -> dict[str, Path]:
-        if isinstance(result, BenchmarkResults):
+        if isinstance(result, BenchmarkResults) and not _has_only_recorded_cost(result):
             try:
                 from benchbox.core.cost.integration import add_cost_estimation_to_results
 

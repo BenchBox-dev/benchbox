@@ -6,7 +6,11 @@ from typing import Any, Optional
 import yaml
 
 from benchbox.core.cost.calculator import CostCalculator, redshift_nodes
-from benchbox.core.cost.estimate_gate import has_concurrent_runtime_estimates, recorded_cluster_inputs
+from benchbox.core.cost.estimate_gate import (
+    costed_rows_overlap,
+    has_concurrent_runtime_estimates,
+    recorded_cluster_inputs,
+)
 from benchbox.core.cost.models import PhaseCost
 from benchbox.core.results.execution_variant import gateway_payload
 from benchbox.core.results.models import BenchmarkResults
@@ -99,6 +103,7 @@ def add_cost_estimation_to_results(
         phase_costs = _calculate_phase_costs(results, platform, platform_config, calculator)
 
         platform_details = _build_platform_details(platform, platform_config)
+        platform_config = {**platform_config, "unpriced_query_count": _unpriced_query_count(results, phase_costs)}
 
         benchmark_cost = calculator.calculate_benchmark_cost(
             phase_costs=phase_costs,
@@ -395,7 +400,11 @@ def _record_cluster_count(config: dict[str, Any], compute: Mapping[str, Any], di
 def _record_snowflake_warehouse(
     config: dict[str, Any], compute: Mapping[str, Any], dicts: list[Mapping[str, Any]]
 ) -> None:
-    for key, block_key in (("warehouse_type", "warehouse_type"), ("warehouse_generation", "generation")):
+    for key, block_key in (
+        ("warehouse_type", "warehouse_type"),
+        ("warehouse_generation", "generation"),
+        ("query_acceleration", "query_acceleration_enabled"),
+    ):
         value = compute.get(block_key)
         if value is None:
             value = _first_present(dicts, [block_key])
@@ -496,6 +505,10 @@ def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str
             defaulted_fields.append("tier")
         config["tier"] = str(tier or "premium").strip().lower()
         _resolve_databricks_compute(config, compute, config_section, defaulted_fields, dicts=dicts)
+        if any(source.get("execution_mode") == "dataframe" for source in dicts):
+            config["execution_mode"] = "dataframe"
+            config["cluster_size_dbu_per_hour"] = None
+            defaulted_fields.append("cluster_size_dbu_per_hour")
 
     elif platform_type == "firebolt":
         _resolve_firebolt_compute(config, compute, platform_info, defaulted_fields, dicts=dicts)
@@ -649,7 +662,7 @@ def _resolve_firebolt_compute(
     dicts: list[Mapping[str, Any]],
 ) -> None:
 
-    if platform_info.get("connection_mode") == "cloud" and "cloud" not in config:
+    if _first_present(dicts, ["connection_mode"]) == "cloud" and "cloud" not in config:
         config["cloud"] = "aws"
         defaulted_fields.remove("cloud")
     if "cluster_count" not in config:
@@ -752,10 +765,12 @@ def _calculate_phase_costs(
         _calculate_throughput_test_cost(results.execution_phases, platform, platform_config, calculator, phase_costs)
         _calculate_maintenance_test_cost(results.execution_phases, platform, platform_config, calculator, phase_costs)
 
+    costed_rows = _phase_executions(results.execution_phases)
     if not phase_costs and results.query_results:
         _calculate_fallback_costs(results.query_results, platform, platform_config, calculator, phase_costs)
+        costed_rows = list(results.query_results)
 
-    _mark_overlapping_streams(results, phase_costs)
+    _mark_overlapping_streams(results, costed_rows, phase_costs)
 
     return phase_costs
 
@@ -849,25 +864,40 @@ def _calculate_maintenance_test_cost(
         phase_costs.append(phase_cost)
 
 
-def _mark_overlapping_streams(results: BenchmarkResults, phase_costs: list[PhaseCost]) -> None:
-    phases = results.execution_phases
-    if phases and phases.throughput_test:
+def _mark_overlapping_streams(results: BenchmarkResults, rows: list[Any], phase_costs: list[PhaseCost]) -> None:
+    costed = [row for row in rows if _resource_usage_of(row)]
+    if not costed_rows_overlap(costed, getattr(results, "test_execution_type", None)):
         return
-    executions = list(results.query_results or [])
-    if phases and phases.power_test:
-        executions.extend(phases.power_test.query_executions)
-    streams = {_stream_of(execution) for execution in executions}
-    if len(streams) > 1 or getattr(results, "test_execution_type", None) in ("throughput", "combined"):
-        for phase_cost in phase_costs:
-            phase_cost.concurrent_streams = max(len(streams), 2)
+    streams = {_row_stream(row) for row in costed}
+    for phase_cost in phase_costs:
+        phase_cost.concurrent_streams = max(len(streams), 2)
 
 
-def _stream_of(query_result: Any) -> str:
-    if isinstance(query_result, Mapping):
-        stream = query_result.get("stream_id", query_result.get("stream"))
-    else:
-        stream = getattr(query_result, "stream_id", None)
-    return "0" if stream is None else str(stream)
+def _row_stream(row: Any) -> str:
+    return str(row.get("stream_id") if isinstance(row, Mapping) else getattr(row, "stream_id", None))
+
+
+def _phase_executions(execution_phases: Any) -> list[Any]:
+    executions: list[Any] = []
+    if not execution_phases:
+        return executions
+    for phase in (execution_phases.power_test, execution_phases.maintenance_test):
+        if phase:
+            executions.extend(phase.query_executions or [])
+    if execution_phases.throughput_test:
+        for stream in execution_phases.throughput_test.streams:
+            executions.extend(stream.query_executions or [])
+    return executions
+
+
+def _unpriced_query_count(results: BenchmarkResults, phase_costs: list[PhaseCost]) -> int:
+    executed = [
+        row
+        for row in results.query_results or []
+        if str(row.get("status") if isinstance(row, Mapping) else getattr(row, "status", None)).upper()
+        not in ("SKIPPED", "DRY_RUN")
+    ]
+    return max(len(executed) - sum(len(phase.query_costs or []) for phase in phase_costs), 0)
 
 
 def _calculate_fallback_costs(

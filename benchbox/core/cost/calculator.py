@@ -8,6 +8,7 @@ import yaml
 from benchbox.core.cost.estimate_gate import (
     has_concurrent_runtime_estimates,
     has_runtime_estimate,
+    judge_publication,
     judge_runtime_estimate,
 )
 from benchbox.core.cost.models import BenchmarkCost, DeploymentMetadata, NormalizedCost, PhaseCost, QueryCost
@@ -178,12 +179,12 @@ def _runtime_estimate_warnings(
 ) -> list[str]:
 
     estimated = any(has_runtime_estimate(phase.query_costs or []) for phase in benchmark_cost.phase_costs or [])
-    if benchmark_cost.phase_costs and not estimated:
-        return []
-    verdict = judge_runtime_estimate(
-        platform_lower, platform_config, overlapping=has_concurrent_runtime_estimates(benchmark_cost)
-    )
-    reasons = verdict.refusals + verdict.withheld if estimated else verdict.refusals
+    reasons = judge_publication(platform_lower, platform_config)
+    if estimated or not benchmark_cost.phase_costs:
+        verdict = judge_runtime_estimate(
+            platform_lower, platform_config, overlapping=has_concurrent_runtime_estimates(benchmark_cost)
+        )
+        reasons += verdict.refusals + verdict.withheld if estimated else verdict.refusals
     return [f"normalized cost unavailable: {reason}" for reason in reasons]
 
 

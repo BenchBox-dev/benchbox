@@ -451,7 +451,7 @@ class SnowflakeAdapter(PlatformAdapter):
                     try:
                         warehouse_escaped = self.warehouse.replace("'", "''")
                         cursor.execute(f"SHOW WAREHOUSES LIKE '{warehouse_escaped}'")
-                        result = cursor.fetchone()
+                        result = self._own_warehouse_row(cursor, cursor.fetchall())
 
                         if result:
                             columns = self._row_by_column_name(cursor, result)
@@ -1834,9 +1834,7 @@ class SnowflakeAdapter(PlatformAdapter):
             validation_result = None
             with outside_query_timer():
                 final_statement_ids = ledger.statement_ids(REQUEST_KIND_QUERY)
-                query_stats = self._get_query_statistics(
-                    stats_connection, final_statement_ids[-1] if final_statement_ids else None
-                )
+                query_stats = self._get_statements_statistics(stats_connection, final_statement_ids)
                 timing_fields = self.timing_fields_for(
                     stats_connection, ledger, rows=result, elapsed_seconds=execution_time
                 )
@@ -1860,7 +1858,9 @@ class SnowflakeAdapter(PlatformAdapter):
             if self.gateway_endpoint is not None:
                 result_dict["execution_engine"] = UNKNOWN_GATEWAY_ENGINE
             result_dict["query_statistics"] = query_stats
-            if isinstance(query_stats, dict):
+            if query_stats.get("statements_without_statistics"):
+                query_stats = None
+            else:
                 query_stats = {**query_stats, "execution_time_seconds": execution_time}
             result_dict["resource_usage"] = query_stats
 
@@ -2131,6 +2131,32 @@ class SnowflakeAdapter(PlatformAdapter):
         cursor.close()
         return {"note": "Query statistics not yet available", "retrieval_attempts": max_retries + 1}
 
+    def _get_statements_statistics(self, connection: Any, statement_ids: Sequence[str | None]) -> dict[str, Any]:
+        if len(statement_ids) <= 1:
+            return self._get_query_statistics(connection, statement_ids[-1] if statement_ids else None)
+        statistics = [self._get_query_statistics(connection, statement_id) for statement_id in statement_ids]
+        missing = sum(1 for entry in statistics if entry.get("execution_time_ms") is None)
+        if missing:
+            return {"statements_without_statistics": missing}
+        combined = dict(statistics[-1])
+        for key in (
+            "total_elapsed_time_ms",
+            "execution_time_ms",
+            "compilation_time_ms",
+            "bytes_scanned",
+            "credits_used_cloud_services",
+        ):
+            values = [entry[key] for entry in statistics if entry.get(key) is not None]
+            combined[key] = sum(values) if values else None
+        return combined
+
+    def _own_warehouse_row(self, cursor: Any, rows: Sequence[Any]) -> Any:
+        wanted = str(self.warehouse).strip('"').casefold()
+        for row in rows:
+            if str(self._row_by_column_name(cursor, row).get("name", "")).casefold() == wanted:
+                return row
+        return None
+
     def _get_platform_metadata(self, connection: Any) -> dict[str, Any]:
         metadata = {
             "platform": self.platform_name,
@@ -2181,8 +2207,8 @@ class SnowflakeAdapter(PlatformAdapter):
                 SHOW WAREHOUSES LIKE '{self.warehouse}'
             """)
             wh_result = cursor.fetchall()
-            if wh_result:
-                wh_info = wh_result[0]
+            wh_info = self._own_warehouse_row(cursor, wh_result)
+            if wh_info is not None:
                 columns = self._row_by_column_name(cursor, wh_info)
                 metadata["warehouse_info"] = {key: columns.get(key) for key in self._WAREHOUSE_INFO_COLUMNS}
                 degraded = degraded or not columns.keys() >= set(self._WAREHOUSE_INFO_COLUMNS)

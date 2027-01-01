@@ -1180,7 +1180,15 @@ def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedC
         return None
     size_rate = resolve_databricks_warehouse_dbu_per_hour(observed_size)
     cluster_inputs = _bundle_cluster_inputs(compute)
-    verdict = judge_runtime_estimate("databricks", {"cluster_size_dbu_per_hour": size_rate.value, **cluster_inputs})
+    execution_mode = _execution_mode(bundle)
+    verdict = judge_runtime_estimate(
+        "databricks",
+        {
+            "execution_mode": execution_mode,
+            "cluster_size_dbu_per_hour": None if execution_mode == "dataframe" else size_rate.value,
+            **cluster_inputs,
+        },
+    )
     observed_cloud = _first_string(
         _bundle_value(cloud_block, "provider"),
         _bundle_value(deployment_block, "cloud_provider"),
