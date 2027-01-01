@@ -156,8 +156,8 @@ RUN_MODE_FIELDS: tuple[ModeField, ...] = (
         "timing method",
         bundle_timing_method,
         results_timing_method,
-        "method 1 can time work outside the query, and on PySpark and LakeSail DataFrames it timed a row count that "
-        "may skip part of the query; method 2 times only the query and its complete result",
+        "method 1 can time work outside the query, and on PySpark and LakeSail DataFrames it timed several partial "
+        "runs of the query; method 2 times only the query and its complete result",
     ),
     ModeField("maintenance method", bundle_maintenance_method, results_maintenance_method),
     ModeField("run configuration capture", bundle_config_capture, results_config_capture),
