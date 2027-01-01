@@ -2,7 +2,8 @@
   "acceptance": [
     "The owner decision is recorded on this item.",
     "Under the chosen rule, a hand-off for a branch with an open PR leaves its body unchanged or applies the carried file, or, under regenerate, make pr-open refuses to replace the body until a local re-approval is recorded; tests/unit/scripts/test_cloud_handoff.py covers the existing-PR and new-PR paths.",
-    "One real hand-off on an existing PR after the merge keeps the reviewed body; the PR number is recorded here."
+    "One real hand-off on an existing PR after the merge keeps the reviewed body; the PR number is recorded here.",
+    "Verify a normal update preserves the reviewed title and body and still runs review, receipt and head checks. Test races and new-PR mismatch refusal; retain the ordinary local publication path."
   ],
   "context": "2026-12-24/25, seen again on #5323: both hand-offs that updated the open PR (heads 68fe7e56b5 and 81dfa850be) replaced its body with a session-written one. The author's body was restored by hand each time. That body held the list of make variables that still reach the shell, which the task required, so the loss mattered. Three PRs are now affected: #5105, #5129 and #5323. The owner question is still open.",
   "decisions": [
@@ -66,6 +67,14 @@
       "op": "decide",
       "op_id": "c3000000000000000000000000000001",
       "session_id": "a2fd62f1490c429bb48962bba7fe9888"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T00:21:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6df43307b2ab2ef1a84f1c44fa45a666",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
 }
