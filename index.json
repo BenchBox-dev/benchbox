@@ -52045,6 +52045,13 @@
       "status": "open",
       "title": "Keep a tested omp proposal when develop moves in unrelated files"
     },
+    "omp-pin-proposal-misses-required-verify-check-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Let a bot-opened omp proposal get the required verify check"
+    },
     "omp-pin-upgrade-decision-20261230": {
       "claim": null,
       "needs": [],

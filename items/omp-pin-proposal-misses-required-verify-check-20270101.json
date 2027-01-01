@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Decision gate: choose one. (a) Recommended: the pull request text and docs/internal/review-v2.md tell the owner to close and reopen the proposal instead of pressing 'Approve workflows to run', because that starts both kinds of workflow. (b) Open the proposal with an App token, which is more secure setup to maintain.",
+    "Verify: on the next real proposal, after the documented step only, every check that the develop ruleset requires reports on the head.",
+    "Verify: a test fails if the workflow's owner instructions name only the approval step.",
+    "Separately, consider whether make pr-arm should name a required check that has never reported. Do it here only if it is a small change; otherwise file it with its evidence.",
+    "Guardrail: do not remove verify from the ruleset, edit any ruleset, or make the seed-intake job run for other branches. Keep the owner evidence line and the exact-head rule. Land through make pr-preflight, pr-open and pr-arm."
+  ],
+  "context": "Auto-merge is switched off when a pull request is closed, so arm it again after reopening. Reopening repeats CI, so do it once, before CI has run. Same workflow: omp-pin-bump-discards-ready-proposal-20261230.",
+  "description": "develop requires a check named verify, the job of verify-seed-intake.yml. That workflow runs on pull_request_target (opened, reopened, synchronize). omp-pin-bump.yml opens its pull request with the Actions token, and no Verify seed intake run was ever created for PR 5639. 'Approve workflows to run' started the pull_request workflows only. So every other required check was green, the pull request was armed, and it still could not merge. gh pr checks --required does not list a check that never reported, and make pr-arm accepted the head. On 1 January 2027 the owner's account closed and reopened PR 5639 at the same head. verify then reported skipped, which is its normal result, and CI started without an approval.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5639"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:13094a816d7a42e30ebfa62e",
+      "at": "2027-01-01T20:34:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8a663410db08451b875d52fc5495b3ce",
+      "session_id": "0e2a5845d7284616afce71021dbdad1b"
+    }
+  ]
+}
