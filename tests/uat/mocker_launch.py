@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import re
@@ -188,7 +189,7 @@ _REMOTE_SOURCE = ("http://", "https://", "git@")
 
 
 def copied_sources(dockerfile: str, stage: str | None = None) -> list[str]:
-    stages: list[tuple[list[int], list[str]]] = []
+    stages: list[tuple[list[str], list[str]]] = []
     names: dict[str, int] = {}
     for line in dockerfile.replace("\\\n", " ").splitlines():
         instruction, *words = line.split() or [""]
@@ -196,14 +197,16 @@ def copied_sources(dockerfile: str, stage: str | None = None) -> list[str]:
         if instruction.upper() == "FROM":
             base, *alias = (word.lower() for word in operands)
             position = len(stages)
-            stages.append(([names[base]] if base in names else [], []))
+            stages.append(([str(names[base])] if base in names else [], []))
             names[str(position)] = position
             if alias:
                 names[alias[-1]] = position
         elif instruction.upper() in {"ADD", "COPY"}:
             origins = [word.removeprefix("--from=").lower() for word in words if word.startswith("--from=")]
-            stages[-1][0].extend(names[origin] for origin in origins if origin in names)
+            stages[-1][0].extend(origins)
             if not origins:
+                if operands[0].startswith("["):
+                    operands = json.loads(" ".join(operands))
                 local = (source for source in operands[:-1] if not source.startswith(_REMOTE_SOURCE))
                 stages[-1][1].extend(source.lstrip("/") or "." for source in local)
     sources: list[str] = []
@@ -214,7 +217,7 @@ def copied_sources(dockerfile: str, stage: str | None = None) -> list[str]:
         if position not in seen:
             seen.add(position)
             origins, copied = stages[position]
-            needed += origins
+            needed += [names[origin] for origin in origins if origin in names]
             sources += copied
     return sources
 

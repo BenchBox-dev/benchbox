@@ -249,6 +249,7 @@ def test_copied_sources_follow_only_the_stages_a_build_needs(stage, expected):
         ("FROM spark\nCOPY unused /unused\nFROM spark\nCOPY pkg /pkg\n", ["pkg"]),
         ("FROM golang AS Build\nCOPY src /src\nFROM spark\nCOPY --from=build /tool /bin/\n", ["src"]),
         ("FROM spark AS spark\nCOPY --from=ghcr.io/tools/uv:1 /uv /bin/\nCOPY pkg /pkg\n", ["pkg"]),
+        ('FROM spark\nADD ["pkg", "/pkg"]\nCOPY --chown=1:1 ["conf", "etc", "/conf/"]\n', ["conf", "etc", "pkg"]),
     ],
     ids=[
         "add",
@@ -259,10 +260,16 @@ def test_copied_sources_follow_only_the_stages_a_build_needs(stage, expected):
         "unneeded-stage-with-the-same-image",
         "stage-name-in-another-case",
         "stage-named-like-its-image",
+        "json-form",
     ],
 )
 def test_copied_sources_reads_added_files_and_numbered_stages(dockerfile, expected):
     assert sorted(mocker_launch.copied_sources(dockerfile)) == expected
+
+
+def test_copied_sources_follows_a_stage_that_is_declared_later():
+    dockerfile = "FROM spark AS final\nCOPY --from=builder /tool /bin/\nFROM golang AS builder\nCOPY src /src\n"
+    assert mocker_launch.copied_sources(dockerfile, "final") == ["src"]
 
 
 def test_uat_images_build_while_the_checkout_package_is_hidden():
