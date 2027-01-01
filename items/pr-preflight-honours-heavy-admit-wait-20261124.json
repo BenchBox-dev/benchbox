@@ -140,6 +140,15 @@
       "op": "update",
       "op_id": "49e2d55ea3b44838be1227bd6149e7bf",
       "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T14:01:18Z",
+      "client": "omp-coding-agent",
+      "generation": "620a0e702bce437f945d75ed568b1ec9",
+      "op": "take",
+      "op_id": "5505bb1789254dbd8464b639f7b32e2c",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
 }
