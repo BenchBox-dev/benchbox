@@ -3058,8 +3058,7 @@ class DatabricksAdapter(PlatformAdapter):
             self.log_very_verbose(f"Output alias and division rewrites skipped (unparseable Databricks SQL): {e}")
             return query
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT current_catalog(), current_schema()")
+    creation_target_sql = "SELECT current_catalog(), current_schema()"
 
     def _schema_ddl_options(self, schema_sql: str) -> dict[str, Any]:
         options: dict[str, Any] = {
