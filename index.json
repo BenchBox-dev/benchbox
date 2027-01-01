@@ -62028,7 +62028,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Measure whether RUN-DATA-001 stopped private data copies, then decide on a sweep and on DirectoryManager.clean_old_files"
     },
     "run-force-drops-remote-database-silently-20261113": {
