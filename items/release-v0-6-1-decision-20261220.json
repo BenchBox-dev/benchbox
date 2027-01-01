@@ -9,6 +9,7 @@
     "If (a) or (b): the candidate SHA, qualification run IDs, canary run and release-check result are recorded. The owner authorises the tag and approves pypi. The post-publication checks pass (sha256 against SHA256SUMS, gh attestation verify, a --no-deps install reporting the version, the GitHub release exists), and the site pin moves to the new tag.",
     "If (c): the item is dropped with the owner's reason, and the #5138 fragment stays pending for the next release."
   ],
+  "closing_note": "Released 2026-12-31: v0.6.1 on e5b58d9422. Runs and checks: release-qualification-first-observation-20261221. Choice (c) does not apply.",
   "context": "Evidence: release-qualification-first-observation-20261221.",
   "decisions": [
     {
@@ -656,6 +657,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f6474f6d0c050b361912968056c7c46d",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:18:46Z",
+      "client": "omp-coding-agent",
+      "generation": "a583dcd0e92c4d7f82577c6d17903de0",
+      "op": "finish",
+      "op_id": "9e5439ade61178654defb35f641ee6cd",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
