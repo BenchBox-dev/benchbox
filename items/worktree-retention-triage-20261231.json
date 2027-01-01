@@ -56,6 +56,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner, chat reply in the workspace review session, 2027-01-01, answering a named list of 44 worktrees",
       "text": "\"Yes, remove the 44 worktrees and keep their branches.\" Applies to that list only; no standing deletion authority. Result: all 44 removed with worktree-remove, none skipped, and all 44 local branches verified at their recorded commits. 19 held nothing beyond develop; 25 had commit titles or patches already on develop, and 10 of those branches hold commits GitHub lacks, so do not prune the branches without a separate check. 207 linked worktrees remained afterwards."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T16:05:50Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner, chat reply in the workspace review session, 2027-01-01 about 15:55 UTC, answering two questions",
+      "text": "Two approvals. (1) Remove all 106 clean, unused worktrees and keep every branch: 105 removed, 1 held because a session had started using it; 109 linked worktrees remained. (2) Standing rule: agents may routinely remove clean worktrees after their session ends, keeping branches and skipping unrecognised files. This replaces the earlier 'no standing deletion authority' answer for clean worktrees only; dirty, detached, locked, live-owned and unrecorded ones still need approval. Implemented as `make worktree-reap IDLE=1 APPLY=1` on branch feat/reap-idle-worktrees."
     }
   ],
   "description": "Reconcile the current population, not the expired preview. The 20:10 UTC keep decision for 21 was followed by a single authorization at 21:58 and 32 reported removals on 31 December. Inspect only. Include scratch, no-PR, dirty, legacy and aborted work; age is a triage signal, not proof. Keep operator and per-target details private.",
@@ -160,6 +169,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "340405bfe28d4c7aa93c5dfb882ad733",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T16:05:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d82a9b6df345422daa17b44e81a89857",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
