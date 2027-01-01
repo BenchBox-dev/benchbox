@@ -1763,7 +1763,7 @@ def requested_layouts(benchmark: Any) -> Iterator[Any]:
 
 def bind_requested_output(benchmark: Any, name: str, options: Mapping[str, Any], scale_factor: float) -> None:
     bound = resolve_bound_backend(benchmark)
-    if bound.name is None:
+    if bound.name is None and name not in NATIVE_SOURCE_BENCHMARKS:
         return
     request = native_output_request(name, options, scale_factor=scale_factor, include_synthetic_fallback=True)
     if request is not None:

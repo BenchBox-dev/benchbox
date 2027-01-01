@@ -778,6 +778,8 @@ class DataFrameDataLoader:
             target_format = DataFormat.PARQUET
 
         source_format = self._detect_source_format(source_files)
+        if source_format == DataFormat.PARQUET:
+            target_format = DataFormat.PARQUET
         if source_format == target_format:
             if not layout_requested:
                 logger.info(f"Source data already in {target_format.value} format")

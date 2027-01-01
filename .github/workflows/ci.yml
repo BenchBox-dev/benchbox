@@ -2085,6 +2085,15 @@ jobs:
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v
           tests/integration/platforms/test_lakesail_dataframe_queries.py
 
+      - name: Compare DataFrame answers on text and native Parquet on LakeSail
+        if: matrix.engine == 'lakesail-df'
+        env:
+          BENCHBOX_REQUIRE_LAKESAIL: '1'
+        run: >
+          uv run --no-sync -- python -m pytest -n 0 -v
+          tests/unit/platforms/test_native_parquet_default.py
+          -k "answers_match and lakesail"
+
       - name: Show the failed Doris statements in the frontend logs
         if: ${{ failure() && matrix.engine == 'doris' }}
         run: docker compose -f docker/doris/docker-compose.yml exec -T doris bash -s < scripts/tpcdi/doris_failed_reads.sh
