@@ -16,21 +16,21 @@ Respect repository gates, approvals, holds and the requested terminal state.
    decision. Offer radio buttons or checkboxes with context, tradeoffs and
    a recommendation. Preselect a recommendation only for a reversible
    preference, never an owner-only action. Ask dependent questions after the
-   prerequisite answer. Without a blocking tool, end the turn with the
-   questions and wait. Only an actual answer settles a decision; a skip,
+   prerequisite answer. Without a blocking tool, ask directly and pause
+   dependent work. Only an actual answer settles a decision; a skip,
    timeout, cancellation, silence or generic “proceed” does not. Follow the
    project's decision procedure: keep affected work blocked, record open
    questions and sourced answers on the governed items, and never clear an
-   unrelated hold. Continue only independent authorized work while blocked.
+   unrelated hold.
 3. **Plan the whole set.** Use `references/spec.md` and `references/queries.md`
    to reuse, create or update the agreed items. Respect required confirmation
    before saving. Include dependencies, scope limits, owner gates and
    pass/fail evidence. Use `references/review.md` on each item, then map
    every approved outcome and accepted finding to the ordered set. Correct
    omissions and cycles before implementation; report excluded work and why.
-4. **Deliver in order.** Use `references/implement.md` for ready work.
-   Follow `references/batch.md` only when authorized and supported; multiple
-   items alone do not select a special delivery mode. Continue until the
-   agreed end state or a real blocker. Verify actual delivery before closing
-   items. Report item IDs, checks, PRs, achieved state and anything still
-   blocked, including the exact next decision or action.
+4. **Deliver.** Use `references/implement.md` for ready work and
+   `references/batch.md` only when explicitly authorized and supported.
+   Run independent work in parallel where permitted. While waiting, advance
+   other ready work. Stop only when done or all remaining authorized work
+   is blocked. Verify delivery before closing items. Report item IDs, checks,
+   PRs, outcomes and what would clear each blocker.

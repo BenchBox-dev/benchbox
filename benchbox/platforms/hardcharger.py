@@ -30,7 +30,6 @@ from benchbox.utils.run_deadline import limit_to_remaining
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import build_adapter_config, make_platform_config_builder
-from .base.connection_lifecycle import duckdb_names_written_elsewhere
 from .base.data_loading import (
     DataLoader,
     DataSource,
@@ -381,6 +380,8 @@ class HardchargerAdapter(PlatformAdapter):
             cursor.execute(sql, parameters)
             return [] if cursor.description is None else cursor.fetchall()
 
+    _duckdb_rows = _rows
+
     def _server_identity(self, connection: Any) -> dict[str, Any]:
         try:
             ((server, engine),) = self._rows(connection=connection, sql="SELECT HARDCHARGER_VERSION(), version()")
@@ -598,12 +599,7 @@ class HardchargerAdapter(PlatformAdapter):
         return ", or re-run with --force datagen (force_recreate=true) to rebuild the benchmark tables."
 
     creation_target_sql = "SELECT current_database(), current_schema()"
-
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
-        self._refuse_elsewhere(
-            duckdb_names_written_elsewhere(lambda sql: self._rows(connection=connection, sql=sql), names),
-            "an unqualified insert would write to a temporary or attached table, or to another schema",
-        )
+    _refuse_loads_written_elsewhere = PlatformAdapter._refuse_duckdb_writes_elsewhere
 
     def _table_kinds(self, connection: Any) -> dict[str, str]:
         return dict(

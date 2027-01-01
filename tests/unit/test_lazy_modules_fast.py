@@ -202,7 +202,7 @@ def test_unified_comparison_plotter_validates_inputs_and_delegates(tmp_path) -> 
     with pytest.raises(ValueError, match="No results provided"):
         UnifiedComparisonPlotter([])
 
-    result = SimpleNamespace(platform_type=PlatformType.SQL)
+    result = SimpleNamespace(platform_type=PlatformType.SQL, completed_every_query=True)
 
     with (
         patch(

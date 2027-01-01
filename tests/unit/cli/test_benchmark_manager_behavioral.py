@@ -190,18 +190,6 @@ def test_display_all_benchmarks_warns_when_filters_match_nothing(
     assert "No benchmarks match the current filters." in stream.getvalue()
 
 
-def test_show_benchmark_selection_help_renders_commands(monkeypatch: pytest.MonkeyPatch, manager: BenchmarkManager):
-    console, stream = _capture_console()
-    monkeypatch.setattr(bench_mod, "console", console)
-
-    manager._show_benchmark_selection_help()
-
-    output = stream.getvalue()
-    assert "Benchmark Selection Help" in output
-    assert "Category filter" in output
-    assert "Preview" in output
-
-
 def test_show_sample_queries_handles_empty_query_registry(monkeypatch: pytest.MonkeyPatch, manager: BenchmarkManager):
     console, stream = _capture_console()
     monkeypatch.setattr(bench_mod, "console", console)

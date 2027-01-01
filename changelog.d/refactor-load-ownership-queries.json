@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed PostgreSQL connections adding another 'public' entry to search_path each time the load schema was selected again."
+    }
+  ]
+}

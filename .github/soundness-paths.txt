@@ -77,6 +77,7 @@ file	benchbox/sql_compat/decision.py
 file	benchbox/sql_compat/rules/_registration.py
 file	benchbox/core/results/anonymization.py
 file	benchbox/core/results/anonymization_specs.yaml
+file	benchbox/core/results/message_secrets.py
 file	benchbox/core/results/provenance.py
 file	benchbox/core/results/status.py
 file	benchbox/core/results/query_status.py
