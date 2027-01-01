@@ -20,6 +20,15 @@
       "op": "create",
       "op_id": "a100000000000000000000000000000b",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "review-explorer-keys-20261231",
+      "at": "2027-01-01T01:08:45Z",
+      "client": "omp-coding-agent",
+      "generation": "8152a47869164ada92be985e0c268f21",
+      "op": "take",
+      "op_id": "3c7dba435ce84508a00fef25e4ba6996",
+      "session_id": "a71e988d1c3a4df5a5aa1047f12d6429"
     }
   ]
 }

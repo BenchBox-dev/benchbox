@@ -43826,10 +43826,15 @@
       "title": "Explorer: build read model 18 with the SQL translator version behind a selector (default output stays 17)"
     },
     "explorer-read-model-cohort-key-and-ddl-dry-20261231": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T01:08:45Z",
+        "generation": "8152a47869164ada92be985e0c268f21",
+        "renewals": 0,
+        "worker": "review-explorer-keys-20261231"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Consolidate Explorer CohortKey tuple, versioned DDL helpers, and triple rank_platforms calls"
     },
     "explorer-read-model-review-followups": {
