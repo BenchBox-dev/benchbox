@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     )
 
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
-from benchbox.utils.dialect_utils import mask_literals_and_comments, replace_outside_literals, translate_ddl
+from benchbox.utils.dialect_utils import mask_literals_and_comments, translate_ddl
 from benchbox.utils.file_format import detect_compression, detect_data_format
 from benchbox.utils.printing import emit
 
@@ -87,29 +87,7 @@ def _lazy_query_parser(module_name: str, class_name: str) -> Any:
     return getattr(importlib.import_module(module_name), class_name)()
 
 
-_AS_VARCHAR = re.compile(r"\bAS\s+VARCHAR(?=\s*\))", re.IGNORECASE)
-_CAST_CALL = re.compile(r"\bCAST\s*$", re.IGNORECASE)
-_QUOTED_INTERVAL = re.compile(r"\bINTERVAL\s+'(\d+)'\s+([A-Za-z]+)")
-_DECIMAL_LITERAL = re.compile(r"(?<![\w.'])(\d+\.\d+)(?![\w.])")
-_BACKTICKED_NAME = re.compile(r"`([A-Za-z_][A-Za-z0-9_]*)`")
 _PROJECT_SCOPED_INFORMATION_SCHEMA_VIEWS = frozenset({"SCHEMATA"})
-
-
-def _is_cast_target(masked: str, position: int) -> bool:
-    depth = 0
-    for index in range(position - 1, -1, -1):
-        if masked[index] == ")":
-            depth += 1
-        elif masked[index] == "(":
-            if depth == 0:
-                return _CAST_CALL.search(masked[:index]) is not None
-            depth -= 1
-    return False
-
-
-def _string_cast(match: re.Match[str]) -> str:
-    masked = mask_literals_and_comments(match.string, "bigquery")
-    return "AS STRING" if _is_cast_target(masked, match.start()) else match.group()
 
 
 def _is_project_scoped_information_schema_view(name: str) -> bool:
@@ -548,9 +526,15 @@ class BigQueryAdapter(PlatformAdapter):
                 return None
         else:
             base = operation.write_sql
-        rewritten = replace_outside_literals(_AS_VARCHAR, _string_cast, base, "bigquery")
-        rewritten = replace_outside_literals(_QUOTED_INTERVAL, r"INTERVAL \1 \2", rewritten, "bigquery")
-        rewritten = self._numeric_decimal_literals(rewritten)
+        from benchbox.utils.dialect_utils import apply_rewrites_or_original
+
+        rewritten = apply_rewrites_or_original(
+            base,
+            "bigquery",
+            [("unquote_interval_amounts", {}), ("decimal_literals_to_numeric", {})],
+            lambda error: self.log_very_verbose(f"Operation rewrite skipped (unparseable BigQuery SQL): {error}"),
+            keep_unchanged=False,
+        )
         statements = split_sql_statements(rewritten)
         parts = []
         changed = False
@@ -567,10 +551,6 @@ class BigQueryAdapter(PlatformAdapter):
         if bare_insert:
             rewritten = rewritten[: bare_insert.start()] + bare_insert.group(1) + "INSERT ROW" + bare_insert.group(2)
         return rewritten
-
-    @staticmethod
-    def _numeric_decimal_literals(sql: str) -> str:
-        return replace_outside_literals(_DECIMAL_LITERAL, r"NUMERIC '\1'", sql, "bigquery")
 
     def _get_connection_params(self, **connection_config) -> dict[str, Any]:
         return {
@@ -1819,8 +1799,16 @@ class BigQueryAdapter(PlatformAdapter):
         return False
 
     def _normalize_table_names_case(self, query: str) -> str:
-        return replace_outside_literals(
-            _BACKTICKED_NAME, lambda match: f"`{match.group(1).upper()}`", query, "bigquery"
+        if "`" not in query:
+            return query
+
+        from benchbox.utils.dialect_utils import apply_rewrites_or_original
+
+        return apply_rewrites_or_original(
+            query,
+            "bigquery",
+            [("uppercase_quoted_table_names", {})],
+            lambda error: self.log_very_verbose(f"Table case rewrite skipped (unparseable BigQuery SQL): {error}"),
         )
 
     def _apply_safe_division(self, query: str) -> str:

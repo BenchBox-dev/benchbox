@@ -532,28 +532,6 @@ def mask_literals_and_comments(sql: str, dialect: str) -> str:
     return "".join(masked)
 
 
-def replace_outside_literals(
-    pattern: re.Pattern[str], replacement: str | Callable[[re.Match[str]], str], sql: str, dialect: str
-) -> str:
-    match = pattern.search(sql)
-    if match is None:
-        return sql
-    masked = mask_literals_and_comments(sql, dialect)
-    parts: list[str] = []
-    copied = 0
-    while match is not None:
-        start, resume = match.start(), match.end()
-        if masked[start] == sql[start]:
-            parts.append(sql[copied:start])
-            parts.append(match.expand(replacement) if isinstance(replacement, str) else replacement(match))
-            copied = resume
-        else:
-            resume = start + 1
-        match = pattern.search(sql, resume)
-    parts.append(sql[copied:])
-    return "".join(parts)
-
-
 @dataclass(frozen=True)
 class UnionProjection:
     sql: str
@@ -1028,11 +1006,13 @@ def apply_rewrites_or_original(
     dialect: str,
     rewrites: Sequence[tuple[str, dict]],
     on_unparseable: Callable[[Exception], None],
+    *,
+    keep_unchanged: bool = True,
 ) -> str:
     from benchbox._vendor.sqlglot.errors import SqlglotError
 
     try:
-        return apply_rewrites(sql, dialect, rewrites)
+        return apply_rewrites(sql, dialect, rewrites, keep_unchanged=keep_unchanged)
     except SqlglotError as error:
         if current_sql_translation_strict_mode():
             raise

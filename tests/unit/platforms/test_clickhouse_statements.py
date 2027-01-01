@@ -40,7 +40,7 @@ def test_only_tables_updated_later_in_the_script_get_update_settings() -> None:
     assert prepare_clickhouse_statements(
         "CREATE TABLE t AS SELECT * FROM s; CREATE TABLE u (a Int32); UPDATE t SET a = 1"
     ) == [
-        f"CREATE TABLE t ENGINE = MergeTree ORDER BY tuple() SETTINGS {settings} AS SELECT * FROM s",
+        f"CREATE TABLE t ENGINE=MergeTree ORDER BY tuple() SETTINGS {settings} AS SELECT * FROM s",
         "CREATE TABLE u (a Int32) ENGINE = MergeTree ORDER BY tuple()",
         "UPDATE t SET a = 1 WHERE 1",
     ]
@@ -49,14 +49,14 @@ def test_only_tables_updated_later_in_the_script_get_update_settings() -> None:
             "CREATE TABLE t ENGINE = MergeTree ORDER BY a SETTINGS index_granularity = 64; "
             "RENAME TABLE t TO v; UPDATE v SET a = 1 WHERE a = 0"
         )[0]
-        == f"CREATE TABLE t ENGINE = MergeTree ORDER BY a SETTINGS {settings}, index_granularity = 64"
+        == f"CREATE TABLE t ENGINE=MergeTree ORDER BY a SETTINGS index_granularity = 64, {settings}"
     )
     assert (
         prepare_clickhouse_statements(
             "CREATE TABLE t (a Int32) ENGINE = MergeTree ORDER BY tuple() "
             "SETTINGS enable_block_number_column = 0, enable_block_offset_column = 0; UPDATE t SET a = 1"
         )[0]
-        == f"CREATE TABLE t (a Int32) ENGINE = MergeTree ORDER BY tuple() SETTINGS {settings}"
+        == f"CREATE TABLE t (a Int32) ENGINE=MergeTree ORDER BY tuple() SETTINGS {settings}"
     )
 
 
@@ -274,4 +274,12 @@ def test_generate_series_text_inside_a_literal_is_untouched() -> None:
 def test_update_settings_leave_column_comments_untouched(comment: str) -> None:
     settings = "enable_block_number_column = 1, enable_block_offset_column = 1"
     create = f"CREATE TABLE t (a Int32 COMMENT '{comment}') ENGINE = MergeTree ORDER BY a"
-    assert prepare_clickhouse_statements(f"{create}; UPDATE t SET a = 1")[0] == f"{create} SETTINGS {settings}"
+    assert prepare_clickhouse_statements(f"{create}; UPDATE t SET a = 1")[0] == (
+        f"CREATE TABLE t (a Int32 COMMENT '{comment}') ENGINE=MergeTree ORDER BY a SETTINGS {settings}"
+    )
+
+
+def test_series_text_inside_a_comment_is_untouched() -> None:
+    assert prepare_clickhouse_statements(
+        "SELECT /* arrayJoin(GENERATE_SERIES(1, 3)) */ arrayJoin(GENERATE_SERIES(1, 3))"
+    ) == ["/* arrayJoin(GENERATE_SERIES(1, 3)) */ SELECT arrayJoin(range(1, 4))"]

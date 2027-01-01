@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from benchbox.utils.dialect_utils import mask_literals_and_comments, replace_outside_literals
+from benchbox.utils.dialect_utils import mask_literals_and_comments
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -28,13 +28,11 @@ WORD = re.compile(r"\bold\b")
         ("snowflake", "EXPLAIN SELECT old, 'old'", "EXPLAIN SELECT new, 'old'"),
     ],
 )
-def test_only_code_is_rewritten(dialect: str, sql: str, expected: str) -> None:
-    assert replace_outside_literals(WORD, "new", sql, dialect) == expected
-
-
-def test_a_rejected_match_does_not_hide_a_later_one() -> None:
-    pattern = re.compile(r"old[^;]*?x")
-    assert replace_outside_literals(pattern, "new", "SELECT 'old', old, x", "bigquery") == "SELECT 'old', new"
+def test_mask_exposes_only_code(dialect: str, sql: str, expected: str) -> None:
+    rewritten = sql
+    for match in reversed(list(WORD.finditer(mask_literals_and_comments(sql, dialect)))):
+        rewritten = f"{rewritten[: match.start()]}new{rewritten[match.end() :]}"
+    assert rewritten == expected
 
 
 def test_mask_keeps_every_offset() -> None:

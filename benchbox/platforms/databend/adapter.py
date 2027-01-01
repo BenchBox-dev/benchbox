@@ -37,7 +37,7 @@ from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
 )
-from benchbox.utils.dialect_utils import replace_outside_literals
+from benchbox.utils.dialect_utils import apply_rewrites_or_original
 
 try:
     import databend_driver
@@ -50,8 +50,6 @@ except ImportError:
 
 DEFAULT_DEPLOYMENT = "cloud"
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
-
-_QUOTED_INTERVAL = re.compile(r"\bINTERVAL\s+'\s*(-?\d+)\s+([A-Za-z]+)\s*'", re.IGNORECASE)
 
 
 class DatabendAdapter(PlatformAdapter):
@@ -592,9 +590,16 @@ class DatabendAdapter(PlatformAdapter):
     ) -> dict[str, Any]:
         with outside_query_timer():
             connection.exec(f"USE {self._quote_identifier(self.database)}")
-            statement = replace_outside_literals(
-                _QUOTED_INTERVAL, r"INTERVAL '\1' \2", query, self.get_target_dialect()
-            )
+            statement = query
+            if "interval" in query.lower():
+                statement = apply_rewrites_or_original(
+                    query,
+                    self.get_target_dialect(),
+                    [("split_interval_amount_and_unit", {})],
+                    lambda error: self.log_very_verbose(
+                        f"Interval rewrite skipped (unparseable Databend SQL): {error}"
+                    ),
+                )
 
         ledger = RequestLedger()
         start_time = mono_time()
