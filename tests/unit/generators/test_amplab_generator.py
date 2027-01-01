@@ -75,62 +75,38 @@ class TestAMPLabDataGenerator:
 
     def test_amplab_specific_parameters(self, temp_dir):
 
-        generator = AMPLabDataGenerator(output_dir=temp_dir)
+        generator = AMPLabDataGenerator(scale_factor=0.5, output_dir=temp_dir)
 
-        if hasattr(generator, "scale_factor"):
-            assert generator.scale_factor > 0
-
-        if hasattr(generator, "num_users"):
-            assert isinstance(generator.num_users, int)
-            assert generator.num_users > 0
-
-        if hasattr(generator, "num_pages"):
-            assert isinstance(generator.num_pages, int)
-            assert generator.num_pages > 0
+        assert generator.scale_factor == 0.5
 
     def test_ranking_data_characteristics(self, temp_dir):
 
-        generator = AMPLabDataGenerator(output_dir=temp_dir)
+        generator = AMPLabDataGenerator(scale_factor=0.01, output_dir=temp_dir)
 
-        if hasattr(generator, "_generate_rankings_data"):
-            try:
-                with patch.object(generator, "_write_csv_file") as mock_write:
-                    generator._generate_rankings_data()
-                    mock_write.assert_called()
-            except (NotImplementedError, AttributeError):
-                pass
+        path, _ = generator._generate_rankings_data()
 
-        assert generator is not None
+        rows = Path(path).read_text(encoding="utf-8").splitlines()
+        assert len(rows) == 2500
+        assert {len(row.split("|")) for row in rows} == {3}
 
     def test_uservisits_data_characteristics(self, temp_dir):
 
-        generator = AMPLabDataGenerator(output_dir=temp_dir)
+        generator = AMPLabDataGenerator(scale_factor=0.01, output_dir=temp_dir)
 
-        if hasattr(generator, "_generate_uservisits_data"):
-            try:
-                with patch.object(generator, "_write_csv_file") as mock_write:
-                    generator._generate_uservisits_data()
-                    mock_write.assert_called()
-            except (NotImplementedError, AttributeError):
-                pass
+        path, _ = generator._generate_uservisits_data()
 
-        assert generator is not None
+        rows = Path(path).read_text(encoding="utf-8").splitlines()
+        assert len(rows) == 25000
+        assert {len(row.split("|")) for row in rows} == {9}
 
     def test_file_format_handling(self, temp_dir):
 
-        generator = AMPLabDataGenerator(output_dir=temp_dir)
+        generator = AMPLabDataGenerator(scale_factor=0.01, output_dir=temp_dir)
 
-        expected_format = "csv"
+        paths = generator.generate_data()
 
-        if hasattr(generator, "get_file_format"):
-            format_type = generator.get_file_format()
-            assert format_type == expected_format
-
-        if hasattr(generator, "get_file_extension"):
-            extension = generator.get_file_extension()
-            assert extension in [".csv", ".txt"]
-
-        assert generator.output_dir == temp_dir
+        assert paths
+        assert all(Path(path).is_file() and temp_dir in Path(path).parents for path in paths.values())
 
     def test_scalability_parameters(self, temp_dir):
 
