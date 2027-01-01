@@ -484,6 +484,8 @@ firebolt|database|Firebolt database name|{}
 firebolt|region|Firebolt Cloud region when known|{'aliases': ('cloud_region',)}
 firebolt|cloud_provider|Firebolt Cloud provider when known|{}
 firebolt|engine_type|Firebolt Cloud engine type when known|{}
+firebolt|node_family|Override the Firebolt engine node family used for cost estimates|{'choices': ('storage_optimized', 'compute_optimized')}
+firebolt|edition|Firebolt edition used for cost estimates (standard, enterprise)|{'choices': ('standard', 'enterprise')}
 firebolt|s3_staging_url|S3 URL for Firebolt Cloud data staging|{}
 firebolt|s3_region|AWS region for Firebolt S3 staging|{}
 firebolt|disable_result_cache|Disable Firebolt Cloud result cache during benchmark execution|{'parser': 'parse_bool', 'default': True}

@@ -45,7 +45,7 @@ def test_no_float_returning_lookup_api_remains():
 
 def test_quantity_lookups_return_price_resolution():
     assert isinstance(resolve_fabric_sku_cu_count("f64"), PriceResolution)
-    assert isinstance(resolve_firebolt_fbu_rate("m"), PriceResolution)
+    assert isinstance(resolve_firebolt_fbu_rate("m", "storage_optimized"), PriceResolution)
     assert isinstance(resolve_databricks_warehouse_dbu_per_hour("Medium"), PriceResolution)
     assert isinstance(resolve_databricks_serverless_sql_dbu_per_hour("Medium"), PriceResolution)
     assert resolve_fabric_sku_cu_count("f64").value == 64
@@ -56,7 +56,7 @@ def test_quantity_lookups_return_price_resolution():
 def test_every_lookup_strips_whitespace():
     assert resolve_fabric_sku_cu_count("F2048 ").value == 2048
     assert resolve_fabric_sku_cu_count("F2048 ").fallback_used is False
-    assert resolve_firebolt_fbu_rate(" m ").fallback_used is False
+    assert resolve_firebolt_fbu_rate(" m ", " storage_optimized ").fallback_used is False
     assert resolve_redshift_node_price(" dc2.large ", " us-east-1 ").fallback_used is False
     assert resolve_snowflake_credit_price(" standard ", " aws ", " us-east-1 ").fallback_used is False
     assert resolve_databricks_dbu_price(" aws ", " premium ", " all_purpose ").fallback_used is False
@@ -103,7 +103,7 @@ def test_unknown_keys_are_flagged():
     assert databricks.value is None and databricks.fallback_used is True and databricks.reason
     sku = resolve_fabric_sku_cu_count("f4096")
     assert sku.value == 2 and sku.fallback_used is True
-    node = resolve_firebolt_fbu_rate("xxl")
+    node = resolve_firebolt_fbu_rate("xxl", "storage_optimized")
     assert node.fallback_used is True and node.reason
     size = resolve_databricks_warehouse_dbu_per_hour("9X-Large")
     assert size.value == 2.0 and size.fallback_used is True
@@ -154,7 +154,6 @@ def test_unknown_databricks_warehouse_size_is_defaulted_at_extraction():
         ("bigquery", {"bytes_processed": 1024**4}, {"location": "moon-central9"}),
         ("redshift", {"execution_time_seconds": 3600.0}, {"node_type": "xx.mega", "node_count": 1}),
         ("fabric_dw", {"execution_time_seconds": 3600.0}, {"sku": "f4096", "region": "eastus"}),
-        ("firebolt", {"execution_time_seconds": 3600.0}, {"node_type": "xxl", "node_count": 1}),
         ("athena", {"data_scanned_bytes": 1024**4}, {"region": "moon-east-1"}),
         (
             "synapse",
@@ -197,6 +196,7 @@ def test_databricks_azure_standard_is_still_priced():
     ("platform", "platform_config", "table"),
     [
         ("databricks", {"cloud": "aws", "tier": "standard", "region": "us-east-1"}, "databricks_dbu_prices"),
+        ("firebolt", {"region": "us-east-1"}, "firebolt_fbu_price"),
     ],
 )
 def test_unpriced_run_reports_the_reason_instead_of_a_cost(platform, platform_config, table):

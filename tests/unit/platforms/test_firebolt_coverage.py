@@ -8,10 +8,13 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from benchbox.core.cost.calculator import CostCalculator
+from benchbox.core.cost.integration import _extract_platform_config_from_results
 from benchbox.platforms.base.data_loading import DataSource
 from benchbox.platforms.firebolt import FireboltColumnCountError
 
@@ -1007,7 +1010,7 @@ class TestNormalizedResultMetadata:
         mock_conn.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [
             ("3.0.0",),
-            ("engine", "GENERAL_PURPOSE", "RUNNING"),
+            ("engine", "M", "COMPUTE_OPTIMIZED", 2, "RUNNING"),
         ]
 
         info = adapter.get_platform_info(mock_conn)
@@ -1021,7 +1024,9 @@ class TestNormalizedResultMetadata:
         assert metadata["platform_cloud"]["region"] == "us-east-1"
         assert metadata["platform_cloud"]["region_collection_status"] == "available"
         assert metadata["platform_compute"]["engine"] == "engine"
-        assert metadata["platform_compute"]["engine_type"] == "GENERAL_PURPOSE"
+        assert metadata["platform_compute"]["engine_type"] == "M"
+        assert metadata["platform_compute"]["node_family"] == "compute_optimized"
+        assert metadata["platform_compute"]["node_count"] == 2
         assert metadata["platform_compute"]["engine_size"] == "large"
         assert metadata["platform_compute"]["engine_status"] == "RUNNING"
         assert metadata["platform_compute"]["result_cache_enabled"] is True
@@ -1075,6 +1080,38 @@ class TestNormalizedResultMetadata:
         assert metadata["platform_deployment"]["url"] == "http://localhost:3473"
         assert metadata["platform_cloud"]["collection_status"] == "unavailable"
         assert metadata["platform_compute"]["service_model"] == "core"
+
+
+@pytest.mark.parametrize(
+    ("options", "account_rows", "expected_cost"),
+    [
+        ({"edition": "standard"}, [("eu-west-1",)], 16 * 0.28),
+        (
+            {"edition": "enterprise", "region": "us-east-1", "node_family": "storage_optimized"},
+            [],
+            32 * 0.35,
+        ),
+        ({}, [("eu-west-1",)], None),
+    ],
+)
+def test_cost_estimate_uses_engine_metadata_and_option_overrides(options, account_rows, expected_cost):
+    adapter = _make_cloud_adapter(**options)
+    mock_conn = Mock()
+    mock_cursor = Mock()
+    mock_conn.cursor.return_value = mock_cursor
+    mock_cursor.fetchone.side_effect = [("3.0.0",), ("engine", "M", "COMPUTE_OPTIMIZED", 2, "RUNNING"), *account_rows]
+    info = adapter.get_platform_info(mock_conn)
+    results = SimpleNamespace(platform_info=info)
+
+    config = _extract_platform_config_from_results(results)
+    cost = CostCalculator().calculate_query_cost("firebolt", {"execution_time_seconds": 3600}, config)
+
+    if expected_cost is None:
+        assert cost is None
+    else:
+        assert cost is not None
+        assert cost.compute_cost == pytest.approx(expected_cost)
+        assert "region" not in config.get("_defaulted_fields", [])
 
 
 class TestQuoteIdentifier:

@@ -328,6 +328,16 @@ monthly and account-level, so no per-run attribution is principled, and
 modeling it would break cross-platform comparability. Most benchmark runs
 scan under 1 TiB, so do not read a BenchBox BigQuery figure as a Google bill.
 
+### Firebolt
+
+`fbu × price_per_fbu`, where `fbu` is metered or
+`hours × FBU per node × node_count`. Node type, family and count come from
+`information_schema.engines` and the region from
+`information_schema.accounts`. The edition is not queryable: set
+`--platform-option edition=standard|enterprise`. `node_family` and `region`
+options override the engine metadata. An unknown or missing family, type,
+count, region or edition has no cost estimate. Firebolt Core has no list price.
+
 ### Billing units (`NormalizedCost.billing_unit`)
 
 Scan-priced platforms report the unit actually billed:

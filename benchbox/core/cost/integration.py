@@ -483,6 +483,9 @@ def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str
         config["tier"] = str(_first_present(dicts, ["tier"]) or "premium").strip().lower()
         _resolve_databricks_compute(config, compute, config_section, defaulted_fields, dicts=dicts)
 
+    elif platform_type == "firebolt":
+        _resolve_firebolt_compute(config, compute, platform_info, defaulted_fields, dicts=dicts)
+
     if defaulted_fields:
         config["_defaulted_fields"] = sorted(set(defaulted_fields))
 
@@ -621,6 +624,28 @@ def _resolve_cloud_and_region(
         config["region"] = str(region).strip()
     else:
         defaulted_fields.append("region")
+
+
+def _resolve_firebolt_compute(
+    config: dict[str, Any],
+    compute: Mapping[str, Any],
+    platform_info: Mapping[str, Any],
+    defaulted_fields: list[str],
+    *,
+    dicts: list[Mapping[str, Any]],
+) -> None:
+
+    if platform_info.get("connection_mode") == "cloud" and "cloud" not in config:
+        config["cloud"] = "aws"
+        defaulted_fields.remove("cloud")
+    for key in ("node_type", "node_family", "node_count", "edition"):
+        value = compute.get(key)
+        if value is None:
+            value = _first_present(dicts, [key])
+        if value is None:
+            defaulted_fields.append(key)
+        else:
+            config[key] = value
 
 
 def _resolve_databricks_compute(

@@ -135,12 +135,27 @@ def _databricks_dbu_price(platform_config: dict[str, Any]) -> PriceResolution:
     )
 
 
-def _unpriced_lookups(platform_lower: str, platform_config: dict[str, Any]) -> list[PriceResolution]:
+def _firebolt_fbu_price(platform_config: dict[str, Any]) -> PriceResolution:
+    return resolve_firebolt_fbu_price(_setting(platform_config, "region"), _setting(platform_config, "edition"))
 
-    if platform_lower not in {"databricks", "databricks-df"}:
+
+def _firebolt_fbu_rate(platform_config: dict[str, Any]) -> PriceResolution:
+    return resolve_firebolt_fbu_rate(_setting(platform_config, "node_type"), _setting(platform_config, "node_family"))
+
+
+def _unpriced_lookups(
+    platform_lower: str, platform_config: dict[str, Any], benchmark_cost: BenchmarkCost
+) -> list[PriceResolution]:
+
+    if platform_lower in {"databricks", "databricks-df"}:
+        lookups = [_databricks_dbu_price(platform_config)]
+    elif platform_lower == "firebolt":
+        lookups = [_firebolt_fbu_price(platform_config)]
+        if not benchmark_cost.phase_costs:
+            lookups.append(_firebolt_fbu_rate(platform_config))
+    else:
         return []
-    resolution = _databricks_dbu_price(platform_config)
-    return [resolution] if resolution.value is None else []
+    return [resolution for resolution in lookups if resolution.value is None]
 
 
 def redshift_nodes(platform_config: dict[str, Any]) -> tuple[str, int] | None:
@@ -370,7 +385,7 @@ class CostCalculator:
         ):
             warnings.append("normalized cost unavailable: Databricks warehouse or cluster size metadata missing")
         fallbacks = _fallback_price_tables(benchmark_cost)
-        for resolution in _unpriced_lookups(platform_lower, platform_config):
+        for resolution in _unpriced_lookups(platform_lower, platform_config, benchmark_cost):
             fallbacks.setdefault(resolution.table, resolution.reason)
         for table, reason in sorted(fallbacks.items()):
             if reason:
@@ -795,24 +810,19 @@ class CostCalculator:
             if execution_time_seconds is None:
                 return None
 
-            node_type = platform_config.get("node_type", "m")
-            node_count = platform_config.get("node_count", 1)
-
-            rate_resolution = resolve_firebolt_fbu_rate(node_type)
-            if rate_resolution.value is None:
+            rate_resolution = _firebolt_fbu_rate(platform_config)
+            node_count = platform_config.get("node_count")
+            if rate_resolution.value is None or not node_count:
                 return None
-            fbu_per_hour = rate_resolution.value
 
             hours = execution_time_seconds / 3600.0
-            fbu_consumed = hours * fbu_per_hour * node_count
+            fbu_consumed = hours * rate_resolution.value * node_count
             is_estimated = True
         else:
-            rate_resolution = None
             is_estimated = False
-            node_type = platform_config.get("node_type", "unknown")
-            node_count = platform_config.get("node_count", 1)
+            node_count = platform_config.get("node_count")
 
-        price_resolution = resolve_firebolt_fbu_price()
+        price_resolution = _firebolt_fbu_price(platform_config)
         if price_resolution.value is None:
             return None
         fbu_price = price_resolution.value
@@ -821,13 +831,13 @@ class CostCalculator:
         details: dict[str, Any] = {
             "fbu_consumed": fbu_consumed,
             "fbu_price": fbu_price,
-            "node_type": node_type,
+            "node_type": platform_config.get("node_type"),
+            "node_family": platform_config.get("node_family"),
             "node_count": node_count,
+            "region": platform_config.get("region"),
+            "edition": platform_config.get("edition"),
             "is_estimated": is_estimated,
         }
-        if rate_resolution is not None:
-            _stamp_price_unavailable(details, rate_resolution)
-        _stamp_price_unavailable(details, price_resolution)
 
         if is_estimated:
             details["note"] = "FBU consumption estimated from execution time and node configuration"

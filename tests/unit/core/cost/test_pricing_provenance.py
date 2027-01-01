@@ -85,7 +85,7 @@ def test_golden_bigquery_us_multi_region():
 
 
 def test_golden_firebolt_fbu_price():
-    assert resolve_firebolt_fbu_price().value == 0.23
+    assert resolve_firebolt_fbu_price("us-east-1", "standard").value == 0.23
 
 
 def test_golden_redshift_rg_12xlarge():

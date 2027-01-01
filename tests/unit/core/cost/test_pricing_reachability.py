@@ -113,10 +113,11 @@ def test_fabric_sku_map_is_fully_resolvable():
 
 
 def test_firebolt_node_types_are_fully_resolvable():
-    for node_type, rate in FIREBOLT_NODE_FBU_RATES.items():
-        resolution = resolve_firebolt_fbu_rate(node_type)
-        assert resolution.value == rate
-        assert resolution.fallback_used is False
+    for family, rates in FIREBOLT_NODE_FBU_RATES.items():
+        for node_type, rate in rates.items():
+            resolution = resolve_firebolt_fbu_rate(node_type, family)
+            assert resolution.value == rate
+            assert resolution.fallback_used is False
 
 
 def test_unknown_platform_yields_no_value():

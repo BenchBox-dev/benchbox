@@ -56,8 +56,12 @@ SYNAPSE_DEDICATED_DWU_PRICES: dict[str, dict[str, float]] = cast(
 )
 FABRIC_CU_PRICES: dict[str, float] = cast("dict[str, float]", _PRICING_DATA["fabric_cu_prices"])
 FABRIC_SKU_CU_MAP: dict[str, int] = cast("dict[str, int]", _PRICING_DATA["fabric_sku_cu_map"])
-FIREBOLT_NODE_FBU_RATES: dict[str, float] = cast("dict[str, float]", _PRICING_DATA["firebolt_node_fbu_rates"])
-FIREBOLT_FBU_PRICE = float(_PRICING_DATA["firebolt_fbu_price"])
+FIREBOLT_NODE_FBU_RATES: dict[str, dict[str, float]] = cast(
+    "dict[str, dict[str, float]]", _PRICING_DATA["firebolt_node_fbu_rates"]
+)
+FIREBOLT_FBU_PRICES: dict[str, dict[str, float]] = cast(
+    "dict[str, dict[str, float]]", _PRICING_DATA["firebolt_fbu_price"]
+)
 
 
 PRICE_TABLE_PROVENANCE: dict[str, dict[str, Any]] = cast(
@@ -602,33 +606,33 @@ def resolve_fabric_sku_cu_count(sku: str) -> PriceResolution:
     )
 
 
-def resolve_firebolt_fbu_rate(node_type: str) -> PriceResolution:
+def resolve_firebolt_fbu_rate(node_type: str, node_family: str) -> PriceResolution:
 
     table = "firebolt_node_fbu_rates"
-    normalized = node_type.strip().lower()
-    fbu_rate = FIREBOLT_NODE_FBU_RATES.get(normalized)
-    if fbu_rate is not None:
-        return PriceResolution(
-            value=fbu_rate,
-            table=table,
-            resolved_key=(normalized,),
-            fallback_used=False,
-            unit="FBU/hour",
+    node_type = node_type.strip().lower()
+    family = node_family.strip().lower().replace("-", "_")
+    family = {"so": "storage_optimized", "co": "compute_optimized"}.get(family, family)
+    fbu_rate = FIREBOLT_NODE_FBU_RATES.get(family, {}).get(node_type)
+    if fbu_rate is None:
+        return _unpriced(
+            table, (family, node_type), f"firebolt node family '{family}' type '{node_type}' not in rate table"
         )
-    logger.warning(f"Unknown Firebolt node type '{node_type.strip()}'; defaulting to M (16 FBU/hour)")
     return PriceResolution(
-        value=FIREBOLT_NODE_FBU_RATES["m"],
-        table=table,
-        resolved_key=("m",),
-        fallback_used=True,
-        unit="FBU/hour",
-        reason=f"firebolt node type '{normalized}' not in rate table",
+        value=fbu_rate, table=table, resolved_key=(family, node_type), fallback_used=False, unit="FBU/hour"
     )
 
 
-def resolve_firebolt_fbu_price() -> PriceResolution:
+def resolve_firebolt_fbu_price(region: str, edition: str) -> PriceResolution:
 
-    return PriceResolution(value=FIREBOLT_FBU_PRICE, table="firebolt_fbu_price", resolved_key=(), fallback_used=False)
+    table = "firebolt_fbu_price"
+    region = region.strip().lower()
+    edition = edition.strip().lower()
+    price = FIREBOLT_FBU_PRICES.get(edition, {}).get(region)
+    if price is None:
+        return _unpriced(
+            table, (edition, region), f"firebolt has no published price for edition '{edition}' in region '{region}'"
+        )
+    return PriceResolution(value=price, table=table, resolved_key=(edition, region), fallback_used=False)
 
 
 def _map_region_to_tier(region: str) -> str:
