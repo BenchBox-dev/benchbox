@@ -866,6 +866,7 @@ def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
 def finishes_quanton_jobs(adapter: Any) -> None:
     adapter._client.wait_for_job = lambda *args, **kwargs: SimpleNamespace(duration_seconds=1.0)
     adapter._client.get_job_results = one_counted_row
+    adapter._query_table_details = lambda *args, **kwargs: []
 
 
 def one_counted_row(*args: Any, **kwargs: Any) -> list[dict[str, int]]:
@@ -959,6 +960,7 @@ SPECS: dict[str, Spec] = {
         patches={
             "_ensure_application_started": lambda *a, **k: None,
             "_wait_for_job_run": lambda *a, **k: ("SUCCESS", {}),
+            "_query_table_details": lambda *a, **k: [],
             "_retrieve_results": one_counted_row,
         },
         source=PARQUET_SOURCE,
@@ -1645,7 +1647,7 @@ def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate,
         adapter.validate_external_table_requirements = lambda: None
         adapter.check_database_exists = lambda **_: force_recreate
     else:
-        adapter.relation_kinds = lambda connection, names: {}
+        adapter.relation_objects = lambda connection, names: []
     benchmark = list_a_missing_file(case, world)
     adapter.benchmark_instance = benchmark
     files = set(world.rglob("*"))

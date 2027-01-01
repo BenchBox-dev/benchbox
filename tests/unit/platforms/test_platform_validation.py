@@ -238,7 +238,7 @@ class TestSchemaValidator:
     def test_validate_all_tables_present(self):
 
         mock_adapter = Mock()
-        mock_adapter.relation_kinds.return_value = {}
+        mock_adapter.relation_objects.return_value = []
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}, "table2": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -253,7 +253,7 @@ class TestSchemaValidator:
     def test_validate_missing_tables(self):
 
         mock_adapter = Mock()
-        mock_adapter.relation_kinds.return_value = {}
+        mock_adapter.relation_objects.return_value = []
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}, "table2": {}, "table3": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -271,7 +271,7 @@ class TestSchemaValidator:
     def test_validate_extra_tables(self):
 
         mock_adapter = Mock()
-        mock_adapter.relation_kinds.return_value = {}
+        mock_adapter.relation_objects.return_value = []
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -287,7 +287,7 @@ class TestSchemaValidator:
     def test_validate_filters_system_tables(self):
 
         mock_adapter = Mock(platform_name="SQLite")
-        mock_adapter.relation_kinds.return_value = {}
+        mock_adapter.relation_objects.return_value = []
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}})
         mock_adapter.benchmark_instance = mock_benchmark
