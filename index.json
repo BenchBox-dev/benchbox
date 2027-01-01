@@ -77601,7 +77601,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Verify retained corpus-rule refs after earlier worktree removals"
     },
     "worktree-closeout-disposition-20261231": {
