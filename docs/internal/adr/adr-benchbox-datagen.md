@@ -458,9 +458,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      run choose the format once, before generation: DataFusion SQL, MotherDuck,
      Glue, EMR Serverless, Athena Spark, Dataproc, Dataproc Serverless, Fabric
      Spark, Synapse Spark, external runs that read generated files, and the
-     Polars, DataFusion, PySpark and LakeSail DataFrame engines default to
-     `parquet`. pandas, Dask and cuDF keep delimited text until their load
-     time, query time and peak memory at SF 1 are measured. TPC-DI,
+     Polars, DataFusion, pandas, Dask, PySpark and LakeSail DataFrame engines
+     default to `parquet` (pandas and Dask by the owner's decision of
+     2027-01-01). cuDF keeps delimited text. TPC-DI,
      Semi-Structured, Metadata Primitives, an attached external table and a
      file layout that writes another format keep their own format. An explicit
      `--table-format` wins and `text` selects the delimited files. An explicit
@@ -468,7 +468,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      Benchmarks without native Parquet go through the shared converter, which
      DataFusion also uses for text left by an earlier run. Timings of
      DataFusion and DataFrame runs are not comparable with earlier releases;
-     layout is not part of the ranking key.
+     layout is not part of the ranking key. `benchbox compare` still compares a
+     delimited-text run with a Parquet run of the same source data: a Parquet
+     result records `data_generation_source_hash`, the source-level identity,
+     and when it matches the other run's identity the difference is reported
+     as an input-layout difference, not as different data.
    - **Reuse.** A cache is reused only when its recorded format and codec match
      the request, so a warm rerun makes no generator call and a codec change
      regenerates inside the format's directory. A Parquet cache is never reused

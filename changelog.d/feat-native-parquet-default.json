@@ -5,14 +5,14 @@
       "category": "before-you-upgrade",
       "breaking": true,
       "lead": "Engines that scan files now read Parquet by default",
-      "text": "Without `--table-format`, DataFusion SQL, MotherDuck, Glue, EMR Serverless, Athena Spark, Dataproc, Dataproc Serverless, Fabric Spark, Synapse Spark, external table mode and the Polars, DataFusion, PySpark and LakeSail DataFrame engines now generate and read Parquet, in a folder ending in `__format_parquet`. DataFusion and DataFrame timings are not comparable with earlier releases.",
+      "text": "Without `--table-format`, DataFusion SQL, MotherDuck, Glue, EMR Serverless, Athena Spark, Dataproc, Dataproc Serverless, Fabric Spark, Synapse Spark, external table mode and the Polars, DataFusion, pandas, Dask, PySpark and LakeSail DataFrame engines now generate and read Parquet, in a folder ending in `__format_parquet`. DataFusion and DataFrame timings are not comparable with earlier releases.",
       "details": [
         "Pass `--table-format text` to keep delimited text. DataFusion SQL native mode still converts that text to Parquet, now with 122,880-row groups and integer decimals.",
         "A compression level typed as `--compression zstd:9` is refused on these platforms; `--compression zstd` selects the Parquet codec. A level from saved configuration or the interactive prompt is ignored.",
         "`--table-mode external --table-format text` is refused before data is generated on platforms that read no text files there, including Athena, Azure Synapse, Trino, Presto, Starburst, Snowflake, BigQuery, Databricks, ClickHouse Cloud and Redshift when it creates the external tables.",
         "`--phases generate` with `--platform` writes the format that platform reads.",
         "CoffeeShop TM1 now casts `order_time` to TIME on engines whose external tables read it as text.",
-        "pandas, Dask and cuDF keep their previous default. Polars, pandas and cuDF now accept `--table-format parquet`.",
+        "cuDF keeps its previous default. Polars, pandas and cuDF now accept `--table-format parquet`.",
         "DataFrame conversion caches are rebuilt once with 122,880-row groups and integer decimals.",
         "The `--datafusion-format` option and the DataFusion `format` setting are removed."
       ]

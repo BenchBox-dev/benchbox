@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Grouped totals of exact decimals on pandas and Dask DataFrames are added by Arrow instead of one group at a time in Python. BenchBox still loads money as floating point on both engines by default, so their benchmark results and timings do not change."
+      "text": "Grouped totals of exact decimals on pandas and Dask DataFrames are added by Arrow instead of one group at a time in Python. BenchBox still loads money as floating point on both engines by default, so this change does not alter their default benchmark results or timings."
     }
   ]
 }

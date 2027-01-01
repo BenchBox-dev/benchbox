@@ -409,6 +409,29 @@ def test_requested_parquet_keeps_exact_money_after_the_fallback(tmp_path, tlc_un
     assert pq.read_schema(trips).field("total_amount").type == pa.decimal128(10, 2)
 
 
+def test_a_default_run_writes_only_parquet(tmp_path, tlc_unreachable):
+    config = BenchmarkConfig(
+        name="nyctaxi",
+        display_name="NYC Taxi",
+        scale_factor=0.01,
+        options={"benchmark_options": {"allow_synthetic_fallback": True}},
+        test_execution_type="data_only",
+    )
+
+    run_benchmark_lifecycle(
+        config,
+        DatabaseConfig(type="datafusion", name="datafusion"),
+        None,
+        benchmark_instance=get_benchmark_instance(config, benchmark_class=NYCTaxiBenchmark),
+        phases=LifecyclePhases(generate=True, load=False, execute=False),
+        output_root=str(tmp_path / "data"),
+        enable_resource_monitoring=False,
+    )
+
+    written = {path.suffix for path in tmp_path.rglob("*") if path.is_file() and path.suffix not in {".json", ".lock"}}
+    assert written == {".parquet"}
+
+
 def test_the_fallback_keeps_a_file_the_download_never_reached(tmp_path, tlc_unreachable):
     config = BenchmarkConfig(
         name="nyctaxi",

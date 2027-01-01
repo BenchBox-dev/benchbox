@@ -35,7 +35,7 @@ _PROFILES: dict[str, PlatformFormatProfile] = {
         (*_TEXT_FIRST, *_DELTA_ICEBERG), default_parquet=(*_SQL, *_DATAFRAME), dataframe="parquet"
     ),
     "polars": PlatformFormatProfile(_TEXT_FIRST, default_parquet=_DATAFRAME, dataframe="parquet"),
-    "pandas": PlatformFormatProfile(_TEXT_FIRST, dataframe="csv"),
+    "pandas": PlatformFormatProfile(_TEXT_FIRST, default_parquet=_DATAFRAME, dataframe="csv"),
     "cudf": PlatformFormatProfile(_TEXT_FIRST, dataframe="parquet"),
     "clickhouse": _STANDARD,
     "clickhouse-cloud": PlatformFormatProfile(_TEXT_FIRST, external=("iceberg", *_PARQUET)),
@@ -66,7 +66,7 @@ _PROFILES: dict[str, PlatformFormatProfile] = {
     "fabric-spark": _MANAGED_SPARK,
     "lakesail": PlatformFormatProfile(_PARQUET_FIRST, default_parquet=_DATAFRAME, dataframe="parquet"),
     "quanton": PlatformFormatProfile(("hudi", "delta")),
-    "dask": PlatformFormatProfile(_TEXT_FIRST, dataframe="parquet"),
+    "dask": PlatformFormatProfile(_TEXT_FIRST, default_parquet=_DATAFRAME, dataframe="parquet"),
     "doris": _STANDARD,
     "starrocks": _STANDARD,
     "singlestore": _STANDARD,

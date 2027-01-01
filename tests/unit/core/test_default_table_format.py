@@ -24,9 +24,11 @@ SQL_PARQUET = {
     "fabric-spark",
     "synapse-spark",
 }
-DATAFRAME_PARQUET = {"datafusion", "polars", "pyspark", "lakesail"}
+DATAFRAME_PARQUET = {"datafusion", "polars", "pandas", "dask", "pyspark", "lakesail"}
 WITHOUT_DEFAULT = {"tpcdi", "semi_structured", "metadata_primitives"}
-PLATFORMS = sorted({entry.key for entry in PLATFORM_MANIFEST} | {"polars-df", "datafusion-df", "lakesail-df"})
+PLATFORMS = sorted(
+    {entry.key for entry in PLATFORM_MANIFEST} | {"polars-df", "datafusion-df", "lakesail-df", "pandas-df", "dask-df"}
+)
 
 
 def _config(benchmark: str = "tpch", **options) -> BenchmarkConfig:
