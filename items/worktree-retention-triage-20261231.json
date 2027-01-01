@@ -65,6 +65,14 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner, chat reply in the workspace review session, 2027-01-01 about 15:55 UTC, answering two questions",
       "text": "Two approvals. (1) Remove all 106 clean, unused worktrees and keep every branch: 105 removed, 1 held because a session had started using it; 109 linked worktrees remained. (2) Standing rule: agents may routinely remove clean worktrees after their session ends, keeping branches and skipping unrecognised files. This replaces the earlier 'no standing deletion authority' answer for clean worktrees only; dirty, detached, locked, live-owned and unrecorded ones still need approval. Implemented as `make worktree-reap IDLE=1 APPLY=1` on branch feat/reap-idle-worktrees."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 7,
+      "kind": "question",
+      "recorded_at": "2027-01-01T17:52:50Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "text": "May each idle worktree with uncommitted changes be saved as an unfinished-work commit on its own local branch, not pushed, and its folder then removed? On 2027-01-01 there were 42, one of them edited that day and excluded. In 30, at least 80% of the added lines were already on develop or another branch. Worktrees with unknown ignored files or off-branch commits would stay."
     }
   ],
   "description": "Reconcile a current inventory, not an expired preview. Include scratch, no-PR, dirty, legacy and aborted work. Age is not proof. Keep per-target details private. Decision 6 supersedes the earlier no-standing-rule answer only for eligible idle worktrees.",
@@ -186,6 +194,14 @@
       "op": "update",
       "op_id": "72e5d35cae494ca3b0207143787578d0",
       "session_id": "a995fd4e12c7441686496e383ad0463e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T17:52:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a635132c6ee24a25ba40c0beecb6a004",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
