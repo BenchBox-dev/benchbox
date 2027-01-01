@@ -5,7 +5,7 @@
     "A test adds one eligible pair and shows that no file needs a hand edit.",
     "Merged PR with required CI and hosted review; no change to what the release gate accepts."
   ],
-  "context": "Found while admitting TPC-DI engines. Not a TPC-DI gate. Best done after the queued engine PRs, to avoid conflicts.\n\n2027-01-01: stage 1 has 118 eligible pairs and a floor of 94. 23 pairs can never count, because their TPC results are refused as unofficial. The 0.6.1 acceptance run (53013285864) had 95 pairs, one above the floor. Open question for the owner, not answered yet: should the 80% rule leave out pairs that can never count? Until then, keep what the gate accepts unchanged.",
+  "context": "Found while admitting TPC-DI engines. Not a TPC-DI gate. Best done after the queued engine PRs, to avoid conflicts.\n\n2027-01-01: #5694 (4e58287b04) computes the floor at run time. Pairs that can never count, because their TPC results are refused as unofficial, are left out, and every other pair must now be clean. The floors are 95, 40 and 140 (before: 94, 40, 128). This may meet criteria 0 to 2; check before closing. Criterion 3 asks for no change to what the gate accepts, but the gate is now stricter. No owner decision on that is recorded here. No acceptance run has used the new rule yet, according to the pull request.",
   "description": "cross_scale_coverage_min_pairs in tests/uat/configs/release-gate-0*.yaml is a hand-written number, and tests/uat/test_config.py requires it to equal floor(0.8 x eligible pairs), which it computes from the same config. Every engine admission changes the count, so each such PR must edit it; #5302 failed CI on 96 against 97.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d62e120c876b43348ef9d103df6d7d3b",
+      "session_id": "7fa28a07048c45a2a8aa34b6418bceb0"
+    },
+    {
+      "actor": "exact-money-pandas-20270101",
+      "at": "2027-01-01T18:05:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e12ab58acde24601a0c6188fa66daa4b",
       "session_id": "7fa28a07048c45a2a8aa34b6418bceb0"
     }
   ]
