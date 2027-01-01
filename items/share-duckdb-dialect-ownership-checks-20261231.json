@@ -4,6 +4,7 @@
     "The existing ownership and direct-load unit tests pass unchanged, and the live GizmoSQL and Hardcharger jobs pass.",
     "No refusal message or load behaviour changes."
   ],
+  "context": "2027-01-01: in progress by load-safety-20261229 on refactor/share-duckdb-dialect-ownership-checks, based on PR #5651's branch because both edit these adapters. Unclaimed until #5651's item closes, since a worker holds one claim. It is rebased onto develop, and its pull request opened, only after #5651 merges.",
   "description": "After #5583 (83043f4ad4), these adapters each carry their own version of the same lookups: which database and schema a connection uses, which tables exist there, and whether a load would write somewhere else. DuckLake inherits DuckDB's. Move what is identical into one shared place, with no change in behaviour. Agreed with the 0.6.1 release session as a separate pull request after #5583.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5583"
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "e74cb6c4207b4190a3cfb139978f832d",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T00:30:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b1cf1bd38774483887096ae76598d937",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
