@@ -37020,12 +37020,17 @@
       "title": "Run Databricks DataFrame deferred plan capture against a real workspace"
     },
     "databricks-dbu-verifiable-provenance": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T00:20:53Z",
+        "generation": "02ca5435e3774aa7a44d44ea88dcd124",
+        "renewals": 0,
+        "worker": "pricing-databricks-20261231"
+      },
       "needs": [
         "pricing-reverify-after-0-6-0"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Make the Databricks DBU table fully verifiable so normalized cost can return"
     },
     "databricks-df-live-plan-test-and-cli-path-20261106": {
