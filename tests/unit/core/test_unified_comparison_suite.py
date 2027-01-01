@@ -353,6 +353,28 @@ class TestRunDataframeComparison:
         assert results[0].platform == "polars-df"
         assert results[0].platform_type == PlatformType.DATAFRAME
 
+    @pytest.mark.parametrize("completed", [0, 1, 2])
+    def test_a_query_that_fails_in_a_later_iteration_reports_no_summary_timing(self, tmp_path, completed):
+        from benchbox.core.dataframe.benchmark_suite import DataFrameBenchmarkSuite
+
+        outcomes = [[1], *[[1]] * completed, RuntimeError("out of memory")]
+        query = MagicMock(execute=MagicMock(side_effect=outcomes))
+        config = UnifiedBenchmarkConfig(query_ids=["Q1"], warmup_iterations=1, benchmark_iterations=3)
+
+        with (
+            patch.object(DataFrameBenchmarkSuite, "_create_context", return_value=MagicMock()),
+            patch("benchbox.core.dataframe.benchmark_suite.QueryRegistry.get", return_value=query),
+        ):
+            (platform,) = UnifiedBenchmarkSuite(config)._run_dataframe_comparison(["pandas-df"], data_dir=tmp_path)
+
+        reported = platform.query_results[0].to_dict()
+        assert reported["status"] == "ERROR"
+        assert len(reported["execution_times_ms"]) == completed
+        assert [reported[f"{name}_time_ms"] for name in ("mean", "std", "min", "max")] == [0.0] * 4
+        progress = f"failed after {completed} of 3 measured iterations: " if completed else ""
+        assert reported["error_message"] == f"{progress}out of memory"
+        assert not platform.completed_every_query
+
     def test_auto_constructs_data_dir_when_none(self):
         suite = UnifiedBenchmarkSuite(config=UnifiedBenchmarkConfig(scale_factor=0.01))
         fake_result = SimpleNamespace(

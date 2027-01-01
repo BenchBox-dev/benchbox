@@ -162,46 +162,46 @@ class QueryBenchmarkResult:
     query_plan: str | None = None
 
     @property
+    def _summarized_times_ms(self) -> list[float]:
+        return self.execution_times_ms if self.status == "SUCCESS" else []
+
+    @property
     def mean_time_ms(self) -> float:
-        if not self.execution_times_ms:
+        if not self._summarized_times_ms:
             return 0.0
-        return statistics.mean(self.execution_times_ms)
+        return statistics.mean(self._summarized_times_ms)
 
     @property
     def std_time_ms(self) -> float:
-        if len(self.execution_times_ms) < 2:
+        if len(self._summarized_times_ms) < 2:
             return 0.0
-        return statistics.stdev(self.execution_times_ms)
+        return statistics.stdev(self._summarized_times_ms)
 
     @property
     def min_time_ms(self) -> float:
-        if not self.execution_times_ms:
-            return 0.0
-        return min(self.execution_times_ms)
+        return min(self._summarized_times_ms, default=0.0)
 
     @property
     def max_time_ms(self) -> float:
-        if not self.execution_times_ms:
-            return 0.0
-        return max(self.execution_times_ms)
+        return max(self._summarized_times_ms, default=0.0)
 
     @property
     def p50_time_ms(self) -> float:
-        if not self.execution_times_ms:
+        if not self._summarized_times_ms:
             return 0.0
-        return statistics.median(self.execution_times_ms)
+        return statistics.median(self._summarized_times_ms)
 
     @property
     def p95_time_ms(self) -> float:
-        if len(self.execution_times_ms) < 2:
+        if len(self._summarized_times_ms) < 2:
             return self.max_time_ms
-        sorted_times = sorted(self.execution_times_ms)
+        sorted_times = sorted(self._summarized_times_ms)
         idx = int(len(sorted_times) * 0.95)
         return sorted_times[min(idx, len(sorted_times) - 1)]
 
     @property
     def coefficient_of_variation(self) -> float:
-        if not self.execution_times_ms or self.mean_time_ms == 0:
+        if self.mean_time_ms == 0:
             return 0.0
         return (self.std_time_ms / self.mean_time_ms) * 100
 
@@ -551,13 +551,14 @@ class DataFrameBenchmarkSuite:
 
         except Exception as e:
             logger.error(f"Error running {query_id} on {platform_name}: {e}")
+            completed = f"{len(execution_times)} of {self.config.benchmark_iterations} measured iterations"
             return QueryBenchmarkResult(
                 query_id=query_id,
                 platform=platform_name,
                 iterations=len(execution_times),
                 execution_times_ms=execution_times,
                 status="ERROR",
-                error_message=str(e),
+                error_message=f"failed after {completed}: {e}" if execution_times else str(e),
             )
 
     def _build_speedup_matrix(self, platforms: list[str], geomeans: dict[str, float]) -> dict[str, dict[str, float]]:
