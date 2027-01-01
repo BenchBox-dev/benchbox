@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "First probe: run the PySpark SQL and DataFrame unit tests and one small TPC-H run with PySpark 3.5 on Python 3.11, without pandas installed. Record what passes and fails.",
+    "Decision gate: if the probe needs more than small fixes, stop and ask the owner whether to raise the minimum instead.",
+    "If 3.5 stays: a scheduled job installs the lowest PySpark that pyproject.toml allows and runs those tests. It fails if a newer version is installed or no test runs.",
+    "If the minimum is raised: pyproject.toml, platform_manifest.py and the fallback code for versions without toArrow() change in the same PR.",
+    "With PySpark 3.5 on Python 3.12 or later, the user gets a clear message, and the site page names the Python limit.",
+    "Close when the PR is merged with required CI and hosted review."
+  ],
+  "description": "Problem: BenchBox allows PySpark 3.5.0 to 4.2 (pyproject.toml), and the site page for PySpark DataFrame names 3.5.0 as the minimum. uv.lock has 4.2.0, and no workflow installs 3.5. Code that runs only on 3.5 is therefore untested in CI: the path used when a DataFrame has no toArrow().\nEvidence: while PR #5708 was written, that path failed twice, and no CI check found it. First, results were fetched without toArrow() support. Then the fetch needed pandas, which the pyspark extra does not install. A review and local runs found both. Fetching a result on PySpark 3.5 also fails on Python 3.12, which PySpark 3.5 does not support, but BenchBox accepts Python 3.11 to 3.14 and does not say so.\nOutcome: either a scheduled job proves that the minimum works, or the minimum is raised to a version that CI runs.\nLimits: reuse the pattern of the oldest-table-readers job in nightly-v2.yml. Do not add a pull request check. Other dependency minimums are out of scope.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5708",
+    ".github/workflows/nightly-v2.yml",
+    "benchbox/platforms/dataframe/pyspark_df.py"
+  ],
+  "sessions": [
+    {
+      "actor": "pyspark-timing-20261231",
+      "at": "2027-01-01T17:54:37Z",
+      "client": "omp",
+      "op": "create",
+      "op_id": "52d2e7deb044415ba149af4c15981198",
+      "session_id": "57d9e3061cb945b29af8c2e7301c5012"
+    }
+  ]
+}

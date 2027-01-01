@@ -57371,6 +57371,15 @@
       "status": "done",
       "title": "Evaluate moving the UAT LakeSail image from pysail 0.7.1 to 0.7.3 or later"
     },
+    "pyspark-3-5-minimum-not-run-in-ci-20270101": {
+      "claim": null,
+      "needs": [
+        "pyspark-dataframe-timed-count-may-skip-work-20261227"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Test PySpark 3.5, the declared minimum, or raise the minimum"
+    },
     "pyspark-4-3-cap-raise-after-delta-20261115": {
       "claim": null,
       "needs": [],
