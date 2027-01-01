@@ -30,6 +30,8 @@ from benchbox.core.results.models import (
     PowerTestPhase,
     QueryExecution,
     SetupPhase,
+    ThroughputStream,
+    ThroughputTestPhase,
 )
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json, outcome_from_stored_facts
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_power_only_phases, make_v2_result_dict
@@ -322,6 +324,36 @@ class TestStoreAndRetrieve:
         assert queries[0].execution_time_ms == 50
         assert queries[1].query_id == "2"
         assert queries[1].execution_time_ms == 75
+
+    def test_store_result_keeps_queries_of_every_phase(self, tmp_path):
+        db = ResultDatabase(tmp_path / "test.db")
+        result = create_test_result(execution_id="combined", include_queries=True)
+        timed = QueryExecution(query_id="3", stream_id="1", execution_order=3, execution_time_ms=0.4, status="SUCCESS")
+        untimed = QueryExecution(
+            query_id="4", stream_id="1", execution_order=4, execution_time_ms=None, status="FAILED"
+        )
+        started = result.timestamp.isoformat()
+        result.execution_phases.throughput_test = ThroughputTestPhase(
+            start_time=started,
+            end_time=started,
+            duration_ms=1,
+            num_streams=1,
+            streams=[
+                ThroughputStream(
+                    stream_id=1,
+                    start_time=started,
+                    end_time=started,
+                    duration_ms=1,
+                    query_executions=[timed, untimed],
+                )
+            ],
+            total_queries_executed=2,
+            throughput_at_size=1.0,
+        )
+
+        stored = db.get_queries(db.store_result(result))
+
+        assert [(query.query_id, query.execution_time_ms) for query in stored] == [("1", 50), ("2", 75), ("3", 0.4)]
 
     def test_duplicate_execution_id_raises(self, tmp_path):
 

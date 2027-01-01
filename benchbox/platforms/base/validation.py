@@ -11,6 +11,7 @@ from benchbox.core.validation.expected_tables import created_table_names, expect
 from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from benchbox.platforms.base.external_objects import TABLE
 from benchbox.platforms.base.models import DatabaseValidationResult
+from benchbox.platforms.base.phase_tracking import staging_tables_that_may_be_empty
 from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, TPCDS_ROW_COUNTS, tpcds_spec_row_count
 
 
@@ -44,6 +45,9 @@ class BaseValidator(ABC):
     @abstractmethod
     def validate(self) -> ValidationResult:
         pass
+
+    def _benchmark(self) -> Any:
+        return getattr(self.adapter, "benchmark_instance", None) or getattr(self.adapter, "benchmark", None)
 
 
 class ConnectionValidator(BaseValidator):
@@ -213,9 +217,6 @@ class SchemaValidator(BaseValidator):
             owned = owned | {f"{name}{suffix}" for name in owned}
         return {t for t in tables if without_working_suffix(t) not in owned and not is_benchbox_staging_table(t)}
 
-    def _benchmark(self) -> Any:
-        return getattr(self.adapter, "benchmark_instance", None) or getattr(self.adapter, "benchmark", None)
-
     def unrelated_tables(self, existing: set[str]) -> set[str]:
         return self._without_benchbox_owned(self._filter_system_tables(existing), existing)
 
@@ -380,9 +381,10 @@ class RowCountValidator(BaseValidator):
             strategy = self._get_strategy()
 
             sample_tables = strategy.get_sample_tables(expected_tables)
+            may_be_empty = staging_tables_that_may_be_empty(self._benchmark())
 
             for table in sample_tables:
-                self._validate_table_row_count(connection, table, strategy, result)
+                self._validate_table_row_count(connection, table, strategy, may_be_empty, result)
 
         except Exception as e:
             result.check_error = f"Row counts were not checked: {str(e) or type(e).__name__}"
@@ -390,16 +392,19 @@ class RowCountValidator(BaseValidator):
         return result
 
     def _get_strategy(self) -> RowCountStrategy:
-        benchmark_instance = getattr(self.adapter, "benchmark_instance", None) or getattr(
-            self.adapter, "benchmark", None
-        )
+        benchmark_instance = self._benchmark()
         if not benchmark_instance:
             raise ValueError("benchmark_instance not set on adapter - cannot determine row count strategy")
 
         return row_count_strategy(benchmark_instance, getattr(self.adapter, "scale_factor", 1.0))
 
     def _validate_table_row_count(
-        self, connection: Any, table: str, strategy: RowCountStrategy, result: ValidationResult
+        self,
+        connection: Any,
+        table: str,
+        strategy: RowCountStrategy,
+        may_be_empty: set[str],
+        result: ValidationResult,
     ) -> None:
         try:
             actual_rows = self.adapter.get_table_row_count(connection, table)
@@ -422,7 +427,7 @@ class RowCountValidator(BaseValidator):
                     result.add_error(
                         f"Table {table}: expected ~{int(min_rows):,}-{int(max_rows):,} rows, found {actual_rows:,}"
                     )
-            elif actual_rows == 0:
+            elif actual_rows == 0 and table.lower() not in may_be_empty:
                 result.add_error(f"Table {table} is empty")
 
         except Exception as e:
