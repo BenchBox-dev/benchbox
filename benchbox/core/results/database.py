@@ -43,6 +43,7 @@ from benchbox.core.results.power_stream_policy import power_sequence, results_po
 from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_COUNT_METADATA_KEY,
     effective_results_query_revisions,
+    stored_comparison_metadata,
     stored_query_revisions_key,
     stored_query_workload_tag,
     vector_search_count_tag,
@@ -292,12 +293,14 @@ class RankingConfig:
     require_success: bool = True
 
 
-def _workload_metadata(result: Any) -> dict[str, Any]:
+def _workload_metadata(result: Any, payload: Mapping[str, Any]) -> dict[str, Any]:
     effective_revisions, _ = effective_results_query_revisions(result)
     metadata: dict[str, Any] = {"query_revisions": effective_revisions} if effective_revisions else {}
     count_tag = vector_search_count_tag({"benchmark": _build_benchmark_section(result, None)})
     if count_tag:
         metadata[VECTOR_SEARCH_COUNT_METADATA_KEY] = count_tag
+    if benchbox_version := payload.get("export", {}).get("benchbox_version"):
+        metadata["benchbox_version"] = benchbox_version
     return metadata
 
 
@@ -504,7 +507,7 @@ class ResultDatabase:
             "timing_method": int(results_timing_method(result)),
             "power_sequence": results_power_sequence(result),
         }
-        metadata.update(_workload_metadata(result))
+        metadata.update(_workload_metadata(result, payload))
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
             getattr(result, name, None) is not None
@@ -1031,7 +1034,10 @@ class ResultDatabase:
         rows = []
         for timestamp, value, metadata, name in parsed:
             variant = _stored_variant({"platform": platform, "timestamp": timestamp}, metadata, name)
-            measured = _measurement_key(benchmark, metadata)
+            measured = _measurement_key(
+                benchmark,
+                stored_comparison_metadata(corpus_rule.normalize_benchmark_id(name), metadata, platform, timestamp),
+            )
             table_tag = table_mode_tag(variant.table_mode, variant.external_format)
             if newest.setdefault(table_tag, measured) == measured and _has_known_measurement(measured):
                 rows.append((timestamp, value, variant))
