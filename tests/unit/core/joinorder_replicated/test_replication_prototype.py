@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.core.benchmark_loader import get_core_benchmark_class
+from benchbox.core.benchmark_registry import list_benchmark_ids, list_loader_benchmark_ids
 from benchbox.core.joinorder_replicated.replicator import (
     DERIVED_IDENTITY,
     INT32_MAX,
@@ -327,18 +329,18 @@ _REFERENCE_CARDINALITIES = _PROJECT_DIR / "joinorder" / "reference_cardinalities
 
 
 @pytest.mark.skipif(not _DECISION_RECORD.exists(), reason="_project decision records are not in this checkout")
-def test_prototype_stays_deferred_until_reapproval():
-    import re
-    from pathlib import Path
-
+def test_decision_record_still_requires_reapproval():
     assert REQUIRES_REAPPROVAL is True
-    repo_root = Path(__file__).resolve().parents[4]
-    decision = repo_root / "_project" / "decisions" / "joinorder-track2-scaling-direction-2026-07-04.md"
-    assert "must not start unless a future decision re-approves an upward" in decision.read_text(encoding="utf-8")
-    registry = repo_root / "benchbox" / "__init__.py"
-    assert "joinorder_replicated" not in registry.read_text(encoding="utf-8")
-    loader = (repo_root / "benchbox" / "core" / "benchmark_loader.py").read_text(encoding="utf-8")
-    assert not re.search(r'"joinorder_replicated"|\'joinorder_replicated\'', loader)
+    assert "must not start unless a future decision re-approves an upward" in _DECISION_RECORD.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_prototype_is_not_reachable_as_a_benchmark():
+    assert "joinorder_replicated" not in list_benchmark_ids()
+    assert "joinorder_replicated" not in list_loader_benchmark_ids()
+    with pytest.raises(ValueError, match="not supported yet"):
+        get_core_benchmark_class("joinorder_replicated")
 
 
 def test_derived_identity_never_claims_canonical():
