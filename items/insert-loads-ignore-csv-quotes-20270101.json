@@ -19,6 +19,14 @@
       "op": "create",
       "op_id": "89c72836ed4f44be9943a61271c0c770",
       "session_id": "9b137a5eeedb460e9ae0c7d0377a3144"
+    },
+    {
+      "actor": "reconcile-20270101",
+      "at": "2027-01-01T18:20:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "535d54c3c9114656b0673c3410ece9f6",
+      "session_id": "7a976d9a68f046d6966b05d2c3988620"
     }
   ]
 }
