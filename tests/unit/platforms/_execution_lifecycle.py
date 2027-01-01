@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import importlib
 import importlib.util
 import io
@@ -481,7 +482,8 @@ RECIPES: dict[str, Recipe] = {
     "fabric_dw": Recipe(config={"workspace": "w", "database": "d", **_AZURE}, clients=("pyodbc",)),
     "fabric-lakehouse": Recipe(config={"workspace": "w", "lakehouse": "l", **_AZURE}, clients=("pyodbc",)),
     "athena": Recipe(
-        config={"s3_staging_dir": "s3://bucket/path", "region": "us-east-1"}, clients=("boto3", "athena_connect")
+        config={"s3_staging_dir": "s3://bucket/path", "region": "us-east-1", "aws_profile": "conformance"},
+        clients=("boto3", "athena_connect"),
     ),
     "spark": Recipe(_spark_connection),
     "pyspark": Recipe(_spark_connection),
@@ -600,5 +602,6 @@ def scripted_lane(key: str, failing_stage: str | None = None, **config: Any) -> 
         os.environ.pop(FETCH_MODE_ENV, None)
         stack.enter_context(patch("benchbox.utils.clock.perf_counter", clock))
         stack.enter_context(patch("time.sleep", clock.advance))
+        stack.enter_context(patch("socket.socket.connect_ex", return_value=errno.ECONNREFUSED))
         stack.enter_context(patch("importlib.util.find_spec", _find_engine))
         yield _build_lane(key, ScriptedService(clock, failing_stage), stack, config)
