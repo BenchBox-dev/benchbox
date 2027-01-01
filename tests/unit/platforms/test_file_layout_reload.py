@@ -319,3 +319,17 @@ def test_a_database_without_a_layout_record_is_reused_only_without_a_layout_requ
     assert target.run("old", stores=stores) is True
     with pytest.raises(RuntimeError, match="force_recreate=true"):
         target.run("old", options={"data_organization": {"parts": 2}}, stores=stores)
+
+
+def test_a_layout_mismatch_is_reported_as_one_and_changes_nothing(tmp_path: Path):
+    target = _Target("file", tmp_path)
+    target.run("first")
+    before = target.storage.read_bytes()
+
+    with pytest.raises(RuntimeError, match="not recorded as loaded with the current file layout") as refusal:
+        target.run("second", files=TWO_FILES)
+
+    assert type(refusal.value).__name__ == "FileLayoutMismatchError"
+    assert "drop_unrelated_tables" not in str(refusal.value)
+    assert "Could not check" not in str(refusal.value)
+    assert target.storage.read_bytes() == before

@@ -588,7 +588,7 @@ class TestOBTExactSubmission:
             data = json.loads(path.read_text(encoding="utf-8"))
             if bundle_module._corpus_rule.retained_obt_no_reference(data):
                 retained.append(data)
-        assert len(retained) == 11
+        assert len(retained) == len(bundle_module._corpus_rule.RETAINED_OBT_NO_REFERENCE_DIGESTS)
         for data in retained:
             trusted = ValidationResult("archive")
             _validate_bundle(data, trusted, allow_partial_validation=True)

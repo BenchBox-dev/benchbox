@@ -72,7 +72,7 @@ def test_money_is_labelled_from_the_lowercase_tables(warehouse, tmp_path, stored
 
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
 
-    assert benchmark._sql_warehouse_money_type(adapter, runtime, connection) == expected
+    assert benchmark._sql_warehouse_money_type(adapter, connection) == expected
 
 
 def test_pre_epoch_dates_survive_the_warehouse_columns(warehouse):

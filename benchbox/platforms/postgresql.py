@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -487,6 +488,14 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         except Exception as e:
             self.logger.debug(f"Failed to check database existence: {e}")
             return self._existence_check_failed(e)
+
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        try:
+            return super().get_table_row_count(connection, table)
+        except Exception:
+            with suppress(Exception):
+                connection.rollback()
+            raise
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         if not self.supports_extensions:

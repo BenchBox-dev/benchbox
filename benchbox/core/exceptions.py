@@ -24,3 +24,11 @@ class ConfigurationError(BenchBoxError):
 
 class ReadOnlyPlatformError(BenchBoxError):
     pass
+
+
+class FileLayoutMismatchError(BenchBoxError, RuntimeError):
+    pass
+
+
+class TuningRecordIntegrityError(BenchBoxError, ValueError):
+    pass

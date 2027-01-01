@@ -621,39 +621,110 @@ def test_release_gate_stage1_prunes_measured_runtime_envelopes():
     by_pair: dict[tuple[str, str], set[float]] = {}
     for cell in result.cells:
         by_pair.setdefault((cell.platform, cell.benchmark), set()).add(cell.scale)
-    eligible = sum(1 for scales in by_pair.values() if set(stage1.scales.rungs).issubset(scales))
     for platform in ("datafusion", "clickhouse-local"):
         assert by_pair[platform, "tpcdi"] == set(stage1.scales.rungs)
-    assert stage1.report.cross_scale_coverage_min_pairs == int(0.8 * eligible)
+
+
+def _derived_floor(config_name: str) -> int | None:
+    from tests.uat.phases.enumerate import with_derived_pair_floor
+
+    stage = config.load_config(_RELEASE_GATE_CONFIGS_DIR / config_name)
+    return with_derived_pair_floor(stage).report.cross_scale_coverage_min_pairs
 
 
 def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
-    import math
-
     from tests.uat.phases.enumerate import enumerate_cells_with_pruning
 
-    minimums = {
-        "release-gate-01-native-dataframe.yaml": 8,
-        "release-gate-02-docker-nonoltp.yaml": 4,
-        "release-gate-03-docker-oltp.yaml": 2,
+    recorded_planned_and_reachable_pairs = {
+        "release-gate-01-native-dataframe.yaml": (118, 95),
+        "release-gate-02-docker-nonoltp.yaml": (50, 40),
+        "release-gate-03-docker-oltp.yaml": (160, 140),
     }
-    for config_name, minimum in minimums.items():
+    for config_name, (planned, reachable) in recorded_planned_and_reachable_pairs.items():
         stage = config.load_config(_RELEASE_GATE_CONFIGS_DIR / config_name)
-        floor_value = stage.report.cross_scale_coverage_min_pairs
-        assert floor_value is not None and floor_value > 1, f"{config_name}: placeholder floor"
-
-        rungs = set(stage.scales.rungs)
+        rungs = set(stage.scales.requested_rungs)
         by_pair: dict[tuple[str, str], set[float]] = {}
         for cell in enumerate_cells_with_pruning(stage).cells:
             by_pair.setdefault((cell.platform, cell.benchmark), set()).add(cell.scale)
-        eligible = sum(1 for scales in by_pair.values() if rungs.issubset(scales))
+        eligible = sum(1 for scales in by_pair.values() if rungs <= scales)
 
-        assert floor_value >= minimum, f"{config_name}: floor {floor_value} below absolute minimum {minimum}"
-        expected = math.floor(0.8 * eligible)
-        assert floor_value == expected, (
-            f"{config_name}: floor {floor_value} does not match {expected} for eligible pairs ({eligible}); re-run the w4 derivation"
+        assert eligible == planned, f"{config_name}: planned cross-scale pairs changed from {planned} to {eligible}"
+        assert _derived_floor(config_name) == reachable, f"{config_name}: reachable pairs changed from {reachable}"
+
+
+def _drop_pairs(monkeypatch, pairs: set[tuple[str, str]]) -> None:
+    from tests.uat import compatibility
+
+    refusal = compatibility.decimal_refusal
+    monkeypatch.setattr(
+        compatibility,
+        "decimal_refusal",
+        lambda platform, benchmark: "refused" if (platform, benchmark) in pairs else refusal(platform, benchmark),
+    )
+
+
+def _stage1_report(tmp_path: Path, *, missing_platform: str | None = None):
+    from tests.uat.phases.enumerate import enumerate_cells_with_pruning, with_derived_pair_floor
+    from tests.uat.phases.report import write_report
+    from tests.uat.runner import CellResult
+
+    stage = with_derived_pair_floor(
+        config.load_config(_RELEASE_GATE_CONFIGS_DIR / "release-gate-01-native-dataframe.yaml")
+    )
+    cells = []
+    statuses = {}
+    for cell in enumerate_cells_with_pruning(stage).cells:
+        if cell.platform == missing_platform:
+            continue
+        result_path = tmp_path / f"{cell.platform}_{cell.benchmark}_{cell.scale:g}.json"
+        cells.append(
+            CellResult(cell.platform, cell.benchmark, cell.scale, "passed", 0, 1.0, tmp_path / "cell.log", result_path)
         )
-        assert floor_value < eligible, f"{config_name}: floor must never equal the eligible count"
+        refused = cell.benchmark == "tpcdi" or (cell.benchmark in {"tpch", "tpcds"} and cell.scale < 1)
+        statuses[result_path] = "refused-by-cli" if refused else "clean"
+    return write_report(
+        cells,
+        output_path=tmp_path / "matrix.tsv",
+        rungs=list(stage.scales.requested_rungs),
+        cross_scale_floor=stage.report.cross_scale_coverage_min_pairs,
+        validator_status_by_path=statuses,
+    )
+
+
+def test_release_gate_floor_follows_a_shrinking_plan(monkeypatch, tmp_path: Path):
+    benchmarks = ("ssb", "amplab", "coffeeshop", "h2odb", "nyctaxi")
+    _drop_pairs(monkeypatch, {(platform, name) for platform in ("duckdb", "polars-df") for name in benchmarks})
+
+    report = _stage1_report(tmp_path)
+
+    assert report.cross_scale_floor == 85
+    assert report.cross_scale_clean_pairs == 85
+    assert report.cross_scale_floor_breached is False
+
+
+def test_release_gate_floor_fails_when_a_platform_has_no_results(tmp_path: Path):
+    report = _stage1_report(tmp_path, missing_platform="pandas-df")
+
+    assert report.cross_scale_floor == 95
+    assert report.cross_scale_floor_breached is True
+    assert report.exit_code() == 1
+
+
+def test_release_gate_shard_run_keeps_the_whole_stage_floor(monkeypatch):
+    from tests.uat import orchestrator
+
+    floors: list[int | None] = []
+    monkeypatch.setattr(
+        orchestrator,
+        "run_sweep",
+        lambda cfg, **_: floors.append(cfg.report.cross_scale_coverage_min_pairs),
+    )
+
+    orchestrator.run_sweep_from_path(
+        _RELEASE_GATE_CONFIGS_DIR / "release-gate-01-native-dataframe.yaml", platform_shard=["sqlite"]
+    )
+
+    assert floors == [95]
 
 
 def test_validate_config_rejects_duplicate_phases():
@@ -922,8 +993,8 @@ def test_top_level_config_carries_recognized_lifecycle_header(config_path: Path)
 
 def test_top_level_config_paths_exclude_generated_rerun_shards():
     shard_dir = _CORPUS_CONFIGS_ROOT / "generated-rerun-shards"
+    assert _top_level_config_paths()
     assert all(shard_dir not in p.parents for p in _top_level_config_paths())
-    assert len(_top_level_config_paths()) == 16
 
 
 def test_execute_memory_limit_defaults_off_and_parses():

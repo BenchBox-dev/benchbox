@@ -839,8 +839,11 @@ class TestManifestFileSourceV1:
         src = ManifestFileSource()
         result = src.get_data_source(types.SimpleNamespace(), tmp_path)
 
-        if result is not None:
-            assert "orders" in result.tables
+        assert result is not None
+        assert result.tables == {
+            "orders": [tmp_path / "orders.csv"],
+            "lineitem": [tmp_path / "lineitem_1.csv", tmp_path / "lineitem_2.csv"],
+        }
 
 
 class TestDuckLakeDoMethods:

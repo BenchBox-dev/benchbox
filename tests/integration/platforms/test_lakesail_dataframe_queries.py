@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from contextlib import closing
-from types import SimpleNamespace
 
 import pytest
 
@@ -16,19 +15,13 @@ pytestmark = [
 ]
 
 
-def test_every_tpcds_dataframe_query_matches_duckdb_on_a_sail_server(tmp_path, monkeypatch):
+def test_every_tpcds_dataframe_query_matches_duckdb_on_a_sail_server(tmp_path):
     require_lakesail_server()
     from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
 
     gate = cross_surface.get_gate("tpcds")
     data = gate.build(0.01, tmp_path)
     context = LakeSailDataFrameAdapter().load_benchmark_into_context(data.benchmark, data.data_dir, scale_factor=0.01)
-    rows = cross_surface.materialize_rows
-    monkeypatch.setattr(
-        cross_surface,
-        "materialize_rows",
-        lambda result: rows(SimpleNamespace(native=getattr(result, "native", result).toArrow())),
-    )
     compared: dict = {}
 
     with closing(data.connection):

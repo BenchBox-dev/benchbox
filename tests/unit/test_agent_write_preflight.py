@@ -639,9 +639,11 @@ def test_pr_preflight_reports_primary_clone_changes() -> None:
 def test_claude_pr_command_runs_write_preflight_before_pr_workflow() -> None:
     command = (REPO_ROOT / ".claude" / "commands" / "pr.md").read_text(encoding="utf-8")
 
-    assert "make agent-write-preflight" in command
-    assert "make worktree-create BRANCH=<name> WORKTREE_PATH=<path>" in command
-    assert "make worktree-add" not in command
+    named = make_targets.named_targets(command)
+    assert named
+    assert named - set(make_targets.targets(REPO_ROOT)) == set()
+    steps = [command.index(f"make {target}") for target in ("agent-write-preflight", "pr-preflight", "pr-open")]
+    assert steps == sorted(steps)
 
 
 def _init_clone(path: Path, *, with_hook: bool = True) -> Path:

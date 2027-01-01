@@ -573,8 +573,15 @@ class TestAIPrimitivesDataFrameOperations:
         from benchbox.core.ai_primitives.dataframe_operations import AIOperationType, DataFrameAIOperationsManager
 
         mgr = DataFrameAIOperationsManager("polars-df")
-        msg = mgr.get_unsupported_message(AIOperationType.EMBEDDING_SINGLE)
-        assert isinstance(msg, str)
+        operation = AIOperationType.EMBEDDING_SINGLE
+
+        mgr._model_caps = SimpleNamespace(get_missing_for_operation=lambda _: ["pkg-a", "pkg-b"])
+        msg = mgr.get_unsupported_message(operation)
+        for expected in (operation.value, "pkg-a", "pkg-b"):
+            assert expected in msg
+
+        mgr._model_caps = SimpleNamespace(get_missing_for_operation=lambda _: [])
+        assert mgr.get_unsupported_message(operation) == f"Operation {operation.value} is not supported on polars-df."
 
     def test_classify_priority(self):
         from benchbox.core.ai_primitives.dataframe_operations import classify_priority

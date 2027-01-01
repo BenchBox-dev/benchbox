@@ -608,9 +608,10 @@ def _build_summary_section(
     if skipped_queries:
         summary["queries"]["skipped"] = skipped_queries
 
-    if result.total_rows_loaded or result.data_loading_time:
+    counted_rows = result.total_rows_loaded is not None and (result.total_rows_loaded or result.table_statistics)
+    if counted_rows or result.data_loading_time:
         data_stats: dict[str, Any] = {}
-        if result.total_rows_loaded:
+        if counted_rows:
             data_stats["rows_loaded"] = result.total_rows_loaded
         if result.data_loading_time:
             data_stats["load_time_ms"] = round(result.data_loading_time * 1000, 1)
@@ -2241,7 +2242,7 @@ def _build_tables_block(table_statistics: dict[str, Any] | None) -> dict[str, An
         stats = table_statistics[table_name]
         if isinstance(stats, dict):
             entry: dict[str, Any] = {}
-            if "rows" in stats:
+            if stats.get("rows") is not None:
                 entry["rows"] = stats["rows"]
             elif "rows_loaded" in stats:
                 entry["rows"] = stats["rows_loaded"]
@@ -2249,10 +2250,11 @@ def _build_tables_block(table_statistics: dict[str, Any] | None) -> dict[str, An
                 entry["load_ms"] = round(stats["load_time_ms"], 1)
             elif "load_ms" in stats and stats["load_ms"] is not None:
                 entry["load_ms"] = round(stats["load_ms"], 1)
-            if entry:
-                tables[table_name] = entry
+            tables[table_name] = entry
         elif isinstance(stats, int):
             tables[table_name] = {"rows": stats}
+        elif stats is None:
+            tables[table_name] = {}
 
     return tables
 
