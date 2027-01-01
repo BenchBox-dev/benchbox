@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import re
 
-from benchbox.utils.dialect_utils import is_unfiltered_update_or_delete, split_sql_statements
+from benchbox.utils.dialect_utils import (
+    is_unfiltered_update_or_delete,
+    mask_literals_and_comments,
+    replace_outside_literals,
+    split_sql_statements,
+)
 
 _NAME = r"(?:[A-Za-z_]\w*\.)?[A-Za-z_]\w*"
 _LEADING_KEYWORDS = ("UPDATE", "DELETE", "CREATE")
@@ -59,7 +64,7 @@ def _bare(name: str) -> str:
 
 
 def _definition(statement: str) -> str:
-    body = _CTAS_BODY_RE.search(statement)
+    body = _CTAS_BODY_RE.search(mask_literals_and_comments(statement, "clickhouse"))
     return statement[: body.start()] if body else statement
 
 
@@ -95,10 +100,10 @@ def table_lifecycle(statement: str) -> list[tuple[str, ...]]:
 def _with_merge_tree_settings(statement: str) -> str:
     head = _definition(statement)
     tail = statement[len(head) :]
-    head = _UPDATE_SETTING_RE.sub(lambda match: f"{match['key']} = 1", head)
+    head = replace_outside_literals(_UPDATE_SETTING_RE, r"\g<key> = 1", head, "clickhouse")
     if _enables_lightweight_updates(head):
         return f"{head}{tail}"
-    settings = _SETTINGS_RE.search(head)
+    settings = _SETTINGS_RE.search(mask_literals_and_comments(head, "clickhouse"))
     if settings is not None:
         position = settings.end()
         return f"{head[:position]}{_UPDATE_SETTINGS}, {head[position:]}{tail}"
@@ -106,7 +111,12 @@ def _with_merge_tree_settings(statement: str) -> str:
 
 
 def _prepare_statement(statement: str, updated_later: frozenset[str]) -> str:
-    statement = _GENERATE_SERIES_RE.sub(lambda m: f"arrayJoin(range({m['lo']}, {int(m['hi']) + 1}))", statement.strip())
+    statement = replace_outside_literals(
+        _GENERATE_SERIES_RE,
+        lambda m: f"arrayJoin(range({m['lo']}, {int(m['hi']) + 1}))",
+        statement.strip(),
+        "clickhouse",
+    )
     if statement.upper().startswith(("UPDATE", "DELETE")) and is_unfiltered_update_or_delete(statement, "clickhouse"):
         return f"{statement} WHERE 1"
     create = _CREATE_TABLE_RE.match(statement)

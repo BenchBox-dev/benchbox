@@ -260,3 +260,18 @@ def test_table_created_in_an_earlier_script_gets_settings_before_its_timed_updat
         assert result.success, result.error
         assert result.write_duration_ms == pytest.approx(10.0)
     assert client.alters == 1
+
+
+def test_generate_series_text_inside_a_literal_is_untouched() -> None:
+    sql = "SELECT 'arrayJoin(GENERATE_SERIES(1, 3))', arrayJoin(GENERATE_SERIES(1, 3))"
+    assert prepare_clickhouse_statements(sql) == ["SELECT 'arrayJoin(GENERATE_SERIES(1, 3))', arrayJoin(range(1, 4))"]
+
+
+@pytest.mark.parametrize(
+    "comment",
+    ["same AS SELECT", "uses SETTINGS x", "enable_block_number_column = 0", "arrayJoin(generate_series(1, 2))"],
+)
+def test_update_settings_leave_column_comments_untouched(comment: str) -> None:
+    settings = "enable_block_number_column = 1, enable_block_offset_column = 1"
+    create = f"CREATE TABLE t (a Int32 COMMENT '{comment}') ENGINE = MergeTree ORDER BY a"
+    assert prepare_clickhouse_statements(f"{create}; UPDATE t SET a = 1")[0] == f"{create} SETTINGS {settings}"

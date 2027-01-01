@@ -509,6 +509,51 @@ def split_sql_statements(sql: str, source_dialect: str) -> list[str]:
     return non_empty or [sql]
 
 
+def mask_literals_and_comments(sql: str, dialect: str) -> str:
+    from benchbox._vendor import sqlglot
+
+    masked = [" "] * len(sql)
+    try:
+        parser_dialect = sqlglot.Dialect.get_or_raise(resolve_sql_dialect(dialect))
+        tokens = parser_dialect.tokenize(sql)
+    except sqlglot.errors.TokenError:
+        return "".join(masked)
+    command_end: int | None = None
+    for token in tokens:
+        if command_end is not None and token.token_type == sqlglot.TokenType.STRING:
+            arguments = slice(command_end, token.end + 1)
+            masked[arguments] = mask_literals_and_comments(sql[arguments], dialect)
+        else:
+            span = slice(token.start, token.end + 1)
+            text = sql[span]
+            is_literal = token.token_type.name.endswith("STRING") or text.startswith('"')
+            masked[span] = "'" * len(text) if is_literal else text
+        command_end = token.end + 1 if token.token_type in parser_dialect.tokenizer_class.COMMANDS else None
+    return "".join(masked)
+
+
+def replace_outside_literals(
+    pattern: re.Pattern[str], replacement: str | Callable[[re.Match[str]], str], sql: str, dialect: str
+) -> str:
+    match = pattern.search(sql)
+    if match is None:
+        return sql
+    masked = mask_literals_and_comments(sql, dialect)
+    parts: list[str] = []
+    copied = 0
+    while match is not None:
+        start, resume = match.start(), match.end()
+        if masked[start] == sql[start]:
+            parts.append(sql[copied:start])
+            parts.append(match.expand(replacement) if isinstance(replacement, str) else replacement(match))
+            copied = resume
+        else:
+            resume = start + 1
+        match = pattern.search(sql, resume)
+    parts.append(sql[copied:])
+    return "".join(parts)
+
+
 @dataclass(frozen=True)
 class UnionProjection:
     sql: str

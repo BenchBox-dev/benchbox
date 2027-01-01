@@ -37,6 +37,7 @@ from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
 )
+from benchbox.utils.dialect_utils import replace_outside_literals
 
 try:
     import databend_driver
@@ -591,7 +592,9 @@ class DatabendAdapter(PlatformAdapter):
     ) -> dict[str, Any]:
         with outside_query_timer():
             connection.exec(f"USE {self._quote_identifier(self.database)}")
-            statement = _QUOTED_INTERVAL.sub(r"INTERVAL '\1' \2", query)
+            statement = replace_outside_literals(
+                _QUOTED_INTERVAL, r"INTERVAL '\1' \2", query, self.get_target_dialect()
+            )
 
         ledger = RequestLedger()
         start_time = mono_time()

@@ -9,6 +9,7 @@ import importlib
 import json
 import logging
 import posixpath
+import re
 import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
     )
 
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
-from benchbox.utils.dialect_utils import translate_ddl
+from benchbox.utils.dialect_utils import mask_literals_and_comments, replace_outside_literals, translate_ddl
 from benchbox.utils.file_format import detect_compression, detect_data_format
 from benchbox.utils.printing import emit
 
@@ -86,6 +87,10 @@ def _lazy_query_parser(module_name: str, class_name: str) -> Any:
     return getattr(importlib.import_module(module_name), class_name)()
 
 
+_VARCHAR_CAST_TARGET = re.compile(r"\bAS\s+VARCHAR(?=\s*\))", re.IGNORECASE)
+_QUOTED_INTERVAL = re.compile(r"\bINTERVAL\s+'(\d+)'\s+([A-Za-z]+)")
+_DECIMAL_LITERAL = re.compile(r"(?<![\w.'])(\d+\.\d+)(?![\w.])")
+_BACKTICKED_NAME = re.compile(r"`([A-Za-z_][A-Za-z0-9_]*)`")
 _PROJECT_SCOPED_INFORMATION_SCHEMA_VIEWS = frozenset({"SCHEMATA"})
 
 
@@ -518,8 +523,6 @@ class BigQueryAdapter(PlatformAdapter):
         return "bigquery"
 
     def preprocess_operation_sql(self, query_id: str, operation: Any) -> str | None:
-        import re
-
         overrides = getattr(operation, "platform_overrides", None) or {}
         if "bigquery" in overrides:
             base = overrides["bigquery"]
@@ -527,13 +530,8 @@ class BigQueryAdapter(PlatformAdapter):
                 return None
         else:
             base = operation.write_sql
-        rewritten = re.sub(
-            r"\bCAST\(([^()]+?)\s+AS\s+VARCHAR\s*\)",
-            r"CAST(\1 AS STRING)",
-            base,
-            flags=re.IGNORECASE,
-        )
-        rewritten = re.sub(r"\bINTERVAL\s+'(\d+)'\s+([A-Za-z]+)", r"INTERVAL \1 \2", rewritten)
+        rewritten = replace_outside_literals(_VARCHAR_CAST_TARGET, "AS STRING", base, "bigquery")
+        rewritten = replace_outside_literals(_QUOTED_INTERVAL, r"INTERVAL \1 \2", rewritten, "bigquery")
         rewritten = self._numeric_decimal_literals(rewritten)
         statements = split_sql_statements(rewritten)
         parts = []
@@ -554,12 +552,7 @@ class BigQueryAdapter(PlatformAdapter):
 
     @staticmethod
     def _numeric_decimal_literals(sql: str) -> str:
-        import re
-
-        parts = re.split(r"('(?:[^'\\]|\\.|'')*')", sql)
-        for index in range(0, len(parts), 2):
-            parts[index] = re.sub(r"(?<![\w.'])(\d+\.\d+)(?![\w.])", r"NUMERIC '\1'", parts[index])
-        return "".join(parts)
+        return replace_outside_literals(_DECIMAL_LITERAL, r"NUMERIC '\1'", sql, "bigquery")
 
     def _get_connection_params(self, **connection_config) -> dict[str, Any]:
         return {
@@ -1647,8 +1640,6 @@ class BigQueryAdapter(PlatformAdapter):
     )
 
     def _qualify_single_statement(self, statement: str, allow_fallback: bool = True) -> str:
-        import re
-
         from benchbox.utils.dialect_utils import unqualified_table_names
 
         table_names = unqualified_table_names(statement, "bigquery")
@@ -1660,12 +1651,7 @@ class BigQueryAdapter(PlatformAdapter):
             table_names = [name for name in table_names if name not in self._batch_temp_tables]
         table_names = [name for name in table_names if not _is_project_scoped_information_schema_view(name)]
 
-        literal_pattern = r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.|\"\")*\"|--[^\n]*|/\*.*?\*/"
-
-        def _mask(text: str) -> str:
-            return re.sub(literal_pattern, lambda match: " " * len(match.group(0)), text, flags=re.DOTALL)
-
-        masked = _mask(statement)
+        masked = mask_literals_and_comments(statement, "bigquery")
 
         for table_name in table_names:
             qualified_name = f"`{self.project_id}.{self.dataset_id}.{table_name}`"
@@ -1698,7 +1684,7 @@ class BigQueryAdapter(PlatformAdapter):
                 last = name_end
             segments.append(statement[last:])
             statement = "".join(segments)
-            masked = _mask(statement)
+            masked = mask_literals_and_comments(statement, "bigquery")
 
         return statement
 
@@ -1709,8 +1695,6 @@ class BigQueryAdapter(PlatformAdapter):
         statements = split_sql_statements(query)
         if not statements:
             return query
-
-        import re
 
         temp_tables = {
             m.group(1).upper()
@@ -1740,8 +1724,6 @@ class BigQueryAdapter(PlatformAdapter):
 
     @staticmethod
     def _from_scan_token():
-        import re
-
         if BigQueryAdapter._FROM_SCAN_TOKEN is None:
             BigQueryAdapter._FROM_SCAN_TOKEN = re.compile(
                 r"(?P<lparen>\()|(?P<rparen>\))|(?P<kw>\bFROM\b|\bJOIN\b|\bWHERE\b|\bGROUP\s+BY\b"
@@ -1775,8 +1757,6 @@ class BigQueryAdapter(PlatformAdapter):
 
     @staticmethod
     def _in_from_clause(masked: str, pos: int) -> bool:
-        import re
-
         depth = 0
         stack: list[list] = []
         token = BigQueryAdapter._from_scan_token()
@@ -1807,8 +1787,6 @@ class BigQueryAdapter(PlatformAdapter):
 
     @staticmethod
     def _qualify_has_alias(after: str) -> bool:
-        import re
-
         scan = re.sub(r"/\*.*?\*/", " ", after, flags=re.DOTALL)
         as_match = re.match(r"\s+AS\s+(?:`([^`]+)`|([A-Za-z_]\w*))", scan, flags=re.IGNORECASE)
         if as_match:
@@ -1823,14 +1801,9 @@ class BigQueryAdapter(PlatformAdapter):
         return False
 
     def _normalize_table_names_case(self, query: str) -> str:
-        import re
-
-        pattern = r"`([A-Za-z_][A-Za-z0-9_]*)`"
-
-        def uppercase_table(match: re.Match[str]) -> str:
-            return f"`{match.group(1).upper()}`"
-
-        return re.sub(pattern, uppercase_table, query)
+        return replace_outside_literals(
+            _BACKTICKED_NAME, lambda match: f"`{match.group(1).upper()}`", query, "bigquery"
+        )
 
     def _apply_safe_division(self, query: str) -> str:
         if "/" not in query:

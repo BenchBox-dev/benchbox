@@ -1128,3 +1128,13 @@ class TestDatabendIntervalLiterals:
         assert "INTERVAL '3' MONTH AND" in sent
         assert "'1 YEAR'" not in sent
         assert "note = 'interval'" in sent
+
+    @pytest.mark.parametrize("literal", ["$$INTERVAL '90 days'$$", "\"INTERVAL '90 days'\"", "'it''s INTERVAL '"])
+    def test_interval_text_inside_a_literal_is_untouched(self, literal):
+        adapter = DatabendAdapter(host="localhost", ssl=False, password="")
+        connection = Mock()
+        connection.query_iter.return_value = [(1,)]
+
+        adapter.execute_query(connection, f"SELECT {literal}, d + INTERVAL '90 days' FROM t", "q1")
+
+        assert connection.query_iter.call_args.args[0] == f"SELECT {literal}, d + INTERVAL '90' days FROM t"

@@ -3587,3 +3587,44 @@ class TestBigQueryTableResolution:
 
         with pytest.raises(Forbidden):
             adapter._resolve_target_table(conn, "customer")
+
+
+class TestBigQueryRewritesKeepStringLiterals:
+    @pytest.mark.parametrize(
+        ("sql", "expected"),
+        [
+            (
+                "INSERT INTO t SELECT 'CAST(x AS VARCHAR)', CAST(y AS VARCHAR)",
+                "INSERT INTO t SELECT 'CAST(x AS VARCHAR)', CAST(y AS STRING)",
+            ),
+            (
+                "INSERT INTO t SELECT CAST('a AS VARCHAR)' AS VARCHAR)",
+                "INSERT INTO t SELECT CAST('a AS VARCHAR)' AS STRING)",
+            ),
+            (
+                """INSERT INTO t SELECT "INTERVAL '1' DAY", d + INTERVAL '1' DAY""",
+                """INSERT INTO t SELECT "INTERVAL '1' DAY", d + INTERVAL 1 DAY""",
+            ),
+            (
+                """INSERT INTO t SELECT "rate 1.5", '''it's 2.5''', 3.5""",
+                """INSERT INTO t SELECT "rate 1.5", '''it's 2.5''', NUMERIC '3.5'""",
+            ),
+        ],
+    )
+    def test_operation_sql(self, sql, expected):
+        adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
+        operation = Mock(platform_overrides={}, write_sql=sql)
+        assert adapter.preprocess_operation_sql("op", operation) == expected
+
+    def test_query_sent_to_bigquery(self):
+        adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
+        connection = Mock()
+        connection.query.return_value.result.return_value = [(1,)]
+        query = "SELECT 'use `orders`', '''it's FROM orders''' FROM `orders`"
+
+        with patch("benchbox.platforms.bigquery.bigquery"):
+            adapter.execute_query(connection, query, "q1")
+
+        assert connection.query.call_args.args[0] == (
+            "SELECT 'use `orders`', '''it's FROM orders''' FROM `proj.ds.ORDERS`"
+        )
