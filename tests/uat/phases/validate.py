@@ -110,7 +110,7 @@ def _build_rows(bundle_paths: Sequence[Path], *, release_gate_runtime_envelopes:
     for bundle_path in bundle_paths:
         platform, benchmark, scale, refusal = _read_bundle_metadata(bundle_path)
 
-        if refusal in _UNOFFICIAL_REFUSALS:
+        if refusal in UNOFFICIAL_REFUSALS:
             rows.append(
                 _RollupRow(
                     platform=platform,
@@ -172,7 +172,7 @@ def _build_rows(bundle_paths: Sequence[Path], *, release_gate_runtime_envelopes:
 _GATE_PASS_STATUSES = frozenset({"clean", "advisory_only"})
 
 
-_UNOFFICIAL_REFUSALS = frozenset({corpus_rule.HELD_GATEWAY_ROUTED, corpus_rule.CLASS_SUBSCALE})
+UNOFFICIAL_REFUSALS = frozenset({corpus_rule.HELD_GATEWAY_ROUTED, corpus_rule.CLASS_SUBSCALE})
 _SCHEMA_VIOLATION_REFUSALS = frozenset({corpus_rule.CLASS_UNDETERMINED, corpus_rule.HELD_NO_TIMED_PHASE})
 
 
