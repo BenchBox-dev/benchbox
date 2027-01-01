@@ -4,10 +4,12 @@
     "Each benchmark_runs directory can be traced to a size, age and owning session or item, shown by make disk-check or the low-disk refusal, with a test.",
     "No mechanism deletes run output without the owner's approved rule, and evidence named by an open item is never removed.",
     "Before any retention rule, demonstrate a restore of a retained sample independent of the original and show that current runs, linked bundles, nested repositories, symlinks, named TPC-DI/DIGen evidence and unknowns remain protected. Report skipped paths by reason only.",
-    "For approved disposals, distinguish logical totals, allocated/shared bytes and actual free-space change after backup rotation. No thinning snapshots, automatic deletion or changes to output roots without explicit authority."
+    "For approved disposals, distinguish logical totals, allocated/shared bytes and actual free-space change after backup rotation. No thinning snapshots, automatic deletion or changes to output roots without explicit authority.",
+    "Measure real private datagen/databases copies at the existing run-root depths and temp roots against 2026-11-22. Exclude shared roots, report before/after and active ownership, deduplication and reproducible method. Only pass if new copies total under 5 GiB and are all active. Otherwise ask report-only vs separate approved sweep. No implicit deletion.",
+    "Classify DirectoryManager.clean_old_files as unused for a tested removal or separately approved explicit command; no implicit benchmark hook. Protect named evidence, including active work, and independently restore a retained sample before disposal."
   ],
-  "blocked_reason": "Owner choice of retention policy and disposal boundary is not recorded. Unblock when the owner selects a rule or explicitly authorizes an inventory-only outcome; read-only baseline can proceed separately.",
-  "context": "Filed 2026-12-01. Related: low-disk-guard-local-snapshots-20261122 (space held by Time Machine snapshots), host-disk-exhaustion-enospc-20261006 (done), PR #4451 (added [RUN-DATA-001]).\n\nWording clarification for the decision gates: 'published results' means any run output that a published result bundle or the published-results branch was built from or links to; check the bundle manifests before treating a directory as disposable.\n\n2026-12-31: The review found generated data mixed with evidence outside Git. Separate regenerable inputs and databases from logs, oracles, recovery artifacts, manifests, qualification and published results. A backup exclusion or an age is not a disposal rule. No volume move is part of this task.",
+  "blocked_reason": "Owner must select the evidence to retain and the retention policy from a private candidate inventory. No deletion approval.",
+  "context": "Filed 2026-12-01. Related: low-disk-guard-local-snapshots-20261122 (space held by Time Machine snapshots), host-disk-exhaustion-enospc-20261006 (done), PR #4451 (added [RUN-DATA-001]).\n\nWording clarification for the decision gates: 'published results' means any run output that a published result bundle or the published-results branch was built from or links to; check the bundle manifests before treating a directory as disposable.\n\n2026-12-31: The review found generated data mixed with evidence outside Git. Separate regenerable inputs and databases from logs, oracles, recovery artifacts, manifests, qualification and published results. A backup exclusion or an age is not a disposal rule. No volume move is part of this task.\n\nCarries run-data-rule-effect-measurement-20261122 and its original measurement rubric. Do not infer clearance from storage size alone. Keep the active release comparison entirely out of the survey.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -57,6 +59,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2ba12059a30e4c538f58057d2afc181a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:49:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "496985967f8047ad84d4cd0c0005e065",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
