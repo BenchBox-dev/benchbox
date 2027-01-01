@@ -6,6 +6,17 @@
     "Use the two measured #5055 interruptions (10-minute foreground and 30-minute background) as prior evidence. Keep one monitored process per attempt with periodic progress; test timeout, cleanup, fast failure and a single receipt. No extra preflight after uncertain launch."
   ],
   "context": "The #5055 measurements establish 10 min foreground and 30 min unattended defaults. Use one supervised preflight, explicit background timeout covering the overall budget and no detached shell or retries. The only added pushes are heartbeat updates to the same report ref, as authorized for fail-fast.\n\nAt ed71d96a6ad6e55aea73ac1218c6b18ddaab13ed the live Claude builder ran one preflight (101s), emitted progress, passed five steps without Linux selection and reached pr-open (201s). A fresh Sonnet 5.6 review refused before PR creation, and wait returned 1. This short invocation alone does not prove crossing the ten-minute foreground limit.",
+  "decisions": [
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2027-01-01T23:30:52Z",
+      "session": "70d1151f3d4b482486eb60ed8d65ab87",
+      "source": "Owner choice dialog on long-run verification; clarification requested",
+      "text": "Should the two long Claude preflights remain a prerequisite for adopting Codex routing, or remain separately tracked for Claude reliability? No replay authorized. Owner asked why the requirement is necessary."
+    }
+  ],
   "description": "Problem: in cloud handoffs for #5055 on 2026-12-15, the first make pr-preflight was killed once by a 10-minute tool timeout and once by the session's 30-minute background limit (exit 143), then rerun to pass, adding 10-30 minutes per handoff. scripts/cloud_handoff_prompt.txt tells the session to run make pr-preflight > /tmp/pr-preflight.log 2>&1 without saying how to keep it alive past those limits. Expected outcome: a handoff runs pr-preflight once to completion. Related but separate: cloud-handoff-progress-heartbeat-20261208 (stall reporting).",
   "sessions": [
     {
@@ -38,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "30b2dcabe0975aa9ccd9363d77fbc387",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T23:30:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "fe5c98062e634d10fa8d0c7c19a0ea44",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
