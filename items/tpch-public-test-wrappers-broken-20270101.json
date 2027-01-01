@@ -4,6 +4,11 @@
     "No test, document or type stub still refers to the two TPCH methods, and no test of them through fakes remains",
     "Calling run_power_test on a platform adapter with a TPCH benchmark gives the same or a clearer outcome than before; the working entry point itself is execution-public-entrypoints-20261228"
   ],
+  "acceptance_met": [
+    "TPCH has neither method, and a changelog.d fragment marks the removal as breaking and names the supported way to run a power or maintenance test",
+    "No test, document or type stub still refers to the two TPCH methods, and no test of them through fakes remains",
+    "Calling run_power_test on a platform adapter with a TPCH benchmark gives the same or a clearer outcome than before; the working entry point itself is execution-public-entrypoints-20261228"
+  ],
   "context": "Found during the 2026-12-30 test audit. tests/unit/test_wrapper_facades_fast.py replaces both classes with mocks that accept any arguments and have run(), so it passes. Before choosing repair or removal, check the callers in benchbox/platforms/base/execution.py (run_power_test passes an open connection, not a factory) and benchbox/platforms/sqlite.py. Removing a public method is an owner decision.\n\n2027-01-01: narrowed from repair or removal to removal. Repairing PlatformAdapter.run_power_test() for TPC-H and TPC-DS belongs to execution-public-entrypoints-20261228, which also lists the adapter passing a dialect argument that TPCH.run_power_test rejects.",
   "decisions": [
     {
@@ -60,6 +65,14 @@
       "generation": "a877606edb964d5d86a48db98c28edc1",
       "op": "take",
       "op_id": "34566ccb85fa4294953bfd6cc321fda2",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T23:36:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "20ac6ff0c02b4508bf0337e166ac665f",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
