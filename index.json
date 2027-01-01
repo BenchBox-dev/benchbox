@@ -63615,18 +63615,13 @@
       "title": "Ship discoverable templates with the installed package (package resources) so --tuning tuned works outside a repo checkout"
     },
     "ship-hardcharger-in-0-6-1-20261218": {
-      "claim": {
-        "expires_at": "2027-01-02T01:12:28Z",
-        "generation": "0f87eec995ff4bd0a69541314396efa3",
-        "renewals": 1,
-        "worker": "release-session-061"
-      },
+      "claim": null,
       "needs": [
         "land-hardcharger-fork-pr-5046-after-0-6-0-20261218",
         "hardcharger-table-formats-and-cluster-runs-20261218"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Qualify Hardcharger in its first release (0.6.1 or next minor) and verify the public guide"
     },
     "ship-no-ship-gate-parity-20261021": {
