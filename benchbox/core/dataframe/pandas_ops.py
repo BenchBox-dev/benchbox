@@ -12,10 +12,12 @@ import numpy as np
 _DIGITS_FOR_LARGE_SUMS = 12
 _PRODUCT_SAFE_DIGITS = 17
 _SQL_DECIMAL_DIGITS = 38
-_FLOAT_NOISE_DIGITS = 6
 _WIDEST_DECIMAL_DIGITS = 76
 _EXACT_FLOAT_POWER_OF_TEN = 22
 _EXACT_FLOAT_INTEGERS = 2**53
+_HALF_NOISE_UNITS = 1e-8
+_HALF_NOISE_RELATIVE = 2.0**-51
+_VELTKAMP_SPLITTER = float(2**27 + 1)
 _HALF_REVENUE_UNIT = 0.00005
 
 
@@ -154,10 +156,29 @@ def fixed_quotient(numerator: Any, denominator: Any) -> Any:
     return pd.Series(values, index=numerator.index, name=numerator.name, dtype=dtype)
 
 
+def stored_value_below_scaled_half(value: Any, scaled: Any, nearest: Any, decimals: int) -> Any:
+    half = nearest - 0.5
+    shifted = value * 2**decimals
+    spread = shifted * _VELTKAMP_SPLITTER
+    high = spread - (spread - shifted)
+    low = shifted - high
+    return (scaled == half) & ((high * 5**decimals - half) + low * 5**decimals < 0)
+
+
+def round_double_half_up(values: Any, decimals: int) -> Any:
+    scale = 10**decimals
+    scaled = values * scale
+    nearest = (scaled + 0.5) // 1
+    below = stored_value_below_scaled_half(values, scaled, nearest, decimals).astype(nearest.dtype)
+    return (nearest - below) / scale
+
+
 def round_half_up(values: Any, decimals: int) -> Any:
     if not is_decimal(values):
-        units = (values * 10**decimals).round(_FLOAT_NOISE_DIGITS)
-        magnitude = (units.abs() + 0.5) // 1
+        units = values * 10**decimals
+        size = units.abs()
+        noise = (size * _HALF_NOISE_RELATIVE).clip(lower=_HALF_NOISE_UNITS)
+        magnitude = (size + 0.5 + noise) // 1
         return magnitude.where(units.fillna(0) >= 0, -magnitude) / 10**decimals
     if is_lazy_frame(values):
         return values.map_partitions(round_half_up, decimals)

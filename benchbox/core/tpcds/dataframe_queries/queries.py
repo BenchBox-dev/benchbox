@@ -29,8 +29,10 @@ from benchbox.core.dataframe.pandas_ops import (
     materialize,
     mean,
     ratio,
+    round_double_half_up,
     running_max,
     running_total,
+    stored_value_below_scaled_half,
     to_datetime as pandas_to_datetime,
     to_units,
 )
@@ -116,32 +118,12 @@ def _grouped_pandas_aggregates(
     return result.drop(columns=list(counts))
 
 
-_VELTKAMP_SPLITTER = float(2**27 + 1)
-
-
-def _stored_value_below_scaled_half(value: Any, scaled: Any, nearest: Any, decimals: int) -> Any:
-    half = nearest - 0.5
-    shifted = value * 2**decimals
-    spread = shifted * _VELTKAMP_SPLITTER
-    high = spread - (spread - shifted)
-    low = shifted - high
-    return (scaled == half) & ((high * 5**decimals - half) + low * 5**decimals < 0)
-
-
 def _round_half_up_expression(ctx: DataFrameContext, expr: Any, decimals: int) -> Any:
     scale = 10**decimals
     scaled = expr * scale
     nearest = (scaled + 0.5).floor()
-    below_half = _stored_value_below_scaled_half(expr, scaled, nearest, decimals)
+    below_half = stored_value_below_scaled_half(expr, scaled, nearest, decimals)
     return ctx.when(below_half).then(nearest - 1).otherwise(nearest) / scale
-
-
-def _round_half_up_pandas(values: Any, decimals: int) -> Any:
-    scale = 10**decimals
-    scaled = values * scale
-    nearest = (scaled + 0.5) // 1
-    below = _stored_value_below_scaled_half(values, scaled, nearest, decimals).astype(nearest.dtype)
-    return (nearest - below) / scale
 
 
 def _filter_value(params: Any, param_name: str | None, default: Any) -> Any:
@@ -6025,7 +6007,7 @@ def q78_pandas_impl(ctx: DataFrameContext) -> Any:
     result["other_chan_qty"] = result["ws_qty"].fillna(0) + result["cs_qty"].fillna(0)
     result["other_chan_wholesale_cost"] = result["ws_wc"].fillna(0) + result["cs_wc"].fillna(0)
     result["other_chan_sales_price"] = result["ws_sp"].fillna(0) + result["cs_sp"].fillna(0)
-    result["ratio"] = _round_half_up_pandas(result["ss_qty"] / result["other_chan_qty"], 2)
+    result["ratio"] = round_double_half_up(result["ss_qty"] / result["other_chan_qty"], 2)
 
     result = result.rename(
         columns={

@@ -421,6 +421,19 @@ def test_amounts_convert_to_the_nearest_float(engine: str, precision: int, scale
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_float_money_rounds_only_real_half_cents_up(engine: str) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.dataframe.pandas_ops import round_half_up
+
+    amounts = [1.005, 1.004999999, -1.004999999, 2.675, 0.285, -0.285, 1000000000.005, 1000000000.004999]
+    values = pd.Series(amounts, dtype="float64[pyarrow]", name="v")
+
+    rounded = round_half_up(_for_engine(engine, values), 2)
+
+    assert _amounts(rounded) == [1.01, 1.0, -1.0, 2.68, 0.29, -0.29, 1000000000.01, 1000000000.0]
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
 def test_whole_cent_totals_equal_decimal_totals(engine: str) -> None:
     from benchbox.core.dataframe.pandas_ops import from_units, to_units
 
