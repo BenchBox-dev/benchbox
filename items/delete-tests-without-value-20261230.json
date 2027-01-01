@@ -4,7 +4,7 @@
     "Each deletion without a covering test states in the PR why nothing is lost",
     "_project/inert-doc-readers.json is regenerated where needed"
   ],
-  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch test/remove-tests-without-value at 00d2cc8085, not pushed. 93 tests deleted. Rows 309 and 312 wait for #5591. The row for test_cloudpath_without_cloudpathlib_installed is repaired instead. Per-row evidence is beside the proposal: test-deletions.csv. No deletion relies on a test that a sibling branch removes. tests/unit/core/test_connection.py conflicts with test/relax-help-text-tests; resolve by applying both deletions. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. PR not open yet. Branch head a00e9d2c94.",
+  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch test/remove-tests-without-value at 00d2cc8085, not pushed. 93 tests deleted. Rows 309 and 312 wait for #5591. The row for test_cloudpath_without_cloudpathlib_installed is repaired instead. Per-row evidence is beside the proposal: test-deletions.csv. No deletion relies on a test that a sibling branch removes. tests/unit/core/test_connection.py conflicts with test/relax-help-text-tests; resolve by applying both deletions. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. PR not open yet. Branch head a00e9d2c94.\n\n2027-01-01: the branch now removes 105 tests: 92 register rows plus 13 ClickBench tests that only look for attributes the generator does not have. test_query_manager_functionality is kept because #5653 repaired it. Opens after #5663, which shares eight files.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -49,6 +49,14 @@
       "op": "update",
       "op_id": "a985f5cb74034058b445798d4ce1dc63",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T02:47:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "37fce71fd52d4611ae21122ed5ee3592",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
 }
