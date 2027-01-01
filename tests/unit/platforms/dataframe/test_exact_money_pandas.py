@@ -13,7 +13,6 @@ from benchbox.core.tpchavoc.validation import ResultValidator
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-
 LARGE = Decimal("90071992547409.93")
 _OPEN_ADAPTERS: list[Any] = []
 
@@ -369,9 +368,16 @@ def test_a_failed_plugin_registration_releases_decimal_support() -> None:
     from benchbox.platforms.dataframe import dask_decimals
     from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 
+    registered: list[str] = []
+
     class _RefusingClient:
         def register_plugin(self, plugin: Any) -> None:
+            registered.append(plugin.name)
             raise OSError("refused")
+
+        def unregister_worker_plugin(self, name: str) -> None:
+            registered.remove(name)
+            raise ValueError("already gone")
 
         def close(self) -> None:
             return None
@@ -383,6 +389,7 @@ def test_a_failed_plugin_registration_releases_decimal_support() -> None:
         with pytest.raises(OSError, match="refused"):
             adapter.create_etl_context()
         assert dask_decimals._users == before
+        assert registered == []
     finally:
         adapter.close()
 

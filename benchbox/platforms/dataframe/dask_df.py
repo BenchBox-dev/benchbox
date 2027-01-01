@@ -180,12 +180,16 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             return
         support = DecimalSupport()
         support.setup(None)
-        try:
-            if self._client is not None:
+        if self._client is not None:
+            try:
                 self._client.register_plugin(support)
-        except BaseException:
-            support.teardown(None)
-            raise
+            except BaseException as error:
+                support.teardown(None)
+                try:
+                    self._client.unregister_worker_plugin(support.name)
+                except Exception as cleanup:
+                    error.add_note(f"could not remove Dask decimal support from the workers: {cleanup}")
+                raise
         self._decimal_support = support
 
     def _warn_cluster_only_options(self) -> None:
