@@ -63616,9 +63616,9 @@
     },
     "ship-hardcharger-in-0-6-1-20261218": {
       "claim": {
-        "expires_at": "2027-01-02T01:12:06Z",
-        "generation": "8540902dd0894e789e654c9c3e3d0d96",
-        "renewals": 0,
+        "expires_at": "2027-01-02T01:12:28Z",
+        "generation": "0f87eec995ff4bd0a69541314396efa3",
+        "renewals": 1,
         "worker": "release-session-061"
       },
       "needs": [
