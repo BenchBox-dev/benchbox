@@ -9,7 +9,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Combined runs now charge each query once, in the phase that ran it, and include the second power, throughput and maintenance phases in the cost summary. A TPC-DS maintenance-only run no longer reports a completed power test."
+      "text": "Combined runs now charge each query once, in the phase that ran it, and include the second power, throughput and maintenance phases in the cost summary. The power test's duration and mean now cover only its own queries. A TPC-DS maintenance-only run no longer reports a completed power test."
     },
     {
       "category": "fixed",

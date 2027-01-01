@@ -12,8 +12,8 @@ from benchbox.core.results.platform_timing import (
     DeferredPlatformTimingEntry,
     unavailable_platform_timing,
 )
-from benchbox.core.results.query_execution import PHASE_INSTRUMENTATION_FIELDS
-from benchbox.core.throughput.result import ThroughputStreamResult
+from benchbox.core.results.query_execution import PHASE_INSTRUMENTATION_FIELDS, iter_phase_query_executions
+from benchbox.core.throughput.result import ThroughputStreamResult, timed_out_query_rows
 from benchbox.platforms.base.execution import TestDriversMixin as _TestDriversMixin
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
@@ -133,6 +133,50 @@ def test_combined_run_charges_every_execution_once_in_its_own_phase(second_power
     assert {phase["phase_name"]: phase["query_count"] for phase in summary["phase_costs"]} == dict.fromkeys(expected, 2)
     assert summary["total_cost"] == pytest.approx(sum(row["cost"] for row in rows))
     assert summary["total_cost"] == pytest.approx(sum(map(sum, expected.values())) * price)
+
+
+@pytest.mark.parametrize("maintenance_recorded", [True, False])
+def test_power_phase_times_only_its_own_queries(maintenance_recorded: bool) -> None:
+    capture = _Capture()
+    capture._last_power_test_result = SimpleNamespace(power_at_size=1.0)
+    capture._last_throughput_test_result, throughput_rows = _throughput([4, 8], 1)
+    capture._second_power_test_result = SimpleNamespace(power_at_size=2.0)
+    if maintenance_recorded:
+        capture._last_maintenance_test_result = {"operations": [], "total_time": 1.0, "success": True}
+    rows = [
+        {**_row("power", 1), "execution_time_seconds": 2.0},
+        {**_row("power", 2), "execution_time_seconds": 4.0},
+        *throughput_rows,
+        {**_row("maintenance", 16), "execution_time_seconds": 50.0},
+        {**_row("power", 64, run=2), "execution_time_seconds": 7.0},
+    ]
+
+    phases, *_ = capture._build_execution_phases(
+        rows, capture._create_standard_execution_phase(rows), {"test_execution_type": "combined"}, None
+    )
+
+    assert (phases.power_test.duration_ms, phases.power_test.geometric_mean_time) == (6000, 3.0)
+    assert (phases.power_test_2.duration_ms, phases.power_test_2.geometric_mean_time) == (7000, 7.0)
+
+
+def test_queries_stopped_at_the_time_limit_stay_in_the_throughput_phase() -> None:
+    capture = _Capture()
+    capture._last_throughput_test_result, rows = _throughput([1], 1)
+    capture._last_throughput_test_result.stream_results[0].query_results[0].update(success=False, timed_out=True)
+    capture._last_throughput_test_result.timed_out_queries = [{"stream_id": 2, "query_id": "9"}]
+    rows[0]["status"] = "TIMEOUT"
+    rows += timed_out_query_rows(capture._last_throughput_test_result)
+
+    phases, *_ = capture._build_execution_phases(
+        rows, capture._create_standard_execution_phase(rows), {"test_execution_type": "combined"}, None
+    )
+
+    ((_, _, executions),) = iter_phase_query_executions(phases)
+    assert [(query.query_id, query.stream_id, query.status) for query in executions] == [
+        ("1", "1", "TIMEOUT"),
+        ("9", "2", "TIMEOUT"),
+    ]
+    assert [(stream.stream_id, stream.success) for stream in phases.throughput_test.streams] == [(1, True), (2, False)]
 
 
 def test_maintenance_only_run_does_not_report_a_power_test() -> None:
