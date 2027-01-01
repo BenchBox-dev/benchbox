@@ -42828,7 +42828,9 @@
     },
     "execution-comparison-integrity-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "execution-ready-delivery-20261231"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Fix comparison suite benchmark selection, failed-iteration status, canonical IDs, and warmups"
