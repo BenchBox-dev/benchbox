@@ -124,7 +124,7 @@ class Github:
             }
         )
         if executed_sha:
-            results = dict.fromkeys(("admit", "uat-stage1", "uat-stage2", "uat-stage3", "gate"), "success")
+            results = dict.fromkeys(("admit", "images", "uat-stage1", "uat-stage2", "uat-stage3", "gate"), "success")
             results.update(dict.fromkeys(failed_jobs, "failure"))
             self._evidence(run_id, executed_sha, verdict, results, cell_rows)
         self.artifacts[run_id] = [{**artifact, "expired": expired} for artifact in self.artifacts.get(run_id, [])]
