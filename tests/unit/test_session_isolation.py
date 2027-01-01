@@ -244,13 +244,15 @@ def test_a_serial_run_does_not_wait_for_the_shared_lock(tmp_path: Path) -> None:
 WORKER_OUTPUT_PROBE = (
     "import os\n"
     "def test_record():\n"
-    '    with open(os.environ["PROBE_RECORD"], "a", encoding="utf-8") as f:\n'
-    '        f.write(os.environ["PYTEST_XDIST_WORKER"] + "|" + os.environ["HOME"] + "|" + os.environ["BENCHBOX_OUTPUT_DIR"] + "\\n")\n'
+    '    worker = os.environ["PYTEST_XDIST_WORKER"]\n'
+    '    with open(os.path.join(os.environ["PROBE_RECORDS"], worker), "x", encoding="utf-8") as f:\n'
+    '        f.write(worker + "|" + os.environ["HOME"] + "|" + os.environ["BENCHBOX_OUTPUT_DIR"])\n'
 )
 
 
 def test_each_parallel_worker_owns_its_benchmark_runs_root(tmp_path: Path) -> None:
-    record = tmp_path / "record.txt"
+    records = tmp_path / "records"
+    records.mkdir()
     result = _run_session_probe(
         tmp_path,
         WORKER_OUTPUT_PROBE,
@@ -258,10 +260,10 @@ def test_each_parallel_worker_owns_its_benchmark_runs_root(tmp_path: Path) -> No
         "2",
         "--dist",
         "each",
-        extra_env={"BENCHBOX_SKIP_TEST_LOCK": "1", "PROBE_RECORD": str(record)},
+        extra_env={"BENCHBOX_SKIP_TEST_LOCK": "1", "PROBE_RECORDS": str(records)},
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    rows = [line.split("|") for line in record.read_text(encoding="utf-8").splitlines()]
+    rows = [record.read_text(encoding="utf-8").split("|") for record in records.iterdir()]
     assert len(rows) == 2
     assert len({row[0] for row in rows}) == 2
     assert len({row[2] for row in rows}) == 2
@@ -407,7 +409,7 @@ PREFERENCES_PROBE = (
 
 def _snapshot(root: Path) -> dict[str, str]:
     return {
-        str(path.relative_to(root)): path.read_text(encoding="utf-8")
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
         for path in sorted(root.rglob("*"))
         if path.is_file()
     }
