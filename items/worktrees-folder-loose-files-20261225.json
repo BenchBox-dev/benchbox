@@ -8,7 +8,7 @@
     "Guardrail: .tools and benchmark_runs stay until their users are known.",
     "Unknown, ignored, unregistered, linked or externally referenced material stays in place pending owner disposition. If relocation is approved, verify recovery at destination and no active references before removing the original. Never publish file contents or private paths."
   ],
-  "context": "Local housekeeping only; no pull request is expected. Related: retire-legacy-sibling-worktrees-20261201 (worktrees beside the primary clones) and host-test-scratch-and-uv-cache-20261224 (test folders in the temp directory).\n\n2026-12-31: Renew the multi-repository inventory rather than deleting the dated list. The audit still found loose scripts, notes, logs and non-repository benchmark content. Do not confuse other projects, bare repos or shared stores with litter.\n\nStart with the two historical merge scripts. Classify each by provenance, unique work and usage; no script execution or deletion.\n\n01 Jan dated snapshot: 57 loose regular files in the shared worktree directory, including 29 logs, 14 Markdown files, 6 shell scripts and 3 Python scripts. Both old merge helpers remain. No usage or decision reconciliation yet; no removal authority.",
+  "context": "Local housekeeping only; no pull request is expected. Related: retire-legacy-sibling-worktrees-20261201 (worktrees beside the primary clones) and host-test-scratch-and-uv-cache-20261224 (test folders in the temp directory).\n\n2026-12-31: Renew the multi-repository inventory rather than deleting the dated list. The audit still found loose scripts, notes, logs and non-repository benchmark content. Do not confuse other projects, bare repos or shared stores with litter.\n\nStart with the two historical merge scripts. Classify each by provenance, unique work and usage; no script execution or deletion.\n\n01 Jan dated snapshot: 57 loose regular files in the shared worktree directory, including 29 logs, 14 Markdown files, 6 shell scripts and 3 Python scripts. Both old merge helpers remain. No usage or decision reconciliation yet; no removal authority.\n\n2027-01-01 UTC inspection: 57 loose regular files, 7,669,610 bytes (29 logs, 14 Markdown, six shell, three Python and five others), dated 9–30 Dec. No visible open handles at sampling. Six nonstandard Theseus dirs independently registered: not loose. Three other directories remain unclassified: tooling, runs and lab (about 4 KiB, 2.1 GiB and 9 MiB). Keep them. Two historic merge helpers (12 Dec 1014 B, 11 Dec 988 B) invoke direct merge/admin or branch-update operations. No current references found in BenchBox scripts, make, agent docs or tracker title search. Never run them. Usage in other stores not excluded.\nThe 9 Dec note has 13 historical instructions on the 19.4.8 rollout, seed policy and proof, review dispositions, Theseus release and cleanup. #4785 and #4835 are merged. No complete tracker match for the original note across projects. Preserve the original: this is neither current authority nor proof the decisions have all been carried into their owning trackers. Do not copy private contents into this store. No removal or relocation.",
   "description": "~/Developer/worktrees should hold only linked worktrees. On 25 December it also held about 55 loose files and folders dated 6 to 16 December, plus two from 19 December: preflight logs, pull request texts, small scripts, and a benchmark_runs folder. Some theseus-* folders there are real Git worktrees with a non-standard name; this item lists them but does not remove them. Finished sessions left them. They are not backed up, and two old scripts merge pull requests (admin-merge-when-green.sh and merge-on-ship.sh), so an agent could run an outdated one by mistake. A pattern search found no known credential format in the text files.",
   "sessions": [
     {
@@ -58,6 +58,14 @@
       "generation": "4c0c65ab931b49c1ad7f9410d93a1f9c",
       "op": "take",
       "op_id": "fc0fc05d34a74025921374ce3bc3bedc",
+      "session_id": "a995fd4e12c7441686496e383ad0463e"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T16:10:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3c97c99072ab40c080e48b4fdeb3e6ce",
       "session_id": "a995fd4e12c7441686496e383ad0463e"
     }
   ]
