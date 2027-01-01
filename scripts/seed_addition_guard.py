@@ -155,6 +155,15 @@ def stamped_only(record: Mapping[str, Any]) -> bool:
     )
 
 
+def checked_provenance_only(bundle: Mapping[str, Any]) -> bool:
+    provenance = bundle.get("provenance", {})
+    return (
+        isinstance(provenance, dict)
+        and set(provenance) <= {"source", *CHECKED_DECLARATION_VALUES}
+        and all(provenance.get(key, value) == value for key, value in CHECKED_DECLARATION_VALUES.items())
+    )
+
+
 def recorded_field(record: Mapping[str, Any], field: str) -> str | None:
     value = record.get(field)
     return value.strip().lower() if isinstance(value, str) else None
@@ -445,6 +454,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             "::error::These manifests carry fields or values beyond what the stager stamps and results-data checks (known_defects is allowed "
             "only with producer ci), or a result_source other than internal or community (vendor results keep the full review). Those values change a "
             "published result and the review policy leaves them unread; such bundles keep the full review."
+        )
+        return 1
+    specs = {f"{args.head}:{path}": path for path in left_unread if is_primary_bundle(path)}
+    declaring = [
+        specs[spec] for spec, bundle in blob_records(Path.cwd(), specs).items() if not checked_provenance_only(bundle)
+    ]
+    if declaring:
+        print("\n".join(declaring))
+        print(
+            "::error::These result files carry provenance beyond their source and the declarations results-data checks. The "
+            "validator reads it like the manifest and the review policy leaves it unread; such bundles keep the full review."
         )
         return 1
     orphans = orphan_companions(left_unread, found.fresh, found.moved)

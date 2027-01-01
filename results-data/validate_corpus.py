@@ -936,7 +936,7 @@ def documented_shallow_cohorts(
         if not sidecar_known_defects(bundle):
             continue
         key = _cohort_key(_load_bundle(bundle))
-        if key in shallow and DOCUMENTED_SHALLOW_COHORTS.get(key) == shallow[key]:
+        if key in shallow and shallow[key] <= DOCUMENTED_SHALLOW_COHORTS.get(key, frozenset()):
             documented[key] = shallow[key]
     return documented
 

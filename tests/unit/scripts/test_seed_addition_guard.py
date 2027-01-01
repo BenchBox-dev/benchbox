@@ -609,6 +609,28 @@ def test_an_unread_manifest_may_not_carry_fields_the_stager_does_not_write(
     assert _main_with(tmp_path, monkeypatch, {}, files) == 1
 
 
+@pytest.mark.parametrize(
+    ("provenance", "outcome"),
+    [
+        ({"source": "maintainer"}, 0),
+        ({"source": "maintainer", "plan_tier": "paid", "self_run": True}, 0),
+        ({"vendor_permission": "x"}, 1),
+        ({"plan_tier": "free"}, 1),
+        ({"funding": "free-trial"}, 1),
+        ("text", 1),
+    ],
+)
+def test_an_unread_bundle_may_declare_only_what_results_data_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provenance: object, outcome: int
+) -> None:
+    files = {
+        f"{BUNDLE}.json": json.dumps({"run": 1, "provenance": provenance}) + "\n",
+        _sibling(f"{BUNDLE}.json"): _manifest("manual"),
+    }
+
+    assert _main_with(tmp_path, monkeypatch, {}, files) == outcome
+
+
 def test_declarations_that_results_data_checks_may_stay_unread(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     declared = {"plan_tier": "paid", "self_run": True, "repeatable_with_benchbox_version": "0.6.1"}
     manifest = json.dumps({"producer": "manual", "result_source": "internal", **declared}) + "\n"
