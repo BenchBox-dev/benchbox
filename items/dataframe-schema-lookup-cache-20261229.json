@@ -25,6 +25,15 @@
       "op": "update",
       "op_id": "b200000000000000000000000000000d",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "schema-lookup-20270101",
+      "at": "2027-01-01T16:37:08Z",
+      "client": "omp-coding-agent",
+      "generation": "88d4cd36a5ab4f3fb5b88eaa60ceb644",
+      "op": "take",
+      "op_id": "a7412171a68a44fd82181dad296425da",
+      "session_id": "73618c5e0ae540cdbf4f0d2abf587ddf"
     }
   ]
 }
