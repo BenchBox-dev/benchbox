@@ -449,6 +449,20 @@ def test_worktree_remove_refuses_hidden_state(tmp_path: Path, monkeypatch: pytes
     assert linked.is_dir()
 
 
+def test_worktree_remove_keeps_commits_made_off_the_branch(tmp_path: Path) -> None:
+    repo, linked = init_feature_repo(tmp_path / "BenchBox")
+    branch = run(["git", "symbolic-ref", "--short", "HEAD"], linked).stdout.strip()
+    run(["git", "checkout", "-q", "--detach"], linked)
+    run(["git", "commit", "-q", "--allow-empty", "-m", "off-branch work"], linked)
+    run(["git", "checkout", "-q", branch], linked)
+
+    result = remove_worktree(repo, linked)
+
+    assert result.returncode != 0
+    assert "no branch or tag keeps" in result.stderr
+    assert linked.is_dir()
+
+
 def test_worktree_remove_refuses_locked_worktree(tmp_path: Path) -> None:
     repo, linked = init_feature_repo(tmp_path / "BenchBox")
     run(["git", "worktree", "lock", "--reason", "test guard", str(linked)], repo)

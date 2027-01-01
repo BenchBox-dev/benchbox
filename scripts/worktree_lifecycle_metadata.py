@@ -13,13 +13,14 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional
 
 try:
     import fcntl
 except ImportError:
     fcntl = None
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 CLI_DESCRIPTION = (
     "Minimal durable lifecycle metadata for BenchBox disposable worktrees.\n"
@@ -199,7 +200,7 @@ def _read_owner(worktree_path: Path) -> Optional[dict[str, Any]]:
     return record
 
 
-def other_live_session(worktree_path: Path, *, detached: bool = False) -> Optional[str]:
+def live_session(worktree_path: Path, *, include_own: bool = False) -> Optional[str]:
     result = _run_git(["config", "--get-all", f"{CONFIG_PREFIX}.owner"], worktree_path)
     if result.returncode == 1 and not result.stderr:
         return None
@@ -208,7 +209,7 @@ def other_live_session(worktree_path: Path, *, detached: bool = False) -> Option
         return "unknown"
     if not _owner_alive(str(record["pid"]), record["start"]):
         return None
-    if not detached and (
+    if not include_own and (
         record["session"] == current_session_id()
         or record["pid"] == harness_pid()
         or os.environ.get("BENCHBOX_WORKTREE_TAKEOVER") == "1"
@@ -217,36 +218,45 @@ def other_live_session(worktree_path: Path, *, detached: bool = False) -> Option
     return str(record["session"])
 
 
-_IN_PROGRESS = ("rebase-merge", "rebase-apply", "BISECT_LOG", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
-_GENERATED = re.compile(
-    r"(?:.*/)?(?:__pycache__/[^/]+\.py[co]|\.DS_Store)"
-    r"|benchbox\.egg-info/(?:PKG-INFO|SOURCES\.txt|dependency_links\.txt|entry_points\.txt|requires\.txt|top_level\.txt)"
-    r"|\.pytest_cache/(?:CACHEDIR\.TAG|README\.md|\.gitignore|v/cache/(?:nodeids|lastfailed|stepwise))"
-    r"|\.ruff_cache/(?:CACHEDIR\.TAG|\.gitignore|[0-9.]+/[0-9]+)"
-    r"|\.mypy_cache/(?:CACHEDIR\.TAG|\.gitignore|[0-9.]+/(?:cache\.\d+\.db|[^/]+/(?:[^/]+/)*[^/]+\.(?:data|meta)\.json))"
-    r"|\.benchbox-preflight-receipt"
+_IN_PROGRESS = (
+    "rebase-merge",
+    "rebase-apply",
+    "BISECT_LOG",
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "sequencer",
 )
 
 
-def _generated_file(root: Path, name: str) -> bool:
-    path = root / name
-    if path.is_symlink() or not path.is_file():
-        return False
-    if _GENERATED.fullmatch(name):
-        return True
-    if not name.startswith(".todo-batch/"):
-        return False
+def _batch_record_files(root: Path) -> frozenset[str]:
     batch = _run_git(["config", "--worktree", "--get", "benchbox.batch.id"], root)
-    return batch.returncode == 0 and name in {
-        f".todo-batch/{batch.stdout.strip()}/ledger.json",
-        f".todo-batch/{batch.stdout.strip()}/final-evidence.json",
-    }
+    if batch.returncode:
+        return frozenset()
+    folder = f".todo-batch/{batch.stdout.strip()}"
+    return frozenset({f"{folder}/ledger.json", f"{folder}/final-evidence.json"})
+
+
+def _would_orphan_commits(worktree_path: Path) -> bool:
+    branch = _run_git(["symbolic-ref", "-q", "HEAD"], worktree_path)
+    visited = _run_git(["rev-list", "-g", "HEAD"], worktree_path)
+    kept = _run_git(["rev-list", "-g", branch.stdout.strip()], worktree_path)
+    if branch.returncode or visited.returncode or kept.returncode:
+        return True
+    saved = ["--not", *kept.stdout.split(), "--branches", "--remotes", "--tags"]
+    orphans = _run_git(["rev-list", "--max-count=1", *visited.stdout.split(), *saved], worktree_path)
+    return orphans.returncode != 0 or bool(orphans.stdout)
 
 
 def removal_hold(worktree_path: Path, *, detached: bool = False) -> Optional[tuple[str, str]]:
-    session = other_live_session(worktree_path, detached=detached)
+    from scripts.worktree_ignored_files import unrecognised_ignored_file
+
+    session = live_session(worktree_path, include_own=detached)
     if session:
-        return "live_session", f"Worktree is owned by live session {session} or its owner cannot be verified"
+        advice = (
+            "" if detached else "; once it has stopped working there, set BENCHBOX_WORKTREE_TAKEOVER=1 to retire it"
+        )
+        return "live_session", f"Worktree is owned by live session {session} or its owner cannot be verified{advice}"
     result = _run_git(["rev-parse", "--absolute-git-dir"], worktree_path)
     if result.returncode or not result.stdout.strip():
         return "unsafe_removal", "Cannot verify the worktree Git directory"
@@ -257,15 +267,17 @@ def removal_hold(worktree_path: Path, *, detached: bool = False) -> Optional[tup
         return "unsafe_removal", "Worktree has a Git operation in progress"
     if detached and not (git_dir / "logs" / "HEAD").is_file():
         return "unsafe_removal", "Detached worktree has no HEAD reflog"
-    ignored = _run_git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree_path)
-    if ignored.returncode or ignored.stderr:
-        return "unsafe_removal", "Cannot verify ignored worktree files"
-    for name in ignored.stdout.split("\0"):
-        if name and not _generated_file(worktree_path, name):
-            return "unsafe_removal", (
-                f"Worktree contains ignored data that is not known to be reproducible: {ascii(name)}. "
-                "Inspect with git ls-files --others --ignored --exclude-standard before retrying."
-            )
+    if not detached and _would_orphan_commits(worktree_path):
+        return "unsafe_removal", "Worktree HEAD history holds commits that no branch or tag keeps"
+    try:
+        unrecognised = unrecognised_ignored_file(worktree_path, _batch_record_files(worktree_path))
+    except Exception as exc:
+        return "unsafe_removal", f"Cannot verify ignored worktree files: {exc}"
+    if unrecognised:
+        return "unsafe_removal", (
+            f"Worktree contains ignored data that is not known to be reproducible: {ascii(unrecognised)}. "
+            "Inspect with git ls-files --others --ignored --exclude-standard before retrying."
+        )
     return None
 
 
@@ -655,13 +667,16 @@ def release_worktree(
     return read_metadata(worktree_path)
 
 
-def _remove_linked_worktree(primary: Path, worktree_path: Path) -> None:
+def remove_linked_worktree(
+    primary: Path, worktree_path: Path, *, recheck: Optional[Callable[[], Optional[str]]] = None
+) -> None:
     with worktree_lock(worktree_path):
         if _run_git(["symbolic-ref", "-q", "HEAD"], worktree_path).returncode:
             raise MetadataError("Refusing to remove a detached worktree")
-        problem = removal_hold(worktree_path)
+        hold = removal_hold(worktree_path)
+        problem = hold[1] if hold else recheck and recheck()
         if problem:
-            raise MetadataError(f"Refusing: {problem[1]}")
+            raise MetadataError(f"Refusing: {problem}")
         result = _run_git(["worktree", "remove", str(worktree_path)], primary)
         if result.returncode:
             raise MetadataError(result.stderr.strip())
@@ -752,7 +767,7 @@ def main() -> int:
             return 0
 
         elif args.command == "remove":
-            _remove_linked_worktree(args.primary, args.worktree_path)
+            remove_linked_worktree(args.primary, args.worktree_path)
             return 0
 
         elif args.command == "session-release":

@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -1180,18 +1181,12 @@ def test_a_worktree_owned_by_another_live_session_is_held(tmp_path: Path, monkey
 
 
 def test_failed_ignored_listing_holds_even_after_clean_preview(tmp_path: Path, monkeypatch) -> None:
-    from scripts import worktree_lifecycle_metadata as lifecycle
+    from scripts import worktree_ignored_files
 
     repo, wt, head = _unpublished_worktree(tmp_path)
     preview = evaluate_finish_preview(wt, head, repo, keep_branch=True)
-    run = lifecycle._run_git
-
-    def fail_listing(args, cwd):
-        if args[0] == "ls-files":
-            return subprocess.CompletedProcess(args, 1, stdout="", stderr="unreadable")
-        return run(args, cwd)
-
-    monkeypatch.setattr(lifecycle, "_run_git", fail_listing)
+    unreadable = subprocess.CompletedProcess([], 1, stdout=b"", stderr=b"unreadable")
+    monkeypatch.setattr(worktree_ignored_files, "subprocess", SimpleNamespace(run=lambda *_, **__: unreadable))
     removed, _, actions = apply_finish_actions(preview, repo)
     assert not removed and wt.is_dir()
     assert "Cannot verify ignored" in actions[-1]["outcome"]
