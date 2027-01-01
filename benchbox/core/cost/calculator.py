@@ -122,6 +122,27 @@ def validate_resource_usage(platform: str, resource_usage: dict[str, Any]) -> tu
     return is_valid, warnings
 
 
+def _setting(platform_config: dict[str, Any], key: str, default: str = "") -> str:
+    return str(platform_config.get(key) or default)
+
+
+def _databricks_dbu_price(platform_config: dict[str, Any]) -> PriceResolution:
+    return resolve_databricks_dbu_price(
+        _setting(platform_config, "cloud", "aws"),
+        _setting(platform_config, "tier", "premium"),
+        _setting(platform_config, "workload_type", "all_purpose"),
+        _setting(platform_config, "region"),
+    )
+
+
+def _unpriced_lookups(platform_lower: str, platform_config: dict[str, Any]) -> list[PriceResolution]:
+
+    if platform_lower not in {"databricks", "databricks-df"}:
+        return []
+    resolution = _databricks_dbu_price(platform_config)
+    return [resolution] if resolution.value is None else []
+
+
 def redshift_nodes(platform_config: dict[str, Any]) -> tuple[str, int] | None:
     node_type, node_count = platform_config.get("node_type"), platform_config.get("node_count")
     if node_type and type(node_count) is int and node_count > 0:
@@ -348,7 +369,10 @@ class CostCalculator:
             deployment.warehouse_size or deployment.cluster_size
         ):
             warnings.append("normalized cost unavailable: Databricks warehouse or cluster size metadata missing")
-        for table, reason in sorted(_fallback_price_tables(benchmark_cost).items()):
+        fallbacks = _fallback_price_tables(benchmark_cost)
+        for resolution in _unpriced_lookups(platform_lower, platform_config):
+            fallbacks.setdefault(resolution.table, resolution.reason)
+        for table, reason in sorted(fallbacks.items()):
             if reason:
                 warnings.append(f"normalized cost unavailable: fallback pricing used for {table} ({reason})")
             else:
@@ -581,7 +605,7 @@ class CostCalculator:
         tier = platform_config.get("tier", "premium")
         workload_type = platform_config.get("workload_type", "all_purpose")
 
-        resolution = resolve_databricks_dbu_price(cloud, tier, workload_type)
+        resolution = _databricks_dbu_price(platform_config)
         if resolution.value is None:
             return None
         price_per_dbu = resolution.value
@@ -596,7 +620,6 @@ class CostCalculator:
             "workload_type": workload_type,
             "is_estimated": is_estimated,
         }
-        _stamp_price_unavailable(details, resolution)
 
         if is_estimated:
             details["note"] = "DBU consumption estimated from execution time"

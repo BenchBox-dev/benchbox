@@ -100,7 +100,7 @@ def test_unknown_keys_are_flagged():
     redshift = resolve_redshift_node_price("xx.mega", "us-east-1")
     assert redshift.value == 1.00 and redshift.fallback_used is True
     databricks = resolve_databricks_dbu_price("aws", "premium", "nope")
-    assert databricks.fallback_used is True and databricks.reason
+    assert databricks.value is None and databricks.fallback_used is True and databricks.reason
     sku = resolve_fabric_sku_cu_count("f4096")
     assert sku.value == 2 and sku.fallback_used is True
     node = resolve_firebolt_fbu_rate("xxl")
@@ -153,11 +153,6 @@ def test_unknown_databricks_warehouse_size_is_defaulted_at_extraction():
         ("snowflake", {"credits_used": 1.0}, {"edition": "nonexistent", "cloud": "aws", "region": "us-east-1"}),
         ("bigquery", {"bytes_processed": 1024**4}, {"location": "moon-central9"}),
         ("redshift", {"execution_time_seconds": 3600.0}, {"node_type": "xx.mega", "node_count": 1}),
-        (
-            "databricks",
-            {"execution_time_seconds": 3600.0, "dbu_consumed": 2.0},
-            {"cloud": "aws", "tier": "premium", "workload_type": "nope"},
-        ),
         ("fabric_dw", {"execution_time_seconds": 3600.0}, {"sku": "f4096", "region": "eastus"}),
         ("firebolt", {"execution_time_seconds": 3600.0}, {"node_type": "xxl", "node_count": 1}),
         ("athena", {"data_scanned_bytes": 1024**4}, {"region": "moon-east-1"}),
@@ -176,6 +171,47 @@ def test_fallback_still_returns_flagged_query_cost(platform, resource_usage, pla
     marker = cost.pricing_details.get("price_unavailable")
     assert isinstance(marker, dict), f"{platform} fallback must stamp pricing_details['price_unavailable']"
     assert marker["table"] and marker["reason"]
+
+
+@pytest.mark.parametrize(
+    ("cloud", "tier", "workload_type", "region"),
+    [
+        ("aws", "standard", "all_purpose", "us-east-1"),
+        ("gcp", "standard", "jobs", "us-central1"),
+        ("aws", "enterprise", "sql_warehouse", "us-east-1"),
+        ("gcp", "enterprise", "sql_warehouse", "us-central1"),
+        ("aws", "premium", "serverless_sql", "eu-west-1"),
+    ],
+)
+def test_databricks_unpublished_or_unverified_cell_has_no_price(cloud, tier, workload_type, region):
+    resolution = resolve_databricks_dbu_price(cloud, tier, workload_type, region)
+    assert resolution.value is None
+    assert resolution.fallback_used is True and resolution.reason
+
+
+def test_databricks_azure_standard_is_still_priced():
+    assert resolve_databricks_dbu_price("azure", "standard", "all_purpose", "eastus").value == 0.40
+
+
+@pytest.mark.parametrize(
+    ("platform", "platform_config", "table"),
+    [
+        ("databricks", {"cloud": "aws", "tier": "standard", "region": "us-east-1"}, "databricks_dbu_prices"),
+    ],
+)
+def test_unpriced_run_reports_the_reason_instead_of_a_cost(platform, platform_config, table):
+    calculator = CostCalculator()
+    usage = {"credits_used": 1.0, "dbu_consumed": 1.0, "fbu_consumed": 1.0}
+    assert calculator.calculate_query_cost(platform, usage, platform_config) is None
+
+    benchmark_cost = calculator.calculate_benchmark_cost([], {"platform": platform})
+    normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost(
+        platform, benchmark_cost, platform_config
+    )
+
+    assert normalized_cost.cost_status == "unavailable"
+    assert normalized_cost.normalized_cost_usd is None
+    assert any(f"fallback pricing used for {table}" in warning for warning in warnings)
 
 
 def test_known_keys_leave_no_unavailable_marker():

@@ -118,7 +118,10 @@ def add_cost_estimation_to_results(
         results.cost_summary = benchmark_cost.to_dict()
         results.cost_summary["normalized_cost"] = normalized_cost.to_dict()
 
-        logger.info(f"Cost estimation complete: ${benchmark_cost.total_cost:.4f} across {len(phase_costs)} phases")
+        if phase_costs:
+            logger.info(f"Cost estimation complete: ${benchmark_cost.total_cost:.4f} across {len(phase_costs)} phases")
+        else:
+            logger.info("Cost estimation complete: no query could be priced")
 
     except Exception as e:
         logger.warning(

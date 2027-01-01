@@ -73,20 +73,23 @@ provenance:
     verified_regions: [us-east-1, us-east-2, us-west-1, us-west-2, eu-west-1, eu-west-2, eu-central-1,
       ap-southeast-1, ap-southeast-2, ap-northeast-1, sa-east-1]
   databricks_dbu_prices:
-    source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: unknown
+    source: 'https://www.databricks.com/product/pricing/databricks-sql'
+    retrieved: '2026-12-31'
     upstream_published: unknown
     method: manual
     note: >-
-      The azure cells come from the Azure Retail Prices API evidence. On
-      2026-12-18 the aws and gcp Premium and Enterprise cells were checked
-      against the default region of databricks.com/product/pricing/jobs,
-      /databricks-sql and /datascience-ml. The standard tier is no longer
-      listed there and no public line item corresponds to the enterprise
-      sql_warehouse cell, so retrieved stays unknown until those cells are
-      verified or removed.
-    verified_regions: [eastus]
-    manual_review_due: '2027-03-18'
+      Read on 2026-12-31. AWS and GCP Premium and Enterprise cells, and Azure
+      cells, against the per-region price list the Databricks pricing pages load
+      (databricks.com/en-pricing-assets/data/pricing/cards.json); Azure cells
+      also against eastus meters of the Azure Retail Prices API
+      (prices.azure.com/api/retail/prices). The ml cells apply the all-purpose
+      rate, sql_warehouse the SQL Classic rate, and Azure Standard sql_pro and
+      sql_serverless the Premium meters. Prices differ outside the verified
+      regions, so lookups for other regions return no price.
+    verified_regions: [us-east-1, us-east-2, us-west-1, us-west-2, eastus, eastus2, centralus,
+      northcentralus, southcentralus, westus, westus2, westus3, westcentralus, us-central1,
+      us-east1, us-east4, us-west1, us-west4]
+    manual_review_due: '2027-03-31'
   synapse_serverless_price_per_tb:
     source: 'https://prices.azure.com/api/retail/prices'
     retrieved: '2026-12-19'
@@ -402,14 +405,6 @@ redshift_node_prices:
     other: 14.546
 databricks_dbu_prices:
   aws:
-    standard:
-      all_purpose: 0.4
-      jobs: 0.15
-      sql_warehouse: 0.22
-      sql_classic: 0.22
-      sql_pro: 0.55
-      sql_serverless: 0.70
-      ml: 0.4
     premium:
       all_purpose: 0.55
       jobs: 0.15
@@ -421,7 +416,6 @@ databricks_dbu_prices:
     enterprise:
       all_purpose: 0.65
       jobs: 0.2
-      sql_warehouse: 0.3
       sql_classic: 0.22
       sql_pro: 0.55
       sql_serverless: 0.70
@@ -444,14 +438,6 @@ databricks_dbu_prices:
       sql_serverless: 0.70
       ml: 0.55
   gcp:
-    standard:
-      all_purpose: 0.4
-      jobs: 0.15
-      sql_warehouse: 0.22
-      sql_classic: 0.22
-      sql_pro: 0.55
-      sql_serverless: 0.70
-      ml: 0.4
     premium:
       all_purpose: 0.55
       jobs: 0.15
@@ -463,7 +449,6 @@ databricks_dbu_prices:
     enterprise:
       all_purpose: 0.65
       jobs: 0.2
-      sql_warehouse: 0.3
       sql_classic: 0.22
       sql_pro: 0.55
       sql_serverless: 0.70

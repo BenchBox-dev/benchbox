@@ -241,6 +241,12 @@ resolve_athena_price_per_tb = _make_regional_tb_price_resolver(
 )
 
 
+def _unpriced(table: str, key: tuple[str, ...], reason: str) -> PriceResolution:
+
+    logger.warning(reason)
+    return PriceResolution(value=None, table=table, resolved_key=key, fallback_used=True, reason=reason)
+
+
 def resolve_snowflake_credit_price(edition: str, cloud: str, region: str) -> PriceResolution:
 
     table = "snowflake_credit_prices"
@@ -409,38 +415,26 @@ def resolve_redshift_node_price(node_type: str, region: str) -> PriceResolution:
         )
 
 
-def resolve_databricks_dbu_price(cloud: str, tier: str, workload_type: str) -> PriceResolution:
+def resolve_databricks_dbu_price(cloud: str, tier: str, workload_type: str, region: str = "") -> PriceResolution:
 
     table = "databricks_dbu_prices"
     cloud = cloud.strip().lower()
     tier = tier.strip().lower()
     workload_type = workload_type.strip().lower().replace("-", "_").replace(" ", "_")
+    region = region.strip().lower()
 
     if workload_type == "serverless_sql":
         workload_type = "sql_serverless"
     elif workload_type == "sql_compute":
         workload_type = "sql_pro"
 
-    try:
-        return PriceResolution(
-            value=DATABRICKS_DBU_PRICES[cloud][tier][workload_type],
-            table=table,
-            resolved_key=(cloud, tier, workload_type),
-            fallback_used=False,
-        )
-    except KeyError:
-        value = DATABRICKS_DBU_PRICES.get("aws", {}).get("premium", {}).get("all_purpose", 0.55)
-        logger.warning(
-            f"Unknown Databricks key '{cloud}/{tier}/{workload_type}'; defaulting to aws/premium/all_purpose "
-            f"(${value:.2f}/DBU)"
-        )
-        return PriceResolution(
-            value=value,
-            table=table,
-            resolved_key=("aws", "premium", "all_purpose"),
-            fallback_used=True,
-            reason=f"databricks key '{cloud}/{tier}/{workload_type}' not in price table",
-        )
+    key = (cloud, tier, workload_type)
+    value = DATABRICKS_DBU_PRICES.get(cloud, {}).get(tier, {}).get(workload_type)
+    if value is None:
+        return _unpriced(table, key, f"databricks publishes no list price for '{cloud}/{tier}/{workload_type}'")
+    if region and region not in PRICE_TABLE_PROVENANCE[table]["verified_regions"]:
+        return _unpriced(table, key, f"databricks region '{region}' has no verified list price")
+    return PriceResolution(value=value, table=table, resolved_key=key, fallback_used=False)
 
 
 def resolve_databricks_warehouse_dbu_per_hour(warehouse_size: str) -> PriceResolution:

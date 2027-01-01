@@ -386,10 +386,11 @@ class CostOptimizer:
             return None
 
         cloud = platform_config.get("cloud", "aws")
+        region = platform_config.get("region", "")
         workload_type = platform_config.get("workload_type", "sql_warehouse")
 
         current_price = _verified_price(
-            resolve_databricks_dbu_price(cloud, tier, workload_type),
+            resolve_databricks_dbu_price(cloud, tier, workload_type, region),
             what=f"databricks DBU price for {cloud}/{tier}/{workload_type}",
         )
 
@@ -399,7 +400,7 @@ class CostOptimizer:
             target_tier = "standard"
 
         target_price = _verified_price(
-            resolve_databricks_dbu_price(cloud, target_tier, workload_type),
+            resolve_databricks_dbu_price(cloud, target_tier, workload_type, region),
             what=f"databricks DBU price for {cloud}/{target_tier}/{workload_type}",
         )
 
@@ -771,13 +772,14 @@ class CostOptimizer:
 
         cloud = platform_config.get("cloud", "aws")
         tier = platform_config.get("tier", "premium")
+        region = platform_config.get("region", "")
 
         current_price = _verified_price(
-            resolve_databricks_dbu_price(cloud, tier, "all_purpose"),
+            resolve_databricks_dbu_price(cloud, tier, "all_purpose", region),
             what=f"databricks DBU price for {cloud}/{tier}/all_purpose",
         )
         jobs_price = _verified_price(
-            resolve_databricks_dbu_price(cloud, tier, "jobs"),
+            resolve_databricks_dbu_price(cloud, tier, "jobs", region),
             what=f"databricks DBU price for {cloud}/{tier}/jobs",
         )
 

@@ -9,40 +9,6 @@ pytestmark = [
 ]
 
 
-def _serverless_databricks_config() -> dict:
-    return {
-        "cloud": "azure",
-        "tier": "enterprise",
-        "workload_type": "serverless_sql",
-        "cluster_size_dbu_per_hour": 8.0,
-        "warehouse_size": "Medium",
-        "region": "eastus",
-    }
-
-
-def test_fallback_priced_databricks_serverless_run_is_unavailable() -> None:
-    calculator = CostCalculator()
-    query_cost = calculator.calculate_query_cost(
-        "databricks",
-        {"execution_time_seconds": 3600.0},
-        _serverless_databricks_config(),
-    )
-    assert query_cost is not None
-    assert query_cost.compute_cost == pytest.approx(4.40)
-    assert "price_unavailable" in query_cost.pricing_details
-
-    phase_cost = calculator.calculate_phase_cost("power_test", [query_cost])
-    benchmark_cost = calculator.calculate_benchmark_cost([phase_cost], {"platform": "databricks"})
-    normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost(
-        "databricks", benchmark_cost, _serverless_databricks_config()
-    )
-
-    assert normalized_cost.cost_status == "unavailable"
-    assert normalized_cost.normalized_cost_usd is None
-    assert any("databricks_dbu_prices" in warning for warning in warnings)
-    assert normalized_cost.unavailability_reasons == tuple(warnings)
-
-
 def test_fallback_priced_snowflake_run_is_unavailable() -> None:
     calculator = CostCalculator()
     config = {"edition": "nonexistent", "cloud": "aws", "region": "us-east-1"}
@@ -195,6 +161,7 @@ def test_verified_regions_stay_normalized() -> None:
             "tier": "premium",
             "workload_type": "serverless_sql",
             "cluster_size_dbu_per_hour": 1.0,
+            "region": "us-east-1",
         },
     )
     assert databricks_cost is not None

@@ -376,7 +376,7 @@ Cost: 1 hour × 4 nodes × $3.26 per node-hour = $13.04
 
 **Configuration Required**:
 - `cloud` - aws | azure | gcp
-- `tier` - standard | premium | enterprise
+- `tier` - premium | enterprise, or standard on Azure only
 - `workload_type` - all_purpose | sql_compute | serverless_sql | jobs_compute
 - `cluster_size_dbu_per_hour` - Extracted from warehouse size or provided
 
@@ -392,7 +392,9 @@ Cost: 1 hour × 4 nodes × $3.26 per node-hour = $13.04
 - 4X-Large: 256 DBU/hour
 
 **Pricing** (AWS Premium tier; full per-cloud table in
-[`pricing_data.yaml`](./pricing_data.yaml), the source of truth):
+[`pricing_data.yaml`](./pricing_data.yaml), the source of truth). The prices
+hold in US regions only; other regions, the AWS and GCP Standard tier and
+Enterprise `sql_warehouse` have no cost estimate.
 - All-purpose compute: $0.55/DBU
 - Jobs compute: $0.15/DBU
 - SQL Classic / warehouse: $0.22/DBU
