@@ -8,26 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  limits:
-    name: ${{ matrix.platform }} ${{ matrix.benchmark }} ${{ matrix.repeat }}
+  profile:
+    name: profile pandas TPC-H
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [pandas-df, dask-df]
-        benchmark: [tpcds, tpchavoc]
-        repeat: [1, 2, 3]
-        include:
-          - {platform: pandas-df, benchmark: tpcds_obt, repeat: 1}
-          - {platform: dask-df, benchmark: tpcds_obt, repeat: 1}
-          - {platform: dask-df, benchmark: read_primitives, repeat: 1}
-    env:
-      BENCHBOX_HEAVY_ADMIT_MIN_GIB: "1.5"
-      BENCHBOX_HEAVY_MIN_FREE_DISK_GIB: "5"
-      BENCHBOX_HEAVY_MAX_LOAD_RATIO: "0"
-      BENCHBOX_HEAVY_ADMIT_HOLD_SECONDS: "0"
-      BENCHBOX_HEAVY_MEMORY_BUDGET_GIB: "13"
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -37,31 +21,10 @@ jobs:
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - run: uv sync --group dev --extra dataframe-all
-      - name: Run exact and floating-point money under the acceptance limits
-        env:
-          UV_NO_SYNC: '1'
-          BENCHMARK: ${{ matrix.benchmark }}
-          PLATFORM: ${{ matrix.platform }}
-          REPEAT: ${{ matrix.repeat }}
+      - run: uv sync --group dev --extra duckdb --extra dataframe-all
+      - name: Profile exact and floating-point money on one machine
         run: |
-          mkdir -p evidence
-          lscpu | grep 'Model name' | tee evidence/cpu.txt
-          scale=1.0
-          [ "$PLATFORM" = dask-df ] && scale=0.1
-          sed -i -e "s/SELECTED_BENCHMARK/$BENCHMARK/" -e "s/SELECTED_PLATFORM/$PLATFORM/" -e "s/SELECTED_SCALE/$scale/" tests/uat/configs/exact-money-limits.yaml
-          order="exact float"
-          [ "$REPEAT" = 2 ] && order="float exact"
-          for money in $order; do
-            git checkout -q HEAD -- benchbox
-            [ "$money" = float ] && git checkout -q 677f68512619a081bafc3359fecd114c7a5d8069 -- benchbox
-            make uat-sweep CONFIG=tests/uat/configs/exact-money-limits.yaml PLATFORMS="$PLATFORM" || echo "$money sweep exited with an error"
-            mkdir -p "evidence/$money"
-            mv "$HOME"/Developer/benchmark_runs/logs/uat_* "evidence/$money/" || true
-            mv "$HOME"/Developer/benchmark_runs/results "evidence/$money/results" || true
-          done
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: limits-${{ matrix.platform }}-${{ matrix.benchmark }}-${{ matrix.repeat }}
-          path: evidence
+          lscpu | grep 'Model name'
+          .venv/bin/python .github/evidence/tpch_profile.py "$PWD" exact
+          git checkout -q 677f68512619a081bafc3359fecd114c7a5d8069 -- benchbox
+          .venv/bin/python .github/evidence/tpch_profile.py "$PWD" float
