@@ -168,6 +168,15 @@
       "op": "release",
       "op_id": "e851ebcddc054ccca6e51264b29f7c57",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T15:24:27Z",
+      "client": "omp-coding-agent",
+      "generation": "8e144401203c45c790c2e89b7df1aac0",
+      "op": "take",
+      "op_id": "a00bfbd65a7d4fc584a6cae68caa6c54",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
