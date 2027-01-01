@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "A test that does not replace the TPC-H test classes runs both methods against a local DuckDB database, and both succeed at the benchmark's own scale factor; or both methods are removed with a changelog entry and a pointer to the supported call",
-    "The fallback results with fixed refresh row counts in run_maintenance_test are removed or shown to be reachable",
-    "No test checks these methods only through a fake TPCHPowerTest or TPCHMaintenanceTest"
+    "TPCH has neither method, and a changelog.d fragment marks the removal as breaking and names the supported way to run a power or maintenance test",
+    "No test, document or type stub still refers to the two TPCH methods, and no test of them through fakes remains",
+    "Calling run_power_test on a platform adapter with a TPCH benchmark gives the same or a clearer outcome than before; the working entry point itself is execution-public-entrypoints-20261228"
   ],
-  "context": "Found during the 2026-12-30 test audit. tests/unit/test_wrapper_facades_fast.py replaces both classes with mocks that accept any arguments and have run(), so it passes. Before choosing repair or removal, check the callers in benchbox/platforms/base/execution.py (run_power_test passes an open connection, not a factory) and benchbox/platforms/sqlite.py. Removing a public method is an owner decision.",
+  "context": "Found during the 2026-12-30 test audit. tests/unit/test_wrapper_facades_fast.py replaces both classes with mocks that accept any arguments and have run(), so it passes. Before choosing repair or removal, check the callers in benchbox/platforms/base/execution.py (run_power_test passes an open connection, not a factory) and benchbox/platforms/sqlite.py. Removing a public method is an owner decision.\n\n2027-01-01: narrowed from repair or removal to removal. Repairing PlatformAdapter.run_power_test() for TPC-H and TPC-DS belongs to execution-public-entrypoints-20261228, which also lists the adapter passing a dialect argument that TPCH.run_power_test rejects.",
   "decisions": [
     {
       "actor": "test-audit-session",
@@ -16,7 +16,7 @@
       "text": "Remove TPCH.run_power_test and TPCH.run_maintenance_test instead of repairing them."
     }
   ],
-  "description": "Both public methods in benchbox/tpch.py fail on every call, checked on develop c575d7fbcb with TPCH(scale_factor=0.01). run_maintenance_test builds TPCHMaintenanceTest(self, connection_factory), but the class takes connection_factory first, so the benchmark object becomes the factory; it then calls run(), which the class does not have (AttributeError). run_power_test passes the factory where TPCHPowerTest expects an open connection, so queries fail with \"'function' object has no attribute 'execute'\", and it does not pass the scale factor, so the test is set up for SF 1. TPCH.run_official_benchmark does not use this pattern, but it was only read, not run.",
+  "description": "Checked on develop 017f2c7e56 with TPCH(scale_factor=0.01) and loaded DuckDB data. run_power_test(open connection) reports success for all 22 queries but records scale factor 1.0, because the benchmark's scale factor is never passed: Power@Size was 1,461,145, against 26,489 when the right scale factor is given. run_power_test(factory), which its parameter name asks for, fails every query. run_maintenance_test always raises AttributeError: it passes the benchmark as the connection factory and calls run(), which TPCHMaintenanceTest does not have. The owner decided to remove both.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/blob/c575d7fbcb/benchbox/tpch.py"
   ],
@@ -43,6 +43,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a284380902f4489fa1f4e32eaa2b2fb7",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T21:45:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "be363094f7bc4c64bc09c67e9ea20ae9",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]

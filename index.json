@@ -72946,9 +72946,9 @@
     "tpch-public-test-wrappers-broken-20270101": {
       "claim": null,
       "needs": [],
-      "priority": "medium-high",
+      "priority": "high",
       "status": "open",
-      "title": "Make TPCH.run_power_test and TPCH.run_maintenance_test work, or remove them"
+      "title": "Remove TPCH.run_power_test and TPCH.run_maintenance_test, which fail or report a false score"
     },
     "tpch-qphh-missing-refresh-functions": {
       "claim": null,
