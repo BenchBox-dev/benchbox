@@ -77818,7 +77818,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Reconcile the historical worktree TypeScript fix after the site moved"
     },
     "worktrees-folder-loose-files-20261225": {
