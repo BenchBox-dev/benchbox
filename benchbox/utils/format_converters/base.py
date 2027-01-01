@@ -19,6 +19,7 @@ import pyarrow.compute as pc
 import pyarrow.csv as csv
 import pyarrow.parquet as pq
 
+from benchbox.utils.arrow_rows import delimited_value_options
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE, CompressionManager
 from benchbox.utils.file_format import (
     count_delimited_fields,
@@ -28,8 +29,8 @@ from benchbox.utils.file_format import (
     has_trailing_delimiter,
     is_parquet_format,
 )
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
 
-DEFAULT_ROW_GROUP_SIZE = 122_880
 DEFAULT_STREAM_BLOCK_SIZE = 1 * 1024 * 1024
 PARQUET_BATCH_ROWS = 4096
 PARALLEL_FILE_READERS = 2
@@ -138,10 +139,17 @@ def normalize_schema_columns(schema: dict[str, Any] | None) -> list[dict[str, An
     return normalized_list
 
 
+class _DefaultNullMarker(str):
+    pass
+
+
+DEFAULT_NULL_MARKER = _DefaultNullMarker("")
+
+
 @dataclass
 class ConversionOptions:
     compression: str = DEFAULT_OUTPUT_COMPRESSION_TYPE
-    row_group_size: int = DEFAULT_ROW_GROUP_SIZE
+    row_group_size: int = PARQUET_ROW_GROUP_ROWS
     partition_cols: list[str] = field(default_factory=list)
     merge_shards: bool = True
     output_dir: Path | None = None
@@ -152,7 +160,8 @@ class ConversionOptions:
     delimiter: str | None = None
     has_header: bool | None = None
     file_headers: dict[str, bool] = field(default_factory=dict)
-    null_marker: str = ""
+    null_marker: str | None = DEFAULT_NULL_MARKER
+    quote: str | None = None
     expected_row_count: int | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -575,20 +584,28 @@ class BaseFormatConverter(FormatConverter):
             skip_rows=1 if has_header else 0,
             block_size=block_size,
         )
-        parse_options = csv.ParseOptions(
+        parse_options, convert_options = delimited_value_options(
+            file_path,
             delimiter=delimiter,
-            quote_char='"',
-            double_quote=True,
-            escape_char=False,
-        )
-        convert_options = csv.ConvertOptions(
+            quote=options.quote if options is not None else None,
+            null_marker=options.null_marker if options is not None else "",
             column_types=arrow_schema,
-            null_values=[options.null_marker if options is not None else ""],
-            strings_can_be_null=True,
             include_columns=column_names,
         )
 
         def read_batches() -> Iterator[pa.RecordBatch]:
+            try:
+                yield from parse_batches()
+            except pa.ArrowInvalid as e:
+                message = str(e)
+                if convert_options.strings_can_be_null or not ("''" in message or "Empty string" in message):
+                    raise
+                raise ConversionError(
+                    f"{message}. No null marker is declared for this data; if empty values mean NULL, set "
+                    f'"csv_null_marker": "" in the dataset manifest.'
+                ) from e
+
+        def parse_batches() -> Iterator[pa.RecordBatch]:
             with _open_source(file_path) as raw_stream:
                 reader = csv.open_csv(
                     raw_stream,
