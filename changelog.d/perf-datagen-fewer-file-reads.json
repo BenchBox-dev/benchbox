@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Removing replaced organized tables and verifying open-table datasets read files fewer times, and gzip and bzip2 bulk-load files are compressed faster. The safety checks and file contents are unchanged."
+    }
+  ]
+}
