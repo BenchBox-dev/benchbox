@@ -3,7 +3,7 @@
     "Each replacement fails under a stated product fault",
     "No old check is removed before its replacement passes"
   ],
-  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch test/replace-source-text-checks at 9df2bcada5, not pushed. 62 rows done. Row 84 waits for #5635 and row 310 for #5591. Not run: row 3 (live Firebolt) and row 199 (needs local Spark). Per-row evidence is beside the proposal: test-replacements.csv. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31: row 84 is done after #5635 merged; the branch is rebased on develop 11e650d629 and is now at 9fc24d3e96, not pushed. Row 310 still waits for #5591. The owner told the release session that no queued work is pushed until 0.6.1 is published on PyPI.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. Four lost checks restored, and stubs are now found on Windows. PR not open yet. Branch head 4cd8af961f.\n\n2027-01-01: PR #5663. Two cases are skipped on Windows, and tests/utilities/pr_repo.py is registered for release lines. Row 310 still waits for #5591.",
+  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch test/replace-source-text-checks at 9df2bcada5, not pushed. 62 rows done. Row 84 waits for #5635 and row 310 for #5591. Not run: row 3 (live Firebolt) and row 199 (needs local Spark). Per-row evidence is beside the proposal: test-replacements.csv. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31: row 84 is done after #5635 merged; the branch is rebased on develop 11e650d629 and is now at 9fc24d3e96, not pushed. Row 310 still waits for #5591. The owner told the release session that no queued work is pushed until 0.6.1 is published on PyPI.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. Four lost checks restored, and stubs are now found on Windows. PR not open yet. Branch head 4cd8af961f.\n\n2027-01-01: PR #5663. Two cases are skipped on Windows, and tests/utilities/pr_repo.py is registered for release lines. Row 310 still waits for #5591.\n\n2027-01-01: #5663 merged with 63 of the 64 rows. The last one, row 310, is on branch test/remove-tests-without-value because it shares a file with two deletions. Rows 3 (live Firebolt) and 199 (local Spark) were changed but never run. Close this item when that PR merges.",
   "description": "Register rows with fix=R2-behaviour (64 rows). Row 345 is deleted here after row 344 has its replacement.",
   "sessions": [
     {
@@ -44,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7eada259a45640a297294e098beb0756",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T04:43:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bab44998bb2d48dbb36e9e1ea5d5fae2",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
