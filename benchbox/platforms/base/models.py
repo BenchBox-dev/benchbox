@@ -79,6 +79,7 @@ class DatabaseValidationResult:
     holds_tables: bool = True
     check_error: str | None = None
     object_type_issue: str | None = None
+    extra_rows: tuple[str, ...] = ()
 
 
 __all__ = [
