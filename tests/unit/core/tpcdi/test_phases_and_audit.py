@@ -32,6 +32,7 @@ from benchbox.core.tpcdi.sources.recount import Difference
 from benchbox.core.tpcdi.validity import Validity, combined_status
 from benchbox.core.tpcdi.visibility import VisibilityEvidence, VisibilityExecution, evaluate_visibility
 from benchbox.platforms import duckdb_tpcdi
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
 from tests.fixtures.tpcdi_result import native_manifest
 
@@ -63,8 +64,7 @@ class Console:
 class DuckDBTarget:
     declared_decimal_money_type = None
 
-    def loaded_column_types(self, connection, table):
-        return ()
+    loaded_column_types = DuckDBAdapter.loaded_column_types
 
     def resolve_physical_table(self, logical_name, connection=None):
         return logical_name
@@ -319,6 +319,16 @@ def test_initialization_writes_the_batch_zero_completion_record():
     assert connection.execute(
         "SELECT count(*) FROM DImessages WHERE MessageType = 'PCR' AND BatchID = 0"
     ).fetchone() == (1,)
+
+
+def test_an_empty_column_lookup_leaves_money_unknown(tmp_path):
+    adapter = DuckDBTarget()
+    looked_up = []
+    adapter.loaded_column_types = lambda _connection, table: looked_up.append(table) or []
+    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+
+    assert benchmark._sql_warehouse_money_type(adapter, warehouse()) == "unknown"
+    assert looked_up
 
 
 def test_staging_generated_at_another_scale_is_refused_before_initialization(tmp_path, monkeypatch):

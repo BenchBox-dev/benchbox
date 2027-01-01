@@ -16,7 +16,6 @@ from urllib.parse import unquote, urlparse
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
-from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import DatabricksVolumeAdapter
@@ -303,6 +302,7 @@ class DatabricksAdapter(PlatformAdapter):
     supports_external_tables = True
     physical_identifier_case = "lower"
     post_load_connection_recording = False
+    column_types_sql = "DESCRIBE TABLE {table}"
 
     def __init__(self, **config):
         super().__init__(**config)
@@ -1108,9 +1108,6 @@ class DatabricksAdapter(PlatformAdapter):
                 "collection_status": "partial" if has_storage else "unavailable",
             }
         )
-
-    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
-        return [(row[0], row[1]) for row in read_rows(self, connection, f"DESCRIBE TABLE {table}")]
 
     def get_target_dialect(self) -> str:
         return "databricks"
