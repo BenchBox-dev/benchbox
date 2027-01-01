@@ -259,6 +259,9 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
     controller = read_metadata(path).controller_kind
     if controller:
         return f"bound to external controller '{controller}'"
+    batch_code, _, _ = _run_git(["config", "--worktree", "--get-regexp", r"^benchbox\.batch\."], path)
+    if batch_code != 1:
+        return "belongs to a batch or its batch record is unreadable; the batch leader retires it"
     if _operation_in_progress(path):
         return "a Git operation is in progress"
     code, changes, _ = _run_git(["status", "--porcelain", "--untracked-files=all"], path)

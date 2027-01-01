@@ -454,8 +454,9 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   keeps every branch. The owner has approved it as routine: run it at close-out
   without asking. It removes a worktree only when its owning session has ended,
   it is unlocked, on a branch and clean, and its ignored files are all ones the
-  tooling regenerates. Never work around a hold. `git worktree add <path>
-  <branch>` brings a folder back.
+  tooling regenerates. Batch worktrees are left to their leader. Never work
+  around a hold. To continue from a kept branch, run `make worktree-create
+  BRANCH=<new branch> BASE=<kept branch>`, which gives a managed worktree.
 - `make worktree-reap` without `IDLE=1` and `make branch-prune-merged` delete
   branches as well. Run them with effect only when the owner approved bulk
   cleanup in the task that does it.

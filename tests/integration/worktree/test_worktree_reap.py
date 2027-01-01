@@ -888,6 +888,8 @@ def test_idle_mode_holds_a_file_added_or_edited_inside_a_generated_folder(
         "unowned",
         "malformed",
         "merging",
+        "picking",
+        "batch",
     ],
 )
 def test_idle_mode_holds_anything_that_could_lose_work(
@@ -916,6 +918,10 @@ def test_idle_mode_holds_anything_that_could_lose_work(
         _git(["config", "--worktree", "--unset-all", "benchbox.worktree.owner"], wt)
     elif condition == "malformed":
         _git(["config", "--worktree", "benchbox.worktree.owner", "{not json"], wt)
+    elif condition == "batch":
+        _git(["config", "--worktree", "benchbox.batch.role", "member"], wt)
+    elif condition == "picking":
+        (git_dir / "sequencer").mkdir()
     else:
         (git_dir / "MERGE_HEAD").write_text(_git(["rev-parse", "HEAD"], wt) + "\n", encoding="utf-8")
 
