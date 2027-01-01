@@ -115,7 +115,8 @@ report_stale_agent_skills() {
 WARNING: the primary clone's .agents/skills copy is not at the catalog revisions
 this branch pins in skill-sync.conf. Codex sessions
 started in the primary clone read that copy, so they see outdated skills.
-Agents may not refresh it. Owner: run 'make skill-sync' in $primary_abs.
+Agents may not refresh it. Owner, run:
+  make -C '$primary_abs' skill-sync
 EOM
 }
 

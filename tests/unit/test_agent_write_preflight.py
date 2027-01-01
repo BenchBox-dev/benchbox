@@ -444,7 +444,8 @@ def test_report_warns_when_the_primary_agents_skills_copy_is_not_at_the_pinned_r
 
     assert result.returncode == 0
     assert ("not at the catalog revisions" in result.stderr) is stale
-    assert ("make skill-sync" in result.stderr) is stale
+    assert (f"\n  make -C '{primary.resolve()}' skill-sync\n" in result.stderr) is stale
+    assert ("Agents may not refresh it." in result.stderr) is stale
     assert (sorted((primary / ".agents").rglob("*")) if revs else []) == before
 
 
