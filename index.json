@@ -51538,7 +51538,10 @@
         "scheduled-incident-remediation-ownership-20261228",
         "soundness-current-gap-disposition-20261228",
         "soundness-gap-issues-have-no-owner-or-deadline-20261112",
-        "write-primitives-update-restore-merge-20261231"
+        "write-primitives-update-restore-merge-20261231",
+        "github-incident-5688",
+        "github-incident-5690",
+        "github-incident-5732"
       ],
       "priority": "high",
       "status": "open",
