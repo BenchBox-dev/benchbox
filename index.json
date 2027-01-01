@@ -61612,7 +61612,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Retire the worktrees left beside the primary clones before the shared worktree folder existed"
     },
     "retire-oracle-review-workflow-20261021": {
