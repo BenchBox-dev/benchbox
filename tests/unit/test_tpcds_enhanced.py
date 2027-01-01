@@ -79,20 +79,16 @@ class TestTPCDSBenchmarkEnhanced:
             assert len(all_queries) >= 10
             assert all(isinstance(k, str) for k in all_queries)
 
-    @patch("benchbox.core.tpcds.c_tools.DSQGenBinary.generate")
-    def test_query_translation_functionality(self, mock_generate, tpcds_benchmark):
-        mock_generate.return_value = "SELECT COUNT(*) FROM store_sales WHERE ss_sold_date_sk IS NOT NULL"
+    def test_query_translation_functionality(self, tpcds_benchmark):
+        quoted_columns = {"sqlite": '"c_customer_id"', "mysql": "`c_customer_id`", "bigquery": "`c_customer_id`"}
+        for dialect, column in quoted_columns.items():
+            assert column in tpcds_benchmark.translate_query(1, dialect)
 
-        tpcds_benchmark.get_query(1)
-
-        dialects = ["sqlite", "postgres", "mysql", "bigquery"]
-        for dialect in dialects:
-            try:
-                translated = tpcds_benchmark.translate_query(1, dialect)
-                assert len(translated) > 0
-                assert "select" in translated.lower()
-            except Exception:
-                pass
+        assert "c_customer_id" in tpcds_benchmark.translate_query(1, "postgres")
+        cast = tpcds_benchmark.translate_query_text(
+            "SELECT CAST(ss_quantity AS DOUBLE) FROM store_sales", "netezza", "postgres"
+        )
+        assert "CAST(ss_quantity AS DOUBLE PRECISION)" in cast
 
     @patch("benchbox.core.tpcds.queries.DSQGenBinary.generate")
     def test_get_queries_with_dialect_parameter(self, mock_generate, tpcds_benchmark):
@@ -175,14 +171,9 @@ class TestTPCDSBenchmarkEnhanced:
     def test_query_manager_functionality(self, tpcds_benchmark):
         query_manager = tpcds_benchmark.query_manager
 
-        assert query_manager is not None
-        assert hasattr(query_manager, "get_query")
-
-        try:
-            query = query_manager.get_query(1)
-            assert len(query) > 0
-        except Exception:
-            pass
+        query = query_manager.get_query(1)
+        assert "select" in query.lower()
+        assert "store_returns" in query.lower()
 
     def test_benchmark_inheritance(self, tpcds_benchmark):
         from benchbox.base import BaseBenchmark
@@ -221,11 +212,10 @@ class TestTPCDSBenchmarkEnhanced:
             tpcds_benchmark.get_query("invalid")
 
     def test_query_parameter_substitution(self, tpcds_benchmark):
-        try:
-            query_with_params = tpcds_benchmark.get_query(1, params={"date": "2000-01-01"})
-            assert len(query_with_params) > 0
-        except Exception:
-            pass
+        query_with_params = tpcds_benchmark.get_query(1, params={"seed": 7})
+
+        assert query_with_params == tpcds_benchmark.get_query(1, seed=7)
+        assert query_with_params != tpcds_benchmark.get_query(1, seed=8)
 
     def test_scale_factor_validation(self, temp_dir):
         benchmark_1 = TPCDSBenchmark(scale_factor=1, output_dir=temp_dir)
@@ -238,18 +228,8 @@ class TestTPCDSBenchmarkEnhanced:
     def test_tpcds_specific_features(self, mock_generate, tpcds_benchmark):
         mock_generate.return_value = "SELECT COUNT(*) FROM store_sales"
 
-        query_ranges = [1, 25, 50, 75, 99]
-
-        valid_queries = 0
-        for query_id in query_ranges:
-            try:
-                query = tpcds_benchmark.get_query(query_id)
-                if isinstance(query, str) and len(query) > 0:
-                    valid_queries += 1
-            except Exception:
-                pass
-
-        assert valid_queries >= 2
+        for query_id in [1, 25, 50, 75, 99]:
+            assert "SELECT" in tpcds_benchmark.get_query(query_id)
 
     @patch("benchbox.core.tpcds.c_tools.DSQGenBinary.generate")
     def test_complex_query_structure(self, mock_generate, tpcds_benchmark):

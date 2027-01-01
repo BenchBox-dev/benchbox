@@ -93,10 +93,7 @@ def test_tpcds_preferred_seed_generates_all_queries():
         scale_factor=1.0,
         seed=preferred_seed,
     )
-    try:
-        pt._preflight_validate_generation(available_query_ids)
-    except Exception as e:
-        pytest.skip(f"Preferred seed {preferred_seed} failed preflight at SF=1.0: {e}")
+    pt._preflight_validate_generation(available_query_ids)
 
 
 @pytest.mark.integration

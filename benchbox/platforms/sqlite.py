@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
-from benchbox.core.tuning.metadata import read_rows
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -234,6 +233,7 @@ def _register_sqlite_compatibility_functions(connection: Any) -> None:
 
 class SQLiteAdapter(PlatformAdapter):
     declared_decimal_money_type = "float"
+    column_types_sql = "SELECT name, type FROM pragma_table_info('{table}')"
     driver_isolation_capability = DriverIsolationCapability.NOT_APPLICABLE
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
@@ -375,10 +375,6 @@ class SQLiteAdapter(PlatformAdapter):
                 pass
 
         return platform_info
-
-    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
-        name = table.replace("'", "''")
-        return read_rows(self, connection, f"SELECT name, type FROM pragma_table_info('{name}')")
 
     def get_target_dialect(self) -> str:
         return "sqlite"
