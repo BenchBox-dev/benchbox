@@ -77601,7 +77601,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Protect ignored data and live owners on all worktree retirement paths"
     },
     "worktree-build-artifact-not-ignored-20261018": {
