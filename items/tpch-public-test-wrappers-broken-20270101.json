@@ -5,6 +5,17 @@
     "No test checks these methods only through a fake TPCHPowerTest or TPCHMaintenanceTest"
   ],
   "context": "Found during the 2026-12-30 test audit. tests/unit/test_wrapper_facades_fast.py replaces both classes with mocks that accept any arguments and have run(), so it passes. Before choosing repair or removal, check the callers in benchbox/platforms/base/execution.py (run_power_test passes an open connection, not a factory) and benchbox/platforms/sqlite.py. Removing a public method is an owner decision.",
+  "decisions": [
+    {
+      "actor": "test-audit-session",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T21:45:39Z",
+      "session": "754f72f4eb2e4d49ab3f4ada09dfaca4",
+      "source": "Owner answer in the delivery session, 2027-01-01: \"What should happen to the TPC-H methods? Remove both methods\".",
+      "text": "Remove TPCH.run_power_test and TPCH.run_maintenance_test instead of repairing them."
+    }
+  ],
   "description": "Both public methods in benchbox/tpch.py fail on every call, checked on develop c575d7fbcb with TPCH(scale_factor=0.01). run_maintenance_test builds TPCHMaintenanceTest(self, connection_factory), but the class takes connection_factory first, so the benchmark object becomes the factory; it then calls run(), which the class does not have (AttributeError). run_power_test passes the factory where TPCHPowerTest expects an open connection, so queries fail with \"'function' object has no attribute 'execute'\", and it does not pass the scale factor, so the test is set up for SF 1. TPCH.run_official_benchmark does not use this pattern, but it was only read, not run.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/blob/c575d7fbcb/benchbox/tpch.py"
@@ -24,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cb987b6a357c446bbe3ad947e437bbed",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T21:45:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a284380902f4489fa1f4e32eaa2b2fb7",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
