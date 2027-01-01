@@ -1375,6 +1375,26 @@ class TestResolveTablePaths:
 
         adapter.load_table.assert_not_called()
 
+    @pytest.mark.parametrize("platform", ["pandas-df", "polars-df"])
+    def test_create_context_loads_tables_that_exist_only_as_text_beside_parquet_ones(self, tmp_path, platform):
+        from benchbox.core.benchmark_loader import get_core_benchmark_class
+
+        get_core_benchmark_class("ssb")(scale_factor=0.01, output_dir=tmp_path).generate_data()
+        suite = DataFrameBenchmarkSuite(config=BenchmarkConfig(benchmark="ssb", scale_factor=0.01))
+        tables = ("date", "customer", "supplier", "part", "lineorder")
+
+        def row_counts() -> dict[str, int]:
+            context = suite._create_context(platform, tmp_path)
+            frames = {table: context.get_table(table).native for table in tables}
+            return {table: len(f.collect() if hasattr(f, "collect") else f) for table, f in frames.items()}
+
+        from_text = row_counts()
+        supplier = suite._create_context("polars-df", tmp_path).get_table("supplier").native
+        supplier.collect().write_parquet(tmp_path / "supplier.parquet")
+
+        assert from_text["supplier"] == 20
+        assert row_counts() == from_text
+
     def test_create_context_finds_converted_parquet_the_source_manifest_does_not_list(self, tmp_path):
         manifest = {"version": 2, "tables": {"hits": {"formats": {"csv": [{"path": "hits.csv"}]}}}}
         (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))

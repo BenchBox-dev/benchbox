@@ -432,21 +432,24 @@ class DataFrameBenchmarkSuite:
         manifests = [(data_dir, manifest)]
         if parquet_dir != data_dir:
             manifests.insert(0, (parquet_dir, read_source_manifest(parquet_dir)))
+        expected = expected_table_names(benchmark) or []
         table_paths = {
             table: paths
-            for table in expected_table_names(benchmark) or []
+            for table in expected
             if (paths := _listed_parquet_paths(manifests, table) or resolve_table_paths(parquet_dir, table))
         }
-        self._require_complete_data(table_paths)
+        remaining = set(expected) - set(table_paths) if table_paths else manifest.get("tables", {})
+        generated = {
+            table: [data_dir / entry["path"] for entry in entries]
+            for table in remaining
+            if (entries := get_table_files(manifest, table))
+        }
+        if not table_paths and not generated:
+            raise ValueError(f"No {self.config.benchmark} Parquet files or generated data found in {data_dir}")
+        self._require_complete_data({**table_paths, **generated})
         adapter = get_dataframe_adapter(platform_name, working_dir=str(data_dir))
-        if not table_paths:
-            benchmark.tables = {
-                table: [data_dir / entry["path"] for entry in get_table_files(manifest, table)]
-                for table in manifest.get("tables", {})
-            }
-            if not benchmark.tables:
-                raise ValueError(f"No {self.config.benchmark} Parquet files or generated data found in {data_dir}")
-            self._require_complete_data(benchmark.tables)
+        if generated:
+            benchmark.tables = {**table_paths, **generated}
             return adapter.load_benchmark_into_context(benchmark, data_dir, scale_factor=self.config.scale_factor)
 
         ctx = adapter.create_context()
