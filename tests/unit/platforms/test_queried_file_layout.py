@@ -83,6 +83,16 @@ def test_datafusion_results_record_the_layout_of_the_scanned_files(tmp_path: Pat
     )
 
 
+def test_external_parquet_records_the_footers_of_the_scanned_files(tmp_path: Path) -> None:
+    result = _run(tmp_path, table_format="parquet", table_mode="external")
+
+    recorded = build_result_payload(result)["config"]["queried_file_layout"]
+
+    scanned = next(path for path in tmp_path.rglob("lineitem*.parquet") if ".datafusion" not in str(path))
+    assert not list(tmp_path.rglob("*.datafusion/lineitem*.parquet"))
+    assert recorded["lineitem"] == _footers(scanned)
+
+
 def test_native_parquet_layout_survives_a_reload(tmp_path: Path) -> None:
     from benchbox.core.results.exporter import ResultExporter
 

@@ -88,11 +88,18 @@ def test_a_sql_run_records_exact_money(tmp_path: Path) -> None:
     assert result.execution_metadata["run_config"]["money_type"] == "decimal"
 
 
-def test_a_dataframe_run_records_the_layout_of_the_converted_files(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("adapter_module", "adapter_class"),
+    [("polars_df", "PolarsDataFrameAdapter"), ("datafusion_df", "DataFusionDataFrameAdapter")],
+    ids=["polars", "datafusion"],
+)
+def test_a_dataframe_run_records_the_layout_of_the_converted_files(
+    tmp_path: Path, adapter_module: str, adapter_class: str
+) -> None:
     source = tmp_path / "supplier.tbl"
     source.write_text(_TBL_ROW, encoding="utf-8")
 
-    run_config = _run_load("polars_df", "PolarsDataFrameAdapter", source, tmp_path).execution_metadata["run_config"]
+    run_config = _run_load(adapter_module, adapter_class, source, tmp_path).execution_metadata["run_config"]
     cached = next((tmp_path / "cache").rglob("supplier*.parquet"))
     metadata = pq.read_metadata(cached)
     decimal_column = metadata.schema.column(metadata.schema.names.index("s_acctbal"))

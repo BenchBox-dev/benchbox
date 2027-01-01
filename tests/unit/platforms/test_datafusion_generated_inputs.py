@@ -82,7 +82,7 @@ def test_converted_text_keeps_backslashes(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     source = data / "notes.tbl"
-    source.write_text("1|a\\b|\n")
+    source.write_text("1|a\\b\n")
     schema = {"notes": {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "body", "type": "VARCHAR(10)"}]}}
 
     connection, _ = _load(_adapter(tmp_path), tmp_path, {"notes": [source]}, schema)
