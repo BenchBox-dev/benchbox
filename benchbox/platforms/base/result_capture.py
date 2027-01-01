@@ -1702,20 +1702,20 @@ class ResultCaptureMixin:
                 )
         return fields
 
-    @staticmethod
     def _partition_by_phase(
-        items: Sequence[_PhaseItem], query_results: list[dict[str, Any]], recorded_phases: set[str]
+        self, items: Sequence[_PhaseItem], query_results: list[dict[str, Any]], recorded_phases: set[str]
     ) -> dict[tuple[str, int], list[_PhaseItem]]:
         partitions: dict[tuple[str, int], list[_PhaseItem]] = {}
-        maintenance_round = 0
-        previous_phase = None
+        second_maintenance = getattr(self, "_second_maintenance_test_result", None) or {}
+        first_round_rows = sum(row.get("test_type") == "maintenance" for row in query_results)
+        first_round_rows -= second_maintenance.get("query_row_count", 0)
+        maintenance_rows = 0
         for item, row in zip(items, query_results):
             phase = row.get("test_type") if row.get("test_type") in NON_POWER_TEST_TYPES else "power"
             phase_round = row_run(row)
             if phase == "maintenance":
-                maintenance_round += previous_phase != "maintenance"
-                phase_round = max(phase_round, maintenance_round)
-            previous_phase = phase
+                maintenance_rows += 1
+                phase_round = 2 if maintenance_rows > first_round_rows else 1
             key = (phase, phase_round) if phase in recorded_phases else ("power", 1)
             partitions.setdefault(key, []).append(item)
         return partitions

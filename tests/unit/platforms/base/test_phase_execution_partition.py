@@ -93,14 +93,16 @@ def _throughput(credits: list[int], first_stream_id: int) -> tuple[Any, list[dic
     return result, rows
 
 
-def _combined_phases(*, second_power: bool) -> tuple[Any, list[dict[str, Any]]]:
+def _combined_phases(
+    *, second_power: bool, second_throughput_credits: list[int] = CREDITS["throughput_test_2"]
+) -> tuple[Any, list[dict[str, Any]]]:
     capture = _Capture()
     maintenance = {"operations": [], "total_time": 1.0, "success": True}
     capture._last_power_test_result = SimpleNamespace(power_at_size=1.0)
     capture._last_throughput_test_result, first_throughput = _throughput(CREDITS["throughput_test"], 1)
-    capture._second_throughput_test_result, second_throughput = _throughput(CREDITS["throughput_test_2"], 3)
-    capture._last_maintenance_test_result = dict(maintenance)
-    capture._second_maintenance_test_result = dict(maintenance)
+    capture._second_throughput_test_result, second_throughput = _throughput(second_throughput_credits, 3)
+    capture._last_maintenance_test_result = {**maintenance, "query_row_count": len(CREDITS["data_maintenance"])}
+    capture._second_maintenance_test_result = {**maintenance, "query_row_count": len(CREDITS["data_maintenance_2"])}
     rows = [_row("power", value) for value in CREDITS["power_test"]] + first_throughput
     rows += [_row("maintenance", value) for value in CREDITS["data_maintenance"]]
     if second_power:
@@ -135,6 +137,16 @@ def test_combined_run_charges_every_execution_once_in_its_own_phase(second_power
     assert {phase["phase_name"]: phase["query_count"] for phase in summary["phase_costs"]} == dict.fromkeys(expected, 2)
     assert summary["total_cost"] == pytest.approx(sum(row["cost"] for row in rows))
     assert summary["total_cost"] == pytest.approx(sum(map(sum, expected.values())) * price)
+
+
+def test_maintenance_rounds_stay_apart_when_the_throughput_test_between_them_returns_no_rows() -> None:
+    phases, _rows = _combined_phases(second_power=False, second_throughput_credits=[])
+
+    rounds = [phases.maintenance_test, phases.maintenance_test_2]
+    assert [[execution.query_id for execution in phase.query_executions] for phase in rounds] == [
+        ["16", "32"],
+        ["1024", "2048"],
+    ]
 
 
 @pytest.mark.parametrize("maintenance_recorded", [True, False])
