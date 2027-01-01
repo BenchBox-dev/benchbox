@@ -215,6 +215,7 @@ def test_ci_step_runs_only_when_an_input_of_an_admitted_cell_changes() -> None:
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py",
         "tests/integration/platforms/test_lakesail_dataframe_queries.py",
         "tests/utilities/lakesail_server.py",
+        "tests/unit/platforms/test_native_parquet_default.py",
         "benchbox/core/equivalence/cross_surface.py",
         "tests/unit/sql_compat/golden_corpus/frozen/area_tpcdi_etl.json",
         "scripts/tpcdi/compare_cross_engine.py",

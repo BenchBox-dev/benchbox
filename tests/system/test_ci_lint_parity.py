@@ -242,6 +242,11 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
         "tests/integration/platforms/test_lakesail_dataframe_queries.py'."
     ),
+    ("ci.yml", "tpcdi-engine", "Compare DataFrame answers on text and native Parquet on LakeSail"): (
+        "Needs a Sail server on localhost:50051. With it running, run locally with "
+        "BENCHBOX_REQUIRE_LAKESAIL=1 uv run -- python -m pytest -n 0 "
+        "tests/unit/platforms/test_native_parquet_default.py -k 'answers_match and lakesail'."
+    ),
     ("ci.yml", "tpcdi-engine", "Check that a Stream Load with a lost answer loads its rows exactly once"): (
         "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
         'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '
