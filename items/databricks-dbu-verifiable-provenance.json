@@ -5,6 +5,7 @@
     "Lookups for removed cells return fallback_used with a reason; unit tests cover them; a changelog fragment states the change.",
     "The PR merges after CI and review."
   ],
+  "context": "2026-12-31: implemented with the Firebolt and Snowflake items on branch fix/pricing-regions-and-families; PR not open yet. The published price list differs outside the US, so lookups outside the verified US regions return no price. Azure Standard sql_pro and sql_serverless were also removed: no Standard price is published for them.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -75,6 +76,14 @@
       "op": "take",
       "op_id": "e5a1089cf6af498ebf5101ebc7012c1e",
       "session_id": "6093ccefe8af4dfcb27553ac164be241"
+    },
+    {
+      "actor": "review-items-20261231",
+      "at": "2027-01-01T02:58:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8fe45c28b4c148a39ef4f3ebaba7deda",
+      "session_id": "524c610340d84639a8bbc11ff3da51ba"
     }
   ]
 }
