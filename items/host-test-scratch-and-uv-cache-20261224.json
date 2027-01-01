@@ -4,6 +4,11 @@
     "Report private candidate path, age, ownership, process and open-file status; uncertainty holds. No deletion policy or sweep. Preserve live and recent output and all evidence. Require separate approval of each exact list.",
     "Wait for natural cache inactivity before proposing maintenance; no forced prune, process changes, tracker restart or threshold changes. Measure actual free bytes, not logical sizes, if authorized."
   ],
+  "acceptance_met": [
+    "First measure stale scratch and cache contention separately. List sizes, ages, live holders and uncertainty without changing state or exposing process arguments. Treat historical free-space readings as dated observations.",
+    "Report private candidate path, age, ownership, process and open-file status; uncertainty holds. No deletion policy or sweep. Preserve live and recent output and all evidence. Require separate approval of each exact list.",
+    "Wait for natural cache inactivity before proposing maintenance; no forced prune, process changes, tracker restart or threshold changes. Measure actual free bytes, not logical sizes, if authorized."
+  ],
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.\n\n25 Dec 2026: free space is back to 200 GiB, so nothing is blocked today. The two causes are not fixed and will fill the disk again.\n\n2026-12-31: A normal uv cache prune timed out after four minutes with active users, including tracker processes. No forced prune or measured recovery. The earlier free-space figure is not current. Keep the cache and environments on the same filesystem unless paired measurements support separation.\n\nImmediate disk inspection belongs to host maintenance. A future cleanup implementation needs a separate decision and live/recent/dead regressions. No standing approval was given.\n\n2027-01-01 UTC: 15 old pytest roots with dead lock PIDs identified at bounded depth. No visible open users then, but deeper changes, ownership and retained failure evidence are unproven. Hold all; rely on normal expiry unless an exact list is approved. Running uv clients can hold locks. No process changes or prune.",
   "decisions": [
     {
@@ -84,6 +89,14 @@
       "generation": "736c27d738784085a7a10a41dd1e85ec",
       "op": "take",
       "op_id": "321dd5b4ba60478d97ef46b0988ff1b3",
+      "session_id": "a995fd4e12c7441686496e383ad0463e"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T16:05:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ea7ed87483d0464facbef6631be38fdf",
       "session_id": "a995fd4e12c7441686496e383ad0463e"
     }
   ]
