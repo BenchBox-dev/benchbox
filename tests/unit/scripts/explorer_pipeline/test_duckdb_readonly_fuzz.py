@@ -117,6 +117,10 @@ def _attach_readonly(con: duckdb.DuckDBPyConnection, db_path: Path) -> None:
 
 
 class TestReadOnlyFuzz:
+    @pytest.fixture(autouse=True)
+    def _isolated_output(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir(tmp_path)
+
     def test_bench_targeted_mutations_all_fail(self, built_db_path: Path) -> None:
         with duckdb.connect(":memory:") as con:
             _attach_readonly(con, built_db_path)
@@ -133,10 +137,7 @@ class TestReadOnlyFuzz:
                 survivors
             )
 
-    def test_full_fuzz_leaves_bench_file_byte_stable(
-        self, built_db_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.chdir(tmp_path)
+    def test_full_fuzz_leaves_bench_file_byte_stable(self, built_db_path: Path) -> None:
         before_mtime = built_db_path.stat().st_mtime_ns
         before_bytes = built_db_path.read_bytes()
 

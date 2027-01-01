@@ -1116,6 +1116,28 @@ def test_apply_rechecks_physical_safety_before_touching_temporary_files(tmp_path
     assert _branch_tip(repo, "scratch/baseline") == head
 
 
+def test_finish_serializes_claims_through_git_removal(tmp_path: Path, monkeypatch) -> None:
+    import fcntl
+
+    from scripts import worktree_finish
+
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    preview = evaluate_finish_preview(wt, head, repo, keep_branch=True)
+    owner_lock = Path(_git(["rev-parse", "--absolute-git-dir"], wt)) / "benchbox-owner.lock"
+    run = worktree_finish._run_git
+
+    def competing_claim(args, cwd):
+        if args[:2] == ["worktree", "remove"]:
+            with owner_lock.open("a+b") as contender, pytest.raises(BlockingIOError):
+                fcntl.flock(contender.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return run(args, cwd)
+
+    monkeypatch.setattr(worktree_finish, "_run_git", competing_claim)
+    removed, kept, _ = apply_finish_actions(preview, repo)
+    assert removed and kept == "scratch/baseline"
+    assert not wt.exists()
+
+
 def test_failed_git_removal_reports_current_registration_and_keeps_ref(tmp_path: Path, monkeypatch) -> None:
     from scripts import worktree_finish
 

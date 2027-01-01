@@ -36,9 +36,11 @@ from scripts.branch_prune_merged import (
     get_historical_head_at_merge,
 )
 from scripts.worktree_lifecycle_metadata import (
+    MetadataError,
     WorktreeLifecycleMetadata,
     read_metadata,
     removal_hold,
+    worktree_lock,
 )
 
 HEX_40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -90,9 +92,17 @@ def apply_finish_actions(
     res: FinishPreviewResult,
     repo_root: Path,
 ) -> Tuple[bool, Optional[str], List[Dict[str, str]]]:
-    executed: List[Dict[str, str]] = []
     if res.status != "actionable" or not (res.branch or res.detached):
-        return False, None, executed
+        return False, None, []
+    try:
+        with worktree_lock(Path(res.target_path)):
+            return _finish_locked(res, repo_root)
+    except MetadataError as exc:
+        return False, None, [{"action": "ownership_lock", "command": res.target_path, "outcome": str(exc)}]
+
+
+def _finish_locked(res: FinishPreviewResult, repo_root: Path) -> Tuple[bool, Optional[str], List[Dict[str, str]]]:
+    executed: List[Dict[str, str]] = []
     code, common_dir, stderr = _run_git(["rev-parse", "--git-common-dir"], repo_root)
     if code != 0:
         executed.append(
@@ -143,6 +153,12 @@ def apply_finish_actions(
             }
         )
         return False, None, executed
+    if not _remove_tool_files(res, executed):
+        return False, None, executed
+    return _remove_and_update_ref(res, git_cwd, executed)
+
+
+def _remove_tool_files(res: FinishPreviewResult, executed: List[Dict[str, str]]) -> bool:
     for rel_path in res.tool_temp_files:
         temp_file = Path(res.target_path) / rel_path
         try:
@@ -158,8 +174,14 @@ def apply_finish_actions(
                     "outcome": f"failed: {err} - no further mutation performed",
                 }
             )
-            return False, None, executed
+            return False
         executed.append({"action": "tool_temp_cleanup", "command": f"unlink {temp_file}", "outcome": outcome})
+    return True
+
+
+def _remove_and_update_ref(
+    res: FinishPreviewResult, git_cwd: Path, executed: List[Dict[str, str]]
+) -> Tuple[bool, Optional[str], List[Dict[str, str]]]:
     code, _, stderr = _run_git(["worktree", "remove", res.target_path], git_cwd)
     executed.append(
         {

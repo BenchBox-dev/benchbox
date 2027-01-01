@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import fnmatch
 import hashlib
 import json
@@ -2004,20 +2005,22 @@ def _recheck_before_removal(repo: Path, entry: dict) -> str | None:
 def _execute_member_cleanup(repo: Path, entry: dict) -> None:
     branch, accepted = entry["branch"], entry["accepted_head"]
     lease = f"--force-with-lease=refs/heads/{branch}:{accepted}"
-    problem = _recheck_before_removal(repo, entry)
-    if problem:
-        entry["status"] = "refused"
-        entry["reason"] = problem
-        return
+    _checkout_root_modules()
+    from scripts.worktree_lifecycle_metadata import MetadataError, worktree_lock
+
     try:
-        if entry["worktree"]:
-            _git(repo, "worktree", "remove", entry["worktree"])
-            entry["worktree_removed"] = True
+        with worktree_lock(Path(entry["worktree"])) if entry["worktree"] else contextlib.nullcontext():
+            problem = _recheck_before_removal(repo, entry)
+            if problem:
+                raise BatchError(problem)
+            if entry["worktree"]:
+                _git(repo, "worktree", "remove", entry["worktree"])
+                entry["worktree_removed"] = True
         if entry["delete_local"]:
             _git(repo, "update-ref", "-d", f"refs/heads/{branch}", accepted)
         if entry["delete_remote"]:
             _git(repo, "push", "--no-verify", lease, "origin", f":refs/heads/{branch}")
-    except BatchError as exc:
+    except (BatchError, MetadataError) as exc:
         entry["status"] = "refused"
         entry["reason"] = str(exc)
         return
