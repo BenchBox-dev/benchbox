@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "On a folder converted by 0.6.0, the first conversion either succeeds with only the new files, or stops before writing anything and names the whole folder to move (test).",
+    "Probe the same sequence (0.6.0, current, current) for Delta Lake, DuckLake and partitioned Parquet. Record pass or fail for each here, and fix or track any that mixes files or refuses.",
+    "A test starts from a small folder written by the 0.6.0 release, so a later change cannot break this path unnoticed.",
+    "The site guide gives the workaround for 0.6.1, and the changelog names the affected case."
+  ],
+  "description": "## Problem\nAn Iceberg table folder converted by 0.6.0 accepts one more conversion with 0.6.1, which leaves the old files beside the new ones. Every later conversion then stops with \"Refusing to replace ... BenchBox cannot verify that it wrote the current contents\".\n\n## Evidence\nReproduced on 2027-01-01 with the PyPI releases, TPC-H 0.01, benchbox convert --format iceberg on one folder:\n- 0.6.0, then 0.6.1, then 0.6.1: exit 0 with 8 Parquet files, exit 0 with 16, exit 1.\n- 0.6.1 three times: exit 0 each time, always 8 files.\nNo wrong query result was seen, but only readers that use the Iceberg metadata were considered.\n\n## Workaround\nMove the old table folders away, then convert again.\n\n## Limits\nThe approach depends on the owner decision on the design item. If he chooses versioned directories, fold this into that work. Never delete files BenchBox cannot prove it wrote.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:21:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bf00cacf2497ba0bb515e7785ea393b8",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

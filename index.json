@@ -47174,6 +47174,15 @@
       "status": "done",
       "title": "Iceberg / Hudi / Delta read acceleration coverage"
     },
+    "iceberg-reconvert-060-folder-refused-20270101": {
+      "claim": null,
+      "needs": [
+        "iceberg-versioned-conversion-design-20261229"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Handle Iceberg folders that BenchBox 0.6.0 converted, instead of mixing files and then refusing"
+    },
     "iceberg-support-for-redshift-via-spectrum-and-bigquery-via-b": {
       "claim": null,
       "needs": [],
