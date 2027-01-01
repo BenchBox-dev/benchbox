@@ -42601,12 +42601,17 @@
       "title": "Store NYC Taxi fares, fees and tips as exact decimals"
     },
     "exact-money-pandas-dask-modin-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T14:04:28Z",
+        "generation": "0086019f89f1471dadad861cc2c7c596",
+        "renewals": 0,
+        "worker": "exact-money-pandas-20270101"
+      },
       "needs": [
         "dataframe-loads-native-parquet-decimal-20261212"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Keep money exact on pandas, Dask and Modin"
     },
     "exact-money-questdb-sqlite-cudf-20261227": {
