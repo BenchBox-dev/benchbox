@@ -9,7 +9,8 @@ import yaml
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "ci.yml"
+ROOT = Path(__file__).resolve().parents[3]
+WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 JOB = "short-checks"
 GATE_CHECKS = {
     "tooling": {"always": {"comment-policy", "copy-guard"}, "expect": {}},
@@ -73,6 +74,18 @@ def test_every_check_reports_an_output_built_from_all_of_its_steps() -> None:
         for step_id in step_ids:
             assert f"steps.{step_id}.conclusion" in outputs[check], f"{check} ignores {step_id}"
     assert set(_steps()) >= {step_id for step_ids in CHECK_STEPS.values() for step_id in step_ids}
+
+
+def test_every_test_path_a_workflow_passes_to_pytest_exists() -> None:
+    passed = {
+        (workflow.name, path)
+        for workflow in WORKFLOW.parent.glob("*.yml")
+        for command in workflow.read_text(encoding="utf-8").replace("\\\n", " ").splitlines()
+        if " pytest " in command
+        for path in re.findall(r"(?<=\s)tests/[\w./*-]+", command)
+    }
+    assert ("ci.yml", "tests/unit/publication") in passed
+    assert sorted((name, path) for name, path in passed if not any(ROOT.glob(path.rstrip("/")))) == []
 
 
 def test_comment_policy_runs_whatever_the_path_filter_decides() -> None:
