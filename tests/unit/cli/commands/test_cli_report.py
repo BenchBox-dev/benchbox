@@ -9,6 +9,7 @@ from click.testing import CliRunner
 from benchbox.cli.app import cli
 from benchbox.core.results.database import ResultDatabase
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_power_only_phases, make_v2_result_dict
+from tests.utilities.cli_help import listed_commands
 
 pytestmark = [
     pytest.mark.unit,
@@ -320,12 +321,7 @@ class TestReportHelp:
         result = runner.invoke(cli, ["report", "--help"])
 
         assert result.exit_code == 0
-        assert "Historical result analysis" in result.output
-        assert "rankings" in result.output
-        assert "trends" in result.output
-        assert "regressions" in result.output
-        assert "import" in result.output
-        assert "stats" in result.output
+        assert {"rankings", "trends", "regressions", "import", "stats"} <= listed_commands(result.output)
 
     def test_rankings_help(self):
         runner = CliRunner()

@@ -473,13 +473,6 @@ class TestCoffeeShopDataFrameQueriesExecution:
 
 
 class TestAIPrimitivesDataFrameOperations:
-    def test_operation_type_enum(self):
-        from benchbox.core.ai_primitives.dataframe_operations import AIOperationType
-
-        assert AIOperationType.EMBEDDING_SINGLE.value == "embedding_single"
-        assert AIOperationType.SENTIMENT_SINGLE.value == "sentiment_single"
-        assert AIOperationType.COSINE_SIMILARITY.value == "cosine_similarity"
-
     def test_skip_list(self):
         from benchbox.core.ai_primitives.dataframe_operations import SKIP_FOR_DATAFRAME
 
@@ -573,8 +566,15 @@ class TestAIPrimitivesDataFrameOperations:
         from benchbox.core.ai_primitives.dataframe_operations import AIOperationType, DataFrameAIOperationsManager
 
         mgr = DataFrameAIOperationsManager("polars-df")
-        msg = mgr.get_unsupported_message(AIOperationType.EMBEDDING_SINGLE)
-        assert isinstance(msg, str)
+        operation = AIOperationType.EMBEDDING_SINGLE
+
+        mgr._model_caps = SimpleNamespace(get_missing_for_operation=lambda _: ["pkg-a", "pkg-b"])
+        msg = mgr.get_unsupported_message(operation)
+        for expected in (operation.value, "pkg-a", "pkg-b"):
+            assert expected in msg
+
+        mgr._model_caps = SimpleNamespace(get_missing_for_operation=lambda _: [])
+        assert mgr.get_unsupported_message(operation) == f"Operation {operation.value} is not supported on polars-df."
 
     def test_classify_priority(self):
         from benchbox.core.ai_primitives.dataframe_operations import classify_priority

@@ -15,6 +15,12 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 logger = logging.getLogger(__name__)
 
 
+def require_count_result(result: Any, table: str) -> Any:
+    if not result:
+        raise RuntimeError(f"The row count query for table {table} returned no rows")
+    return result
+
+
 def join_explain_rows(plan_rows: Sequence[Any] | None) -> str | None:
     if not plan_rows:
         return None

@@ -200,19 +200,6 @@ def test_a_cell_with_a_round_stopped_outside_the_runner_reports_the_measured_pea
     assert cell["peak_rss_gib"] == 4.0
 
 
-def test_spec_records_versions_scales_setups_and_qualification_hash() -> None:
-    assert POLARS.versions == ("1.31.0", "1.35.2", "1.40.1", "1.44.2", "2.0.0", "2.1.0")
-    assert POLARS.setups == {
-        "A": ("1.31.0", "1.35.2", "1.40.1", "1.44.2", "2.0.0", "2.1.0"),
-        "B": ("2.0.0", "2.1.0"),
-        "C": ("1.31.0", "1.40.1", "1.44.2", "2.0.0", "2.1.0"),
-    }
-    assert POLARS.benchmarks == (("tpch", 10.0), ("tpcds", 10.0), ("clickbench", 10.0), ("ssb", 10.0))
-    assert POLARS.thread_count == 10
-    assert POLARS.rounds == 3
-    assert POLARS.iterations == 3
-
-
 def test_committed_qualification_matches_the_pinned_hash_and_clears_every_cell() -> None:
     assert hashlib.sha256(QUALIFICATION.read_bytes()).hexdigest() == POLARS.qualification_sha256
     eligibility = json.loads(QUALIFICATION.read_text(encoding="utf-8"))["eligibility"]

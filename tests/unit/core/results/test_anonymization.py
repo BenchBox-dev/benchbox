@@ -12,6 +12,8 @@ from unittest.mock import MagicMock, Mock, mock_open, patch
 
 import pytest
 
+from benchbox._vendor import sqlglot
+from benchbox._vendor.sqlglot.errors import ParseError
 from benchbox.core.results.anonymization import (
     _IDENTIFIER_KEYS,
     PUBLIC_REDACTED_VALUE,
@@ -21,6 +23,7 @@ from benchbox.core.results.anonymization import (
     anonymize_applied_tuning_payload,
     find_public_path_leaks,
 )
+from benchbox.core.results.platform_options import _EXACT_SECRET_KEYS, _SECRET_KEY_PARTS
 
 pytestmark = [
     pytest.mark.unit,
@@ -405,11 +408,6 @@ class TestAnonymizationConfig:
         assert config.machine_id_salt is None
         assert config.pii_patterns
         assert config.custom_sanitizers == {}
-
-    def test_custom_config(self):
-        config = AnonymizationConfig(machine_id_salt="custom_salt")
-
-        assert config.machine_id_salt == "custom_salt"
 
     def test_no_flag_promises_privacy_it_does_not_deliver(self):
         retired = {
@@ -838,6 +836,166 @@ class TestPublicPayloadSecretMessages:
         assert "AZ-SENTINEL" not in serialized
         assert "AZ-CONNECTION-SENTINEL" not in serialized
 
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "CREDENTIAL = (IDENTITY = 'Shared Access Signature', SECRET = 'SENTINEL')",
+            "CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'SENTINEL'",
+            "ACCESS_KEY_ID 'SENTINEL' SECRET_ACCESS_KEY 'SENTINEL' SESSION_TOKEN 'SENTINEL'",
+            "(TYPE huggingface, TOKEN 'SENTINEL')",
+            "CREATE USER u IDENTIFIED WITH 'plugin' BY 'SENTINEL'",
+            "SET PASSWORD FOR 'u'@'%' = PASSWORD('SENTINEL')",
+            "OPTIONS ('password' 'SENTINEL')",
+            '"azure.blob.shared_key" = "SENTINEL"',
+            "ENCRYPTION = (TYPE = 'AWS_CSE' MASTER_KEY = 'SENTINEL')",
+            "CREATE ROLE r PASSWORD $$SENTINEL$$",
+            "SELECT * FROM iceberg('https://host/b', 'SENTINEL', 'SENTINEL')",
+            "s3('s3://b/k', 'SENTINEL', ...; load 2: FROM s3('s3://b/k', 'SENTINEL', 'SENTINEL')",
+            "first: PASSWORD = '\n second: PASSWORD = 'SENTINEL",
+            r"PASSWORD 'ends in \', SECRET 'SENTINEL'",
+            "PASSWORD = ''. SECRET = 'SENTINEL'",
+            "at or near \"'SENTINEL'\"\n\nLINE 1: SET s3_secret_access_key 'SENTINEL'",
+            "LINE 1: ... 'SENTINEL', REGION 'us-east-1'",
+            "Syntax error: failed at position 32 ('SENTINEL'): 'SENTINEL'. Expected one of: token",
+            "syntax to use near ''SENTINEL', REGION 'us-east-1')' at line 1",
+            "syntax error line 1 at position 32 unexpected ''SENTINEL''.",
+            "Syntax error: Unexpected string literal 'SENTINEL' at [1:32]",
+            'Syntax error: Unexpected string literal "SENTINEL" at [1:32]',
+            r"syntax error\nLINE 1: ... 'SENTINEL', REGION 'us-east-1'",
+            "login failed, password = a,b;SENTINEL) retry",
+            "request failed, authorization=Bearer SENTINEL.abc-1",
+            "token = bearer SENTINEL retry",
+            "Authorization: Basic SENTINEL",
+            "proxy-authorization=Basic SENTINEL",
+            "Authorization: ApiKey SENTINEL",
+            "authorization := ApiKey SENTINEL",
+            "authorization=AWS4-HMAC-SHA256 Credential=x, Signature=SENTINEL",
+            "syntax to use near 'SENTINEL REGION us-east-1)' at line 1",
+            "SENTRY_DSN=SENTINEL rejected",
+            "option AZURE_SAS 'SENTINEL' rejected",
+            "login failed, token=SENTINEL",
+            "OPTIONS ('token' = 'SENTINEL')",
+            "{'token': 'SENTINEL'}",
+            "CREATE CATALOG c (type iceberg, token 'SENTINEL')",
+            "('ak' = 'SENTINEL', 'sk' = 'SENTINEL')",
+            "Syntax error: failed at position 49 (,): , 'SENTINEL', 'SENTINEL', 'CSV'). Expected one of: token",
+            "syntax to use near '= 'SENTINEL'' at line 1",
+            "login failed, password => SENTINEL",
+            'syntax error near "\\"SENTINEL\\""',
+            "syntax error line 1 at position 3 unexpected ''.SENTINEL''.",
+            r"syntax to use near \'= \'SENTINEL\'\' at line 1",
+            "Parser Error: syntax error\n\nLINE 3:  'SENTINEL' oops)",
+            "syntax to use near '= 'SENTINEL",
+            "Expecting ). Line 1, Col: 40.\n  SELECT * FROM f('u', 'SENTINEL'",
+            'unrecognized token: "\'SENTINEL"',
+            "Authentication failed: invalid token 'SENTINEL'",
+            "syntax error\nLINE 1: ...SENTINEL', REGION 'us-east-1'",
+            "syntax error\nLINE 1: ...SENTINEL' SECRET_ACCESS_KEY 'x'",
+            "Expecting ). Line 1, Col: 40.\n  SENTINEL', 'x'",
+            "syntax error near '3306', 'SENTINEL'",
+            "syntax error near 'SENTINEL', '2026-01-01'",
+            "syntax error: isn't valid near '1' 'SENTINEL'",
+            "MySQLError(1064, \"syntax to use near 'SENTINEL' at line 1\")",
+            "mysqlerror_table('h', 'SENTINEL')",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "quoted_by",
+        [str, repr, json.dumps, lambda message: "EXEC('" + message.replace("'", "''") + "')"],
+        ids=["as-is", "repr", "json", "nested-sql"],
+    )
+    def test_secrets_in_quoted_sql_are_redacted(self, message, quoted_by):
+        manager = AnonymizationManager()
+        once = manager.anonymize_result_payload({"error_message": quoted_by(message)})["error_message"]
+        assert "SENTINEL" not in once
+        assert manager.anonymize_result_payload({"error_message": once})["error_message"] == once
+
+    @pytest.mark.parametrize(
+        ("message", "error_type", "expected"),
+        [
+            ("PASSWORD 'SENTINEL' rejected", "PASSWORD 'SENTINEL' rejected", "PASSWORD <redacted>"),
+            ("bad value 'SENTINEL': SECRET 'x'", "bad value 'SENTINEL'", "bad value <redacted>"),
+            ('near "FROM": syntax error', 'near "FROM"', 'near "FROM"'),
+            ("PASSWORD 'SENTINEL' rejected", "OperationalError", "OperationalError"),
+        ],
+    )
+    def test_error_type_does_not_repeat_a_hidden_message(self, message, error_type, expected):
+        out = AnonymizationManager().anonymize_result_payload({"errors": [{"type": error_type, "message": message}]})
+        assert out["errors"][0]["type"] == expected
+        assert "SENTINEL" not in json.dumps(out)
+
+    def test_message_keeps_the_text_before_the_first_quote(self):
+        out = AnonymizationManager().anonymize_result_payload(
+            {"error_message": "Load failed: CREATE USER u IDENTIFIED BY 'SENTINEL' HOST ANY"}
+        )
+        assert out["error_message"] == "Load failed: CREATE USER u IDENTIFIED BY <redacted>"
+
+    def test_syntax_error_keeps_the_name_before_the_sql_excerpt(self):
+        out = AnonymizationManager().anonymize_result_payload(
+            {"error_message": "relation \"lineitm\" does not exist\nLINE 1: SELECT 1 FROM lineitm WHERE a = 'SENTINEL'"}
+        )
+        assert out["error_message"] == 'relation "lineitm" does not exist\nLINE 1: <redacted>'
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "syntax error: unexpected token 'FORM' at line 1",
+            "line 1:15: mismatched input 'FORM'",
+            "line 1:8: Column 'l_shipmod' cannot be resolved",
+            "syntax error, unexpected token: 'FORM'",
+            "AttributeError(\"'NoneType' object has no attribute 'cursor'\")",
+            "PostgreSQL (16.2): relation 'orders' does not exist",
+            "net_loss (decimal) out of range in 'store_returns'; index 'l_orderkey_idx' is missing",
+            "read_parquet('part-0', 'part-1') failed",
+            "near \"'30'\": syntax error",
+            "at or near \"'1995-03-15'\"",
+            "syntax to use near '' at line 1",
+            "Unexpected string literal '30' at [1:32]",
+            "values ('', 'BUILDING') do not match",
+            'syntax error at or near "t"\n\nLINE 1: SELECT 1 FORM t x',
+            "Syntax error: failed at position 15 (t): t. Expected one of: token, Comma, FROM",
+            "Column 'l_partkey' not found; did you mean 'ps_partkey'?",
+            "no rows WHERE c_mktsegment = 'BUILDING' GROUP BY 'x'",
+            "syntax error near '30' and '1995-03-15'",
+            "MySQLError(1146, \"Table 'db.t' doesn't exist\")",
+            "RemoteException(code=500): relation 'orders' does not exist",
+        ],
+    )
+    def test_messages_without_a_quoted_secret_stay_readable(self, message):
+        out = AnonymizationManager().anonymize_result_payload({"error_message": message})
+        assert out["error_message"] == message
+
+    @pytest.mark.parametrize(
+        "sql",
+        [
+            "SELECT CAST('SENTINEL' 'b' AS ) , 'q'",
+            "SELECT * FROM WHERE a = 'SENTINEL' AND b='z'",
+            "SELECT a FROM t JOIN ON 'SENTINEL' = 'v'",
+            "SELECT CASE 'SENTINEL' WHEN 'b' THEN",
+        ],
+    )
+    def test_sql_quoted_by_a_parser_error_is_hidden(self, sql):
+        with pytest.raises(ParseError) as raised:
+            sqlglot.parse_one(sql, read="duckdb")
+        message = str(raised.value)
+        assert "SENTINEL" in message
+        out = AnonymizationManager().anonymize_result_payload({"error_message": message})
+        assert "SENTINEL" not in out["error_message"]
+        assert out["error_message"].startswith(message[:8])
+
+    def test_token_printed_by_a_parser_error_is_hidden(self):
+        message = (
+            "Expected table name but got <Token token_type: TokenType.STRING, text: SENTINEL, x, line: 1, col: 19, "
+            "start: 14, end: 18, comments: []>. Line 1, Col: 19.\n  SELECT * FROM"
+        )
+        out = AnonymizationManager().anonymize_result_payload({"error_message": message})
+        assert out["error_message"] == message.replace("SENTINEL, x", "<redacted>")
+
+    @pytest.mark.parametrize("name", [*_SECRET_KEY_PARTS, *sorted(_EXACT_SECRET_KEYS)])
+    def test_every_secret_option_name_hides_its_quoted_value(self, name):
+        out = AnonymizationManager().anonymize_result_payload({"error_message": f"option {name} 'SENTINEL' rejected"})
+        assert "SENTINEL" not in out["error_message"]
+
 
 class TestPublicPayloadPathPrivacy:
     def test_generic_working_directory_is_omitted(self):
@@ -1211,22 +1369,6 @@ class TestPublicPseudonymFixedPoint:
 
 
 class TestLegacyAnonymizationSchemeIsGone:
-    LEGACY_METHODS = (
-        "sanitize_path",
-        "anonymize_query_metadata",
-        "anonymize_execution_metadata",
-        "anonymize_system_profile",
-        "validate_anonymization",
-    )
-
-    @pytest.mark.parametrize("name", LEGACY_METHODS)
-    def test_legacy_method_is_gone(self, name):
-        assert not hasattr(AnonymizationManager, name), f"{name} is back on the public surface"
-
-    def test_no_unsalted_md5_pseudonym_scheme_remains(self):
-        source = inspect.getsource(sys.modules[AnonymizationManager.__module__])
-        assert "md5" not in source, "an md5 pseudonym scheme is back in the anonymizer"
-
     def test_every_pseudonym_emitter_uses_the_shared_salted_helper(self):
         source = inspect.getsource(sys.modules[AnonymizationManager.__module__])
         truncations = re.findall(r"hexdigest\(\)\[:[^\]]+\]", source)

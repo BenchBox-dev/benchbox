@@ -14,7 +14,7 @@ from benchbox.core.dryrun import DryRunExecutor
 from benchbox.core.platform_manifest import get_all_platform_aliases
 from benchbox.core.results import corpus_rule
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run, resolve_mode_with_registry
-from benchbox.core.tpcdi import run_gate
+from benchbox.core.tpcdi import result_block, run_gate
 from benchbox.core.tpcdi.platform_profile import (
     APPLY_DELTA_COMMIT,
     APPLY_SHADOW_SWAP,
@@ -194,3 +194,16 @@ def test_every_published_bundle_validates_unchanged(path):
 
 def test_the_published_bundles_are_present():
     assert {path.parts[-3] for path in PUBLISHED} >= {"clickhouse-local", "datafusion", "duckdb", "polars-df"}
+
+
+@pytest.mark.parametrize("key", [("duckdb", "sql"), ("polars", "dataframe")])
+def test_the_etl_digest_changes_with_a_declared_column_type(monkeypatch, tmp_path, key):
+    profile = profile_for(*key)
+    before = result_block._etl_evidence(profile)["sql_sha256"]
+    declared = result_block.SCHEMA_SPECS_FILE.read_text(encoding="utf-8")
+    changed = tmp_path / result_block.SCHEMA_SPECS_FILE.name
+    changed.write_text(declared.replace("BIGINT", "INTEGER", 1), encoding="utf-8")
+    assert changed.read_text(encoding="utf-8") != declared
+    monkeypatch.setattr(result_block, "SCHEMA_SPECS_FILE", changed)
+
+    assert result_block._etl_evidence(profile)["sql_sha256"] != before

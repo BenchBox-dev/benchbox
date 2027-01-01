@@ -6,6 +6,12 @@ on:
       images:
         type: string
         required: true
+  workflow_dispatch:
+    inputs:
+      images:
+        description: 'JSON array of images to mirror without running a suite, e.g. ["clickhouse-26-10"]'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -59,6 +65,11 @@ jobs:
               compose=docker/postgresql/docker-compose.yml
               service=postgresql
               fallback_sources=(docker.io/library/postgres)
+              ;;
+            clickhouse-26-10)
+              pinned_source=docker.io/clickhouse/clickhouse-server:26.10.30.10@sha256:0423b6d76626fe2868e8bfbeda848131464d65507978264fbed2bebca3649005
+              repository=clickhouse
+              fallback_sources=(mirror.gcr.io/clickhouse/clickhouse-server)
               ;;
             postgres17)
               pinned_source=public.ecr.aws/docker/library/postgres:17@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3
