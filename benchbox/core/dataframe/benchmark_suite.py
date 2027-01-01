@@ -24,6 +24,7 @@ from benchbox.core.dataframe.profiling import (
 )
 from benchbox.core.dataframe.query import QueryRegistry
 from benchbox.core.dataframe.query_resolution import registry_dataframe_queries
+from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
 from benchbox.utils.duckdb_paths import duckdb_path
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -321,6 +322,10 @@ class DataFrameBenchmarkSuite:
         queries = registry_dataframe_queries(self.config.benchmark)
         if not queries:
             raise ValueError(f"No DataFrame queries are registered for benchmark {self.config.benchmark}")
+        if normalize_benchmark_id(self.config.benchmark) == "tpcds":
+            from benchbox.core.tpcds.dataframe_queries.production_binding import bind_power_stream_queries
+
+            queries = bind_power_stream_queries(queries, self.config, stream_id=0)
         self._query_registry = QueryRegistry(self.config.benchmark)
         self._query_registry.register_many(queries)
 

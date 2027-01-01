@@ -613,6 +613,18 @@ class TestDataFrameBenchmarkSuiteInit:
         assert "Q22" not in query_ids
         assert DataFrameBenchmarkSuite(BenchmarkConfig(benchmark="tpcds"))._query_registry.get("Q99") is not None
 
+    @pytest.mark.parametrize("scale_factor", [1.0, 100.0])
+    def test_tpcds_queries_use_the_parameters_of_a_normal_run_at_the_same_scale(self, scale_factor):
+        from benchbox.core.dataframe.query_resolution import get_dataframe_queries_for_benchmark
+        from benchbox.core.tpcds.dataframe_queries.production_binding import query_binding
+
+        config = SimpleNamespace(name="tpcds", scale_factor=scale_factor, queries=None, options={})
+        normal = {q.query_id: query_binding(q) for q in get_dataframe_queries_for_benchmark(config, None, 0)}
+        suite = DataFrameBenchmarkSuite(BenchmarkConfig(benchmark="tpcds", scale_factor=scale_factor))
+
+        assert normal["Q1"] is not None
+        assert {query_id: query_binding(suite._query_registry.get(query_id)) for query_id in normal} == normal
+
     def test_benchmark_without_dataframe_queries_is_refused(self):
         with patch("benchbox.core.dataframe.benchmark_suite.registry_dataframe_queries", return_value=[]):
             with pytest.raises(ValueError, match="No DataFrame queries are registered for benchmark tpcds"):
