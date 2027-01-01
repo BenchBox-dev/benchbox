@@ -5,7 +5,12 @@
     "Return promptly on explicit terminal errors even if the child keeps stdout open. Report a structured, redacted reason, elapsed time, last completed step and retry safety. Never assume a timeout, missing ID or disconnected stream proves no session exists; no second dispatch or stale reservation deletion. Preserve success verification, existing exit codes and report cleanup.",
     "Run focused Python, bare Git, CLI and caller tests plus normal CI and hosted review. Only approved subscription probes. No raw logs, credentials, bypasses or paid fallback."
   ],
-  "context": "Live Claude checkout, bootstrap, repeated leased heartbeats through preflight/publication and handled refusal verified at ed71d96a6a. Failure reported 438 s elapsed, preflight last completed, retry unsafe. Four review issues addressed in 9773c74bb1 with 142 focused tests. Codex review in progress.\n\nThe 9773c74bb1 Codex session later reported its failed attempt and wait consumed it without duplicate publication. Fetch/checkout took 10.95s plus 0.71s for the dry-run push, but workspace provisioning consumed the checkout budget. f27cf07800 measures Codex checkout from the first command under a 5-minute provisioning silence limit; 145 tests passed.\n\nFresh Claude builder on #5705 head 29ed6509acbda8e507c275f522995047925446ad reported final reviewer message_end claude-sonnet-5-6, medium SHIP WITH FIXES (one Medium). Preflight passed once in 167s, tree ea6a82aa7b749fc6046ac64870950df38f9ab0c7 verified against GitHub. Normal publication succeeded and wait reported failure due to the finding. No secret or raw transcript recorded.",
+  "acceptance_met": [
+    "Enforce 30 s for provider readiness, 120 s to create a session, 120 s for checkout and push access, 600 s bootstrap and a 90 min overall deadline. Do not extend limits on reconnect or heartbeat. Check edge timings with a controlled clock.",
+    "Publish step changes and periodic progress independent of long-running preflight output. Detect a missing heartbeat in 5 minutes, name the last completed step, and distinguish absent reports from transport errors. Exercise a healthy 30-minute task, stalled phases and legacy reports.",
+    "Return promptly on explicit terminal errors even if the child keeps stdout open. Report a structured, redacted reason, elapsed time, last completed step and retry safety. Never assume a timeout, missing ID or disconnected stream proves no session exists; no second dispatch or stale reservation deletion. Preserve success verification, existing exit codes and report cleanup."
+  ],
+  "context": "Live Claude checkout, bootstrap, repeated leased heartbeats through preflight/publication and handled refusal verified at ed71d96a6a. Failure reported 438 s elapsed, preflight last completed, retry unsafe. Four review issues addressed in 9773c74bb1 with 142 focused tests. Codex review in progress.\n\nThe 9773c74bb1 Codex session later reported its failed attempt and wait consumed it without duplicate publication. Fetch/checkout took 10.95s plus 0.71s for the dry-run push, but workspace provisioning consumed the checkout budget. f27cf07800 measures Codex checkout from the first command under a 5-minute provisioning silence limit; 145 tests passed.\n\nFresh Claude builder on #5705 head 29ed6509acbda8e507c275f522995047925446ad reported final reviewer message_end claude-sonnet-5-6, medium SHIP WITH FIXES (one Medium). Preflight passed once in 167s, tree ea6a82aa7b749fc6046ac64870950df38f9ab0c7 verified against GitHub. Normal publication succeeded and wait reported failure due to the finding. No secret or raw transcript recorded.\n\nPR #5705 unarmed genuine hosted D1/D2 on 1d01985cc7 addressed at 272ea8403c06954ed2cecbeb487e8d576810c5ca. Codex checkout/dry push 11.297s, bootstrap 197.818s, exactly one preflight 244.266s with Linux and matching receipt tree 2e54fc32fbca2bb87322d69229d70582072ed277. One existing-PR publication 152.031s, human title and body unchanged. Fresh independent Sonnet 5.6 SHIP zero findings; start and wait both returned 0. Hosted gates in progress.",
   "description": "A silent session can hold its caller for 90 minutes. Extend scripts/cloud_handoff.py and the handoff prompt, not a second publishing path. The approved five-minute heartbeat replaces the old 20-minute idle threshold. Bound the attached Codex client as well as ACTION=wait. Preserve both provider paths, leases, attribution and verification.",
   "links": [
     "scripts/cloud_handoff.py",
@@ -113,6 +118,14 @@
       "generation": "bd34013b7dcd44b39cb09f0230ed4a2a",
       "op": "take",
       "op_id": "3bc83f2624b986d1e1efa42f632de3cd",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T17:42:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "417e81de4665d093b7beb27345a75854",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
