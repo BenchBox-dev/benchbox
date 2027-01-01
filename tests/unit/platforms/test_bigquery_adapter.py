@@ -3632,6 +3632,22 @@ class TestBigQueryRewritesKeepStringLiterals:
                 "UPDATE t SET a = 0.5",
                 "UPDATE t SET a = NUMERIC '0.5'\nWHERE true",
             ),
+            (
+                "UPDATE /* audit */ t SET a = 1",
+                "/* audit */ UPDATE t SET a = 1\nWHERE true",
+            ),
+            (
+                "DELETE /* audit */ FROM t",
+                "/* audit */ DELETE FROM t\nWHERE true",
+            ),
+            (
+                "UPDATE t SET a = (SELECT MAX(b) FROM s WHERE c = 1)",
+                "UPDATE t SET a = (SELECT MAX(b) FROM s WHERE c = 1)\nWHERE true",
+            ),
+            (
+                "DELETE FROM t WHERE a = 1",
+                "DELETE FROM t WHERE a = 1",
+            ),
         ],
     )
     def test_operation_sql(self, sql, expected):

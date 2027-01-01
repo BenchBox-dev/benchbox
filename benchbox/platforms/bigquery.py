@@ -537,7 +537,7 @@ class BigQueryAdapter(PlatformAdapter):
                 return None
         else:
             base = operation.write_sql
-        from benchbox.utils.dialect_utils import apply_rewrites_or_original
+        from benchbox.utils.dialect_utils import apply_rewrites_or_original, is_unfiltered_update_or_delete
 
         rewritten = apply_rewrites_or_original(
             base,
@@ -550,7 +550,7 @@ class BigQueryAdapter(PlatformAdapter):
         parts = []
         changed = False
         for statement in statements:
-            if re.match(r"(?i)^\s*(UPDATE|DELETE)\b", statement) and not re.search(r"(?i)\bWHERE\b", statement):
+            if is_unfiltered_update_or_delete(statement, "bigquery"):
                 statement = statement.rstrip() + "\nWHERE true"
                 changed = True
             parts.append(statement)
