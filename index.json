@@ -52670,6 +52670,7 @@
     "oracle-gateway-cloud-builder-smoke-20261031": {
       "claim": null,
       "needs": [
+        "cloud-builder-explicit-draft-20270101",
         "cloud-builder-review-gateway-access-20261119"
       ],
       "priority": "medium",
