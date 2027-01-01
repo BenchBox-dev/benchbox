@@ -6,7 +6,7 @@
     "After it merges, the busiest shard is reported against the average for one Trunk run, before and after."
   ],
   "context": "2027-01-01: the file on develop has 24,351 tests (4.0 MB); #5715 has 31,936 (5.3 MB). Why the refresh now rewrites so many lines was not traced; start there. #5715 also needs #5711 merged into it before its CI can pass. Related: ci-rebalance-medium-shards (the agent arms each refresh).",
-  "description": "The weekly duration refresh can no longer get a hosted review. Both refreshes since 24 December stopped at \"Not reviewed, too large to review\": #5524 (33,860 lines added) and #5715 (62,388 added). Earlier ones were reviewed: #4743 had 2,836 added lines, #5047 4,324 and #5289 3,116. Without a merged refresh, develop still splits the medium tests with the 24 December file. In run 53160411836 the busiest shard measured 45% above the average.\n\nDecision gate: the owner chooses one option.\n- Write a smaller file, for example leave out tests that are close to the default time.\n- Let the review trust generated duration data that a required CI job rebuilds, as it already does for the fast-test baseline.\n- Keep approving each refresh by hand.\n\nGuardrails: do not split a generated file by hand, post a stand-in without the owner naming that PR, or remove tests from the medium tier.",
+  "description": "The weekly duration refresh can no longer get a hosted review. Both refreshes since 24 December stopped at \"Not reviewed, too large to review\": #5524 (33,860 lines added) and #5715 (62,388 added). Earlier ones were reviewed: #4743 had 2,836 added lines, #5047 4,324 and #5289 3,116. Without a merged refresh, develop still splits the medium tests with the 24 December file. The measured cost varies: two refreshes on 1 January gave the busiest shard as 45% (run 53155412415) and 9.5% (run 53160411836) above the average, because they used different Trunk runs.\n\nDecision gate: the owner chooses one option.\n- Write a smaller file, for example leave out tests that are close to the default time.\n- Let the review trust generated duration data that a required CI job rebuilds, as it already does for the fast-test baseline.\n- Keep approving each refresh by hand.\n\nGuardrails: do not split a generated file by hand, post a stand-in without the owner naming that PR, or remove tests from the medium tier.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5715",
     "https://github.com/BenchBox-dev/BenchBox/pull/5524"
@@ -18,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d6cfca80fd744f44ac7f164bacaf70bd",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T18:18:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "83cf97db316c4d9fb5ba3d534be97771",
       "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]
