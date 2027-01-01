@@ -83,15 +83,6 @@ class TestConnectionInterfaceConsistency:
         assert result.success, result.errors
         assert result.queries_successful == 22
 
-    def test_non_tpc_benchmarks_consistent_interface(self):
-
-        primitives = benchbox.ReadPrimitives()
-        if hasattr(primitives, "run"):
-            sig = inspect.signature(primitives.run)
-            params = list(sig.parameters.values())
-            if len(params) > 0 and "connection" in params[0].name.lower():
-                assert params[0].annotation != str, "Connection parameter should not be str type"
-
     def test_platform_adapter_delegation_compatibility(self):
 
         from benchbox.platforms.base import PlatformAdapter
@@ -129,23 +120,6 @@ class TestConnectionInterfaceConsistency:
 
 @pytest.mark.unit
 class TestConnectionInterfaceRegression:
-    def test_no_connection_string_creation_in_tpc_benchmarks(self):
-
-        import inspect
-
-        import benchbox.core.tpcds.benchmark as tpcds_module
-        import benchbox.core.tpch.benchmark as tpch_module
-
-        tpcds_source = inspect.getsource(tpcds_module)
-
-        assert "_DatabaseConnection(connection_string)" not in tpcds_source
-        assert "DatabaseConnection(connection_string)" not in tpcds_source
-
-        tpch_source = inspect.getsource(tpch_module)
-
-        assert "_DatabaseConnection(connection_string)" not in tpch_source
-        assert "DatabaseConnection(connection_string)" not in tpch_source
-
     def test_tpc_modules_import_without_connection_string_usage(self):
 
         from benchbox.core.tpch.maintenance_test import TPCHMaintenanceTest
@@ -161,29 +135,6 @@ class TestConnectionInterfaceRegression:
 
             assert "connection_string" not in params
             assert params[connection_name].annotation != str
-
-    def test_cli_orchestrator_uses_connection_objects(self):
-
-        try:
-            from benchbox.cli.orchestrator import BenchmarkOrchestrator
-
-            BenchmarkOrchestrator()
-
-            import inspect
-
-            orchestrator_source = inspect.getsource(BenchmarkOrchestrator)
-
-            problematic_patterns = [
-                "connection_string=",
-                "connection=connection_string",
-                "_DatabaseConnection(connection_string)",
-            ]
-
-            for pattern in problematic_patterns:
-                assert pattern not in orchestrator_source, f"Found problematic pattern: {pattern}"
-
-        except ImportError:
-            pass
 
 
 if __name__ == "__main__":

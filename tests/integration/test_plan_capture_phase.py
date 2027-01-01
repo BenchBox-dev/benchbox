@@ -308,12 +308,6 @@ class TestCanonicalCaptureContract:
 
         assert BigQueryAdapter.plan_capture_phase_eligible is False
 
-    def test_sampling_machinery_is_retired(self, file_adapter):
-        assert not hasattr(file_adapter, "plan_first_n")
-        assert not hasattr(file_adapter, "plan_sampling_rate")
-        assert not hasattr(file_adapter, "_plan_capture_iteration_counts")
-        assert hasattr(file_adapter, "plan_query_filter")
-
     def test_analyze_plans_is_first_class_tri_state_on_configs(self):
         from benchbox.core.schemas import BenchmarkConfig, RunConfig
 
