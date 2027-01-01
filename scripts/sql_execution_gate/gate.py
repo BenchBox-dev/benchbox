@@ -9,10 +9,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 
+from benchbox.core.equivalence.cross_surface import _order_by_result_key
 from scripts.sql_execution_gate import augmentation
 from scripts.sql_execution_gate.engines import ENGINE_CLASSES, Dataset, QueryTimeout, available_engines
 from scripts.sql_execution_gate.obt import OBT_AUGMENTED, OBT_BENCHMARK, build_obt_dataset
@@ -36,6 +39,7 @@ def _base_of(benchmark: str) -> str | None:
 
 TPCDS_MULTI_PART = {"14": "14a", "23": "23a", "24": "24a", "39": "39a"}
 REFERENCE_ENGINE = "duckdb"
+UNTYPED_ENGINES = frozenset({"sqlite"})
 DEFAULT_BENCHMARKS = ("tpch", "tpcds", "tpchavoc")
 
 
@@ -314,8 +318,9 @@ def evaluate(
     for benchmark, queries in sides["candidate"]["queries"].items():
         for query in queries:
             reference = results.get((REFERENCE_ENGINE, benchmark, query, "candidate"))
+            order_by = _order_by_result_key(queries[query][REFERENCE_ENGINE]) or ()
             for engine in engines:
-                _evaluate_cell(report, results, benchmark, query, engine, reference, counts)
+                _evaluate_cell(report, results, benchmark, query, engine, reference, counts, order_by)
     for base, augmented in _augmentation_pairs():
         _apply_augmented_proof(report, sides["candidate"]["queries"], engines, base, augmented)
         for query in sides["candidate"]["queries"].get(augmented, {}):
@@ -359,7 +364,9 @@ def _apply_augmented_proof(report: Report, scope: dict, engines: list[str], base
     report.findings = kept
 
 
-def _base_difference(results: dict, benchmark: str, query: str, engine: str, candidate: Outcome) -> str | None:
+def _base_difference(
+    results: dict, benchmark: str, query: str, engine: str, candidate: Outcome, compare: Callable[..., str | None]
+) -> str | None:
     base_benchmark = _base_of(benchmark)
     if base_benchmark is None:
         return None
@@ -372,10 +379,11 @@ def _base_difference(results: dict, benchmark: str, query: str, engine: str, can
         return f"{base_benchmark} q{query} on {engine} failed: {base.error}"
     if base.rows is None:
         return f"{base_benchmark} q{query} on {engine} returned no outcome"
-    return first_difference(candidate.rows, base.rows)
+    return compare(candidate.rows, base.rows)
 
 
-def _evaluate_cell(report, results, benchmark, query, engine, reference, counts) -> None:
+def _evaluate_cell(report, results, benchmark, query, engine, reference, counts, order_by) -> None:
+    compare = partial(first_difference, order_by=order_by, untyped=engine in UNTYPED_ENGINES)
     candidate = results.get((engine, benchmark, query, "candidate"))
     baseline = results.get((engine, benchmark, query, "baseline"))
     if candidate is None:
@@ -397,10 +405,10 @@ def _evaluate_cell(report, results, benchmark, query, engine, reference, counts)
         add("row-count", f"{len(candidate.rows)} rows, TPC reference {count}")
     reference_difference = None
     if engine != REFERENCE_ENGINE and reference is not None and reference.rows is not None:
-        reference_difference = first_difference(candidate.rows, reference.rows)
+        reference_difference = compare(candidate.rows, reference.rows)
         if reference_difference:
             add("reference", f"differs from DuckDB: {reference_difference}")
-    base_difference = _base_difference(results, benchmark, query, engine, candidate)
+    base_difference = _base_difference(results, benchmark, query, engine, candidate, compare)
     if base_difference:
         add("base-equivalence", f"differs from the TPC-DS result: {base_difference}")
     reference_rows = reference.rows if reference is not None else None
@@ -413,11 +421,11 @@ def _evaluate_cell(report, results, benchmark, query, engine, reference, counts)
     if baseline.error is not None:
         add("baseline", f"candidate runs, baseline failed: {baseline.error}", report.improvements)
         return
-    baseline_difference = first_difference(candidate.rows, baseline.rows, strict=True)
+    baseline_difference = compare(candidate.rows, baseline.rows, strict=True)
     if not baseline_difference:
         return
     baseline_reference = (
-        first_difference(baseline.rows, reference.rows)
+        compare(baseline.rows, reference.rows)
         if engine != REFERENCE_ENGINE and reference is not None and reference.rows is not None
         else "unverifiable"
     )

@@ -449,7 +449,7 @@ jobs:
           echo "api-contract-changed=$api" >> "$GITHUB_OUTPUT"
           if grep -qE '^(benchbox/core/tuning/|benchbox/cli/tuning|benchbox/platforms/base/(adapter|ddl_helpers|sorted_ingestion|tuning|tuning_config|tuning_trust)\.py|benchbox/platforms/(duckdb|sqlite|datafusion|polars)|benchbox/platforms/clickhouse/|benchbox/platforms/dataframe/polars|tests/integration/tuning/|tests/fixtures/tuning/|examples/tunings/)' .ci-paths/changed.txt; then tuning=true; fi
           echo "tuning-paths-changed=$tuning" >> "$GITHUB_OUTPUT"
-          if grep -qE '^(benchbox/_vendor/|benchbox/utils/dialect_utils\.py|benchbox/sql_compat/|benchbox/core/(tpch|tpcds|tpchavoc|tpcds_obt)/|benchbox/platforms/(sqlite|duckdb|datafusion|postgresql)|scripts/sql_execution_gate/|tests/unit/scripts/test_sql_execution_gate\.py)' .ci-paths/changed.txt; then sql_evidence=true; fi
+          if grep -qE '^(benchbox/_vendor/|benchbox/utils/dialect_utils\.py|benchbox/sql_compat/|benchbox/core/(tpch|tpcds|tpchavoc|tpcds_obt)/|benchbox/core/equivalence/cross_surface\.py|benchbox/platforms/(sqlite|duckdb|datafusion|postgresql)|scripts/sql_execution_gate/|tests/unit/scripts/test_sql_execution_gate\.py)' .ci-paths/changed.txt; then sql_evidence=true; fi
           trunk_plain=false
           trunk_coverage=false
           git diff --name-only --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD" > .ci-paths/trunk-lane-changed.txt
@@ -536,6 +536,9 @@ jobs:
             --json-out coverage-selection.json \
             --summary "$GITHUB_STEP_SUMMARY"
           test -s coverage-selection.json
+          if grep -qE '^benchbox/platforms/((duckdb|datafusion|datafusion_tpch_rewrites|clickhouse_local|base/(adapter|arrow_result|connection_lifecycle|data_loading|duckdb_dialect|result_capture))\.py$|clickhouse/)|^benchbox/utils/duckdb_lambda\.py$' .ci-paths/changed.txt; then
+            echo tests/integration/test_local_adapter_value_parity.py >> coverage-nodeids.txt
+          fi
 
       - name: Select tests for the Windows leg
         id: windows-select

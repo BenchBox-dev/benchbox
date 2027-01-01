@@ -4,16 +4,24 @@
 
 from __future__ import annotations
 
+import math
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from decimal import Decimal
+from fractions import Fraction
 from typing import Any
 
 from benchbox.core.ssb.schema import TABLES
 from benchbox.core.tpchavoc.validation import ResultValidator, ValidationError
+from benchbox.platforms.base.result_capture import materialized_result_validation
 
 MATRIX_MODULE = "tests/integration/test_local_platform_benchmark_matrix.py"
 
+ADAPTER_PARITY_MODULE = "tests/integration/test_local_adapter_value_parity.py"
+
 SQLITE_VALUE_PARITY_NODE = f"{MATRIX_MODULE}::test_sqlite_ssb_fixed_seed_value_parity"
+
+ADAPTER_PARITY_PLATFORMS: tuple[str, ...] = ("duckdb", "datafusion", "clickhouse-local")
 
 REQUIRED_LOCAL_CASES: tuple[str, ...] = (
     f"{MATRIX_MODULE}::test_local_platform_benchmark_matrix[tpch-duckdb]",
@@ -21,6 +29,7 @@ REQUIRED_LOCAL_CASES: tuple[str, ...] = (
     f"{MATRIX_MODULE}::test_local_platform_benchmark_matrix[tpch-datafusion]",
     f"{MATRIX_MODULE}::test_local_dataframe_platform_benchmark_matrix[tpch-polars-df]",
     SQLITE_VALUE_PARITY_NODE,
+    *(f"{ADAPTER_PARITY_MODULE}::test_adapter_value_parity[{platform}]" for platform in ADAPTER_PARITY_PLATFORMS),
 )
 
 SQLITE_CASE_SCALE_FACTOR = 0.01
@@ -28,6 +37,8 @@ SQLITE_CASE_SEED = 42
 SQLITE_CASE_QUERY_IDS: tuple[str, ...] = ("1.1", "1.2", "2.1")
 SQLITE_CASE_ITERATIONS = 3
 VALUE_TOLERANCE = 1e-10
+QUOTIENT_RELATIVE_TOLERANCE = 1e-12
+QUOTIENT_MIN_DECIMAL_SCALE = 6
 
 SSB_TABLE_NAMES: tuple[str, ...] = tuple(TABLES)
 
@@ -100,3 +111,79 @@ def check_rows_match(
         )
     except ValidationError as exc:
         raise RequiredCaseError(f"Q{query_id}: SQLite rows differ from reference: {exc}") from exc
+
+
+def execute_materialized(
+    adapter: Any, connection: Any, sql: str, query_id: str, benchmark_type: str
+) -> list[tuple[Any, ...]]:
+    delivered: list[tuple[str, list[tuple[Any, ...]]]] = []
+    with materialized_result_validation(
+        lambda seen_id, rows: delivered.append((seen_id, [tuple(row) for row in rows]))
+    ):
+        result = adapter.execute_query(
+            connection, sql, query_id, benchmark_type=benchmark_type, validate_row_count=False
+        )
+    if result["status"] != "SUCCESS":
+        raise RequiredCaseError(f"Q{query_id}: adapter execution failed: {result.get('error')}")
+    if [seen_id for seen_id, _ in delivered] != [query_id]:
+        raise RequiredCaseError(
+            f"Q{query_id}: materialized-result callback did not run exactly once: {[seen for seen, _ in delivered]}"
+        )
+    rows = delivered[0][1]
+    if len(rows) != result["rows_returned"]:
+        raise RequiredCaseError(
+            f"Q{query_id}: callback received {len(rows)} rows, adapter reported {result['rows_returned']}"
+        )
+    return rows
+
+
+def _is_quotient(actual: Any, exact: Fraction) -> bool:
+    if isinstance(actual, Decimal):
+        exponent = actual.as_tuple().exponent
+        if not isinstance(exponent, int) or -exponent < QUOTIENT_MIN_DECIMAL_SCALE:
+            return False
+        return abs(Fraction(actual) - exact) < Fraction(1, 10**-exponent)
+    return (
+        isinstance(actual, float)
+        and math.isfinite(actual)
+        and abs(Fraction(actual) - exact) <= abs(exact) * Fraction(QUOTIENT_RELATIVE_TOLERANCE)
+    )
+
+
+def _is_typed_cell(actual: Any, expected: Any) -> bool:
+    if isinstance(expected, Fraction):
+        return _is_quotient(actual, expected)
+    return type(actual) is type(expected) and actual == expected
+
+
+def check_typed_rows(
+    expected_rows: Sequence[tuple[Any, ...]], actual_rows: Sequence[tuple[Any, ...]], query_id: str
+) -> None:
+    if not expected_rows:
+        raise RequiredCaseError(f"Q{query_id}: expected result is empty; value proof is vacuous")
+    if len(expected_rows) != len(actual_rows):
+        raise RequiredCaseError(f"Q{query_id}: row count {len(actual_rows)} != {len(expected_rows)}")
+    for index, (expected, actual) in enumerate(zip(expected_rows, actual_rows, strict=True)):
+        if len(expected) != len(actual) or not all(map(_is_typed_cell, actual, expected)):
+            raise RequiredCaseError(f"Q{query_id}: row {index}: {actual!r} != {expected!r}")
+
+
+def check_top_n(
+    candidates: Sequence[tuple[Any, ...]],
+    actual_rows: Sequence[tuple[Any, ...]],
+    sort_key: Callable[[tuple[Any, ...]], Any],
+    limit: int,
+    query_id: str,
+) -> None:
+    if len(candidates) <= limit:
+        raise RequiredCaseError(f"Q{query_id}: LIMIT {limit} does not truncate {len(candidates)} candidates")
+    remaining = Counter(tuple((type(cell), cell) for cell in row) for row in candidates)
+    for row in actual_rows:
+        typed = tuple((type(cell), cell) for cell in row)
+        if not remaining[typed]:
+            raise RequiredCaseError(f"Q{query_id}: {row!r} is not an unused row of the untruncated result")
+        remaining[typed] -= 1
+    expected_keys = sorted(map(sort_key, candidates))[:limit]
+    actual_keys = [sort_key(row) for row in actual_rows]
+    if actual_keys != expected_keys:
+        raise RequiredCaseError(f"Q{query_id}: ORDER BY keys {actual_keys} != {expected_keys}")
