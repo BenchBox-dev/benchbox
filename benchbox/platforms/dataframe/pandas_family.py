@@ -690,10 +690,9 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
         return callable(getattr(self, "compute", None))
 
     def _compute_result(self, result: Any) -> Any:
-        if not self._computes_lazily:
-            return result.compute() if hasattr(result, "compute") else result
-        computed = self.compute(result) if hasattr(result, "compute") else result
-        return materialize_result(computed)
+        if hasattr(result, "compute"):
+            return self.compute(result) if self._computes_lazily else result.compute()
+        return materialize_result(result) if self._computes_lazily else result
 
     def _require_computed(self, first_row: tuple | None) -> None:
         if any(hasattr(value, "compute") for value in first_row or ()):

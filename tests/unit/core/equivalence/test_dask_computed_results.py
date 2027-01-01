@@ -11,8 +11,10 @@ from benchbox.core.equivalence.cross_surface import GATES, get_gate
 
 dask = pytest.importorskip("dask")
 pd = pytest.importorskip("pandas")
+dd = pytest.importorskip("dask.dataframe")
 
 from benchbox.core.dataframe.pandas_ops import materialize_result
+from benchbox.platforms.dataframe import pandas_family
 from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -125,6 +127,21 @@ def test_a_value_that_stays_uncomputed_fails_the_query(profiled, tmp_path, monke
 
     assert result["status"] == "FAILED"
     assert "never computed" in result["error"]
+
+
+def test_results_without_lazy_values_are_not_computed_again(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(dask, "compute", lambda *values: calls.append(values) or values)
+    amounts = pd.Series([1.5, 2.5])
+    assert materialize_result(amounts) is amounts
+    assert calls == []
+
+    monkeypatch.setattr(pandas_family, "materialize_result", lambda result: calls.append(result) or result)
+    with closing(DaskDataFrameAdapter(working_dir=tmp_path, execution_engine="threaded")) as adapter:
+        computed = adapter._compute_result(dd.from_pandas(pd.DataFrame({"a": ["x", "y"]}), npartitions=2))
+
+    assert computed["a"].tolist() == ["x", "y"]
+    assert calls == []
 
 
 def test_lazy_values_in_one_result_share_a_single_computation():

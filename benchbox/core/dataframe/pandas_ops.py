@@ -64,8 +64,10 @@ def materialize_result(result: Any) -> Any:
     from dask.base import is_dask_collection
 
     if isinstance(result, pd.Series):
+        if result.dtype != object:
+            return result
         (values,) = dask.compute(result.tolist())
-        return pd.Series(values, index=result.index, name=result.name) if result.dtype == object else result
+        return pd.Series(values, index=result.index, name=result.name)
     if not isinstance(result, pd.DataFrame):
         return dask.compute(result)[0]
     lazy = {
