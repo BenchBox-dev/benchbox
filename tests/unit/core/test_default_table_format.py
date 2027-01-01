@@ -49,6 +49,45 @@ def test_every_platform_and_benchmark_pair_gets_the_expected_format(platform, mo
         assert _chosen(platform, _config(benchmark, table_format="text"), mode=mode) is None, benchmark
 
 
+@pytest.mark.parametrize(
+    ("platform", "name", "message"),
+    [
+        ("trino", "tpch", "cannot read text files"),
+        ("snowflake", "tpch", "cannot read text files"),
+        ("datafusion", "clickbench", "null marker"),
+    ],
+)
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_external_text_that_cannot_be_read_is_refused_before_generation(tmp_path, platform, name, message, dry_run):
+    config = _config(name, table_mode="external", table_format="text")
+    database = DatabaseConfig(type=platform, name=platform)
+
+    with pytest.raises(RunRefusedError, match=message):
+        if dry_run:
+            DryRunExecutor(output_dir=tmp_path).execute_dry_run(config, None, database)
+        else:
+            run_benchmark_lifecycle(config, database, None, output_root=str(tmp_path))
+
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("platform", ["duckdb", "datafusion", "polars", "motherduck"])
+def test_external_text_is_kept_where_it_can_be_read(platform):
+    config = _config(table_mode="external", table_format="text")
+
+    assert refuse_unscannable_external_text(config, platform, mode="sql") is None
+
+
+def test_external_text_is_ignored_when_existing_tables_are_attached():
+    config = _config(table_mode="external", table_format="text")
+
+    assert refuse_unscannable_external_text(config, "redshift", mode="sql") is None
+    with pytest.raises(RunRefusedError, match="cannot read text files"):
+        refuse_unscannable_external_text(
+            config, "redshift", mode="sql", platform_config={"external_table_action": "create"}
+        )
+
+
 @pytest.mark.parametrize("platform", ["datafusion", "duckdb", "glue"])
 def test_an_explicit_table_format_is_kept(platform):
     assert _chosen(platform, _config(table_format="delta")) == "delta"
