@@ -14,6 +14,15 @@
       "op": "create",
       "op_id": "8b1a3d92c0414ee2861648b2709c899b",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "tpcds-missing-values-20270101",
+      "at": "2027-01-01T14:21:47Z",
+      "client": "omp-coding-agent",
+      "generation": "df62259bdac044b9acfb8ecdc25e5217",
+      "op": "take",
+      "op_id": "0f148a0ea5e34c33957399ec28413b11",
+      "session_id": "97741d27a68f4ca5824b8d32d974681b"
     }
   ]
 }
