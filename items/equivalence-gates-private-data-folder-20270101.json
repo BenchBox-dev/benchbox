@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The cause is recorded here with a reproduction, or ten simultaneous runs without a failure are recorded.",
+    "Two gate runs started at the same time from different worktrees both pass (test or recorded run).",
+    "The gate takes no more than a few seconds longer, with times recorded here."
+  ],
+  "description": "## Problem\nbenchbox.core.equivalence.cross_surface prepares Parquet files in a shared folder (datagen/unknown_sf001 under the benchmark runs root), which all worktrees use. On 2027-01-01 files vanished while a gate was reading them: a TPC-DS load failed, and TPC-H on DataFusion reported 12 differences that were not real. With BENCHBOX_OUTPUT_DIR set to a private folder, the same gates passed.\n\nConcurrent runs from several worktrees are the likely cause. It has not been reproduced.\n\n## Outcome\nA gate never reports a difference, or fails to load, because of another gate run.\n\n## Steps\n1. Reproduce it: run the TPC-H gate twice at the same time from two worktrees until one fails.\n2. Find which step removes or replaces the files.\n3. Prefer a private folder per gate run over a lock, if preparing the SF 0.01 files again costs only seconds.\n\n## Related\nshared-datagen-reuse-identity-and-lock-20261201 makes shared data safe for benchmark runs. This item covers only the gates.",
+  "sessions": [
+    {
+      "actor": "exact-money-pandas-20270101",
+      "at": "2027-01-01T17:54:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "24875ab2a2a940d7b6bc41310ff96abb",
+      "session_id": "7fa28a07048c45a2a8aa34b6418bceb0"
+    }
+  ]
+}

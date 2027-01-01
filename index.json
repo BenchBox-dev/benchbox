@@ -42538,6 +42538,13 @@
       "status": "open",
       "title": "Recreate verifier edge-case discovery as a scheduled, non-blocking differential search"
     },
+    "equivalence-gates-private-data-folder-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Give each equivalence gate run its own prepared data folder"
+    },
     "equivalence-waiver-expiry-policy": {
       "claim": null,
       "needs": [],
