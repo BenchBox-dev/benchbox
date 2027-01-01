@@ -73,6 +73,16 @@
       "recorded_at": "2027-01-01T17:52:50Z",
       "session": "0193e93808414af7938980d1169701fe",
       "text": "May each idle worktree with uncommitted changes be saved as an unfinished-work commit on its own local branch, not pushed, and its folder then removed? On 2027-01-01 there were 42, one of them edited that day and excluded. In 30, at least 80% of the added lines were already on develop or another branch. Worktrees with unknown ignored files or off-branch commits would stay."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "answers": 7,
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T18:22:13Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner chat reply, 2027-01-01",
+      "text": "Yes. 39 saved, 37 folders removed; see worktree-idle-retirement-20270101."
     }
   ],
   "description": "Reconcile a current inventory, not an expired preview. Include scratch, no-PR, dirty, legacy and aborted work. Age is not proof. Keep per-target details private.",
@@ -225,6 +235,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1bf1e56da0c34697a4e0e2b799b06f0e",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:22:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f37b1d19fc554d7fb39c058d62fb0706",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
