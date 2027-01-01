@@ -5,6 +5,7 @@
     "Trunk failures in the window caused by clashes between merged PRs are counted.",
     "The owner decision is recorded."
   ],
+  "context": "Cases for the count, 31 December to 1 January. Refused for overlap after CI, or refreshed because a refusal was certain: PR #5651 at 62345d6f26 (CI run 53052640929 passed; overlap 52de482a2f, c397180e4e, 418529177c, d8ae846741), at 904f94f600 (#5669) and at cf23c822f2 (#5663, run 53083878494, cancelled); PR #5701 at 4275bc9768 (#5698). Every merge was clean, and no CI failure came from the combined code. #5651 merged on its fourth full round, after other sessions held their pull requests for it.\nA clash the check did not catch: #5675 and #5683 broke develop together (trunk runs 53099042166 and 53101416359, eight tests in test_execution_lifecycle_conformance.py, fixed by #5702). The stub that #5683 added lacked a field that #5675 started to read.",
   "description": "After #5419, pr-arm refuses a pull request whose CI missed an overlapping develop change, and the branch owner merges develop in. That costs new CI and a new review. In the 102 PRs merged 24 to 26 December about 1 in 6 would have been refused, and no develop break was traced to them. The check was added after three breaks in three days around 1 November.\n\nMeasure four weeks of normal development from Git and CI history. Add no new recording.\n\nGate: if updates often followed a refusal but CI on the updated branch never failed because of the combined code, recommend deleting the check. If it caught a real clash, keep it. Too few cases to judge: say so and set one later date.\n\nGuardrails: read-only. A failed or incomplete lookup stops the count. The owner decides on deletion.",
   "not_before": "2027-01-26T00:00:00Z",
   "sessions": [
@@ -15,6 +16,14 @@
       "op": "create",
       "op_id": "531d2416466920df1c392ba9a8cdcd03",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T17:54:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f76896de8a1e41788aead066b8b79947",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
 }
