@@ -23,6 +23,7 @@ from benchbox.core.results.timer_scope import (
 )
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
+from benchbox.platforms.base.local_sources import refuse_unreadable_data_files
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
@@ -45,7 +46,7 @@ from ..core.gateway import (
     is_loopback_host,
     resolve_gateway_endpoint,
 )
-from ..utils.cloud_storage import get_cloud_path_info, snowflake_stage_mode_error
+from ..utils.cloud_storage import get_cloud_path_info, is_cloud_path, snowflake_stage_mode_error
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from ..utils.sql_identifier import is_valid_sql_identifier
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -1473,7 +1474,18 @@ class SnowflakeAdapter(PlatformAdapter):
         """)
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> DataSource:
-        return resolve_adapter_data_source(self, benchmark, data_dir)
+        source = resolve_adapter_data_source(self, benchmark, data_dir)
+        if self.table_mode == "external":
+            self._select_external_sources(benchmark, source.tables)
+        return source
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> None:
+        refuse_unreadable_data_files(tables, platform="Snowflake", formats=("delta", "iceberg", "parquet"))
+
+    def _check_load_source(self, benchmark: Any) -> None:
+        super()._check_load_source(benchmark)
+        if self.table_mode == "external" and is_cloud_path(getattr(benchmark, "output_dir", "")):
+            self._select_external_sources(benchmark, getattr(benchmark, "tables", None) or {})
 
     _normalize_existing_files = staticmethod(normalize_existing_files)
 

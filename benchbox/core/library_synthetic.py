@@ -85,7 +85,13 @@ def settle_source_binding(benchmark: Any, *, synthetic: bool) -> None:
             "Downloaded source data is not sorted, clustered or partitioned; the requested file layout applies only "
             "to synthetic data"
         )
-    benchmark.datagen_binding = synthetic_binding(benchmark) if synthetic else BoundDatagenBackend("legacy")
+    if synthetic:
+        benchmark.datagen_binding = synthetic_binding(benchmark)
+        return
+    bound = resolve_bound_backend(benchmark)
+    benchmark.datagen_binding = BoundDatagenBackend(
+        "legacy", table_format=bound.table_format, parquet_codec=bound.parquet_codec
+    )
 
 
 class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin):
