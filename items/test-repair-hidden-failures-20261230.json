@@ -9,6 +9,7 @@
     "The help test runs --help for every registered command",
     "test_compute_resource_unification.py collects the same IDs alone and in a full collection"
   ],
+  "closing_note": "Delivered by #5653 (merged as 418529177c). The 23 register rows, the five tests the audit missed and test_data_validation_cloud.py are repaired. Most repairs were checked by breaking the product code temporarily; the hosted review found four more weak checks in the TPC-H and TPC-DS files, also fixed. The help test runs --help for 61 commands, nested ones included. test_compute_resource_unification.py collects the same 126 IDs alone and together with tests/unit/core and tests/unit/platforms. No product fault was found by the corrected checks.",
   "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch test/repair-hidden-failures at f3a017ca61, not pushed. All 23 rows and five extra tests are repaired, plus test_data_validation_cloud.py:75, found by the new rule. Each fails under a temporary product fault, except tests/integration/test_seed_sweep.py:73: it is slow and the host refused it, so it is not run yet. Land this first. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. PR #5653. The help test now covers nested commands (61 instead of 30). tests/integration/test_seed_sweep.py has now run: 3 passed. The hosted review found that the SQLite and Postgres translation checks could pass on untranslated SQL; fixed. Branch head eb7c47d51e.",
   "description": "Correct the 23 register rows with fix=R1, plus five tests the audit missed: tests/unit/test_cli_documentation.py:135 (checks no commands), tests/integration/test_write_primitives_duckdb.py:466, tests/unit/generators/test_clickbench_generator.py:186, tests/unit/platforms/test_lakesail_coverage.py:779 and tests/unit/core/test_compute_resource_unification.py:250 (parameters depend on earlier imports).",
   "sessions": [
@@ -51,6 +52,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "98e862aa2fe647dcbeeb30d1fa0a3142",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T01:21:15Z",
+      "client": "omp-coding-agent",
+      "generation": "157c096c30e74c85a57ff664ef5f627d",
+      "op": "finish",
+      "op_id": "41415729bdd442f3867827d3f9a8085f",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
