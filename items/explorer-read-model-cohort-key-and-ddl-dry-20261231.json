@@ -46,6 +46,15 @@
       "op": "update",
       "op_id": "d7bf20dce2db43edb87e15594d6932b9",
       "session_id": "719c2fdad69d449f85fcab9f09c3f647"
+    },
+    {
+      "actor": "review-explorer-keys-20261231",
+      "at": "2027-01-01T22:19:52Z",
+      "client": "omp-coding-agent",
+      "generation": "8152a47869164ada92be985e0c268f21",
+      "op": "renew",
+      "op_id": "b8b19c1fa95643e384c64356e4460fd0",
+      "session_id": "7e904953fab340a5b6cf4ceada5c5743"
     }
   ]
 }
