@@ -103,6 +103,15 @@
       "op": "decide",
       "op_id": "218011cd05114b55992ac0194e97bc0f",
       "session_id": "fe7a574176f84dc0976ddfa5b496d8ea"
+    },
+    {
+      "actor": "pricing-snowflake-20261231",
+      "at": "2027-01-01T22:20:44Z",
+      "client": "omp-coding-agent",
+      "generation": "3177b305d4514eaa809e8a0b9c79f32b",
+      "op": "renew",
+      "op_id": "a50873eded564ff5b872ef0ead55f89e",
+      "session_id": "77ac73a17932486b8285c61556e8eef8"
     }
   ]
 }
