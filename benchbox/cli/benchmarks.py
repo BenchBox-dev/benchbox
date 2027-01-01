@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Mapping
 from typing import Any, Optional
 
 from rich.panel import Panel
@@ -19,6 +20,7 @@ from benchbox.core.benchmark_registry import (
 )
 from benchbox.core.constants import VALID_PHASES
 from benchbox.core.generation_estimate import generation_estimate_messages
+from benchbox.core.results.platform_options import is_secret_option_key, sanitize_platform_options
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS, BenchmarkConfig
 from benchbox.core.tpcdi.run_gate import scale_limit_warning
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
@@ -1185,73 +1187,74 @@ def prompt_verbose_output() -> int:
 
 
 _SENTINEL = object()
+UNPROMPTED_PLATFORM_OPTIONS = frozenset(
+    {"driver_version", "driver_auto_install", "force_recreate", "drop_unrelated_tables"}
+)
 
 
-def _prompt_single_option(name: str, spec: Any) -> Any:
-    from rich.prompt import Confirm, Prompt
+def _prompt_single_option(name: str, spec: Any, current: Any = None) -> Any:
+    from rich.prompt import Confirm, IntPrompt, Prompt
 
     description = spec.help or f"Configure {name}"
     default_display = f" [default: {spec.default}]" if spec.default is not None else ""
     console.print(f"\n[cyan]{name}[/cyan]: {description}{default_display}")
 
+    saved = current not in (None, "", spec.default)
+    if is_secret_option_key(name) or (saved and sanitize_platform_options({name: current})[name] != current):
+        hint = "a value is saved; leave empty to keep it" if saved else "input is hidden; leave empty to skip"
+        value = Prompt.ask(f"Enter {name} ({hint})", default="", password=True, show_default=False)
+        return spec.parse(value) if value.strip() else _SENTINEL
+
+    shown = spec.default if current is None else current
+    if isinstance(shown, (list, tuple)):
+        shown = ",".join(str(item) for item in shown)
+    shown_text = "" if shown is None else str(shown)
+
     if spec.choices:
-        choice_str = ", ".join(spec.choices)
-        console.print(f"[dim]Options: {choice_str}[/dim]")
-        default_str = str(spec.default) if spec.default is not None else None
-        if default_str is not None and default_str not in spec.choices:
-            logger.warning(
-                "Option %r default %r not in choices %r, falling back to %r",
-                name,
-                default_str,
-                spec.choices,
-                spec.choices[0],
+        console.print(f"[dim]Options: {', '.join(spec.choices)}[/dim]")
+        if shown_text in spec.choices:
+            value = Prompt.ask(f"Enter {name}", choices=spec.choices, default=shown_text)
+        else:
+            value = Prompt.ask(
+                f"Enter {name} (leave empty to keep the saved or platform setting)",
+                choices=["", *spec.choices],
+                default="",
+                show_choices=False,
             )
-        value = Prompt.ask(
-            f"Enter {name}",
-            choices=spec.choices,
-            default=default_str if default_str is not None and default_str in spec.choices else spec.choices[0],
-        )
-        return spec.parse(value)
+        return _SENTINEL if not value or value == shown_text else spec.parse(value)
 
     if isinstance(spec.default, bool):
-        return Confirm.ask(f"Enable {name}?", default=spec.default)
+        enabled = spec.parse(shown) if isinstance(shown, str) else bool(shown)
+        value = Confirm.ask(f"Enable {name}?", default=enabled)
+        return _SENTINEL if value == enabled else value
 
-    if isinstance(spec.default, int):
-        from rich.prompt import IntPrompt
+    if isinstance(spec.default, int) and shown_text.removeprefix("-").isdigit():
+        number = int(shown_text)
+        value = IntPrompt.ask(f"Enter {name}", default=number)
+        return _SENTINEL if value == number else value
 
-        return IntPrompt.ask(f"Enter {name}", default=spec.default)
-
-    if spec.default is None and name in {"threads", "port"}:
-        value_str = Prompt.ask(f"Enter {name} (leave empty for auto)", default="")
-        if value_str.strip():
-            try:
-                return int(value_str)
-            except ValueError:
-                console.print(f"[yellow]Invalid integer '{value_str}', using auto[/yellow]")
-                return None
-        return None
-
-    default_str = str(spec.default) if spec.default is not None else ""
-    value = Prompt.ask(f"Enter {name}", default=default_str)
-    if value.strip():
+    auto = spec.default is None and name in {"threads", "port"}
+    hint = " (leave empty for auto)" if auto and not shown_text else ""
+    value = Prompt.ask(f"Enter {name}{hint}", default=shown_text)
+    if not value.strip() or value == shown_text:
+        return _SENTINEL
+    if not auto:
         return spec.parse(value)
-    if spec.default is not None:
-        return spec.default
-    return _SENTINEL
+    try:
+        return int(value)
+    except ValueError:
+        console.print(f"[yellow]Invalid integer '{value}', keeping the current setting[/yellow]")
+        return _SENTINEL
 
 
-def prompt_platform_options(platform: str) -> dict[str, Any]:
+def prompt_platform_options(platform: str, current: Mapping[str, Any] | None = None) -> dict[str, Any]:
     from rich.prompt import Confirm
 
     from benchbox.cli.platform_hooks import PlatformHookRegistry
 
     specs = PlatformHookRegistry.list_option_specs(platform.lower())
 
-    configurable_specs = {
-        name: spec
-        for name, spec in specs.items()
-        if name not in {"driver_version", "driver_auto_install", "force_recreate", "drop_unrelated_tables"}
-    }
+    configurable_specs = {name: spec for name, spec in specs.items() if name not in UNPROMPTED_PLATFORM_OPTIONS}
 
     if not configurable_specs:
         return {}
@@ -1266,16 +1269,16 @@ def prompt_platform_options(platform: str) -> dict[str, Any]:
     options: dict[str, Any] = {}
 
     for name, spec in sorted(configurable_specs.items()):
-        result = _prompt_single_option(name, spec)
+        result = _prompt_single_option(name, spec, (current or {}).get(name))
         if result is not _SENTINEL:
             options[name] = result
 
     if options:
         console.print("\n[green]✓ Platform options configured:[/green]")
-        for name, value in options.items():
-            console.print(f"  {name}: {value}")
+        for name, value in sanitize_platform_options(options).items():
+            console.print(f"  {name}: {value}", markup=False)
     else:
-        console.print("[dim]Using default platform configuration[/dim]")
+        console.print("[dim]Keeping the current platform configuration[/dim]")
 
     return options
 

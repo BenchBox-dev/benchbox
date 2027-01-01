@@ -550,21 +550,9 @@ def test_dask_preparation_does_not_hide_an_amount_that_does_not_fit(
     value: str, amounts_file: Path, tmp_path: Path
 ) -> None:
     amounts_file.write_text(f"1|{value}\n", encoding="utf-8")
-    prepared = _prepare_for_dask(amounts_file, tmp_path)
-    adapter = _adapter("dask")
-    ctx = adapter.create_context()
 
-    with pytest.raises(Exception, match=r"(?i)decimal|precision|column '?(amount|#1)"):
-        adapter.load_table(
-            ctx,
-            "sales",
-            prepared if isinstance(prepared, list) else [prepared],
-            column_names=["id", "amount"],
-            delimiter="|",
-            benchmark=_Sales(),
-        )
-
-    assert not ctx.table_exists("sales")
+    with pytest.raises(RuntimeError, match=r"(?i)table sales from sales\.tbl.*decimal"):
+        _prepare_for_dask(amounts_file, tmp_path)
 
 
 def test_polars_multiplies_ordinary_parquet_amounts_exactly(tmp_path: Path) -> None:

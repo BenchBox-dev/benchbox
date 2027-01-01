@@ -69,7 +69,6 @@ from benchbox.validation.bundle import (
     COMPANION_SUFFIXES,
     PLAN_TIERS,
     SUBMISSION_NOTES_MAX_LEN,
-    VENDOR_CONDITIONS_MANDATORY_FROM,
     VENDOR_PROVENANCE_FIELDS,
     _hash_bytes,
     _hash_file,
@@ -459,6 +458,9 @@ def _validate_submission_bundle(ctx: click.Context, source_path: Path) -> None:
         ctx.exit(1)
         return
 
+    if any(result.warnings for result in validation_results):
+        console.print(format_summary(validation_results), soft_wrap=True, markup=False)
+
 
 def _dispatch_service_mode(
     ctx: click.Context,
@@ -830,7 +832,7 @@ def _print_submission_summary(
     "--self-run",
     is_flag=True,
     default=False,
-    help=f"Attest that you ran the benchmark yourself, not on behalf of a cloud provider. Required for BigQuery, Snowflake and Databricks submissions dated on or after {VENDOR_CONDITIONS_MANDATORY_FROM}.",
+    help="Attest that you ran the benchmark yourself, not on behalf of a cloud provider. Required for BigQuery, Snowflake and Databricks submissions.",
 )
 @click.option(
     "--released-build",

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -36,6 +36,7 @@ from .base.config_utils import (
 )
 from .base.data_loading import (
     CsvDialect,
+    DataLoadingError,
     DataSourceResolver,
     normalize_table_paths,
     prepare_local_load_file,
@@ -72,6 +73,40 @@ class _PostgresCopySink:
 
     def close(self) -> None:
         self.closed = True
+
+
+def _refuse_nested_parquet(tables: Mapping[str, Any]) -> None:
+    for table_name, table_paths in tables.items():
+        for data_file in normalize_table_paths(table_paths):
+            if get_data_extension(data_file) != ".parquet" or not data_file.is_file():
+                continue
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+
+            nested = [field.name for field in pq.read_schema(data_file) if pa.types.is_nested(field.type)]
+            if nested:
+                raise DataLoadingError(
+                    f"PostgreSQL cannot load {data_file}: it loads Parquet through CSV, which cannot hold the list or "
+                    f"nested values in {table_name}.{', '.join(nested)}. Generate the data as CSV in another output "
+                    "directory, without a sorted or Parquet layout, and run again."
+                )
+
+
+def _write_text_to_copy(
+    data_file: Path, copy: Any, dialect: CsvDialect, *, strip_trailing: bool, include_header: bool, end_line: bool
+) -> None:
+    with (
+        prepare_local_load_file(data_file, dialect=dialect, strip_trailing_delim=strip_trailing) as load_path,
+        open(load_path, encoding="utf-8") as source,
+    ):
+        if not include_header:
+            source.readline()
+        ends_with_newline = True
+        while chunk := source.read(65536):
+            copy.write(chunk)
+            ends_with_newline = chunk.endswith("\n")
+        if end_line and not ends_with_newline:
+            copy.write("\n")
 
 
 def _write_parquet_to_copy(data_file: Path, copy: Any, *, include_header: bool = True) -> None:
@@ -848,6 +883,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             self.log_operation_complete("Data loading", loading_time, "Loaded 0 total rows")
             return {}, loading_time, None
 
+        _refuse_nested_parquet(data_source.tables)
         self.require_ownership_to_load(benchmark, connection, data_source.tables)
         cursor = connection.cursor()
 
@@ -867,7 +903,6 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
             qualified_table = f'"{self.schema}"."{table_name_lower}"'
 
-            load_failed = False
             sessions = self._group_files_into_copy_sessions(data_source, table_name, data_files, benchmark)
             for dialect, force_csv, session_files in sessions:
                 is_parquet = bool(session_files) and get_data_extension(session_files[0][0]) == ".parquet"
@@ -880,33 +915,19 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                             if is_parquet:
                                 _write_parquet_to_copy(data_file, copy, include_header=not skip_header)
                             else:
-                                with prepare_local_load_file(
+                                _write_text_to_copy(
                                     data_file,
-                                    dialect=dialect,
-                                    strip_trailing_delim=strip_trailing,
-                                ) as load_path:
-                                    with open(load_path, encoding="utf-8") as f:
-                                        if skip_header:
-                                            f.readline()
-                                        wrote_any = False
-                                        ends_with_newline = True
-                                        while chunk := f.read(65536):
-                                            copy.write(chunk)
-                                            wrote_any = True
-                                            ends_with_newline = chunk.endswith("\n")
-                                        if wrote_any and index < last_file_index and not ends_with_newline:
-                                            copy.write("\n")
+                                    copy,
+                                    dialect,
+                                    strip_trailing=strip_trailing,
+                                    include_header=not skip_header,
+                                    end_line=index < last_file_index,
+                                )
                     connection.commit()
                 except Exception as e:
                     failed_names = ", ".join(data_file.name for data_file, _ in session_files)
-                    self.logger.error(f"Failed to load {table_name_lower} chunk {failed_names}: {e}")
                     connection.rollback()
-                    load_failed = True
-                    break
-
-            if load_failed:
-                table_stats[table_name_lower] = 0
-                continue
+                    raise RuntimeError(f"Failed to load table {table_name_lower} from {failed_names}: {e}") from e
 
             try:
                 cursor.execute(f"SELECT COUNT(*) FROM {qualified_table}")
@@ -919,9 +940,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
                 self.log_verbose(f"Loaded {row_count:,} rows into {table_name_lower}")
             except Exception as e:
-                self.logger.error(f"Failed to count rows for {table_name_lower}: {e}")
                 connection.rollback()
-                table_stats[table_name_lower] = 0
+                raise RuntimeError(f"Failed to load table {table_name_lower}: {e}") from e
 
         for loaded_table in [name for name, rows in table_stats.items() if rows]:
             try:
