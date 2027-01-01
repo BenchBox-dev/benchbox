@@ -366,6 +366,7 @@ def test_swallowed_assertions_are_flagged(tmp_path: Path, body: str) -> None:
         "try:\n    assert run() == 1\nexcept ValueError:\n    pass\n",
         "try:\n    assert run() == 1\nexcept Exception as exc:\n    if 'dsdgen' in str(exc):\n        pytest.skip('x')\n    raise\n",
         "try:\n    assert run() == 1\nexcept Exception as exc:\n    pytest.fail(str(exc))\n",
+        "try:\n    assert run() == 1\nexcept Exception as exc:\n    pt.fail(str(exc))\n",
         "try:\n    value = run()\nexcept Exception:\n    value = None\nassert value == 1\n",
         "try:\n    assert run() == 1\nexcept Exception:\n    pass\nassert run() == 2\n",
         "try:\n    value = run()\nexcept Exception:\n    pass\nelse:\n    assert value == 1\n",
@@ -421,6 +422,30 @@ def test_handler_that_raises_through_a_helper_is_not_flagged(tmp_path: Path) -> 
                 note(error)
     """
     assert _violations(tmp_path, source) == {"test_notes": "S3"}
+
+
+def test_helper_that_swallows_its_own_assertions_is_flagged(tmp_path: Path) -> None:
+    source = """
+        def quiet():
+            try:
+                assert run() == 1
+            except Exception:
+                pass
+
+        def through():
+            quiet()
+
+        def test_quiet():
+            quiet()
+
+        def test_through():
+            through()
+
+        def test_checked():
+            quiet()
+            assert run() == 2
+    """
+    assert _violations(tmp_path, source) == {"test_quiet": "S3", "test_through": "S3"}
 
 
 def test_helper_called_outside_the_try_keeps_the_test_useful(tmp_path: Path) -> None:

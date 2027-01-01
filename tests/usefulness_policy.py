@@ -308,7 +308,9 @@ class UsefulnessAnalyzer:
             for target, helper, helper_receiver in self._callees(index, receiver, node)
         )
 
-    def swallows_every_assertion(self, index: _ModuleIndex, node: FunctionNode, receiver: ClassRef | None) -> bool:
+    def swallows_every_assertion(
+        self, index: _ModuleIndex, node: FunctionNode, receiver: ClassRef | None, depth: int = HELPER_DEPTH
+    ) -> bool:
         nodes = _scope_nodes(node.body)
         swallowed: set[int] = set()
         swallowed_by_base_exception: set[int] = set()
@@ -321,13 +323,22 @@ class UsefulnessAnalyzer:
                     handled |= {id(inner) for handler in child.handlers for inner in ast.walk(handler)}
                 if self._swallows(index, child, receiver, {"BaseException"}):
                     swallowed_by_base_exception |= inside
-        if not swallowed or _raises_outside(node, swallowed | handled):
+        if _raises_outside(node, swallowed | handled):
             return False
         asserting = [child for child in nodes if self._asserts_directly_or_by_helper(index, child, receiver)]
         return bool(asserting) and all(
             id(child)
             in (swallowed_by_base_exception if self._fails_outside_exception(index, child, receiver) else swallowed)
+            or self._helper_swallows(index, child, receiver, depth)
             for child in asserting
+        )
+
+    def _helper_swallows(self, index: _ModuleIndex, node: ast.AST, receiver: ClassRef | None, depth: int) -> bool:
+        if depth == 0 or not isinstance(node, ast.Call) or _is_asserting_call(node):
+            return False
+        return any(
+            self.swallows_every_assertion(target, helper, helper_receiver, depth - 1)
+            for target, helper, helper_receiver in self._callees(index, receiver, node)
         )
 
     def _fails_outside_exception(
@@ -347,21 +358,22 @@ class UsefulnessAnalyzer:
         for handler in node.handlers:
             kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
             if any(kind is None or (isinstance(kind, ast.Name) and kind.id in caught) for kind in kinds):
-                return not self._can_raise(index, handler.body, receiver)
+                return not self._can_fail(index, handler.body, receiver)
         return False
 
-    def _can_raise(
+    def _can_fail(
         self, index: _ModuleIndex, body: list[ast.stmt], receiver: ClassRef | None, depth: int = HELPER_DEPTH
     ) -> bool:
         nodes = _scope_nodes(body)
-        return any(isinstance(child, ast.Raise) for child in nodes) or (
-            depth > 0
-            and any(
-                self._can_raise(target, helper.body, helper_receiver, depth - 1)
-                for child in nodes
-                if isinstance(child, ast.Call)
-                for target, helper, helper_receiver in self._callees(index, receiver, child)
-            )
+        calls = [child for child in nodes if isinstance(child, ast.Call)]
+        if any(isinstance(child, ast.Raise) for child in nodes) or any(
+            _call_name(call) in _ASSERTING_CONTEXT_CALLS for call in calls
+        ):
+            return True
+        return depth > 0 and any(
+            self._can_fail(target, helper.body, helper_receiver, depth - 1)
+            for call in calls
+            for target, helper, helper_receiver in self._callees(index, receiver, call)
         )
 
 
