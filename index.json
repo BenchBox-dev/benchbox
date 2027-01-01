@@ -64349,6 +64349,16 @@
       "status": "done",
       "title": "Step 4 (benchbox-site next): update contributing-results and five site pages from published-results to develop"
     },
+    "site-document-result-schema-2-18-20270101": {
+      "claim": null,
+      "needs": [
+        "execution-tpc-measurement-boundaries-20261228",
+        "execution-dataframe-skip-evidence-20261228"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "benchbox-site: document result schema 2.18 and the DataFrame skip summary"
+    },
     "site-duckdb-file-format-note-review-20261117": {
       "claim": null,
       "needs": [],
