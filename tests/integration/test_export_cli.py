@@ -7,6 +7,7 @@ import pytest
 from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from tests.fixtures.result_dict_fixtures import make_v2_result_dict
 from tests.integration._cli_e2e_utils import run_cli_command
+from tests.utilities.cli_help import listed_options
 
 pytestmark = [
     pytest.mark.integration,
@@ -52,13 +53,9 @@ def test_export_command_help():
     result = run_cli_command(["export", "--help"])
 
     assert result.returncode == 0
-    assert "Export benchmark results to various formats" in result.stdout
-    assert "--format" in result.stdout
-    assert "--output-dir" in result.stdout
-    assert "--last" in result.stdout
-    assert "--benchmark" in result.stdout
-    assert "--platform" in result.stdout
-    assert "--force" in result.stdout
+    assert {"--format", "--output-dir", "--last", "--benchmark", "--platform", "--force"} <= listed_options(
+        result.stdout
+    )
 
 
 @pytest.mark.integration

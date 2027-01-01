@@ -30,36 +30,6 @@
       "cutover_action": "None."
     },
     {
-      "id": "publication-architecture-internal-authority",
-      "file": "tests/unit/docs/test_publication_architecture.py",
-      "tests": [
-        "test_adr_names_all_authority_surfaces_and_corpus_ownership",
-        "test_states_are_orthogonal_and_only_receipt_proves_live",
-        "test_threat_model_covers_required_control_plane_failures",
-        "test_manual_review_and_single_maintainer_contract",
-        "test_adr_is_accepted",
-        "test_freeze_preserves_accepted_archive_bytes_during_rollback_and_withdrawal",
-        "test_a0_a1_tracker_completion_evidence_decision_record"
-      ],
-      "classification": "governance-stays",
-      "site_reads": [],
-      "reason": "Assert the independent-publication authority, threat model, runbooks and decision record, all under docs/internal or _project and retained in core.",
-      "cutover_action": "None."
-    },
-    {
-      "id": "publication-architecture-mixed-hosted-contract",
-      "file": "tests/unit/docs/test_publication_architecture.py",
-      "tests": [
-        "test_phase3_threat_model_extends_cross_phase_contract"
-      ],
-      "classification": "governance-stays",
-      "site_reads": [
-        "docs/reference/threat-model.md"
-      ],
-      "reason": "Mixed: the assertions on docs/internal ADR, contract and runbooks are governance and stay; the assertions that quote sentences of the site-owned hosted-results contract and public-id ADR are source-text wording.",
-      "cutover_action": "Split done: the test keeps docs/internal and retained threat-model assertions; the relocated hosted-contract and ADR wording assertions were deleted, not ported."
-    },
-    {
       "id": "readme-quickstart-extras",
       "file": "tests/unit/docs/test_readme_quickstart_installs_what_it_uses.py",
       "tests": [
@@ -78,8 +48,7 @@
       "id": "readme-quickstart-prose",
       "file": "tests/unit/docs/test_readme_quickstart_installs_what_it_uses.py",
       "tests": [
-        "test_quickstart_uses_duckdb_so_it_must_install_duckdb",
-        "test_quickstart_comes_before_the_installation_deep_dive"
+        "test_quickstart_uses_duckdb_so_it_must_install_duckdb"
       ],
       "classification": "governance-stays",
       "site_reads": [],
@@ -159,46 +128,18 @@
       "cutover_action": "Stay in core."
     },
     {
-      "id": "beta-release-surface-contract",
-      "file": "tests/unit/test_release_infrastructure.py",
-      "tests": [
-        "test_install_docs_do_not_claim_duckdb_is_default"
-      ],
-      "classification": "contract-field",
-      "contract_fields": [
-        "/package/core_dependencies",
-        "/package/optional_extras",
-        "/package/experimental_exported"
-      ],
-      "site_reads": [],
-      "reason": "DuckDB being an optional extra and benchbox.experimental being unexported are facts the site checks its pages against.",
-      "cutover_action": "Done: doc-reading halves removed; test_duckdb_is_optional_in_pyproject and test_experimental_not_in_benchbox_all stay."
-    },
-    {
-      "id": "beta-release-surface-status-wording",
-      "file": "tests/unit/test_release_infrastructure.py",
-      "tests": [
-        "test_canonical_docs_say_beta_not_alpha"
-      ],
-      "classification": "incidental-deleted",
-      "contract_fields": [
-        "/package/development_status_classifiers"
-      ],
-      "site_reads": [],
-      "reason": "Regex over page wording; the exported Development Status classifier is the fact. The README half stays checked in core.",
-      "cutover_action": "Done: the deleted usage FAQ was dropped from STATUS_DOCS; the README half stays checked in core."
-    },
-    {
       "id": "release-infrastructure-runtime",
       "file": "tests/unit/test_release_infrastructure.py",
       "tests": [
         "test_pyproject_has_beta_classifier",
-        "test_duckdb_is_optional_in_pyproject"
+        "test_duckdb_is_optional_in_pyproject",
+        "test_experimental_not_in_benchbox_all"
       ],
       "classification": "governance-stays",
       "contract_fields": [
         "/package/development_status_classifiers",
-        "/package/core_dependencies"
+        "/package/core_dependencies",
+        "/package/experimental_exported"
       ],
       "site_reads": [],
       "reason": "Release workflow and docs/internal release guide assertions; the pages read are core-retained.",

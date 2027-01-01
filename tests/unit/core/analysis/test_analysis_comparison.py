@@ -142,6 +142,19 @@ class TestExecutionTimeNormalization:
         assert _get_query_times_for_query(result, "Q2") == [0.0]
         assert _get_query_times_for_query(result, "Q3") == []
 
+    def test_query_with_a_failed_measured_iteration_yields_no_samples(self):
+        result = create_mock_result("duckdb", {})
+        result.query_results = [
+            {"query_id": "Q1", "execution_time_ms": 100.0, "status": "SUCCESS", "run_type": "measurement"},
+            {"query_id": "Q1", "status": "FAILED", "run_type": "measurement"},
+            {"query_id": "Q2", "status": "FAILED", "run_type": "warmup"},
+            {"query_id": "Q2", "execution_time_ms": 50.0, "status": "SUCCESS", "run_type": "measurement"},
+        ]
+        result.per_query_timings = []
+
+        assert _extract_query_times(result) == {"Q2": 50.0}
+        assert _get_query_times_for_query(result, "Q1") == []
+
     def test_repeated_query_samples_use_order_independent_arithmetic_mean(self):
         result = create_mock_result("duckdb", {})
         result.query_results = [{"query_id": "Q1", "execution_time_ms": 100.0}]

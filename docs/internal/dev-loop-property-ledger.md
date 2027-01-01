@@ -326,7 +326,6 @@ with maintainer and release-manager escalation as described in
 | `test_sqlite_extract_repro.py` | product-safety |
 | `test_submission_workflow_waiver.py` | product-safety |
 | `test_timing_policy_check.py` | product-safety |
-| `test_todo_review_own_edit_freshness.py` | tooling |
 | `test_todo_state_contract_check.py` | tooling |
 | `test_todo_state_workflow.py` | tooling |
 | `test_update_version.py` | product-safety |

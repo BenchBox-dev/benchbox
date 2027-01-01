@@ -98,14 +98,15 @@ class TestPrestoAdapter:
         assert adapter.check_server_database_exists(schema="default", catalog="hive") is True
         prestodb_mock.dbapi.connect.assert_called()
 
-    def test_check_server_database_exists_false_on_error(self, presto_stubs):
+    def test_check_server_database_exists_raises_on_error(self, presto_stubs):
 
         prestodb_mock, _ = presto_stubs
         prestodb_mock.dbapi.connect.side_effect = Exception("connection failed")
 
         adapter = PrestoAdapter(catalog="hive")
 
-        assert adapter.check_server_database_exists(schema="missing", catalog="hive") is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists(schema="missing", catalog="hive")
 
     def test_validate_catalog_raises_on_missing_catalog(self, presto_stubs):
 
