@@ -23,6 +23,11 @@ from benchbox.platforms.base.cloud_spark.result_writer import RESULT_RECEIPT
 QUERY = "SELECT id, name FROM conformance_probe"
 COLUMNS = ("id", "name")
 ROWS = ((1, "alpha"), (2, "beta"))
+INTEGER_BYTES = 8
+ARROW_OFFSET_BYTES = 4
+ROW_BYTES = sum(INTEGER_BYTES + len(name) for _, name in ROWS)
+NAMED_ROW_BYTES = ROW_BYTES + len(ROWS) * len("".join(COLUMNS))
+ARROW_BYTES = ROW_BYTES + len(ROWS) * ARROW_OFFSET_BYTES
 STATEMENT_ID = "20270101_000000_00001_probe"
 
 FIND_SPEC = importlib.util.find_spec

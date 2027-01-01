@@ -35,11 +35,14 @@ from benchbox.platforms.base.arrow_result import ArrowRows
 from benchbox.platforms.base.result_capture import materialized_result_validation
 from benchbox.platforms.dataframe import DATAFRAME_PLATFORMS, DataFrameFamily
 from tests.unit.platforms._execution_lifecycle import (
+    ARROW_BYTES,
     COLUMNS,
     FETCH_SECONDS,
     MEASURED_SECONDS,
+    NAMED_ROW_BYTES,
     QUERY,
     RECIPES,
+    ROW_BYTES,
     ROWS,
     SUBMIT_SECONDS,
     VALIDATION_SECONDS,
@@ -55,6 +58,11 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 SQL_KEYS = sql_adapter_keys()
 REQUEST_COUNT_GAPS = {"snowpark-connect": "counts session.sql and collect as two requests for one statement"}
 ARROW_ONLY_ENGINES = {"datafusion"}
+NAMED_ROW_KEYS = set(managed_job_keys()) - {"fabric-spark", "synapse-spark"}
+DATAFRAME_BYTE_GAPS = {
+    "pyspark": "reports no result_bytes for a Spark DataFrame",
+    "lakesail": "reports no result_bytes for a Spark DataFrame",
+}
 NO_ROW_CHECK = "returns SUCCESS without checking rows"
 NORMALIZATION_GAPS = {
     "athena": "adds data_scanned_bytes and query_execution_id, which the strict contract rejects",
@@ -80,6 +88,14 @@ PLATFORM_TIMING_KEYS = [
     and key not in IN_PROCESS_CLICKHOUSE_KEYS
 ]
 LOOKUP_MS = 1_000.0
+
+
+def _expected_result_bytes(key: str, fetch_mode: str | None) -> int:
+    if key in NAMED_ROW_KEYS:
+        return NAMED_ROW_BYTES
+    if fetch_mode == FETCH_MODE_ARROW or key in ARROW_ONLY_ENGINES:
+        return ARROW_BYTES
+    return ROW_BYTES
 
 
 def _failure_cases() -> list[tuple[str, str]]:
@@ -152,7 +168,7 @@ def test_success_times_only_submission_and_fetch(key: str) -> None:
     assert result["rows_returned"] == len(ROWS)
     assert result["execution_time_seconds"] == pytest.approx(MEASURED_SECONDS)
     assert result["request_count"] == 1 or key in REQUEST_COUNT_GAPS
-    assert result["result_bytes"] > 0
+    assert result["result_bytes"] == _expected_result_bytes(key, result.get("fetch_mode"))
     assert ("platform_timing" in result) == (lane.adapter.platform_timing_source is not None)
     assert lane.adapter.timing_method == TIMING_METHOD_QUERY_ONLY
     assert lane.service.submitted == 1
@@ -169,7 +185,7 @@ def test_success_survives_strict_normalization(key: str) -> None:
     assert execution.rows_returned == len(ROWS)
     assert execution.execution_time_seconds == pytest.approx(MEASURED_SECONDS)
     assert execution.request_count == result["request_count"]
-    assert execution.result_bytes == result["result_bytes"]
+    assert execution.result_bytes == _expected_result_bytes(key, result.get("fetch_mode"))
 
 
 @pytest.mark.parametrize(("key", "stage"), _failure_cases())
@@ -227,6 +243,7 @@ def test_fetch_mode_is_honored_recorded_and_exported(key: str, mode: str) -> Non
         result = lane.execute()
 
     assert result["fetch_mode"] == mode
+    assert result["result_bytes"] == _expected_result_bytes(key, mode)
     assert delivered == [mode == FETCH_MODE_ARROW or key in ARROW_ONLY_ENGINES]
     assert result["rows_returned"] == len(ROWS)
     assert result["execution_time_seconds"] == pytest.approx(MEASURED_SECONDS)
@@ -249,7 +266,7 @@ def test_deferred_platform_timing_resolves_into_the_export(key: str) -> None:
     assert lookups == ([1] if deferrable else [])
     assert payload["queries"][0]["platform_timing"]["status"] == ("valid" if deferrable else "unavailable")
     assert payload["queries"][0]["request_count"] == 1
-    assert payload["queries"][0]["result_bytes"] == result["result_bytes"]
+    assert payload["queries"][0]["result_bytes"] == _expected_result_bytes(key, result.get("fetch_mode"))
     assert payload["queries"][0]["ms"] == pytest.approx(MEASURED_SECONDS * 1_000)
     assert payload["run"]["timing_method"] == TIMING_METHOD_QUERY_ONLY
     assert payload["run"]["platform_timing"]["source"] == lane.adapter.platform_timing_source
@@ -321,6 +338,14 @@ def _pyspark_frame() -> Any:
     return SimpleNamespace(collect=lambda: list(ROWS), count=lambda: len(ROWS), take=lambda count: list(ROWS[:count]))
 
 
+def _expected_dataframe_bytes(key: str) -> int:
+    if key == "polars":
+        return ROW_BYTES
+    if key == "datafusion":
+        return ARROW_BYTES
+    return int(_pandas_frame().memory_usage(deep=True).sum())
+
+
 DATAFRAME_LANES: dict[str, tuple[type, Any]] = {
     "pandas": (dataframe.PandasDataFrameAdapter, _pandas_frame),
     "dask": (dataframe.DaskDataFrameAdapter, _dask_frame),
@@ -390,6 +415,7 @@ def test_dataframe_success_follows_the_declared_timing_method(key: str, tmp_path
     assert execution.rows_returned == len(ROWS)
     assert tuple(result["first_row"]) == ROWS[0]
     assert execution.request_count == 1
+    assert key in DATAFRAME_BYTE_GAPS or execution.result_bytes == _expected_dataframe_bytes(key)
     assert execution.execution_time_seconds == pytest.approx(
         MEASURED_SECONDS + (VALIDATION_SECONDS if row_count_is_timed else 0)
     )

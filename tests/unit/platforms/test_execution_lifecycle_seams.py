@@ -17,6 +17,7 @@ from tests.unit.platforms._execution_lifecycle import (
     FETCH_SECONDS,
     MEASURED_SECONDS,
     QUERY,
+    ROW_BYTES,
     ROWS,
     SUBMIT_SECONDS,
     VALIDATION_SECONDS,
@@ -266,7 +267,7 @@ def test_databricks_dataframe_adapter_runs_callables_on_spark() -> None:
     assert result["rows_returned"] == len(ROWS)
     assert result["first_row"] == ROWS[0]
     assert result["request_count"] == 1
-    assert result["result_bytes"] > 0
+    assert result["result_bytes"] == ROW_BYTES
     assert "platform_timing" not in result
     assert result["execution_time_seconds"] == pytest.approx(FETCH_SECONDS)
 
