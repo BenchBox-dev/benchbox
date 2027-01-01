@@ -25,10 +25,12 @@ from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
     normalize_benchmark_id,
 )
-from benchbox.core.results.metrics import percentile_ms, sample_stdev_ms
+from benchbox.core.results.corpus_rule import row_run
+from benchbox.core.results.metrics import NON_POWER_TEST_TYPES, percentile_ms, sample_stdev_ms
 from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT
 from benchbox.core.results.plans_companion import plan_capture_in_scope
 from benchbox.core.results.query_execution import (
+    PHASE_INSTRUMENTATION_FIELDS,
     query_duration_ms_from_legacy,
     query_execution_from_legacy_dict,
     query_execution_to_legacy_dict,
@@ -1394,6 +1396,7 @@ class ResultCaptureMixin:
                         rows_returned=query_result.get("result_count"),
                         error_message=query_result.get("error"),
                         run_type=self._infer_query_result_run_type(query_result),
+                        **{field: query_result.get(field) for field in PHASE_INSTRUMENTATION_FIELDS},
                     )
                 )
 
@@ -1461,7 +1464,9 @@ class ResultCaptureMixin:
             refresh_stream=refresh_stream,
         )
 
-    def _create_maintenance_phase(self, maintenance_result: Mapping[str, Any]) -> MaintenanceTestPhase:
+    def _create_maintenance_phase(
+        self, maintenance_result: Mapping[str, Any], query_executions: list[QueryExecution]
+    ) -> MaintenanceTestPhase:
         operations = [
             MaintenanceOperation(
                 operation=operation.function,
@@ -1483,7 +1488,7 @@ class ResultCaptureMixin:
             end_time=self._format_timestamp(maintenance_result.get("end_time")),
             duration_ms=int(float(maintenance_result.get("total_time") or 0.0) * 1000),
             maintenance_operations=operations,
-            query_executions=[],
+            query_executions=query_executions,
             seed=maintenance_result.get("seed"),
             maintenance_method=maintenance_result.get("maintenance_method"),
             success=bool(maintenance_result.get("success", False)),
@@ -1655,6 +1660,24 @@ class ResultCaptureMixin:
                 )
         return fields
 
+    @staticmethod
+    def _partition_phase_executions(
+        query_executions: list[QueryExecution], query_results: list[dict[str, Any]], recorded_phases: set[str]
+    ) -> dict[tuple[str, int], list[QueryExecution]]:
+        partitions: dict[tuple[str, int], list[QueryExecution]] = {}
+        maintenance_round = 0
+        previous_phase = None
+        for execution, row in zip(query_executions, query_results):
+            phase = row.get("test_type") if row.get("test_type") in NON_POWER_TEST_TYPES else "power"
+            phase_round = row_run(row)
+            if phase == "maintenance":
+                maintenance_round += previous_phase != "maintenance"
+                phase_round = max(phase_round, maintenance_round)
+            previous_phase = phase
+            key = (phase, phase_round) if phase in recorded_phases else ("power", 1)
+            partitions.setdefault(key, []).append(execution)
+        return partitions
+
     def _build_execution_phases(
         self,
         query_results,
@@ -1678,20 +1701,24 @@ class ResultCaptureMixin:
 
         power_fields = {"power_at_size": 0.0, "refresh_first_set": None, "refresh_functions": None}
         power_timing = None
-        if getattr(self, "_last_power_test_result", None) is not None:
+        power_recorded = getattr(self, "_last_power_test_result", None) is not None
+        if power_recorded:
             power_fields = self._power_result_fields(self._last_power_test_result, execution_type, run_config)
             power_timing = power_fields.pop("timing")
             self._last_power_test_result = None
 
         second_power_rows = [row for row in query_results if row.get("test_type") == "power" and row.get("run") == 2]
-        run_one_executions = (
-            [execution for execution, row in zip(query_executions, query_results) if row.get("run") != 2]
-            if second_power_rows or getattr(self, "_second_power_test_result", None) is not None
-            else query_executions
-        )
+        recorded_phases = {"power"} | {
+            phase
+            for phase in NON_POWER_TEST_TYPES
+            if getattr(self, f"_last_{phase}_test_result", None) is not None
+            or getattr(self, f"_second_{phase}_test_result", None) is not None
+        }
+        partitions = self._partition_phase_executions(query_executions, query_results, recorded_phases)
+        power_executions = partitions.get(("power", 1), [])
 
         power_test_phase = None
-        if execution_type not in {"throughput"}:
+        if execution_type not in {"throughput"} and (power_recorded or power_executions or not partitions):
             start_time, end_time, duration_ms = (
                 power_workload_timing
                 or power_timing
@@ -1705,7 +1732,7 @@ class ResultCaptureMixin:
                 start_time=start_time,
                 end_time=end_time,
                 duration_ms=duration_ms,
-                query_executions=run_one_executions,
+                query_executions=power_executions,
                 geometric_mean_time=avg_time,
                 **power_fields,
             )
@@ -1717,7 +1744,9 @@ class ResultCaptureMixin:
 
         maintenance_test_phase = None
         if getattr(self, "_last_maintenance_test_result", None) is not None:
-            maintenance_test_phase = self._create_maintenance_phase(self._last_maintenance_test_result)
+            maintenance_test_phase = self._create_maintenance_phase(
+                self._last_maintenance_test_result, partitions.get(("maintenance", 1), [])
+            )
             self._last_maintenance_test_result = None
 
         throughput_test_phase_2 = None
@@ -1727,7 +1756,9 @@ class ResultCaptureMixin:
 
         maintenance_test_phase_2 = None
         if getattr(self, "_second_maintenance_test_result", None) is not None:
-            maintenance_test_phase_2 = self._create_maintenance_phase(self._second_maintenance_test_result)
+            maintenance_test_phase_2 = self._create_maintenance_phase(
+                self._second_maintenance_test_result, partitions.get(("maintenance", 2), [])
+            )
         self._second_maintenance_test_result = None
 
         power_test_phase_2 = None
@@ -1747,11 +1778,7 @@ class ResultCaptureMixin:
                 start_time=start_time,
                 end_time=end_time,
                 duration_ms=duration_ms,
-                query_executions=[
-                    execution
-                    for execution, row in zip(query_executions, query_results)
-                    if row.get("test_type") == "power" and row.get("run") == 2
-                ],
+                query_executions=partitions.get(("power", 2), []),
                 geometric_mean_time=sum(second_times) / max(len(second_times), 1),
                 **second_fields,
             )

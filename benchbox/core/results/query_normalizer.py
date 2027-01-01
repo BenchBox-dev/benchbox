@@ -91,6 +91,8 @@ class QueryResultInput(QueryExecution):
         result_bytes: int | None = None,
         platform_timing: dict[str, Any] | None = None,
         run: int | None = None,
+        fetch_mode: str | None = None,
+        execution_engine: str | None = None,
     ) -> None:
         super().__init__(
             query_id=query_id,
@@ -119,6 +121,8 @@ class QueryResultInput(QueryExecution):
             result_bytes=result_bytes,
             platform_timing=platform_timing,
             run=run,
+            fetch_mode=fetch_mode,
+            execution_engine=execution_engine,
         )
 
     @classmethod
@@ -150,6 +154,8 @@ class QueryResultInput(QueryExecution):
             result_bytes=execution.result_bytes,
             platform_timing=execution.platform_timing,
             run=execution.run,
+            fetch_mode=execution.fetch_mode,
+            execution_engine=execution.execution_engine,
         )
 
 

@@ -9,6 +9,7 @@ import pytest
 
 from benchbox.core.analysis.comparison import PlatformComparison
 from benchbox.core.results.analytics import compare_results, detect_regressions
+from benchbox.core.results.builder import build_benchmark_results
 from benchbox.core.results.comparison_modes import (
     IncomparableModesError,
     bundle_fetch_mode,
@@ -28,6 +29,7 @@ from benchbox.core.results.query_execution import (
     query_execution_to_compact_v2,
     query_execution_to_legacy_dict,
 )
+from benchbox.core.results.query_normalizer import normalize_query_results
 from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
 from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from benchbox.validation.bundle import ValidationResult, _validate_run_section, _validate_single_query
@@ -138,6 +140,37 @@ class TestExportedBundle:
 
 
 class TestBundleComparability:
+    def test_normalized_heterogeneous_queries_make_a_run_comparable_with_nothing(self):
+        bundles = {
+            name: build_result_payload(
+                build_benchmark_results(
+                    benchmark_name="TPC-H",
+                    platform_name="DuckDB",
+                    scale_factor=0.01,
+                    query_results=normalize_query_results(
+                        [
+                            query_execution_to_legacy_dict(_execution(str(index + 1), mode))
+                            for index, mode in enumerate(modes)
+                        ]
+                    ),
+                )
+            )
+            for name, modes in {
+                "rows": ["rows", "rows"],
+                "arrow": ["arrow", "arrow"],
+                "mixed": ["rows", "arrow"],
+            }.items()
+        }
+
+        assert {name: bundle["run"]["fetch_mode"] for name, bundle in bundles.items()} == {
+            name: name for name in bundles
+        }
+        for other in bundles.values():
+            with pytest.raises(IncomparableModesError, match="mixed within a run"):
+                require_comparable_modes(bundles["mixed"], other)
+        with pytest.raises(IncomparableModesError, match="fetch mode differs"):
+            require_comparable_modes(bundles["rows"], bundles["arrow"])
+
     def test_same_mode_is_comparable(self):
         assert modes_comparable(_bundle(["arrow"]), _bundle(["arrow"]))
 
