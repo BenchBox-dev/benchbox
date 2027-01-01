@@ -42862,15 +42862,10 @@
       "title": "Extend capability-based power-harness dispatch to throughput, maintenance, and combined tests"
     },
     "execution-lifecycle-conformance-20261228": {
-      "claim": {
-        "expires_at": "2027-01-02T04:25:43Z",
-        "generation": "28c40359eac841028849bf5ae88d9271",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Build behavioral execution-lifecycle characterization and conformance tests across platform seams"
     },
     "execution-manifest-conformance-20261228": {

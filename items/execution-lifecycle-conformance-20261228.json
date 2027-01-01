@@ -9,6 +9,7 @@
     "Characterization tests lock down required behavioral seams before migration: MySQL-wire module-level helper injection (base/mysql_wire.py:140-145), PgMooncake retry/implicit-BEGIN/4-request accounting (pg_mooncake.py:387-419), PostgreSQL vector search Q5 scoring (postgresql.py:952-984), BigQuery native dry-run estimation and client-config reset (bigquery.py:1380-1391,1475-1481), Databricks SQL vs callable DataFrame execution (databricks/dataframe_adapter.py:284-313), and cloud job cancellation/polling/retrieval failure handling.",
     "Conformance checks verify timer exclusion, request_count, result_bytes, fetch_mode, validation, deferred timing resolution through export, and strict QueryExecution normalization across tested adapters, respecting declared platform capabilities."
   ],
+  "closing_note": "Merged in https://github.com/BenchBox-dev/BenchBox/pull/5683 as 95659317797f. Two test modules run every registered SQL adapter, the DataFrame families and the benchmark harnesses against scripted services on a manual clock, and pin the listed seams. They check timer exclusion, request counts, exact result bytes, fetch mode, validation, deferred timing through export, and strict normalization. Adapters that break a check today are listed by name with a reason; remove an entry when its fix merges. Independent and hosted reviews approved the merged head, and CI passed after one rerun of an unrelated timeout.",
   "context": "Parent umbrella: execution-architecture-20261228. Starts immediately alongside the first correctness fixes so behavioral conformance precedes every adapter migration. Registry baseline at origin/develop e03d26d4c9e8: 54 manifest entries, 51 PlatformAdapter classes, 49 active SQL adapter keys (38 distinct execute_query implementations: 14 execute_sql_query, 21 independent exec + shared result builder, 14 bespoke), 8 concrete DataFrame adapter classes (7 family + databricks-df), 24 benchmarks.",
   "description": "Build behavioral characterization and conformance tests covering execution contracts and tricky platform seams across registered platforms, modes, and benchmark families before migrating adapters.",
   "sessions": [
@@ -59,6 +60,15 @@
       "generation": "28c40359eac841028849bf5ae88d9271",
       "op": "take",
       "op_id": "7e6cf94183e24e8492ea656eacbbe448",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T04:25:47Z",
+      "client": "omp-coding-agent",
+      "generation": "28c40359eac841028849bf5ae88d9271",
+      "op": "finish",
+      "op_id": "b6a6a2a9359e438dbb09322741e7c438",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
