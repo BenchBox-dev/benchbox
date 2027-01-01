@@ -4,6 +4,7 @@
     "Fresh empty-schema database loads and normal forced-recreate paths continue working on PostgreSQL, Snowflake, and file-backed adapters (tests).",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
+  "closing_note": "Merged as PR #5698 (2e26068ac3). When the object type check fails on Snowflake or Azure Synapse, whose table listings leave views out, BenchBox now asks for the unlisted views through the new unlisted_views hook. It keeps the failure if a view is at risk, and also if the views cannot be listed, in which case both causes are reported. Schemas that really are empty still load. Tests in test_failed_inspection.py cover view-only schemas, empty schemas and a failed view listing. A changelog fragment is included.",
   "context": "Source: 24-hour adversarial review of #5601 (02bd76f4fe) on 2026-12-30 (finding R19 / P3). Narrowed on 2026-12-31 to #5601 only; #5594 plan-signature items moved to plan-signature-step-normalization-and-spark-scan-regex-20261231. Cross-reference failed-inspection-is-not-reuse-20261226.",
   "description": "## Problem\n`benchbox/platforms/base/validation.py` (`#5601`) clears `object_type_check_error = None` when `not (names & existing_tables if resets_only_named_tables else result.holds_tables)`, assuming `_get_existing_tables` includes views and external tables. Adapters that filter `_get_existing_tables` to base tables (`postgresql.py` `table_type = 'BASE TABLE'`, `snowflake.py` `table_type NOT LIKE '%VIEW'`) return `holds_tables=False` and `names & existing_tables == set()` for a schema holding a user view named `orders` (with no base tables, or only `benchbox_database_marker`), clearing `object_type_check_error` after a failed `relation_kinds()` call and permitting load/replace on an uninspected schema.\n\n## Outcome\nFailed `relation_kinds()` checks remain fail-closed on non-forced runs whenever views or non-base relations could exist in the schema.\n\n## Prior art\nExtends `benchbox/platforms/base/validation.py` from `#5601` and aligns with `failed-inspection-is-not-reuse-20261226`.\n\n## Decision gates\n- Coordinate `validation.py` edits with `failed-inspection-is-not-reuse-20261226` if that branch is actively merging so the fail-closed contract stays unified.\n- Check whether any adapter's `_get_existing_tables` actually returns all relation kinds (tables + views + external tables) before allowing an empty-listing shortcut; default to keeping `object_type_check_error` unless proven empty of all relations.\n\n## Verification rubric\n- Pass: Unit tests reproducing a PostgreSQL/Snowflake-style adapter whose `_get_existing_tables` returns base tables only and whose `relation_kinds()` raises an error fail on `origin/develop` and stop with `object_type_check_error` after the fix; truly empty fresh-database loads still pass.\n- Fail: A failed `relation_kinds()` lookup on a schema containing a user view is silently cleared, or empty fresh-database runs fail spuriously.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Never weaken or bypass ownership/inspection refusals; follow the comment policy (`make comment-policy-check`).\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
@@ -34,6 +35,15 @@
       "op": "take",
       "op_id": "82f0e38855ec428696ac367ce44f111e",
       "session_id": "3cb559ee7a034f8a9a76f14bef640d12"
+    },
+    {
+      "actor": "review-view-only-20261231",
+      "at": "2027-01-01T14:12:10Z",
+      "client": "omp-coding-agent",
+      "generation": "b8d2754cd9464873ac40b480d3847939",
+      "op": "finish",
+      "op_id": "e8915e5b752b4161a3e84e273cb66533",
+      "session_id": "faeb248e8c4e413e8bd2b63d0c70280e"
     }
   ]
 }
