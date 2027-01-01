@@ -274,6 +274,29 @@ def test_workspace_pulse_preserves_attempt_and_allows_bootstrap(tmp_path, monkey
     assert handoff.progress.parse(handoff.read_report(sha)[1], sha).completed == "bootstrap"
 
 
+def test_first_progress_push_uses_configured_identity_in_fresh_clone(tmp_path, monkeypatch):
+    from scripts import cloud_stage
+
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("BENCHBOX_EPHEMERAL_CLONE", "1")
+    monkeypatch.setenv("BENCHBOX_GIT_NAME", "Builder Owner")
+    monkeypatch.setenv("BENCHBOX_GIT_EMAIL", "owner@example.test")
+    for field in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
+        monkeypatch.delenv(field, raising=False)
+    sha = _git(repo, "rev-parse", "HEAD")
+    state = handoff._initial("claude", sha, "fix/example").advance("workspace")
+    handoff.push_report(sha, state.message())
+    _git(repo, "config", "--local", "user.name", "Claude")
+    cloud_stage._pin_identity()
+    cloud_stage.run(sha, state.attempt, "pulse", [])
+    oid, _ = handoff.read_report(sha)
+    assert _git(repo, "show", "-s", "--format=%an <%ae>", oid) == "Builder Owner <owner@example.test>"
+    monkeypatch.delenv("BENCHBOX_GIT_EMAIL")
+    with pytest.raises(handoff.HandoffError, match="human cloud Git identity"):
+        cloud_stage._pin_identity()
+
+
 def test_wrong_attempt_cannot_continue_a_wait(monkeypatch):
     state = handoff._initial("codex", SHA, "fix/example")
     reports = iter([("first", state.message()), ("next", replace(state, attempt="f" * 32).message())])

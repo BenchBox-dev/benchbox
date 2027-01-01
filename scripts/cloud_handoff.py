@@ -427,11 +427,14 @@ def run_codex(
                 monitor.stopped.set()
         if not proc.returncode and completed and not failed and not monitor.expiry:
             report = _poll_report(sha, monotonic() + REPORT_READ_SECONDS)
-            if not report or parse_report(report[1])[0] != "pending":
+            kind = parse_report(report[1])[0] if report else "missing"
+            current = progress.parse(report[1], sha) if report else None
+            if kind == "success" and current and current.attempt == state.attempt:
                 return
-            progress.failure("Codex turn ended without a terminal report", 0, progress.parse(report[1], sha) or state)
+            reason = "unconfirmed success" if kind == "success" else kind
+            progress.failure(f"Codex turn ended with a {reason} report", 0, current or state)
             raise HandoffError(
-                f"Codex session {thread} ended with a pending report. Check the same thread; "
+                f"Codex session {thread} ended with a {reason} report. Check the same thread; "
                 f"do not redispatch. Reconcile with make cloud-handoff ACTION=wait SHA={sha}."
             )
         errors.seek(0)

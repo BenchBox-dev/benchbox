@@ -174,6 +174,20 @@ def test_unrelated_first_command_does_not_start_checkout_budget(tmp_path, monkey
     assert state.remaining(state.since + 120)[0] == 180
 
 
+@pytest.mark.parametrize("result", ["missing", "failure", "error", "success"])
+def test_stream_completion_needs_matching_success(tmp_path, monkeypatch, result):
+    _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{COMPLETED}")
+    state = handoff._initial("codex", SHA, "fix/example")
+    report = None if result == "missing" else ("oid", state.message(f"{result}: PR #123 opened"))
+    monkeypatch.setattr(handoff, "push_report", lambda *args: SHA)
+    monkeypatch.setattr(handoff, "_poll_report", lambda *args: report)
+    if result == "success":
+        handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+    else:
+        with pytest.raises(handoff.HandoffError, match=result):
+            handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+
+
 def test_codex_rejects_api_login_before_push(tmp_path, monkeypatch, capsys):
     repo, _ = _codex_repo(tmp_path, monkeypatch)
     _codex_stub(tmp_path, monkeypatch, "exit 1")

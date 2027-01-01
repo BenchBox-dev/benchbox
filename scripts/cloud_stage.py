@@ -158,6 +158,24 @@ def run(sha: str, attempt: str, phase: str, command: list[str]) -> int:
         _complete(state, status)
 
 
+def _pin_identity() -> None:
+    name = os.environ.get("BENCHBOX_GIT_NAME", "").strip()
+    email = os.environ.get("BENCHBOX_GIT_EMAIL", "").strip()
+    if not name or not email or os.environ.get("BENCHBOX_EPHEMERAL_CLONE") != "1":
+        raise HandoffError("set the human cloud Git identity in a disposable clone before reporting")
+    if name.lower() in {"chatgpt", "claude", "codex", "gemini", "openai"} or email.lower() in {
+        "noreply@anthropic.com",
+        "noreply@openai.com",
+    }:
+        raise HandoffError("a human cloud Git identity is required")
+    if len(_run(["git", "worktree", "list", "--porcelain"]).split("\n\n")) != 1:
+        raise HandoffError("cloud reporting requires a single disposable checkout")
+    _run(["git", "config", "--local", "user.name", name])
+    _run(["git", "config", "--local", "user.email", email])
+    if not _run(["git", "var", "GIT_AUTHOR_IDENT"]).startswith(f"{name} <{email}> "):
+        raise HandoffError("cloud author differs from the configured human identity")
+
+
 def _terminate(signum: int, _frame: object) -> None:
     raise SystemExit(128 + signum)
 
@@ -172,6 +190,7 @@ def main() -> int:
     if hasattr(signal, "SIGTERM"):
         signal.signal(signal.SIGTERM, _terminate)
     try:
+        _pin_identity()
         return run(args.sha, args.attempt, args.phase, args.command)
     except (HandoffError, ValueError, OSError) as exc:
         print(f"cloud-stage: {exc}", file=sys.stderr)
