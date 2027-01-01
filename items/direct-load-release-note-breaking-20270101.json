@@ -5,6 +5,7 @@
     "The notes state what was not tested live.",
     "Merged pull request with required CI and hosted review, before the next release is cut."
   ],
+  "context": "2027-01-01: in progress by load-safety-20261229 on docs/loading-by-hand-upgrade-note at 9d23422eaa. Rule (changelog.d/README.md): \"Breaking change: category `before-you-upgrade`, `\\\"breaking\\\": true`, and a short `\\\"lead\\\"`.\" #5674's comparable entry already uses it.",
   "description": "changelog.d/fix-direct-load-keeps-user-rows.json (#5583) has \"breaking\": false. Its details say that GizmoSQL, Hardcharger, MotherDuck and DuckLake databases made by earlier versions have no marker, and that loading into them again is refused until they are rebuilt. It also changes code that calls load_data from a new adapter instance. Users who upgrade can find that a working script stops.\n\nExpected: before the next release, the fragment is marked as breaking or the affected part is split into its own breaking entry, with the action to take. The release notes also say that the cloud paths of #5583 and #5651 were tested with stand-in connections, not live.\n\nConstraint: change only release notes and related documentation, not behaviour.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f19a8980ae2b4daf966420f0d8311884",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T22:24:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d1088df1e15a4e459b8494d94de9c087",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
