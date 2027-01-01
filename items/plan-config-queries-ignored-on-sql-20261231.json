@@ -40,6 +40,15 @@
       "op": "release",
       "op_id": "fc4901c316144c5785da69a61f6b45f5",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-01T15:30:27Z",
+      "client": "omp-coding-agent",
+      "generation": "30259ae10c594bbe85880c71e58c7fda",
+      "op": "take",
+      "op_id": "da7d659262314305bae8ca144401c582",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
 }
