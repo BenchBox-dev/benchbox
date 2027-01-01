@@ -14,7 +14,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from benchbox.core.dataframe.pandas_ops import decimals_to_float, materialize
+from benchbox.core.dataframe.pandas_ops import materialize, widen_decimals
 from benchbox.core.equivalence.cross_surface import find_cross_surface_divergences
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
 from benchbox.core.tpch.dataframe_queries import exact_share
@@ -162,7 +162,7 @@ def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
         if engine == "polars":
             frame = pytest.importorskip("polars").from_arrow(table).lazy()
         elif engine == "pandas":
-            frame = decimals_to_float(table.to_pandas(types_mapper=pytest.importorskip("pandas").ArrowDtype))
+            frame = widen_decimals(table.to_pandas(types_mapper=pytest.importorskip("pandas").ArrowDtype))
         else:
             frame = adapter.session_ctx.from_arrow(table)
         ctx.register_table(name, frame)
@@ -363,7 +363,7 @@ def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
 @pytest.mark.parametrize("source", ["text", "parquet"])
-def test_the_pandas_family_loads_each_amount_as_the_nearest_float(
+def test_the_pandas_family_loads_and_adds_each_amount_exactly(
     engine: str, source: str, amounts_file: Path, tmp_path: Path
 ) -> None:
     path = amounts_file
@@ -376,10 +376,11 @@ def test_the_pandas_family_loads_each_amount_as_the_nearest_float(
     ctx = adapter.create_context()
 
     adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
-    rows = sorted(_pandas_family_rows(ctx.get_table("sales")[["id", "amount"]]))
+    sales = ctx.get_table("sales")
+    rows = sorted(_pandas_family_rows(sales[["id", "amount"]]))
 
-    assert rows == [(1, float(LARGE)), (2, None), (3, 0.01)]
-    assert [type(amount) for _, amount in rows] == [float, type(None), float]
+    assert rows == [(1, LARGE), (2, None), (3, Decimal("0.01"))]
+    assert materialize(sales["amount"].sum()) == LARGE + Decimal("0.01")
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
@@ -400,17 +401,18 @@ def test_float_money_rounds_half_a_cent_away_from_zero(engine: str) -> None:
 
 
 @pytest.mark.parametrize(("precision", "scale"), [(7, 2), (15, 2), (18, 2), (38, 6)])
-def test_every_loaded_decimal_becomes_its_nearest_float(precision: int, scale: int) -> None:
+def test_every_loaded_decimal_keeps_its_value(precision: int, scale: int) -> None:
     pd = pytest.importorskip("pandas")
     largest = 10**precision - 1
     units = [0, 1, 7, 29, 57, 58, 113, -29, largest, -largest, *range(largest // 3, largest // 3 + 200)]
     amounts = [Decimal(f"{unit}e-{scale}") for unit in units]
     table = pa.table({"amount": pa.array([*amounts, None], pa.decimal128(precision, scale)), "id": range(211)})
 
-    loaded = decimals_to_float(table.to_pandas(types_mapper=pd.ArrowDtype))
+    loaded = widen_decimals(table.to_pandas(types_mapper=pd.ArrowDtype))
 
-    assert [str(kind) for kind in loaded.dtypes] == ["float64", "int64[pyarrow]"]
-    assert loaded["amount"].iloc[:-1].tolist() == [float(amount) for amount in amounts]
+    assert pa.types.is_decimal(loaded["amount"].dtype.pyarrow_dtype)
+    assert str(loaded["id"].dtype) == "int64[pyarrow]"
+    assert loaded["amount"].iloc[:-1].tolist() == amounts
     assert pd.isna(loaded["amount"].iloc[-1])
 
 
@@ -424,7 +426,7 @@ def test_an_amount_is_read_from_text_without_a_float(engine: str, ending: str, a
 
 
 @pytest.mark.usefixtures("spark_runtime_environment")
-@pytest.mark.parametrize("engine", [reader for reader in _TEXT_READERS if reader != "pandas"])
+@pytest.mark.parametrize("engine", _TEXT_READERS)
 @pytest.mark.parametrize("value", ["not a number", "9" * 36, "999999999999999.00", "0.011"])
 def test_an_amount_that_does_not_fit_is_refused(
     engine: str, value: str, amounts_file: Path, monkeypatch: pytest.MonkeyPatch
@@ -509,40 +511,25 @@ def test_text_load_validates_every_amount_before_registering(
 def test_an_amount_with_trailing_zeros_still_loads(engine: str, amounts_file: Path) -> None:
     amounts_file.write_text("1|+00012.3000\n2|-0.02\n3|\n", encoding="utf-8")
 
-    kind = float if engine in ("pandas", "dask") else Decimal
-
-    assert _read_amounts(engine, amounts_file) == [(1, kind("12.30")), (2, kind("-0.02")), (3, None)]
+    assert _read_amounts(engine, amounts_file) == [(1, Decimal("12.30")), (2, Decimal("-0.02")), (3, None)]
 
 
-def test_the_parquet_cache_holds_the_declared_decimal(amounts_file: Path, tmp_path: Path) -> None:
+def _prepare(engine: str, amounts_file: Path, tmp_path: Path) -> Any:
     from benchbox.core.dataframe.data_loader import DataFrameDataLoader
 
     benchmark = _Sales()
     benchmark.tables = {"sales": amounts_file}
-    loader = DataFrameDataLoader(platform="polars", cache_dir=tmp_path / "cache")
-
-    cached = loader.prepare_benchmark_data(benchmark, 1.0, data_dir=tmp_path)["sales"]
-    table = pq.read_table(cached)
-
-    assert table.schema.field("amount").type == pa.decimal128(16, 2)
-    assert table["amount"].to_pylist() == [LARGE, None, Decimal("0.01")]
-
-
-def _prepare_for_dask(amounts_file: Path, tmp_path: Path) -> Any:
-    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
-
-    benchmark = _Sales()
-    benchmark.tables = {"sales": amounts_file}
-    return DataFrameDataLoader(platform="dask", cache_dir=tmp_path / "cache").prepare_benchmark_data(
+    return DataFrameDataLoader(platform=engine, cache_dir=tmp_path / "cache").prepare_benchmark_data(
         benchmark, 1.0, data_dir=tmp_path
     )["sales"]
 
 
-def test_the_dask_parquet_cache_holds_the_nearest_floats(amounts_file: Path, tmp_path: Path) -> None:
-    table = pq.read_table(_prepare_for_dask(amounts_file, tmp_path))
+@pytest.mark.parametrize("engine", ["polars", "dask"])
+def test_the_parquet_cache_holds_the_declared_decimal(engine: str, amounts_file: Path, tmp_path: Path) -> None:
+    table = pq.read_table(_prepare(engine, amounts_file, tmp_path))
 
-    assert table.schema.field("amount").type == pa.float64()
-    assert table["amount"].to_pylist() == [float(LARGE), None, 0.01]
+    assert table.schema.field("amount").type == pa.decimal128(16, 2)
+    assert table["amount"].to_pylist() == [LARGE, None, Decimal("0.01")]
 
 
 @pytest.mark.parametrize("value", ["999999999999999.00", "0.011"])
@@ -552,7 +539,7 @@ def test_dask_preparation_does_not_hide_an_amount_that_does_not_fit(
     amounts_file.write_text(f"1|{value}\n", encoding="utf-8")
 
     with pytest.raises(RuntimeError, match=r"(?i)table sales from sales\.tbl.*decimal"):
-        _prepare_for_dask(amounts_file, tmp_path)
+        _prepare("dask", amounts_file, tmp_path)
 
 
 def test_polars_multiplies_ordinary_parquet_amounts_exactly(tmp_path: Path) -> None:
@@ -647,8 +634,7 @@ def test_a_missing_quantity_leaves_its_product_missing(engine: str, source: str,
     adapter.load_table(ctx, "lines", [path], column_names=["quantity", "price"], delimiter="|", benchmark=_Lines())
     lines = ctx.get_table("lines")
     products = lines.assign(product=lines["quantity"] * lines["price"])
-
-    assert [product for (product,) in _pandas_family_rows(products[["product"]])] == [3 * float(LARGE), None]
+    assert [product for (product,) in _pandas_family_rows(products[["product"]])] == [3 * LARGE, None]
 
 
 def test_q24_reads_its_totals_from_a_spark_connect_frame() -> None:
@@ -757,10 +743,8 @@ def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: 
         else materialize_rows(native.compute() if engine == "dask" else result)
     )
 
-    top = Decimal("149103.1572")
-    expected = pytest.approx(float(top), abs=1e-6) if engine in ("pandas", "dask") else top
     assert [int(row[0]) for row in rows] == [1, 2]
-    assert all(row[-1] == expected for row in rows)
+    assert all(row[-1] == Decimal("149103.1572") for row in rows)
 
 
 def test_top_revenue_accepts_decimals_that_arrow_does_not_back() -> None:

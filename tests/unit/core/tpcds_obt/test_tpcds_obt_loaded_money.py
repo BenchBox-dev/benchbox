@@ -6,8 +6,6 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from benchbox.core.loaded_data import dataframe_money_type
-from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.core.tpcds_obt.dataframe_queries import OBT_TABLE, REGISTRY
 from benchbox.platforms import get_dataframe_adapter
 from tests.unit.core.tpcds_obt.test_tpcds_obt_dataframe_execution import _make_obt
@@ -43,9 +41,7 @@ def _rows(frame: Any) -> list[tuple[Any, ...]]:
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
-def test_every_obt_query_matches_the_exact_answer_on_loaded_float_money(
-    engine: str, obt_file: Any, tmp_path: Any
-) -> None:
+def test_every_obt_query_matches_polars_on_loaded_money(engine: str, obt_file: Any, tmp_path: Any) -> None:
     pytest.importorskip(engine)
     options = {"execution_engine": "threaded"} if engine == "dask" else {}
     adapter = get_dataframe_adapter(f"{engine}-df", working_dir=tmp_path / "work", **options)
@@ -62,9 +58,8 @@ def test_every_obt_query_matches_the_exact_answer_on_loaded_float_money(
             wanted = _rows(query.expression_impl(exact_ctx))
             assert len(actual) == len(wanted), query.query_id
             for row, expected in zip(actual, wanted, strict=True):
-                numbers = [float(value) if not isinstance(value, str) else value for value in expected]
-                assert list(row) == pytest.approx(numbers, rel=1e-10), query.query_id
-        assert dataframe_money_type(TPCDSOBTBenchmark(scale_factor=0.01), "tpcds_obt", ctx) == "float"
+                numbers, reference = ([float(v) if not isinstance(v, str) else v for v in r] for r in (row, expected))
+                assert numbers == pytest.approx(reference, rel=1e-10), query.query_id
     finally:
         if hasattr(adapter, "close"):
             adapter.close()

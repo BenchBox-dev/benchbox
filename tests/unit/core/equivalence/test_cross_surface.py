@@ -505,7 +505,7 @@ def test_divergent_backend_is_reported_with_backend_cell():
 
 def test_strict_default_reports_dataframe_nan_against_sql_null():
     ref = [(None,)]
-    connection, reference_sql, dataframe_query, contexts = _make_inputs(ref, {"expression": [(float("nan"),)]})
+    connection, reference_sql, dataframe_query, contexts = _make_inputs(ref, {"pandas": [(float("nan"),)]})
     divergences = find_cross_surface_divergences(
         connection,
         query_ids=["Qnan"],
@@ -513,9 +513,9 @@ def test_strict_default_reports_dataframe_nan_against_sql_null():
         dataframe_query=dataframe_query,
         contexts=contexts,
         validator=ResultValidator(),
-        backends=("expression",),
+        backends=("pandas",),
     )
-    assert [(d.query_id, d.cell, d.key) for d in divergences] == [("Qnan", "expression", "Qnan_expression")]
+    assert [(d.query_id, d.cell, d.key) for d in divergences] == [("Qnan", "pandas", "Qnan_pandas")]
     assert "Value mismatch" in divergences[0].detail
 
 

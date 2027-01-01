@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "pandas and Dask DataFrames load and calculate money as exact decimals instead of floating point, as every other engine does. New results are labelled as exact and rank apart from earlier floating-point results, so do not compare their timings directly."
+    }
+  ]
+}

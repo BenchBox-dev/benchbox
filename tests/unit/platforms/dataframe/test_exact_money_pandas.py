@@ -267,7 +267,7 @@ def test_a_running_total_of_amounts_stays_decimal(engine: str) -> None:
     )
 
 
-def test_the_gate_tables_give_pandas_the_float_amounts_its_loader_gives() -> None:
+def test_the_gate_tables_give_pandas_exact_sums_past_the_source_precision() -> None:
     with duckdb.connect() as connection:
         connection.execute("CREATE TABLE t AS SELECT 1 AS k, 99999.99::DECIMAL(7,2) AS v FROM range(100)")
         contexts = build_dataframe_contexts_from_specs(connection, [("t", [("k", "INTEGER"), ("v", "DECIMAL(7,2)")])])
@@ -275,73 +275,31 @@ def test_the_gate_tables_give_pandas_the_float_amounts_its_loader_gives() -> Non
     grouped = contexts["pandas"].get_table("t").groupby("k", as_index=False).agg(total=("v", "sum"))
 
     ((_, total),) = materialize_rows(grouped)
-    assert type(total) is float
-    assert total == pytest.approx(9999999.00, rel=1e-10)
+    assert (type(total), total) == (Decimal, Decimal("9999999.00"))
 
 
 class _Query:
-    def __init__(self, total: float) -> None:
-        self.total = total
-
     def get_impl_for_family(self, family: str) -> Any:
-        return lambda ctx: pa.table({"total": [self.total]})
+        return lambda ctx: pa.table({"total": [1000000000000.01]})
 
 
-@pytest.mark.parametrize(
-    ("backend", "total", "problem"),
-    [
-        ("pandas", 1000000000000.01, None),
-        ("pandas", 1000000001000.01, "1000000001000.01"),
-        ("expression", 1000000000000.01, "returns a float where the reference returns a decimal"),
-        ("datafusion", 1000000000000.01, "returns a float where the reference returns a decimal"),
-    ],
-)
-def test_the_gate_accepts_float_amounts_only_from_pandas_and_only_when_they_match(
-    backend: str, total: float, problem: str | None
-) -> None:
+def test_the_gate_rejects_a_float_amount_from_pandas() -> None:
     with duckdb.connect() as connection:
         divergences = find_cross_surface_divergences(
             connection,
             query_ids=["Q1"],
             reference_sql=lambda _: "SELECT 1000000000000.01::DECIMAL(15,2) AS total",
-            dataframe_query=lambda _: _Query(total),
-            contexts={backend: None},
+            dataframe_query=lambda _: _Query(),
+            contexts={"pandas": None},
             validator=ResultValidator(tolerance=1e-10),
-            backends=(backend,),
+            backends=("pandas",),
         )
 
-    assert [problem in d.detail for d in divergences] == ([] if problem is None else [True])
-
-
-@pytest.mark.parametrize(
-    ("backend", "reference", "matches"),
-    [
-        ("pandas", "NULL::DOUBLE", True),
-        ("pandas", "'nan'::DOUBLE", True),
-        ("pandas", "0::DOUBLE", False),
-        ("expression", "NULL::DOUBLE", False),
-        ("datafusion", "NULL::DOUBLE", False),
-    ],
-)
-def test_nan_stands_for_null_only_in_pandas_results_and_never_for_a_number(
-    backend: str, reference: str, matches: bool
-) -> None:
-    with duckdb.connect() as connection:
-        divergences = find_cross_surface_divergences(
-            connection,
-            query_ids=["Q1"],
-            reference_sql=lambda _: f"SELECT {reference} AS total",
-            dataframe_query=lambda _: _Query(float("nan")),
-            contexts={backend: None},
-            validator=ResultValidator(tolerance=1e-10),
-            backends=(backend,),
-        )
-
-    assert (divergences == []) is matches
+    assert ["returns a float where the reference returns a decimal" in d.detail for d in divergences] == [True]
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
-def test_tpcdi_money_stays_decimal_while_loaded_tables_use_floats(engine: str) -> None:
+def test_tpcdi_money_stays_decimal(engine: str) -> None:
     from benchbox.core.tpcdi.dataframe.family.steps import _cents_to_decimal
     from benchbox.platforms import get_dataframe_adapter
 

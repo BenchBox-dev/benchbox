@@ -40,7 +40,13 @@ except ImportError:
     pa = None
     PANDAS_AVAILABLE = False
 
-from benchbox.core.dataframe.pandas_ops import aggregate_exactly, aggregate_groups, decimals_to_float
+from benchbox.core.dataframe.pandas_ops import (
+    aggregate_exactly,
+    aggregate_groups,
+    cast_columns,
+    is_decimal,
+    widen_decimals,
+)
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
@@ -109,6 +115,23 @@ _LOCAL_SCHEDULER_ENGINES = {
     ("dask.local", "get_sync"): "synchronous",
     ("dask.multiprocessing", "get"): "processes",
 }
+
+
+def _incomplete_integers(path: Path) -> list[str]:
+    import pyarrow.parquet as pq
+
+    metadata = pq.read_metadata(path)
+    fields = metadata.schema.to_arrow_schema()
+    if not any(pa.types.is_decimal(field.type) for field in fields):
+        return []
+    integers = {field.name for field in fields if pa.types.is_signed_integer(field.type)}
+    row_groups = [metadata.row_group(index) for index in range(metadata.num_row_groups)]
+    chunks = [group.column(index) for group in row_groups for index in range(group.num_columns)]
+    complete = [
+        chunk.statistics is not None and chunk.statistics.has_null_count and chunk.statistics.null_count == 0
+        for chunk in chunks
+    ]
+    return sorted({chunk.path_in_schema for chunk, full in zip(chunks, complete, strict=True) if not full} & integers)
 
 
 def _dask_path(path: Path) -> str:
@@ -505,7 +528,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
         if decimal_types:
-            df = decimals_to_float(df.assign(**{name: df[name].astype(kind) for name, kind in decimal_types.items()}))
+            df = widen_decimals(cast_columns(df, decimal_types))
 
         if TRAILING_DUMMY_COLUMN in df.columns:
             df = df.drop(columns=[TRAILING_DUMMY_COLUMN])
@@ -513,7 +536,8 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return df
 
     def read_parquet(self, path: Path) -> DaskDF:
-        return decimals_to_float(dd.read_parquet(_dask_path(path), dataset={"partitioning": None}))
+        df = dd.read_parquet(_dask_path(path), dataset={"partitioning": None})
+        return widen_decimals(cast_columns(df, dict.fromkeys(_incomplete_integers(path), "int64[pyarrow]")))
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)
@@ -545,7 +569,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return self._run_with_resource_diagnostics("row count", lambda: len(df))
 
     def _count_loaded_text_rows(self, df: DaskDF) -> int | None:
-        money_columns = [name for name, dtype in df.dtypes.items() if pd.api.types.is_float_dtype(dtype)]
+        money_columns = [name for name in df.columns if is_decimal(df[name])]
         if not money_columns:
             return None
         lengths = df[money_columns].map_partitions(len, meta=("rows", "int64"))
