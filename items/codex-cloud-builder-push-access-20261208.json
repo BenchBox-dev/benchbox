@@ -146,6 +146,15 @@
       "op": "take",
       "op_id": "eb6873062f799dfe32f80e7769d31bbd",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T16:57:57Z",
+      "client": "omp-coding-agent",
+      "generation": "840f8e0765ca4cbb8bffe6f59cfd5f96",
+      "op": "release",
+      "op_id": "d16d2405bc6cfc71034287be88e695b3",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
 }
