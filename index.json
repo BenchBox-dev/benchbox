@@ -77862,7 +77862,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Clear old loose files from the shared worktree folder"
     },
     "wrapper-update-verb-capability-declaration-handoff": {
