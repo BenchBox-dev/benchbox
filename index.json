@@ -61705,6 +61705,13 @@
       "status": "done",
       "title": "Record money type, table format and codec on results, and keep float results in their own series"
     },
+    "results-limit-ignored-in-default-view-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make benchbox results --limit work in the default view"
+    },
     "results-machine-index-decision-20261113": {
       "claim": null,
       "needs": [

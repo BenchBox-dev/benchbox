@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "With more results than the limit, the default view shows only the newest N and still states the total",
+    "The default of 10 and the other two views behave as their help says",
+    "A test fails if the default view ignores --limit"
+  ],
+  "context": "Found during the 2026-12-30 test audit.",
+  "description": "benchbox results --limit N limits only the --submitted and --paths views. The default view calls ResultExporter.show_results_summary() without the limit (benchbox/cli/commands/results.py), so it ignores the option, while the command's help shows 'benchbox results --limit 25   # Show last 25 results'. Checked by reading develop 017f2c7e56.",
+  "sessions": [
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T21:45:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "584af9e12496478f85a398638ad5b9ce",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    }
+  ]
+}
