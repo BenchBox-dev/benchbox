@@ -293,14 +293,65 @@ class TestDurationParsing:
         assert exit_info.value.code == 1
 
 
-def _write_result(path: Path, query_ms: dict[str, float]) -> str:
+def _write_result(path: Path, query_ms: dict[str, float], scale: float | None = 0.01) -> str:
     queries = [
         {"id": query_id, "ms": ms, "rows": 1, "iter": 1, "stream": 0, "run_type": "measurement", "status": "SUCCESS"}
         for query_id, ms in {**query_ms, "steady": 1000.0}.items()
     ]
     total_ms = sum(query["ms"] for query in queries)
-    path.write_text(json.dumps(make_v2_result_dict(queries=queries, total_ms=total_ms)), encoding="utf-8")
+    bundle = make_v2_result_dict(queries=queries, total_ms=total_ms)
+    if scale is None:
+        del bundle["benchmark"]["scale_factor"]
+    else:
+        bundle["benchmark"]["scale_factor"] = scale
+    path.write_text(json.dumps(bundle), encoding="utf-8")
     return str(path)
+
+
+@pytest.mark.parametrize("output_format", ["text", "json", "html", "markdown"])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    ("a", "b", "status"),
+    [(0.01, 0.1, "different"), (0.1, 0.1, "same"), (None, 0.1, "unknown"), (None, 1, "unknown"), (1, 1.0, "same")],
+)
+def test_compare_recorded_scales(
+    tmp_path: Path, a: float | None, b: float | None, status: str, reverse: bool, output_format: str
+) -> None:
+    first = _write_result(tmp_path / "a.json", {"Q1": 100.0}, a)
+    second = _write_result(tmp_path / "b.json", {"Q1": 200.0}, b)
+    if reverse:
+        first, second = second, first
+        a, b = b, a
+
+    args = ["compare", first, second, "--format", output_format]
+    report = tmp_path / f"report.{output_format}"
+    if output_format != "json":
+        args.extend(["--output", str(report)])
+    runner = CliRunner()
+    result = runner.invoke(cli, args)
+    assert result.exit_code == 0, result.output
+    gated = runner.invoke(cli, [*args, "--fail-on-regression", "10%"])
+    assert gated.exit_code == (0 if reverse else ExitCode.REGRESSION), gated.output
+
+    if output_format == "json":
+        for output in (result.stdout, gated.stdout):
+            check = json.loads(output)["scale_compatibility"]
+            assert (check["status"], check["baseline"], check["current"]) == (status, a, b)
+            if status == "different":
+                assert f"baseline: {a}; current: {b}" in check["warning"]
+            else:
+                assert check["warning"] is None
+        return
+
+    content = report.read_text(encoding="utf-8")
+    assert ("different scale factors" in content) == (status == "different")
+    scale_line = next(line for line in content.splitlines() if "Scale:" in line)
+    if status == "same":
+        assert str(a) in scale_line
+    else:
+        left = a if a is not None else "not recorded"
+        right = b if b is not None else "not recorded"
+        assert f"baseline: {left}; current: {right}" in scale_line
 
 
 class TestMinRegressionDeltaCommand:
