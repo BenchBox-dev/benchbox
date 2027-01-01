@@ -178,7 +178,8 @@ def _parse_owner(raw: str) -> Optional[dict[str, Any]]:
         isinstance(record, dict)
         and isinstance(record.get("session"), str)
         and record["session"]
-        and isinstance(record.get("pid"), int)
+        and type(record.get("pid")) is int
+        and 0 < record["pid"] < 2**31
         and isinstance(record.get("start"), str)
     ):
         return record
@@ -198,23 +199,70 @@ def _read_owner(worktree_path: Path) -> Optional[dict[str, Any]]:
     return record
 
 
-def owner_blocks_removal(worktree_path: Path) -> bool:
-    raw = _get_worktree_config("owner", worktree_path)
-    if raw is None:
-        return False
-    record = _parse_owner(raw)
-    return record is None or _owner_alive(str(record["pid"]), record["start"])
-
-
-def other_live_session(worktree_path: Path) -> Optional[str]:
-    if os.environ.get("BENCHBOX_WORKTREE_TAKEOVER") == "1" or not owner_blocks_removal(worktree_path):
+def other_live_session(worktree_path: Path, *, detached: bool = False) -> Optional[str]:
+    result = _run_git(["config", "--get-all", f"{CONFIG_PREFIX}.owner"], worktree_path)
+    if result.returncode == 1 and not result.stderr:
         return None
-    record = _read_owner(worktree_path)
-    if record is None:
+    record = _parse_owner(result.stdout)
+    if result.returncode or record is None:
         return "unknown"
-    if record["session"] == current_session_id() or record["pid"] == harness_pid():
+    if not _owner_alive(str(record["pid"]), record["start"]):
+        return None
+    if not detached and (
+        record["session"] == current_session_id()
+        or record["pid"] == harness_pid()
+        or os.environ.get("BENCHBOX_WORKTREE_TAKEOVER") == "1"
+    ):
         return None
     return str(record["session"])
+
+
+_IN_PROGRESS = ("rebase-merge", "rebase-apply", "BISECT_LOG", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
+_GENERATED = re.compile(
+    r"(?:.*/)?(?:__pycache__/[^/]+\.py[co]|\.DS_Store)"
+    r"|benchbox\.egg-info/(?:PKG-INFO|SOURCES\.txt|dependency_links\.txt|entry_points\.txt|requires\.txt|top_level\.txt)"
+    r"|\.pytest_cache/(?:CACHEDIR\.TAG|README\.md|\.gitignore|v/cache/(?:nodeids|lastfailed|stepwise))"
+    r"|\.ruff_cache/(?:CACHEDIR\.TAG|\.gitignore|[0-9.]+/[0-9]+)"
+    r"|\.mypy_cache/(?:CACHEDIR\.TAG|\.gitignore|[0-9.]+/(?:cache\.\d+\.db|[^/]+/(?:[^/]+/)*[^/]+\.(?:data|meta)\.json))"
+    r"|\.benchbox-preflight-receipt"
+)
+
+
+def _generated_file(root: Path, name: str) -> bool:
+    path = root / name
+    if path.is_symlink() or not path.is_file():
+        return False
+    if _GENERATED.fullmatch(name):
+        return True
+    if not name.startswith(".todo-batch/"):
+        return False
+    batch = _run_git(["config", "--worktree", "--get", "benchbox.batch.id"], root)
+    return batch.returncode == 0 and name in {
+        f".todo-batch/{batch.stdout.strip()}/ledger.json",
+        f".todo-batch/{batch.stdout.strip()}/final-evidence.json",
+    }
+
+
+def removal_hold(worktree_path: Path, *, detached: bool = False) -> Optional[tuple[str, str]]:
+    session = other_live_session(worktree_path, detached=detached)
+    if session:
+        return "live_session", f"Worktree is owned by live session {session} or its owner cannot be verified"
+    result = _run_git(["rev-parse", "--absolute-git-dir"], worktree_path)
+    if result.returncode or not result.stdout.strip():
+        return "unsafe_removal", "Cannot verify the worktree Git directory"
+    git_dir = Path(result.stdout.strip())
+    if (git_dir / "locked").exists():
+        return "locked", "Worktree is locked"
+    if any((git_dir / marker).exists() for marker in _IN_PROGRESS):
+        return "unsafe_removal", "Worktree has a Git operation in progress"
+    if detached and not (git_dir / "logs" / "HEAD").is_file():
+        return "unsafe_removal", "Detached worktree has no HEAD reflog"
+    ignored = _run_git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree_path)
+    if ignored.returncode or ignored.stderr:
+        return "unsafe_removal", "Cannot verify ignored worktree files"
+    if any(not _generated_file(worktree_path, name) for name in ignored.stdout.split("\0") if name):
+        return "unsafe_removal", "Worktree contains ignored data that is not known to be reproducible"
+    return None
 
 
 def _write_owner(worktree_path: Path, record: dict[str, Any]) -> None:
@@ -618,6 +666,9 @@ def main() -> int:
     claim_parser.add_argument("--worktree-path", type=Path, default=Path.cwd(), help="Path to worktree")
     claim_parser.add_argument("--takeover", action="store_true", help="Replace a live owner")
 
+    removal_parser = subparsers.add_parser("check-removal", help="Check ownership, active operations and ignored data")
+    removal_parser.add_argument("--worktree-path", type=Path, required=True)
+
     session_release_parser = subparsers.add_parser("session-release", help="Give up session ownership")
     session_release_parser.add_argument("--worktree-path", type=Path, default=Path.cwd(), help="Path to worktree")
     session_release_parser.add_argument("--force", action="store_true", help="Release another session's claim")
@@ -672,6 +723,12 @@ def main() -> int:
 
         elif args.command == "claim":
             claim_worktree(args.worktree_path, takeover=args.takeover)
+            return 0
+
+        elif args.command == "check-removal":
+            problem = removal_hold(args.worktree_path)
+            if problem:
+                raise MetadataError(f"Refusing: {problem[1]}")
             return 0
 
         elif args.command == "session-release":

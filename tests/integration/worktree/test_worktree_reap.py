@@ -705,6 +705,26 @@ def test_detached_head_is_held_during_a_paused_interactive_rebase(tmp_path: Path
     _assert_held(repo, wt)
 
 
+@pytest.mark.parametrize("name", ["data/precious", "__pycache__/notes", "data/quoted\nname", "benchbox.egg-info/key"])
+def test_merged_worktree_checks_individual_ignored_files_at_preview_and_apply(tmp_path: Path, name: str) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _feature_worktree(repo, "ignored")
+    lookup = _lookup({branch: [_merge(repo, branch, 85)]})
+    (repo / ".git/info/exclude").write_text("data/\n__pycache__/\nbenchbox.egg-info/\n", encoding="utf-8")
+    for generated in ("__pycache__/x.pyc", "benchbox.egg-info/PKG-INFO"):
+        path = wt / generated
+        path.parent.mkdir()
+        path.write_text("generated", encoding="utf-8")
+    candidate = _verdicts(repo, lookup)[wt.resolve()]
+    assert candidate.verdict == REMOVE
+    precious = wt / name
+    precious.parent.mkdir(exist_ok=True)
+    precious.write_text("unique", encoding="utf-8")
+    assert _verdicts(repo, lookup)[wt.resolve()].verdict != REMOVE
+    assert remove_worktree(candidate, repo, SLUG, lookup).status == "failed"
+    assert precious.read_text(encoding="utf-8") == "unique"
+
+
 def test_detached_head_is_held_with_an_ignored_data_file(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path / "repo")
     (repo / ".gitignore").write_text("data/\n__pycache__/\n", encoding="utf-8")

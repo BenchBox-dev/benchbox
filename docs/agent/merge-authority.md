@@ -443,6 +443,12 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
 - A worktree owned by another live agent session is held. Set
   `BENCHBOX_WORKTREE_TAKEOVER=1` only once that session has stopped working
   there (`docs/agent/handoffs.md`).
+- Finish, reap, explicit removal and batch cleanup hold a checkout with an
+  active Git operation, unreadable ownership or unknown ignored data. A cache
+  directory name alone is not enough: only recognized generated files qualify.
+  Preserve unexpected files outside the checkout before retrying. A failed
+  Git removal can leave files behind after unregistering the worktree; check
+  registration, directory and branch separately.
 - `make worktree-remove` removes the worktree but keeps the local branch.
 - A batch leader uses `make batch-finish` instead. It applies this finish to
   the integration worktree only; member worktrees and branches follow its own

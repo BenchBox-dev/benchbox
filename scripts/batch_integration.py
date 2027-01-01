@@ -1930,18 +1930,11 @@ def _member_worktree_problem(repo: Path, batch_id: str, member: str, branch: str
         return worktree, f"member worktree {worktree} no longer holds branch {branch}"
     if not _is_clean(worktree):
         return worktree, f"member worktree {worktree} has uncommitted or untracked changes"
-    return worktree, None
+    _checkout_root_modules()
+    from scripts.worktree_lifecycle_metadata import removal_hold
 
-
-def _worktree_locked(repo: Path, worktree: Path) -> bool:
-    current: Path | None = None
-    for line in _git(repo, "worktree", "list", "--porcelain").splitlines():
-        if line.startswith("worktree "):
-            current = Path(line.removeprefix("worktree "))
-        elif (line == "locked" or line.startswith("locked ")) and current is not None:
-            if current.resolve() == worktree.resolve():
-                return True
-    return False
+    hold = removal_hold(worktree)
+    return worktree, hold[1] if hold else None
 
 
 def _plan_member_cleanup(repo: Path, batch_id: str, pull_head: str, member: str, receipts: dict[str, dict]) -> dict:
@@ -1979,8 +1972,6 @@ def _plan_member_cleanup(repo: Path, batch_id: str, pull_head: str, member: str,
         return entry
     worktree, problem = _member_worktree_problem(repo, batch_id, member, branch)
     entry["worktree"] = str(worktree) if worktree else None
-    if not problem and worktree is not None and _worktree_locked(repo, worktree):
-        problem = f"member worktree {worktree} is locked"
     if problem:
         entry["reason"] = problem
         return entry
@@ -2007,8 +1998,6 @@ def _recheck_before_removal(repo: Path, entry: dict) -> str | None:
         return problem
     if (str(worktree) if worktree else None) != entry["worktree"]:
         return "member worktree path changed since planning"
-    if worktree is not None and _worktree_locked(repo, worktree):
-        return f"member worktree {worktree} is locked"
     return None
 
 

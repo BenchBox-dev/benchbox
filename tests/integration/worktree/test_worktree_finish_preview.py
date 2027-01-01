@@ -1082,6 +1082,62 @@ def _own(worktree: Path, session: str = "other-session", alive: bool = True) -> 
     _write_owner(worktree, {"session": session, "pid": pid, "start": (process_start(pid) or "") if alive else "never"})
 
 
+@pytest.fixture(autouse=True)
+def _isolate_ownership(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("BENCHBOX_WORKTREE_TAKEOVER", "BENCHBOX_HARNESS_PID"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.parametrize("change", ["foreign_owner", "ignored_file", "changed_branch", "operation", "malformed_owner"])
+def test_apply_rechecks_physical_safety_before_touching_temporary_files(tmp_path: Path, change: str) -> None:
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    scratch = wt / ".tmp" / "duckdb_temp_storage_DEFAULT-0.tmp"
+    scratch.parent.mkdir()
+    scratch.write_text("scratch", encoding="utf-8")
+    evidence = write_canned_evidence(tmp_path / "evidence.json", [])
+    preview = evaluate_finish_preview(wt, head, repo, evidence_file=evidence, unpublished=True)
+    assert preview.status == "actionable"
+    if change == "foreign_owner":
+        _own(wt)
+    elif change == "ignored_file":
+        (repo / ".git/info/exclude").write_text("data/\n", encoding="utf-8")
+        (wt / "data").mkdir()
+        (wt / "data/precious").write_text("unique", encoding="utf-8")
+    elif change == "changed_branch":
+        _git(["switch", "-c", "another"], wt)
+    elif change == "operation":
+        (Path(_git(["rev-parse", "--absolute-git-dir"], wt)) / "BISECT_LOG").touch()
+    else:
+        _git(["config", "--worktree", "benchbox.worktree.owner", "not-json"], wt)
+
+    removed, deleted, _ = apply_finish_actions(preview, repo)
+    assert not removed and deleted is None
+    assert scratch.read_text(encoding="utf-8") == "scratch"
+    assert _branch_tip(repo, "scratch/baseline") == head
+
+
+def test_failed_git_removal_reports_current_registration_and_keeps_ref(tmp_path: Path, monkeypatch) -> None:
+    from scripts import worktree_finish
+
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    preview = evaluate_finish_preview(wt, head, repo, keep_branch=True)
+    run = worktree_finish._run_git
+
+    def fail_after_unregister(args, cwd):
+        result = run(args, cwd)
+        if args[:2] == ["worktree", "remove"]:
+            assert result[0] == 0
+            wt.mkdir()
+            return 1, "", "directory left behind"
+        return result
+
+    monkeypatch.setattr(worktree_finish, "_run_git", fail_after_unregister)
+    removed, deleted, actions = apply_finish_actions(preview, repo)
+    assert not removed and deleted is None
+    assert f"registered=no, directory=present, ref={head}" in actions[-1]["outcome"]
+    assert _branch_tip(repo, "scratch/baseline") == head
+
+
 @pytest.mark.parametrize("route", ["fork_pr", "keep_branch"])
 def test_a_worktree_owned_by_another_live_session_is_held(tmp_path: Path, monkeypatch, route: str) -> None:
     monkeypatch.delenv("BENCHBOX_WORKTREE_TAKEOVER", raising=False)
@@ -1099,6 +1155,30 @@ def test_a_worktree_owned_by_another_live_session_is_held(tmp_path: Path, monkey
 
     monkeypatch.setenv("BENCHBOX_WORKTREE_TAKEOVER", "1")
     assert evaluate_finish_preview(wt, tip, repo, **options).status == "actionable"
+
+
+def test_failed_ignored_listing_holds_even_after_clean_preview(tmp_path: Path, monkeypatch) -> None:
+    from scripts import worktree_lifecycle_metadata as lifecycle
+
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    preview = evaluate_finish_preview(wt, head, repo, keep_branch=True)
+    run = lifecycle._run_git
+
+    def fail_listing(args, cwd):
+        if args[0] == "ls-files":
+            return subprocess.CompletedProcess(args, 1, stdout="", stderr="unreadable")
+        return run(args, cwd)
+
+    monkeypatch.setattr(lifecycle, "_run_git", fail_listing)
+    removed, _, actions = apply_finish_actions(preview, repo)
+    assert not removed and wt.is_dir()
+    assert "Cannot verify ignored" in actions[-1]["outcome"]
+
+
+def test_reused_pid_does_not_own_the_old_worktree(tmp_path: Path) -> None:
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    _write_owner(wt, {"session": "retired", "pid": os.getpid(), "start": "before current process"})
+    assert evaluate_finish_preview(wt, head, repo, keep_branch=True).status == "actionable"
 
 
 @pytest.mark.parametrize("owner", ["same_session", "same_harness", "dead"])
