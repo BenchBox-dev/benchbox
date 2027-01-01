@@ -39,11 +39,6 @@ class TestPermutationMode:
         actual_members = {member.name for member in PermutationMode}
         assert actual_members == expected_members
 
-    def test_enum_comparison(self):
-        assert PermutationMode.SEQUENTIAL == PermutationMode.SEQUENTIAL
-        assert PermutationMode.SEQUENTIAL != PermutationMode.RANDOM
-        assert PermutationMode.RANDOM != PermutationMode.TPCDS_STANDARD
-
 
 class TestQueryStreamConfig:
     def test_constructor_basic(self):

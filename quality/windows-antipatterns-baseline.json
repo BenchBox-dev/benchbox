@@ -304,9 +304,6 @@
     "tests/unit/platforms/test_ducklake_adapter.py": {
       "WA003": 1
     },
-    "tests/unit/platforms/test_physical_identifier_resolution_snowflake_redshift.py": {
-      "WA003": 1
-    },
     "tests/unit/platforms/test_physical_identifier_resolution_synapse_clickhouse.py": {
       "WA003": 1
     },

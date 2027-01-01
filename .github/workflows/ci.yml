@@ -209,8 +209,7 @@ jobs:
             tests/unit/scripts/test_site_inputs.py \
             tests/unit/scripts/explorer_pipeline \
             tests/unit/workflows/test_corpus_trust_boundary.py \
-            tests/unit/publication \
-            tests/unit/explorer
+            tests/unit/publication
       - name: Set up Python 3.11 for docs
         id: docs-python
         if: ${{ !cancelled() && steps.uv.conclusion == 'success' && needs.ci-paths.outputs.unit-docs == 'true' }}

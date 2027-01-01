@@ -77,7 +77,7 @@ def test_registration_follows_the_current_dataset_and_spares_managed_tables(tmp_
         assert list(Path(small["lineitem"].removeprefix("file://")).glob("*.parquet"))
 
         registrar.lookup_fails = True
-        with pytest.raises(Exception, match="already exists|ALREADY_EXISTS"):
+        with pytest.raises(Exception, match="Cannot look up the existing table"):
             registrar.load(tmp_path / "sf100", 100.0, {"lineitem": 200})
         assert registrar.count("lineitem") == 100
         registrar.lookup_fails = False

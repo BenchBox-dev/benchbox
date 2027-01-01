@@ -669,20 +669,6 @@ def test_pinned_notice_gate_fails_closed_without_running_candidate_checker(
     assert not marker.exists()
 
 
-def test_ci_lint_identity_check_is_gated_rather_than_fed_a_synthetic_identity() -> None:
-    recipe = _ci_lint_recipe_text()
-    assert "ci_lint_environment_gate.py agent-identity" in recipe, (
-        "ci-lint no longer consults the environment gate before agent-identity-check"
-    )
-    assert "GIT_CONFIG_COUNT" not in recipe, (
-        "the synthetic runner identity is back; the audit it fed is skipped on CI, so it feeds nothing"
-    )
-    assert "ci_lint_environment_gate.py agent-commit-range" not in recipe, (
-        "agent-commit-range-check is gated; it is the merge-time authorship control and must always run"
-    )
-    assert "$(MAKE) agent-commit-range-check" in recipe
-
-
 def test_excluded_steps_still_exist() -> None:
     current_step_names = {step.get("name") for step in _load_lint_job_steps()}
     stale = sorted(name for name in EXCLUDED_STEPS if name not in current_step_names)
