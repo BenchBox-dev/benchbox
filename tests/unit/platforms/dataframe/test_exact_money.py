@@ -550,21 +550,9 @@ def test_dask_preparation_does_not_hide_an_amount_that_does_not_fit(
     value: str, amounts_file: Path, tmp_path: Path
 ) -> None:
     amounts_file.write_text(f"1|{value}\n", encoding="utf-8")
-    prepared = _prepare_for_dask(amounts_file, tmp_path)
-    adapter = _adapter("dask")
-    ctx = adapter.create_context()
 
-    with pytest.raises(Exception, match=r"(?i)decimal|precision|column '?(amount|#1)"):
-        adapter.load_table(
-            ctx,
-            "sales",
-            prepared if isinstance(prepared, list) else [prepared],
-            column_names=["id", "amount"],
-            delimiter="|",
-            benchmark=_Sales(),
-        )
-
-    assert not ctx.table_exists("sales")
+    with pytest.raises(RuntimeError, match=r"(?i)table sales from sales\.tbl.*decimal"):
+        _prepare_for_dask(amounts_file, tmp_path)
 
 
 def test_polars_multiplies_ordinary_parquet_amounts_exactly(tmp_path: Path) -> None:
@@ -664,16 +652,18 @@ def test_a_missing_quantity_leaves_its_product_missing(engine: str, source: str,
 
 
 def test_q24_reads_its_totals_from_a_spark_connect_frame() -> None:
-    from benchbox.core.tpcds.dataframe_queries.queries import _only_row
+    from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame
 
     class ConnectFrame:
+        __module__ = "pyspark.sql.connect.dataframe"
+
         def __getattr__(self, name: str) -> object:
             return object()
 
         def first(self) -> tuple[Decimal, int]:
             return Decimal("10.00"), 4
 
-    assert _only_row(ConnectFrame()) == (Decimal("10.00"), 4)
+    assert UnifiedLazyFrame(ConnectFrame(), None).first_row() == (Decimal("10.00"), 4)
 
 
 def test_a_spark_connect_frame_is_not_mistaken_for_a_polars_frame() -> None:
@@ -691,12 +681,37 @@ def test_a_spark_connect_frame_is_not_mistaken_for_a_polars_frame() -> None:
 
 @pytest.mark.parametrize(
     ("described", "name"),
-    [("avg(x) AS agg1", "agg1"), ("CAST(x AS DOUBLE) AS `total sum`", "total sum"), ("amount", "amount")],
+    [
+        ("avg(x) AS agg1", "agg1"),
+        ("CAST(x AS DOUBLE) AS `total sum`", "total sum"),
+        ("x AS total sum", "total sum"),
+        ("amount", None),
+        ("CAST(x AS DOUBLE)", None),
+        ("(CAST(x AS DOUBLE) + 1)", None),
+        ("concat(x, ' AS y')", None),
+    ],
 )
-def test_a_spark_column_reports_its_output_name(described: str, name: str) -> None:
+def test_a_spark_column_reports_its_output_name(described: str, name: str | None) -> None:
     from benchbox.platforms.dataframe.unified_frame import _pyspark_output_name
 
     column = type("Column", (), {"__str__": lambda self: f"Column<'{described}'>"})()
+
+    assert _pyspark_output_name(column) == name
+
+
+@pytest.mark.parametrize(
+    ("alias", "name"),
+    [(("sum(x)",), "sum(x)"), (None, None)],
+)
+def test_a_spark_connect_column_reports_its_alias_node(alias: tuple[str] | None, name: str | None) -> None:
+    from benchbox.platforms.dataframe.unified_frame import _pyspark_output_name
+
+    class Expression:
+        if alias:
+            _alias = alias
+
+    column = type("Column", (), {"__str__": lambda self: "Column<'CAST(x AS DOUBLE)'>"})()
+    column._expr = Expression()
 
     assert _pyspark_output_name(column) == name
 

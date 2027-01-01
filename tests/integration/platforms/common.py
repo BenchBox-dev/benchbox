@@ -286,6 +286,9 @@ class _BigQueryClient:
             raise NotFound(f"Dataset {dataset_id} not found")
         return self._state.datasets[dataset_id]
 
+    def list_datasets(self) -> list[types.SimpleNamespace]:
+        return [types.SimpleNamespace(dataset_id=name) for name in sorted(self._state.datasets)]
+
     def list_tables(self, dataset_ref: DatasetReference) -> list[types.SimpleNamespace]:
         return [types.SimpleNamespace(table_id=name) for name in sorted(self._state.tables)]
 
@@ -1864,6 +1867,7 @@ class StarRocksStubState:
     row_counts: dict[str, int] = field(default_factory=lambda: {"lineitem": 2})
     inserts: list[tuple[str, Any]] = field(default_factory=list)
     stream_loads: list[StarRocksStreamLoadRequest] = field(default_factory=list)
+    tables: set[str] = field(default_factory=set)
 
 
 class _StarRocksStreamLoadResponse:
@@ -1899,11 +1903,14 @@ class _StarRocksCursor:
     def execute(self, sql: str, args: Any = None) -> None:
         self._state.statements.append(sql)
         lowered = sql.strip().lower()
+        _track_tables(self._state.tables, sql)
 
         if lowered == "select 1":
             self._results = [(1,)]
         elif lowered.startswith("select current_version") or lowered.startswith("select version"):
             self._results = [("3.3.0-a1b2c3d",)]
+        elif lowered.startswith("select database"):
+            self._results = [(self._state.database,)]
         elif "select count" in lowered:
             from_index = lowered.find("from")
             if from_index >= 0:
@@ -1915,7 +1922,7 @@ class _StarRocksCursor:
         elif lowered.startswith("show databases"):
             self._results = [(self._state.database,)]
         elif lowered.startswith("show tables"):
-            self._results = [("lineitem",)]
+            self._results = [(name,) for name in sorted(self._state.tables)]
         elif lowered.startswith("insert into"):
             self._state.inserts.append((sql, args))
             self._results = []
@@ -1942,8 +1949,10 @@ class _StarRocksCursor:
 
 
 class _StarRocksConnection:
-    def __init__(self, state: StarRocksStubState, **_: Any) -> None:
+    def __init__(self, state: StarRocksStubState, *, database: str | None = None, **_: Any) -> None:
         self._state = state
+        if database:
+            state.database = database
         self._autocommit = False
 
     def cursor(self) -> _StarRocksCursor:

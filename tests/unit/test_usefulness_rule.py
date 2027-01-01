@@ -341,6 +341,44 @@ def test_nested_def_assertion_counts_only_when_called_or_referenced(tmp_path: Pa
     }
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "try:\n    assert run() == 1\nexcept Exception:\n    pass\n",
+        "try:\n    assert run() == 1\nexcept:\n    pass\n",
+        "try:\n    assert run() == 1\nexcept (ValueError, AssertionError):\n    print('x')\n",
+        "try:\n    assert run() == 1\nexcept Exception as exc:\n    pytest.skip(str(exc))\n",
+        "for item in run():\n    try:\n        mock.assert_called_once()\n    except Exception:\n        continue\n",
+        "def boom():\n    raise ValueError\ntry:\n    assert run(boom) == 1\nexcept Exception:\n    pass\n",
+    ],
+)
+def test_swallowed_assertions_are_flagged(tmp_path: Path, body: str) -> None:
+    assert _flagged_rule(tmp_path, body) == "S3"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "try:\n    run()\n    pytest.fail('still there')\nexcept Exception:\n    pass\n",
+        "try:\n    with pytest.raises(ValueError):\n        run()\nexcept Exception:\n    pass\n",
+        "try:\n    assert run() == 1\nexcept ValueError:\n    pass\n",
+        "try:\n    assert run() == 1\nexcept Exception as exc:\n    if 'dsdgen' in str(exc):\n        pytest.skip('x')\n    raise\n",
+        "try:\n    assert run() == 1\nexcept Exception as exc:\n    pytest.fail(str(exc))\n",
+        "try:\n    assert run() == 1\nexcept Exception as exc:\n    pt.fail(str(exc))\n",
+        "try:\n    value = run()\nexcept Exception:\n    value = None\nassert value == 1\n",
+        "try:\n    assert run() == 1\nexcept Exception:\n    pass\nassert run() == 2\n",
+        "try:\n    value = run()\nexcept Exception:\n    pass\nelse:\n    assert value == 1\n",
+        "try:\n    assert run() == 1\nfinally:\n    close()\n",
+        "def abort():\n    raise RuntimeError\ntry:\n    assert run() == 1\nexcept Exception:\n    abort()\n",
+        "try:\n    def confirm():\n        assert run() == 1\nexcept Exception:\n    pass\nconfirm()\n",
+        "def confirm():\n    assert run() == 1\ntry:\n    confirm()\nexcept Exception:\n    pass\nconfirm()\n",
+        "errors = []\ntry:\n    assert run() == 1\nexcept Exception as exc:\n    errors.append(exc)\nif errors:\n    raise errors[0]\n",
+    ],
+)
+def test_assertions_that_can_still_fail_are_not_flagged(tmp_path: Path, body: str) -> None:
+    assert _flagged_rule(tmp_path, body) is None
+
+
 def test_tautology_in_an_unused_nested_def_is_ignored(tmp_path: Path) -> None:
     source = """
         def test_real():

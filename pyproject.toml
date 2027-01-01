@@ -99,7 +99,7 @@ all = [
     "pandas>=3.0.0",
     "chdb>=4.5.0; sys_platform != 'win32'",
     "deltalake>=1.2.1",
-    "pyiceberg>=0.10.0",
+    "pyiceberg[sql-sqlite]>=0.10.0",
     "influxdb3-python>=0.10.0",
     "pymysql>=1.1.0",
     "singlestoredb>=1.0.0",
@@ -184,7 +184,7 @@ hardcharger = ["adbc-driver-hardcharger>=2.7.2,<3"]
 clickhouse-local = ["chdb>=4.5.0; sys_platform != 'win32'"]
 table-formats = [
     "deltalake>=1.2.1",
-    "pyiceberg>=0.10.0",
+    "pyiceberg[sql-sqlite]>=0.10.0",
     "vortex-data>=0.29.0",
 ]
 ai-primitives = [
@@ -424,6 +424,7 @@ pytest_add_cli_args = ["-n", "0", "-p", "no:cacheprovider"]
 "benchbox.core.tpcdi.etl" = ["LICENSE-databricks-tpc-di.txt", "PROVENANCE.json", "DEPARTURES.yaml", "ingest/*.sql", "historical/*.sql", "incremental/*.sql", "incremental/ingest/*.sql"]
 "benchbox.core.tsbs_devops" = ["query_catalog.yaml"]
 "benchbox.data.coffeeshop" = ["*.csv"]
+"benchbox.platforms.pyspark" = ["*.properties"]
 
 [tool.ruff]
 line-length = 120

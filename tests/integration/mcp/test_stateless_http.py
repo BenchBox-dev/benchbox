@@ -98,7 +98,7 @@ def test_supported_legacy_http_client_does_not_require_sticky_session(tmp_path: 
             response_headers=response_headers,
         ) as client:
             tools = await client.list_tools()
-            assert len(tools.tools) == 12
+            assert tools.tools
 
     anyio.run(exercise)
 

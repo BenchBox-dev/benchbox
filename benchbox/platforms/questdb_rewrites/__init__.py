@@ -25,6 +25,14 @@ def _modules() -> tuple[ModuleType, ...]:
     return tuple(sorted(modules, key=lambda module: module.ORDER))
 
 
+def _finalize(expression, modules, transformed):
+    for module in modules:
+        finalizer = getattr(module, "finalize", None)
+        if finalizer is not None and module not in transformed[-1:]:
+            expression = finalizer(expression)
+    return expression
+
+
 def rewrite_query(sql: str, columns_of: ColumnsOf | None = None, decimal_columns: frozenset[str] = frozenset()) -> str:
     modules = _modules()
     active = [module for module in modules if getattr(module, "applies", None) is None or module.applies(sql)]
@@ -42,14 +50,7 @@ def rewrite_query(sql: str, columns_of: ColumnsOf | None = None, decimal_columns
             expression = module.transform(expression)
         return expression
 
-    def finalize(expression):
-        for module in modules:
-            finalizer = getattr(module, "finalize", None)
-            if finalizer is not None:
-                expression = finalizer(expression)
-        return expression
-
-    return rewrite_sql_tree(sql, QUESTDB_DIALECT, transform, finalize)
+    return rewrite_sql_tree(sql, QUESTDB_DIALECT, transform, lambda expression: _finalize(expression, modules, active))
 
 
 def rewrite_with_modules(sql: str, *names: str) -> str:
@@ -65,11 +66,4 @@ def rewrite_with_modules(sql: str, *names: str) -> str:
             expression = module.transform(expression)
         return expression
 
-    def finalize(expression):
-        for module in selected:
-            finalizer = getattr(module, "finalize", None)
-            if finalizer is not None:
-                expression = finalizer(expression)
-        return expression
-
-    return rewrite_sql_tree(sql, QUESTDB_DIALECT, transform, finalize)
+    return rewrite_sql_tree(sql, QUESTDB_DIALECT, transform, lambda expression: _finalize(expression, selected, active))

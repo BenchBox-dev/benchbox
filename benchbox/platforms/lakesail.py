@@ -55,6 +55,8 @@ except ImportError:
     LongType = None
     DoubleType = None
 
+_SPARK_INTEGRAL_TYPES = frozenset({"byte", "short", "integer", "long"})
+
 
 class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
     connection_target_keys = ("database",)
@@ -518,10 +520,18 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
                 del self._managed_server_atexit
 
     def _fetch_statement_rows(self, result_df: Any, query: str) -> list[Any]:
-        if is_dml_query(query):
-            counts = [f"CAST(`{name}` AS BIGINT) AS `{name}`" for name in result_df.columns]
-            result_df = result_df.selectExpr(*counts) if counts else result_df
-        return super()._fetch_statement_rows(result_df, query)
+        try:
+            return super()._fetch_statement_rows(result_df, query)
+        except TypeError:
+            if not is_dml_query(query):
+                raise
+        columns = [
+            f"CAST(`{field.name}` AS BIGINT) AS `{field.name}`"
+            if field.dataType.typeName() in _SPARK_INTEGRAL_TYPES
+            else f"`{field.name}`"
+            for field in result_df.schema.fields
+        ]
+        return result_df.selectExpr(*columns).collect()
 
     def test_connection(self) -> bool:
         try:

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pyarrow as pa
 
-from benchbox.core.tpcdi.dataframe.common import OPEN_END, arrow_type, conform, empty_table, table_schema
-from benchbox.core.tpcdi.schema import CORE_TABLES
+from benchbox.core.tpcdi.dataframe.common import OPEN_END, conform, empty_table, table_schema
+from benchbox.core.tpcdi.schema import CORE_TABLES, arrow_type
 
 BATCH_DATES = {1: date(2017, 7, 7), 2: date(2017, 7, 8), 3: date(2017, 7, 9)}
 
