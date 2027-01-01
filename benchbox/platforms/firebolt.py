@@ -153,7 +153,6 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     has_to_regclass = False
     marks_server_database = True
     plan_capture_phase_eligible = True
-    supports_refresh_transactions = False
     timing_method = TIMING_METHOD_QUERY_ONLY
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
