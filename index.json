@@ -33305,6 +33305,13 @@
       "status": "done",
       "title": "cloud-handoff exits with an error and no session link after the cloud session has already started"
     },
+    "cloud-handoff-shared-clone-race-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop two cloud handoffs started together from using the same dispatch clone"
+    },
     "cloud-handoff-usage-routing-20261214": {
       "claim": null,
       "needs": [
