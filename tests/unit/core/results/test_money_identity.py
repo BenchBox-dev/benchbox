@@ -193,6 +193,22 @@ def test_table_format_fields_and_the_float_label_survive_load_and_export(tmp_pat
     assert config["money_type"] == "float"
 
 
+def test_an_iceberg_folder_is_not_recorded_as_parquet(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from benchbox.core.loaded_data import loaded_storage
+
+    table = tmp_path / "lineitem"
+    (table / "data").mkdir(parents=True)
+    (table / "metadata").mkdir()
+    (table / "metadata" / "v1.metadata.json").write_text("{}", encoding="utf-8")
+    for name, codec in (("a", "zstd"), ("b", "snappy")):
+        pq.write_table(pa.table({"x": [1]}), table / "data" / f"{name}.parquet", compression=codec)
+
+    assert loaded_storage({"lineitem": table}) == {"table_format": "iceberg", "table_format_compression": "mixed"}
+
+
 def test_compare_refuses_float_against_exact_and_says_why(tmp_path: Path) -> None:
     old = _write(tmp_path / "old.json", "Polars", mode="dataframe")
     new = _write(tmp_path / "new.json", "Polars", mode="dataframe", version="0.6.1", money_type="decimal")
