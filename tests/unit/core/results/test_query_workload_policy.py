@@ -642,3 +642,12 @@ def test_detect_regressions_separates_transitioned_q43(tmp_path: Path):
     assert len(result["separated_queries"]) == 1
     assert result["separated_queries"][0]["baseline_revision"] == CLICKBENCH_Q43_REVISION_UNPAGINATED
     assert result["separated_queries"][0]["current_revision"] == CLICKBENCH_Q43_REVISION_LIMIT_OFFSET
+
+
+def test_only_the_dataframe_unit_price_query_is_separated_from_earlier_results() -> None:
+    earlier = {"benchmark": {"id": "read_primitives"}}
+    dataframe = current_query_revisions("read_primitives", mode="dataframe")
+    current = {"benchmark": {"id": "read_primitives", "query_revisions": dataframe}}
+
+    assert list(find_query_revision_transitions(earlier, current)) == ["decimal_arithmetic"]
+    assert current_query_revisions("read_primitives", mode="sql") is None

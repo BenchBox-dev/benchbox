@@ -10,6 +10,9 @@ CLICKBENCH_Q43_QUERY_ID = "Q43"
 CLICKBENCH_Q43_REVISION_UNPAGINATED = "unpaginated"
 CLICKBENCH_Q43_REVISION_LIMIT_OFFSET = "limit-10-offset-1000"
 VECTOR_SEARCH_BENCHMARK_ID = "vector_search"
+READ_PRIMITIVES_BENCHMARK_ID = "read_primitives"
+READ_PRIMITIVES_UNIT_PRICE_QUERY_ID = "decimal_arithmetic"
+READ_PRIMITIVES_UNIT_PRICE_REVISION_PLAIN = "plain-division"
 VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
 VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
 VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE = "not-supported"
@@ -49,6 +52,12 @@ CURRENT_QUERY_REVISIONS: dict[str, dict[str, str]] = {
     },
 }
 
+DATAFRAME_QUERY_REVISIONS: dict[str, dict[str, str]] = {
+    READ_PRIMITIVES_BENCHMARK_ID: {
+        READ_PRIMITIVES_UNIT_PRICE_QUERY_ID: READ_PRIMITIVES_UNIT_PRICE_REVISION_PLAIN,
+    },
+}
+
 LEGACY_QUERY_REVISIONS: dict[str, dict[str, str]] = {
     "tpchavoc": dict.fromkeys(_HAVOC_REVISED_IDS, "r1"),
     CLICKBENCH_BENCHMARK_ID: {
@@ -76,6 +85,10 @@ _TRANSITION_NOTES: dict[tuple[str, str], str] = {
     (VECTOR_SEARCH_BENCHMARK_ID, VECTOR_SEARCH_Q5_QUERY_ID): (
         "Vector Search Q5 changed from an exact scan repeating Q1 to a verified DuckDB HNSW search; "
         "pre-change and post-change Q5 timings are separated and excluded from direct deltas."
+    ),
+    (READ_PRIMITIVES_BENCHMARK_ID, READ_PRIMITIVES_UNIT_PRICE_QUERY_ID): (
+        "Read Primitives decimal_arithmetic in DataFrame mode changed from a fixed-point unit price to plain "
+        "division; pre-change and post-change timings are separated and excluded from direct deltas."
     ),
 }
 _ANN_ENGINE_TRANSITION_NOTE = (
@@ -191,9 +204,11 @@ def current_query_revisions(
     *,
     platform: str | None = None,
     hnsw_settings: Mapping[str, int] | None = None,
+    mode: str | None = None,
 ) -> dict[str, str] | None:
     normalized = _normalize_benchmark_id(benchmark_id)
-    revisions = CURRENT_QUERY_REVISIONS.get(normalized)
+    mode_revisions = DATAFRAME_QUERY_REVISIONS if mode == "dataframe" else {}
+    revisions = mode_revisions.get(normalized) or CURRENT_QUERY_REVISIONS.get(normalized)
     if not revisions:
         return None
     revisions = dict(revisions)
