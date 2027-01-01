@@ -4,7 +4,7 @@
     "The fix is merged.",
     "A scheduled nightly passes integration-smoke and issue #5688 closes."
   ],
-  "context": "Fix committed locally on fix/starrocks-smoke-table-list (28915eee79). Push and hosted run after 08:00 UTC on 1 January, when the runner limits end.",
+  "context": "Fix committed locally on fix/starrocks-smoke-table-list (28915eee79). Push and hosted run after 08:00 UTC on 1 January, when the runner limits end.\n\nPR #5699 merged as 94d3d7c165c2a47a6a9e4c940e38014b0a7ea04f. The StarRocks stand-in now lists only created tables and names its database. Smoke run 53100859593 passed on Linux and Windows. Close after a scheduled nightly run that includes this commit passes both smoke jobs and #5688 closes.",
   "description": "Nightly T3 integration-smoke fails on Linux and Windows in test_starrocks_smoke_full_workflow. The StarRocks stand-in always lists a lineitem table, so the protection from PR #5583 correctly refuses a table BenchBox did not create. Test fault, not product fault.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/issues/5688"
@@ -16,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1eeb6375f06a4c4395a299f052cdd927",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T15:17:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "37e81ce78e3e4610ae2bd08777043ecb",
       "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]
