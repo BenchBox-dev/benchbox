@@ -136,11 +136,12 @@ class TestExecuteOperationQueryConnectionAdaptation:
     ("status", "warning", "expected"),
     [
         ("SUCCESS", "cleanup failed: boom", "WARNING: cleanup failed: boom\n"),
+        ("VALIDATION_FAILED", "cleanup failed: boom", "WARNING: cleanup failed: boom\n"),
         ("SUCCESS", None, ""),
         ("FAILED", "cleanup failed: boom", ""),
     ],
 )
-def test_a_failed_cleanup_of_a_passed_operation_is_reported_in_quiet_runs(capsys, status, warning, expected):
+def test_a_failed_cleanup_after_a_completed_write_is_reported_in_quiet_runs(capsys, status, warning, expected):
     benchmark = _FakeOperationBenchmark(status=status, cleanup_warning=warning)
     with silence_output():
         result = _MockOpAdapter()._execute_operation_query(benchmark, _DbapiStyleConnection(), "op_1")
