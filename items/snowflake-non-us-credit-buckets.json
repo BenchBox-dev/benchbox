@@ -4,7 +4,7 @@
     "Non-US Standard, Enterprise and Business Critical values match the published prices for the mapped regions on AWS, Azure and GCP, recorded with the retrieval date and the regions checked in provenance.",
     "Normalized cost tests cover at least one non-US region per cloud, and a changelog fragment states the changed estimates."
   ],
-  "context": "Found while re-verifying manual pricing tables for 0.6.0 (PR #5129); out of scope for the 0.6.0 final. snowflake_credit_prices stays at retrieved unknown, so normalized Snowflake cost is unavailable until this lands.\n\nDecision gate (owner): price per published region or per bucket, and what an unmapped region returns.\n\nGuardrails: public pricing pages only; retrieved moves only when every cell the lookup uses is verified; VPS stays out unless a public price appears; no live Snowflake spend.",
+  "context": "Found while re-verifying manual pricing tables for 0.6.0 (PR #5129); out of scope for the 0.6.0 final. snowflake_credit_prices stays at retrieved unknown, so normalized Snowflake cost is unavailable until this lands.\n\nDecision gate (owner): price per published region or per bucket, and what an unmapped region returns.\n\nGuardrails: public pricing pages only; retrieved moves only when every cell the lookup uses is verified; VPS stays out unless a public price appears; no live Snowflake spend.\n\n2026-12-31: implemented on branch fix/pricing-regions-and-families; PR not open yet. All 50 commercial regions were checked against the vendor price list.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -67,6 +67,14 @@
       "op": "take",
       "op_id": "043a3c6699fd4c78990cb21f7c5a7ec7",
       "session_id": "ad6f8a3648634475b83300529d64951e"
+    },
+    {
+      "actor": "review-items-20261231",
+      "at": "2027-01-01T02:58:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0f53680a9a8b47ed92b917ec5be6c817",
+      "session_id": "524c610340d84639a8bbc11ff3da51ba"
     }
   ]
 }
