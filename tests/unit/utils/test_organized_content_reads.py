@@ -8,14 +8,8 @@ from typing import Any
 
 import pytest
 
-from benchbox.utils import organized_publication
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, SUPERSEDED_TABLES_FILENAME, file_sha256
-from benchbox.utils.organized_publication import (
-    converting_table,
-    record_generation,
-    remove_superseded_tables,
-    verify_dataset_digests,
-)
+from benchbox.utils.datagen_manifest import file_sha256
+from benchbox.utils.organized_publication import verify_dataset_digests
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -54,64 +48,6 @@ def _count_reads(monkeypatch: pytest.MonkeyPatch, root: Path, paths: list[Path])
 
     monkeypatch.setattr(Path, "open", counting)
     return reads
-
-
-@pytest.mark.parametrize(("change_time_shows_edits", "expected_reads"), [(True, 2), (False, 3)])
-def test_removing_a_superseded_native_table_limits_content_reads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change_time_shows_edits: bool, expected_reads: int
-) -> None:
-    monkeypatch.setattr(organized_publication, "_CHANGE_TIME_SHOWS_EDITS", change_time_shows_edits)
-    folder = tmp_path / "organized" / "delta" / "orders" / "old"
-    members = {"part-0.parquet": "rows", "_delta_log/0.json": "{}"}
-    paths = _write(folder, members)
-    (tmp_path / SUPERSEDED_TABLES_FILENAME).write_text("{}", encoding="utf-8")
-    record_generation(tmp_path, folder, members)
-    (tmp_path / MANIFEST_FILENAME).write_text(
-        json.dumps({"tables": {"other": [{"path": "other.tbl"}]}}), encoding="utf-8"
-    )
-    reads = _count_reads(monkeypatch, folder, paths)
-
-    remove_superseded_tables(tmp_path)
-
-    assert not folder.exists()
-    assert reads == dict.fromkeys(members, expected_reads)
-
-
-@pytest.mark.parametrize(("change_time_shows_edits", "expected_reads"), [(True, 2), (False, 3)])
-def test_removing_a_stale_converted_table_limits_content_reads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change_time_shows_edits: bool, expected_reads: int
-) -> None:
-    monkeypatch.setattr(organized_publication, "_CHANGE_TIME_SHOWS_EDITS", change_time_shows_edits)
-    directory, paths = _converted_table(tmp_path, "delta", {"part-0.parquet": "rows", "_delta_log/0.json": "{}"})
-    marker = "orders/.benchbox-delta.json"
-    receipt = paths[-1]
-    info = receipt.lstat()
-    stamp = [info.st_mode, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, file_sha256(receipt)]
-    (tmp_path / SUPERSEDED_TABLES_FILENAME).write_text(json.dumps({marker: {"delta": stamp}}), encoding="utf-8")
-    (tmp_path / MANIFEST_FILENAME).write_text(
-        json.dumps({"tables": {"other": [{"path": "other.tbl"}]}}), encoding="utf-8"
-    )
-    reads = _count_reads(monkeypatch, directory, paths)
-
-    remove_superseded_tables(tmp_path)
-
-    assert not directory.exists()
-    assert reads == dict.fromkeys(["part-0.parquet", "_delta_log/0.json", ".benchbox-delta.json"], expected_reads)
-
-
-@pytest.mark.parametrize(("change_time_shows_edits", "expected_reads"), [(True, 2), (False, 3)])
-def test_removing_stale_conversion_files_limits_content_reads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change_time_shows_edits: bool, expected_reads: int
-) -> None:
-    monkeypatch.setattr(organized_publication, "_CHANGE_TIME_SHOWS_EDITS", change_time_shows_edits)
-    directory, paths = _converted_table(tmp_path, "parquet", {"old.parquet": "rows"})
-    reads = _count_reads(monkeypatch, directory, paths[:1])
-
-    with converting_table(directory, "parquet") as (work, _):
-        _write(work, {"new.parquet": "new rows"})
-
-    assert not (directory / "old.parquet").exists()
-    assert reads == {"old.parquet": expected_reads}
 
 
 def _delta_manifest(directory: Path, paths: list[Path]) -> dict[str, Any]:

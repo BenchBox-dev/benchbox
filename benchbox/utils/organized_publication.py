@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -34,7 +33,6 @@ logger = logging.getLogger(__name__)
 STAGING_PREFIX = ".organized-"
 _GENERATION_FORMATS = ("delta", "iceberg")
 _STAGING_OWNER = ".owner"
-_CHANGE_TIME_SHOWS_EDITS = os.name != "nt"
 _STAGING_MOVES = ".moves.json"
 _CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet", "ducklake")}
 _OPEN_TABLE_RECEIPTS = {_CONVERSION_RECORDS[fmt]: fmt for fmt in _GENERATION_FORMATS}
@@ -244,13 +242,9 @@ def _conversion_files(
         raise _unowned_file_error(record)
     if not record.exists():
         return {}
-    if stamps is None:
-        document = _read_json(record)
-    else:
-        identity = _identity(record)
-        content = record.read_bytes()
-        stamps[record.name] = (*identity, hashlib.sha256(content).hexdigest())
-        document = _parse_json(content)
+    if stamps is not None:
+        stamps[record.name] = _stamp(record)
+    document = _read_json(record)
     files = document.get("files")
     if document.get("table") != directory.name or not isinstance(files, dict):
         raise _unowned_file_error(record)
@@ -403,15 +397,9 @@ def _verify_moved_identity(path: Path, fd: int | None, original: tuple[Any, ...]
     return info
 
 
-def _discard_saved(
-    saved: Path,
-    quarantine_key: tuple[int, int] | Path,
-    original: list[Any],
-    verified: tuple[int, int | str, int, int, int] | None = None,
-) -> None:
+def _discard_saved(saved: Path, quarantine_key: tuple[int, int] | Path, original: list[Any]) -> None:
     with _pin_parents(saved.parent, Path(saved.name), {Path(): quarantine_key}) as fd:
-        unchanged = _CHANGE_TIME_SHOWS_EDITS and _identity(saved) == verified
-        if saved.is_symlink() or not (unchanged or _matches_moved(saved, original)):
+        if saved.is_symlink() or not _matches_moved(saved, original):
             raise _unowned_file_error(saved)
         leaf = saved if fd is None else Path(saved.name)
         _verify_moved_identity(leaf, fd, original)
@@ -1481,11 +1469,7 @@ def _require_directory(directory: Path, identity: tuple[int, int] | Path) -> Non
 
 
 def _finish_retirement(
-    directory: Path,
-    identity: tuple[int, int],
-    committed: dict[str, Any],
-    expected: list[Any],
-    verified: Mapping[str, tuple[int, int | str, int, int, int]] | None = None,
+    directory: Path, identity: tuple[int, int], committed: dict[str, Any], expected: list[Any]
 ) -> None:
     if not isinstance(committed, dict) or not committed:
         raise _unowned_file_error(directory)
@@ -1514,7 +1498,7 @@ def _finish_retirement(
             raise _unowned_file_error(journal)
         if saved.exists():
             _require_directory(directory, identity)
-            _discard_saved(saved, _path_key(quarantine), move["original"], (verified or {}).get(folder))
+            _discard_saved(saved, _path_key(quarantine), move["original"])
         _finish_move(journal)
     _require_directory(directory, identity)
     _remove_empty_directories(directory, parents)
@@ -1658,8 +1642,7 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
     moved = quarantine / folder.name
     try:
         _isolate_generation(folder, moved)
-        observe = _identity if _CHANGE_TIME_SHOWS_EDITS else _stamp
-        if not os.path.samestat(identity, moved.lstat()) or not _inventory_matches(moved, files, expected, observe):
+        if not os.path.samestat(identity, moved.lstat()) or not _inventory_matches(moved, files, expected):
             return False
         if not _remove_inventory(moved, files, quarantine / f"{folder.name}.retired"):
             return False
@@ -1747,7 +1730,6 @@ def _retire_members(
             raise _unowned_file_error(directory / name)
     retirement = deferred[3] if deferred is not None else None
     pending = {}
-    verified: dict[str, tuple[int, int | str, int, int, int]] = {}
     quarantine = None
     try:
         for name in sorted(stamps, key=lambda item: item in _CONVERSION_RECORDS.values()):
@@ -1767,15 +1749,13 @@ def _retire_members(
             if before_unlink is not None:
                 before_unlink(directory / name)
             _require_directory(directory, identity)
-            if not _remove_inventory(
-                directory, {name: original}, discard, replacement, retain=replacement is None, verified=verified
-            ):
+            if not _remove_inventory(directory, {name: original}, discard, replacement, retain=replacement is None):
                 raise _unowned_file_error(directory / name)
             if retirement is None:
                 _require_directory(directory, identity)
                 if replacement is None:
                     publish_json(journal, {**move, "deleted": True})
-                    _discard_saved(discard, _path_key(quarantine), list(original), verified[quarantine.name])
+                    _discard_saved(discard, _path_key(quarantine), list(original))
                 journal.unlink()
             else:
                 pending[quarantine.name] = move
@@ -1786,7 +1766,7 @@ def _retire_members(
         record, marker, identity, expected = deferred
         record[marker] = {**record[marker], "directory": list(identity), "committed": pending}
         publish_json(directory.parent / SUPERSEDED_TABLES_FILENAME, record)
-        _finish_retirement(directory, identity, pending, expected, verified)
+        _finish_retirement(directory, identity, pending, expected)
         return
     if remove_empty_folders:
         parents = {parent for name in stamps for parent in Path(name).parents if parent.parts}
@@ -1808,7 +1788,6 @@ def _remove_inventory(
     replacement: tuple[str, Callable[[int | None], None]] | None = None,
     *,
     retain: bool = False,
-    verified: dict[str, tuple[int, int | str, int, int, int]] | None = None,
 ) -> bool:
     folder_key, quarantine_key = _path_key(folder), _path_key(discard.parent)
     root = folder.resolve()
@@ -1831,13 +1810,8 @@ def _remove_inventory(
             try:
                 _require_directory(folder, folder_key)
                 _require_directory(discard.parent, quarantine_key)
-                if not discard.is_file() or discard.is_symlink():
+                if not discard.is_file() or discard.is_symlink() or not _matches_moved(discard, stamp):
                     raise _unowned_file_error(member)
-                moved_identity = _identity(discard)
-                if not _matches_moved(discard, stamp):
-                    raise _unowned_file_error(member)
-                if verified is not None:
-                    verified[discard.parent.name] = moved_identity
                 if replacement is not None:
                     replacement[1](fd)
             except (DatagenBackendError, OSError):
@@ -1851,12 +1825,7 @@ def _remove_inventory(
     return True
 
 
-def _inventory_matches(
-    folder: Path,
-    files: dict[str, Any],
-    expected: set[Path],
-    observe: Callable[[Path], tuple[Any, ...]] = _stamp,
-) -> bool:
+def _inventory_matches(folder: Path, files: dict[str, Any], expected: set[Path]) -> bool:
     if folder.is_symlink() or not folder.is_dir():
         return False
     observed = 0
@@ -1868,7 +1837,7 @@ def _inventory_matches(
         if stamp is None:
             if not member.is_dir():
                 return False
-        elif not member.is_file() or list(current := observe(member)) != stamp[: len(current)]:
+        elif not member.is_file() or stamp != list(_stamp(member)):
             return False
         observed += 1
     return observed == len(expected)
@@ -1878,16 +1847,8 @@ def _read_json(path: Path) -> dict[str, Any]:
     if path.is_symlink() or not path.is_file():
         return {}
     try:
-        content = path.read_bytes()
-    except OSError:
-        return {}
-    return _parse_json(content)
-
-
-def _parse_json(content: bytes) -> dict[str, Any]:
-    try:
-        document = json.loads(content)
-    except ValueError:
+        document = json.loads(path.read_bytes())
+    except (OSError, ValueError):
         return {}
     return document if isinstance(document, dict) else {}
 

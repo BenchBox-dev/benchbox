@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Removing replaced organized tables and verifying open-table datasets read files fewer times, except when removing tables on Windows. Gzip and bzip2 bulk-load files are compressed slightly faster. File contents are unchanged."
+      "text": "Verifying a Delta Lake or Iceberg dataset reads each of its control files once instead of twice. Gzip and bzip2 bulk-load files are compressed slightly faster. File contents are unchanged."
     }
   ]
 }
