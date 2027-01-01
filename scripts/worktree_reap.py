@@ -246,20 +246,28 @@ def remove_worktrees(
             yield remove_worktree(candidate, repo_root, repo_slug, pr_lookup, refresh_target)
 
 
-def _process_folders() -> List[Path]:
-    if Path("/proc/self/cwd").exists():
+def _process_folders(proc: Path = Path("/proc")) -> List[Path]:
+    if (proc / "self").exists():
         folders = []
-        for link in Path("/proc").glob("[0-9]*/cwd"):
+        for process in proc.glob("[0-9]*"):
             try:
-                folders.append(Path(os.readlink(link)))
-            except OSError:
+                folders.append(Path(os.readlink(process / "cwd")))
+            except (FileNotFoundError, ProcessLookupError):
                 continue
+            except OSError:
+                if process.stat().st_uid == os.getuid():
+                    raise
         return folders
     listing = subprocess.run(["lsof", "-w", "-d", "cwd", "-Fn"], capture_output=True, text=True, check=False)
     folders = [Path(line[1:]) for line in listing.stdout.splitlines() if line.startswith("n")]
     if not folders:
         raise OSError("lsof listed no process folders")
     return folders
+
+
+def _hides_changes(path: Path) -> bool:
+    code, listing, _ = _run_git(["ls-files", "-v"], path)
+    return code != 0 or any(line[:1].islower() or line.startswith("S ") for line in listing.splitlines())
 
 
 def _would_orphan_commits(path: Path, branch: str) -> bool:
@@ -291,8 +299,8 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
     if owner_blocks_removal(path):
         return "owning session is still running or its record is unreadable"
     metadata = read_metadata(path)
-    if metadata.controller_kind:
-        return f"bound to external controller '{metadata.controller_kind}'"
+    if metadata.controller_id or metadata.controller_kind not in (None, "none", "manual"):
+        return f"bound to external controller '{metadata.controller_kind or metadata.controller_id}'"
     if metadata.provenance_state != "managed":
         return f"lifecycle record is {metadata.provenance_state}"
     batch_code, _, _ = _run_git(["config", "--worktree", "--get-regexp", r"^benchbox\.batch\."], path)
@@ -303,6 +311,8 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
     code, changes, _ = _run_git(["status", "--porcelain", "--untracked-files=all"], path)
     if code != 0 or changes:
         return "uncommitted changes or untracked files"
+    if _hides_changes(path):
+        return "some tracked files are hidden from git status"
     if _would_orphan_commits(path, entry["branch"]):
         return "its HEAD history holds commits that no branch or tag keeps"
     try:

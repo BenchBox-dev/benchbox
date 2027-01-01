@@ -913,6 +913,8 @@ def test_idle_mode_holds_an_installed_file_replaced_by_a_link(tmp_path: Path, mo
         "merging",
         "picking",
         "batch",
+        "hidden",
+        "controller",
     ],
 )
 def test_idle_mode_holds_anything_that_could_lose_work(
@@ -943,6 +945,11 @@ def test_idle_mode_holds_anything_that_could_lose_work(
         _git(["config", "--worktree", "benchbox.worktree.owner", "{not json"], wt)
     elif condition == "batch":
         _git(["config", "--worktree", "benchbox.batch.role", "member"], wt)
+    elif condition == "hidden":
+        _git(["update-index", "--assume-unchanged", "held.txt"], wt)
+        (wt / "held.txt").write_text("edited\n", encoding="utf-8")
+    elif condition == "controller":
+        _git(["config", "--worktree", "benchbox.worktree.controller-id", "run-1"], wt)
     elif condition == "picking":
         (git_dir / "sequencer").mkdir()
     else:
@@ -1024,8 +1031,8 @@ def test_idle_mode_holds_only_the_worktree_with_unreadable_evidence(
         manifest.write_bytes(b"\xff\xfe,,\n")
     else:
         archive = next(damaged.glob("benchbox/_vendor/*.zip"))
-        _git(["update-index", "--assume-unchanged", str(archive)], damaged)
         archive.write_bytes(b"not an archive")
+        _git(["commit", "-q", "-am", "damage"], damaged)
 
     assert _run_idle(repo, monkeypatch, "--apply") == 0
     assert damaged.is_dir()
@@ -1057,3 +1064,15 @@ def test_idle_mode_holds_a_controller_hidden_by_a_damaged_record(
 
     assert _run_idle(repo, monkeypatch, "--apply") == 0
     assert wt.is_dir()
+
+
+def test_process_scan_fails_when_one_of_our_processes_is_unreadable(tmp_path: Path) -> None:
+    (tmp_path / "self").mkdir()
+    (tmp_path / "123").mkdir()
+    (tmp_path / "456").mkdir()
+    (tmp_path / "456" / "cwd").symlink_to(tmp_path)
+    assert reap._process_folders(tmp_path) == [tmp_path]
+
+    (tmp_path / "123" / "cwd").touch()
+    with pytest.raises(OSError):
+        reap._process_folders(tmp_path)

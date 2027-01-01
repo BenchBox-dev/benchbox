@@ -395,7 +395,8 @@ the worktree ownership lock immediately before removal:
    primary clone nor the invoking worktree.
 2. Its recorded owning session has ended, and no running process has its working
    folder inside. A missing, unreadable or live owner holds.
-3. It has no uncommitted or untracked file and no Git operation in progress.
+3. It has no uncommitted or untracked file, no tracked file hidden from
+   `git status` and no Git operation in progress.
 4. Every commit in its HEAD reflog is kept by a branch, a tag, a
    remote-tracking ref or the branch's own reflog.
 5. Every ignored file is proven regenerable: a known generated file, an

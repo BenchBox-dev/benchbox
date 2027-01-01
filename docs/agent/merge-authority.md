@@ -452,8 +452,8 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   prune` or `git gc`, to get around a hold. Fix the cause or stop and report.
 - `make worktree-reap IDLE=1 APPLY=1` removes idle worktrees, merged or not, and
   keeps every branch. The owner approved this as routine on 2027-01-01 (decision
-  6 on `worktree-retention-triage-20261231`): run it at close-out without
-  asking. It removes a worktree only when its owning session has ended, no
+  6 in `items/worktree-retention-triage-20261231.json` on the public
+  `todo-state` branch): run it at close-out without asking. It removes a worktree only when its owning session has ended, no
   process is working in it, it is unlocked, on a branch and clean, and its
   ignored files are all ones the tooling regenerates. Batch worktrees are left
   to their leader. Never work around a hold. To continue from a kept branch, run
