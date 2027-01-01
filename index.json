@@ -59482,24 +59482,7 @@
         "renewals": 2,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
       },
-      "needs": [
-        "adopt-benchbox-datagen-0-4-12-20261228",
-        "adopt-datagen-source-file-parts-20261229",
-        "datafusion-null-safe-joins-and-scan-filters-not-compared-20261230",
-        "direct-load-calls-replace-user-tables-20261226",
-        "local-spark-second-run-refused-20261230",
-        "manifest-and-file-ownership-evidence-20261228",
-        "plan-differences-reported-as-identical-20261229",
-        "plan-scan-projections-not-compared-20261229",
-        "plan-unknown-steps-compare-as-identical-20261230",
-        "platform-format-profiles-and-slow-test-ci-20261226",
-        "release-canary-spark-jdk-20261227",
-        "sqlglot-presto-trino-typed-decimal-literal-scale-20261228",
-        "staging-setup-fails-doris-pg-duckdb-20261230",
-        "tpcdi-accept-dataframe-digests-20261229",
-        "uat-questdb-decimal-sql-20261229",
-        "windows-organized-cleanup-tests-20261229"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "active",
       "title": "Release 0.6.1 from develop"
