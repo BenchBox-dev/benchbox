@@ -3,10 +3,12 @@ from __future__ import annotations
 import pytest
 
 from benchbox.core.benchmark_registry import get_all_benchmarks
-from benchbox.core.default_format import with_default_table_format
+from benchbox.core.default_format import refuse_unscannable_external_text, with_default_table_format
+from benchbox.core.dryrun import DryRunExecutor
 from benchbox.core.platform_manifest import PLATFORM_MANIFEST
 from benchbox.core.run_service import RunRefusedError
-from benchbox.core.schemas import BenchmarkConfig
+from benchbox.core.runner.runner import run_benchmark_lifecycle
+from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.platforms.base.format_capabilities import get_supported_formats, normalize_platform_key
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -43,6 +45,8 @@ def test_every_platform_and_benchmark_pair_gets_the_expected_format(platform, mo
     for benchmark in get_all_benchmarks():
         expected = "parquet" if key in expected_platforms and benchmark not in WITHOUT_DEFAULT else None
         assert _chosen(platform, _config(benchmark), mode=mode) == expected, benchmark
+        assert _chosen(platform, _config(benchmark, table_format="parquet"), mode=mode) == "parquet", benchmark
+        assert _chosen(platform, _config(benchmark, table_format="text"), mode=mode) is None, benchmark
 
 
 @pytest.mark.parametrize("platform", ["datafusion", "duckdb", "glue"])

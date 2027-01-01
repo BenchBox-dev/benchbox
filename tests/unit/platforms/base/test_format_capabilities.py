@@ -358,7 +358,7 @@ class TestGetSupportedFormats:
             table_mode="external",
             platform_config={"staging_root": "gs://bucket/prefix"},
         )
-        assert formats == ["parquet", "tbl", "csv"]
+        assert formats == ["parquet"]
 
     def test_snowflake_external_without_iceberg_volume_falls_back_to_delta_then_parquet(self):
 

@@ -5,9 +5,14 @@ import json
 import os
 from typing import Any, Mapping
 
+from benchbox.core.native_dialects import declared_value_dialect
 from benchbox.core.platform_config import config_attaches_external_tables
 from benchbox.core.platform_registry import PlatformRegistry
-from benchbox.platforms.base.format_capabilities import default_table_format
+from benchbox.platforms.base.format_capabilities import (
+    default_table_format,
+    get_supported_formats,
+    normalize_platform_key,
+)
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import PARQUET_CODECS
 from benchbox.utils.native_datagen import (
@@ -16,6 +21,44 @@ from benchbox.utils.native_datagen import (
 )
 
 _WITHOUT_PARQUET_DEFAULT = frozenset({"tpcdi", "semi_structured", "metadata_primitives"})
+_PARQUET_SOURCE_BENCHMARKS = frozenset({"joinorder", "semi_structured"})
+
+
+def refuse_unscannable_external_text(
+    benchmark_config: Any,
+    platform_name: Any,
+    *,
+    mode: str | None,
+    platform_config: Mapping[str, Any] | None = None,
+) -> None:
+    options = benchmark_config.options or {}
+    name = str(platform_name or "").lower()
+    if (
+        str(options.get("table_mode")).lower() != "external"
+        or str(options.get("table_format")).lower() not in TEXT_TABLE_FORMATS
+        or benchmark_config.name in _PARQUET_SOURCE_BENCHMARKS
+        or mode == "dataframe"
+        or name.endswith("-df")
+        or _attaches_tables(name, "external", platform_config)
+    ):
+        return
+    supported = get_supported_formats(name, table_mode="external", platform_config=platform_config)
+    remedy = "Use --table-format parquet."
+    if supported and TEXT_TABLE_FORMATS.isdisjoint(supported):
+        reason = f"{platform_name} external mode cannot read text files."
+    elif normalize_platform_key(name) != "datafusion":
+        return
+    elif declared_value_dialect(benchmark_config.name).get("csv_null_marker"):
+        reason = "DataFusion external mode cannot apply the null marker in this benchmark's text."
+    elif benchmark_config.compress_data and benchmark_config.compression_type != "none":
+        reason = "DataFusion external mode cannot scan compressed text files."
+        remedy = "Use --table-format parquet or --compression none."
+    else:
+        return
+
+    from benchbox.core.run_service import RunRefusedError
+
+    raise RunRefusedError(f"{reason} {remedy}")
 
 
 def with_default_table_format(

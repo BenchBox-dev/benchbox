@@ -9,6 +9,7 @@
       "details": [
         "Pass `--table-format text` to keep delimited text. DataFusion SQL native mode still converts that text to Parquet, now with 122,880-row groups and integer decimals.",
         "A compression level typed as `--compression zstd:9` is refused on these platforms; `--compression zstd` selects the Parquet codec. A level from saved configuration or the interactive prompt is ignored.",
+        "`--table-mode external --table-format text` is refused before data is generated on platforms that read no text files there, including Athena, Azure Synapse, Trino, Presto, Starburst, Snowflake, BigQuery, Databricks, ClickHouse Cloud and Redshift when it creates the external tables.",
         "`--phases generate` with `--platform` writes the format that platform reads.",
         "CoffeeShop TM1 now casts `order_time` to TIME on engines whose external tables read it as text.",
         "pandas, Dask and cuDF keep their previous default. Polars, pandas and cuDF now accept `--table-format parquet`.",

@@ -51,7 +51,7 @@ def test_pg_duckdb_excludes_unbacked_formats(key):
 
 @pytest.mark.parametrize("platform", ["bigquery", "snowflake", "clickhouse-cloud"])
 def test_external_tables_need_storage_configuration(platform):
-    assert get_supported_formats(platform, table_mode="external") == ["parquet", "tbl", "csv"]
+    assert get_supported_formats(platform, table_mode="external") == ["parquet"]
 
 
 @pytest.mark.parametrize(

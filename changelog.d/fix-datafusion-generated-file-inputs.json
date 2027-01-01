@@ -16,10 +16,10 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "DataFusion --table-mode external now works on uncompressed generated text: it scans the text files with the benchmark's column names and types instead of failing on columns named f0, f1 and so on. Compressed text is refused before data is generated.",
+      "text": "DataFusion --table-mode external now works on uncompressed generated text (`--table-format text`): it scans the text files with the benchmark's column names and types instead of failing on columns named f0, f1 and so on. Compressed text and text with a null marker, such as ClickBench, are refused before data is generated.",
       "details": [
         "Use --table-format parquet or --compression none when the refusal applies.",
-        "Tables whose text uses a null marker, such as ClickBench, are refused when DataFusion would scan the text itself (external mode or data_format=csv), because DataFusion cannot apply the marker. Use --table-format parquet."
+        "DataFusion cannot apply a null marker while scanning text. Use --table-format parquet for ClickBench in external mode."
       ],
       "platforms": [
         "datafusion"

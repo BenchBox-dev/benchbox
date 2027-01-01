@@ -79,7 +79,7 @@ except ImportError:
         pass
 
 
-from benchbox.core.default_format import with_default_table_format
+from benchbox.core.default_format import refuse_unscannable_external_text, with_default_table_format
 from benchbox.core.part_guard import refuse_part_set_rewrite, verified_part_set_in
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.runtime_metadata import (
@@ -106,7 +106,6 @@ from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.native_datagen import (
     DELIMITED_FORMATS,
-    TEXT_TABLE_FORMATS,
     bind_requested_output,
     recorded_parquet_output,
     validate_generation_layout,
@@ -2122,7 +2121,12 @@ def _enforce_gateway_lifecycle(
     )
 
 
-def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: Any, platform_adapter: Any) -> None:
+def _refuse_unsupported_run(
+    benchmark_config: BenchmarkConfig,
+    database_config: Any,
+    platform_adapter: Any,
+    platform_config: Mapping[str, Any] | None,
+) -> None:
     from benchbox.core.run_service import refuse_unsupported_run
 
     platform = getattr(database_config, "type", None) or getattr(platform_adapter, "platform_name", None)
@@ -2132,7 +2136,16 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
         mode=getattr(database_config, "execution_mode", None),
         table_mode=(benchmark_config.options or {}).get("table_mode"),
     )
-    _refuse_unscannable_external_text(benchmark_config, platform, getattr(database_config, "execution_mode", None))
+    refuse_unscannable_external_text(
+        benchmark_config,
+        platform,
+        mode=getattr(database_config, "execution_mode", None),
+        platform_config={
+            **(getattr(database_config, "options", None) or {}),
+            **(platform_config or {}),
+            **getattr(platform_adapter, "__dict__", {}),
+        },
+    )
     if benchmark_config.name == "tpcdi":
         from benchbox.core.tpcdi.sources.input_layout import refuse_unused_settings
 
@@ -2146,28 +2159,6 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
     table_format = (benchmark_config.options or {}).get("table_format")
     if table_format and str(table_format).lower() != "parquet":
         raise ValueError("Semi-Structured requires the original Parquet files")
-
-
-_PARQUET_SOURCE_BENCHMARKS = frozenset({"joinorder", "semi_structured"})
-
-
-def _refuse_unscannable_external_text(benchmark_config: BenchmarkConfig, platform: Any, mode: str | None) -> None:
-    from benchbox.core.run_service import RunRefusedError
-
-    options = benchmark_config.options or {}
-    if (
-        str(platform).lower() == "datafusion"
-        and mode != "dataframe"
-        and str(options.get("table_mode")).lower() == "external"
-        and str(options.get("table_format")).lower() in TEXT_TABLE_FORMATS
-        and benchmark_config.name not in _PARQUET_SOURCE_BENCHMARKS
-        and benchmark_config.compress_data
-        and benchmark_config.compression_type != "none"
-    ):
-        raise RunRefusedError(
-            "DataFusion external mode cannot scan compressed text files. "
-            "Use --table-format parquet or --compression none."
-        )
 
 
 def _refuse_unsupported_request(
@@ -2244,7 +2235,7 @@ def run_benchmark_lifecycle(
     enable_resource_monitoring: bool = True,
     execution_context: ExecutionContext | None = None,
 ) -> BenchmarkResults:
-    _refuse_unsupported_run(benchmark_config, database_config, platform_adapter)
+    _refuse_unsupported_run(benchmark_config, database_config, platform_adapter, platform_config)
     phases = phases or LifecyclePhases()
     validation_opts = validation_opts or ValidationOptions()
     _enforce_gateway_lifecycle(benchmark_config, database_config, platform_adapter, phases)

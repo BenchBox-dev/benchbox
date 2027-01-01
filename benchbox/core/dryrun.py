@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 import yaml
 
 from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
-from benchbox.core.default_format import with_default_table_format
+from benchbox.core.default_format import refuse_unscannable_external_text, with_default_table_format
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, configured_deployment
 from benchbox.core.platform_config import dataframe_adapter_options
 from benchbox.core.platform_registry import PlatformRegistry
@@ -99,6 +99,12 @@ def _previewed_config(
         platform=platform_type,
         mode=execution_mode,
         table_mode=(benchmark_config.options or {}).get("table_mode"),
+    )
+    refuse_unscannable_external_text(
+        benchmark_config,
+        platform_type,
+        mode=execution_mode,
+        platform_config=getattr(database_config, "options", None),
     )
     return with_default_table_format(
         benchmark_config,

@@ -442,8 +442,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      DuckDB writer requirement are refused before the output directory is
      touched.
    - **Dataset paths.** Delimited text and each table format have their own
-     directory, so they never overlap. A run that asks for no table format
-     uses `<benchmark>_sf<scale>`; `--table-format <format>` uses the sibling
+     directory, so they never overlap. A run whose format is delimited text
+     uses `<benchmark>_sf<scale>`; any other format, named with
+     `--table-format` or chosen by the platform default, uses the sibling
      `<benchmark>_sf<scale>__format_<format>`. The rule applies to the default data directory, to `--output`
      folders, to `--datagen-part` sets, to cloud paths passed from Python and
      to the local cache of a CLI cloud output. The CLI's cloud staging target
@@ -471,13 +472,14 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - **Reuse.** A cache is reused only when its recorded format and codec match
      the request, so a warm rerun makes no generator call and a codec change
      regenerates inside the format's directory. A Parquet cache is never reused
-     for a run without `--table-format`, and such a run loads only the
+     for a run whose format is delimited text, and such a run loads only the
      delimited files of a directory that lists both, such as one written by
-     `benchbox convert --output` pointed back at its input. MotherDuck and
-     Snowpark Connect load only Parquet, and Athena external mode keeps its
-     format preference; these are the exceptions. Azure Synapse and Redshift
-     external modes are not: they are given the text files and need
-     `--table-format parquet`.
+     `benchbox convert --output` pointed back at its input. MotherDuck,
+     Snowpark Connect and Athena external mode select that Parquet; these are
+     the exceptions. An explicit `--table-format text` in external mode is
+     refused before generation on a platform that reads no text files there,
+     such as Athena, Azure Synapse, Trino, Snowflake or BigQuery, and on
+     DataFusion for compressed text or text with a null marker.
    - **Layouts and conversion.** A sorted, partitioned or clustered layout uses
      `__format_<format>_layout`, apart from whole-dataset `--table-format`
      runs. `benchbox convert` without `--output` writes to the folder of the
