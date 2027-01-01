@@ -6,6 +6,17 @@
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
   "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5600 (6a9de2a6b5), #5604 (553a753a10), and #5635 (7e0dfe236c) on 2026-12-30 (finding S3 & L3 reframe). Filed separately because exact-money-pandas-dask-modin-20261227 is already at the 8 KiB text cap.",
+  "decisions": [
+    {
+      "actor": "review-exact-money-20261231",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T00:45:08Z",
+      "session": "11f35c6e93bf46b4a2c07e863d70936b",
+      "source": "Owner answer to a blocking question form in the omp session, 2026-12-31",
+      "text": "Retire benchbox/core/dataframe/fixed_quotient.py and use plain division in the DataFrame version of Read Primitives decimal_arithmetic, as its SQL version does since #5604. Replaces decision 3 on exact-money-pandas-dask-modin-20261227. Keep the exact-decimal paths in pandas_ops.py that default runs do not use until exact money returns on pandas and Dask."
+    }
+  ],
   "description": "## Problem\nWithin 24 hours, `#5506` landed exact-decimal pandas/Dask machinery, `#5604` reverted the 5-engine SQL `decimal_arithmetic` variants back to plain `l_extendedprice / l_quantity`, and `#5635` returned pandas/Dask to floating-point money for 0.6.1. That left two architectural gaps:\n1. Per-engine money mode (exact vs float vs refused) is scattered across adapter classes, `execution_variant.py`, `tests/unit/core/test_money_schemas.py`, and `tests/unit/platforms/dataframe/test_exact_money.py`, allowing `#5635` to switch pandas/Dask assertions to `float` without tripping `#5600`'s exact-money guard and causing cross-PR breakage with `#5621`.\n2. `benchbox/core/dataframe/fixed_quotient.py` (150+ lines including Spark base-10^8 long division) exists for one Read Primitives query whose SQL counterpart `#5604` reverted, and ~150-190 lines of exact-decimal pandas/Dask paths in `pandas_ops.py` and TPC-DS Q78 are dormant in production runs (while `aggregate_exactly` still runs per-column `is_decimal` checks on every `groupby.agg`).\n\n## Outcome\nOne declarative per-engine money-mode registry drives runtime behavior, result classification, and guard tests uniformly, and an explicit owner decision resolves whether `fixed_quotient.py` and dormant `pandas_ops.py` decimal paths stay or are pruned.\n\n## Prior art\nMirrors `benchbox/platforms/base/format_capabilities.py` (`_PROFILES`), replacing scattered per-engine capability tables with one declarative source of truth.\n\n## Decision gates\n- Owner decision required before deleting `fixed_quotient.py`: Decision 3 on `exact-money-pandas-dask-modin-20261227` previously kept exact unit prices; ask the owner via blocking question whether `#5604`'s SQL revert supersedes that for DataFrames too.\n- Owner decision required before deleting dormant `pandas_ops.py` decimal paths: keep if `exact-money-pandas-dask-modin-20261227` will reuse them post-0.6.1, or prune if future exact money will use a different engine/path (e.g., Acero).\n- Coordinate with `pandas-dask-ops-correctness-and-perf-20261231` so guard changes do not conflict.\n\n## Verification rubric\n- Pass: Flipping any DataFrame engine's declared money mode in the registry updates runtime, `execution_variant`, and guard tests from one place; a test verifies that no float-mode engine can silently pass as exact-mode in `test_money_schemas.py`; any pruned code leaves zero unused imports or dangling references.\n- Fail: Any exact-money engine (Polars, DataFusion, PySpark, LakeSail, TPC-DI) loses exact decimal coverage, or `fixed_quotient.py` is deleted without a recorded owner decision.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Do not override Decision 3 on `exact-money-pandas-dask-modin-20261227` without recording a fresh owner decision (`record_decision` with source).\n- Follow the comment policy (`make comment-policy-check`).\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5506",
@@ -21,6 +32,14 @@
       "op": "create",
       "op_id": "a100000000000000000000000000000e",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "review-exact-money-20261231",
+      "at": "2027-01-01T00:45:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "24d0b2f071684c029ebce8e8e58d4714",
+      "session_id": "11f35c6e93bf46b4a2c07e863d70936b"
     }
   ]
 }
