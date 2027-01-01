@@ -3247,7 +3247,7 @@ def q13_pandas_impl(ctx: DataFrameContext) -> Any:
         mean(filtered["ss_quantity"]),
         mean(filtered["ss_ext_sales_price"]),
         mean(filtered["ss_ext_wholesale_cost"]),
-        filtered["ss_ext_wholesale_cost"].sum(),
+        filtered["ss_ext_wholesale_cost"].sum(min_count=1),
     )
     return pd.DataFrame(
         {
@@ -6734,7 +6734,7 @@ def q10_pandas_impl(ctx: DataFrameContext) -> Any:
         "cd_dep_employed_count",
         "cd_dep_college_count",
     ]
-    result = ctx.groupby_size(base, group_cols, name="cnt")
+    result = base.groupby(group_cols, as_index=False, dropna=False).size().rename(columns={"size": "cnt"})
     for index in range(1, 7):
         result[f"cnt{index}"] = result["cnt"]
     select_cols = [
@@ -6969,7 +6969,7 @@ def q69_pandas_impl(ctx: DataFrameContext) -> Any:
     base = base.merge(ctx.get_table("customer_demographics"), left_on="c_current_cdemo_sk", right_on="cd_demo_sk")
     base = base[base["c_customer_sk"].isin(customers)]
     group_cols = ["cd_gender", "cd_marital_status", "cd_education_status", "cd_purchase_estimate", "cd_credit_rating"]
-    result = base.groupby(group_cols, as_index=False).size().rename(columns={"size": "cnt1"})
+    result = base.groupby(group_cols, as_index=False, dropna=False).size().rename(columns={"size": "cnt1"})
     result["cnt2"] = result["cnt1"]
     result["cnt3"] = result["cnt1"]
     cols = [
@@ -8576,7 +8576,7 @@ def q85_pandas_impl(ctx: DataFrameContext) -> Any:
     country_filter = (ws_wr["ca_country"] == "United States") & state_filter
     filtered = ws_wr[demo_filter & country_filter]
 
-    result = filtered.groupby("r_reason_desc", as_index=False).agg(
+    result = filtered.groupby("r_reason_desc", as_index=False, dropna=False).agg(
         {
             "ws_quantity": "mean",
             "wr_refunded_cash": "mean",

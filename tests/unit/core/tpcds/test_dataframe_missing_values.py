@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 from collections.abc import Iterator
 from contextlib import closing
+from math import isnan
 from pathlib import Path
 
 import duckdb
@@ -265,3 +266,138 @@ def test_q54_never_matches_an_address_and_a_store_that_both_lack_a_county(adapte
         actual, expected = _rows(adapter, tmp_path, "Q54", tables, sql)
 
     assert actual == expected == [(2, 1, 100)]
+
+
+def _with_nan_as_missing(rows: list[tuple]) -> list[tuple]:
+    return [tuple(None if isinstance(value, float) and isnan(value) else value for value in row) for row in rows]
+
+
+DEMOGRAPHICS = """
+    SELECT * FROM (VALUES
+        (1, 'M', 'S', 'Primary', 500, 'Good', 1, 2, 3),
+        (2, 'F', 'S', 'Primary', 500, NULL, 1, 2, 3),
+        (3, NULL, 'S', 'Primary', 500, 'Good', 1, NULL, 3)
+    ) t(cd_demo_sk, cd_gender, cd_marital_status, cd_education_status, cd_purchase_estimate, cd_credit_rating,
+        cd_dep_count, cd_dep_employed_count, cd_dep_college_count)
+"""
+DEMOGRAPHIC_COLUMNS = {
+    "Q10": [
+        "cd_gender",
+        "cd_marital_status",
+        "cd_education_status",
+        "COUNT(*)",
+        "cd_purchase_estimate",
+        "COUNT(*)",
+        "cd_credit_rating",
+        "COUNT(*)",
+        "cd_dep_count",
+        "COUNT(*)",
+        "cd_dep_employed_count",
+        "COUNT(*)",
+        "cd_dep_college_count",
+        "COUNT(*)",
+    ],
+    "Q69": [
+        "cd_gender",
+        "cd_marital_status",
+        "cd_education_status",
+        "COUNT(*)",
+        "cd_purchase_estimate",
+        "COUNT(*)",
+        "cd_credit_rating",
+        "COUNT(*)",
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("query_id", "web_customers"), [("Q10", "1, 2, 3"), ("Q69", "99")], ids=["store-and-web", "store-only"]
+)
+def test_customer_demographics_keep_groups_with_a_missing_value(
+    adapter, tmp_path: Path, query_id: str, web_customers: str
+) -> None:
+    tables = {
+        "customer": """
+            SELECT i AS c_customer_sk, 1 AS c_current_addr_sk, i AS c_current_cdemo_sk FROM range(1, 4) t(i)
+        """,
+        "customer_address": "SELECT 1 AS ca_address_sk, 'here' AS ca_county, 'KY' AS ca_state",
+        "customer_demographics": DEMOGRAPHICS,
+        "date_dim": "SELECT 1 AS d_date_sk, 2001 AS d_year, 4 AS d_moy",
+        "store_sales": "SELECT 1 AS ss_sold_date_sk, i AS ss_customer_sk FROM range(1, 4) t(i)",
+        "web_sales": f"SELECT 1 AS ws_sold_date_sk, unnest([{web_customers}]) AS ws_bill_customer_sk",
+        "catalog_sales": "SELECT 1 AS cs_sold_date_sk, 98 AS cs_ship_customer_sk",
+    }
+    columns = DEMOGRAPHIC_COLUMNS[query_id]
+    sql = f"SELECT {', '.join(columns)} FROM customer_demographics GROUP BY ALL ORDER BY cd_gender NULLS LAST"
+    parameters = {"year": 2001, "month": 4, "counties": ["here"], "states": ["KY"]}
+
+    with parameter_overrides({int(query_id[1:]): parameters}):
+        actual, expected = _rows(adapter, tmp_path, query_id, tables, sql)
+
+    assert _with_nan_as_missing(actual) == expected
+    assert [row[0] for row in expected] == ["F", "M", None]
+
+
+def test_q13_reports_no_total_when_every_wholesale_cost_is_missing(adapter, tmp_path: Path) -> None:
+    tables = {
+        "store_sales": """
+            SELECT 1 AS ss_store_sk, 1 AS ss_cdemo_sk, 1 AS ss_hdemo_sk, 1 AS ss_addr_sk, 1 AS ss_sold_date_sk,
+                4 AS ss_quantity, 120.0::DOUBLE AS ss_sales_price, 480.0::DOUBLE AS ss_ext_sales_price,
+                NULL::DOUBLE AS ss_ext_wholesale_cost, 150.0::DOUBLE AS ss_net_profit
+        """,
+        "store": "SELECT 1 AS s_store_sk",
+        "customer_demographics": """
+            SELECT 1 AS cd_demo_sk, 'D' AS cd_marital_status, '2 yr Degree' AS cd_education_status
+        """,
+        "household_demographics": "SELECT 1 AS hd_demo_sk, 3 AS hd_dep_count",
+        "customer_address": "SELECT 1 AS ca_address_sk, 'United States' AS ca_country, 'CO' AS ca_state",
+        "date_dim": "SELECT 1 AS d_date_sk, 2001 AS d_year",
+    }
+    sql = """
+        SELECT AVG(ss_quantity), AVG(ss_ext_sales_price), AVG(ss_ext_wholesale_cost), SUM(ss_ext_wholesale_cost)
+        FROM store_sales
+    """
+    parameters = {"year": 2001, "demo1_marital": "D", "demo1_education": "2 yr Degree", "states1": ["CO"]}
+
+    with parameter_overrides({13: parameters}):
+        actual, expected = _rows(adapter, tmp_path, "Q13", tables, sql)
+
+    assert _with_nan_as_missing(actual) == expected == [(4.0, 480.0, None, None)]
+
+
+def test_q85_keeps_returns_whose_reason_has_no_description(adapter, tmp_path: Path) -> None:
+    tables = {
+        "web_sales": """
+            SELECT 1 AS ws_item_sk, i AS ws_order_number, 1 AS ws_web_page_sk, 1 AS ws_sold_date_sk,
+                i AS ws_quantity, 120.0::DOUBLE AS ws_sales_price, 150.0::DOUBLE AS ws_net_profit
+            FROM range(1, 3) t(i)
+        """,
+        "web_returns": """
+            SELECT 1 AS wr_item_sk, i AS wr_order_number, 1 AS wr_refunded_cdemo_sk, 1 AS wr_returning_cdemo_sk,
+                1 AS wr_refunded_addr_sk, i AS wr_reason_sk, 5.0::DOUBLE AS wr_refunded_cash, 2.0::DOUBLE AS wr_fee
+            FROM range(1, 3) t(i)
+        """,
+        "web_page": "SELECT 1 AS wp_web_page_sk",
+        "customer_demographics": """
+            SELECT 1 AS cd_demo_sk, 'M' AS cd_marital_status, '4 yr Degree' AS cd_education_status
+        """,
+        "customer_address": "SELECT 1 AS ca_address_sk, 'KY' AS ca_state, 'United States' AS ca_country",
+        "date_dim": "SELECT 1 AS d_date_sk, 1998 AS d_year",
+        "reason": "SELECT * FROM (VALUES (1, 'known'), (2, NULL)) t(r_reason_sk, r_reason_desc)",
+    }
+    sql = """
+        SELECT SUBSTR(r_reason_desc, 1, 20), AVG(ws_quantity), AVG(wr_refunded_cash), AVG(wr_fee)
+        FROM web_sales JOIN web_returns ON ws_order_number = wr_order_number
+        JOIN reason ON wr_reason_sk = r_reason_sk GROUP BY r_reason_desc ORDER BY 1 NULLS LAST
+    """
+    parameters = {
+        "year": 1998,
+        "marital_statuses": ["M", "D", "U"],
+        "education_statuses": ["4 yr Degree", "Primary", "Advanced Degree"],
+        "states": ["KY", "GA", "NM", "MT", "OR", "IN", "WI", "MO", "WV"],
+    }
+
+    with parameter_overrides({85: parameters}):
+        actual, expected = _rows(adapter, tmp_path, "Q85", tables, sql)
+
+    assert actual == expected == [("known", 1.0, 5.0, 2.0), (None, 2.0, 5.0, 2.0)]
