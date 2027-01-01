@@ -1443,6 +1443,39 @@
             "development"
           ]
         },
+        "dataframe_skip_summary": {
+          "type": "object",
+          "required": [
+            "executed_total",
+            "skipped_total",
+            "executed_by_category",
+            "skipped_by_category"
+          ],
+          "properties": {
+            "executed_total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "skipped_total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "executed_by_category": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "skipped_by_category": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
         "config_capture": {
           "type": "integer",
           "minimum": 1

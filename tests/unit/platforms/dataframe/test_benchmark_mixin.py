@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from benchbox.core.dataframe.query import DataFrameQuery, QueryRegistry
+from benchbox.core.results.bundle_json_schema import render_result_bundle_schema
 from benchbox.core.results.loader import reconstruct_benchmark_results
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
@@ -323,6 +326,12 @@ def test_all_skipped_run_reports_no_successful_queries(monkeypatch):
     ]
     assert payload["execution"]["dataframe_skip_summary"] == summary
     assert reconstruct_benchmark_results(payload).execution_metadata["dataframe_skip_summary"] == summary
+    schema = Draft202012Validator(json.loads(render_result_bundle_schema()))
+    assert not list(schema.iter_errors(payload))
+    payload["execution"]["dataframe_skip_summary"]["skipped_total"] = 0
+    assert [error.json_path for error in schema.iter_errors(payload)] == [
+        "$.execution.dataframe_skip_summary.skipped_total"
+    ]
 
 
 def test_skip_summary_respects_query_filter(tmp_path):
