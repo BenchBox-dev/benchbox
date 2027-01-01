@@ -1745,8 +1745,11 @@ def _bundle_timing_eligibility(
 
 def _dataframe_skip_logical_query_count(bundle: BundleDocument) -> int | None:
     best_total: int | None = None
-    for query in bundle.queries:
-        summary = query.dataframe_skip_summary
+    summaries = [
+        (bundle.execution.model_extra or {}).get("dataframe_skip_summary"),
+        *(query.dataframe_skip_summary for query in bundle.queries),
+    ]
+    for summary in summaries:
         if not isinstance(summary, dict):
             continue
         executed = _int_or_none(summary.get("executed_total"))

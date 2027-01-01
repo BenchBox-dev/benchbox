@@ -468,8 +468,8 @@ def _summary_query_total(payload: dict) -> int:
 def _logical_query_count(payload: dict, display: list[tuple[str, float | None, int]]) -> int:
     best = None
     rows = payload.get("queries")
-    for row in rows if isinstance(rows, list) else []:
-        skip = _mapping(_mapping(row).get("dataframe_skip_summary"))
+    for holder in [payload.get("execution"), *(rows if isinstance(rows, list) else [])]:
+        skip = _mapping(_mapping(holder).get("dataframe_skip_summary"))
         executed = _int_or_none(skip.get("executed_total"))
         skipped = _int_or_none(skip.get("skipped_total"))
         if executed is None or skipped is None:

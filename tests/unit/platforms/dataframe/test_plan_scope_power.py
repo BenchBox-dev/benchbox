@@ -83,7 +83,6 @@ def test_power_and_maintenance_scope_follow_the_phase(adapter_cls: type, scope: 
             monitor=None,
             run_options=None,
             query_results=[],
-            executed_query_ids=[],
             power_refresh=_Refresh(adapter, seen),
         )
 
