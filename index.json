@@ -52677,13 +52677,18 @@
       "title": "Give cloud builder sessions access to the oracle gateway over the tailnet with their own client"
     },
     "oracle-gateway-cloud-builder-smoke-20261031": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T16:57:31Z",
+        "generation": "6a50ae349028470a80f7d3461da212dd",
+        "renewals": 0,
+        "worker": "cloud-handoff-reliability-20261231"
+      },
       "needs": [
         "cloud-builder-explicit-draft-20270101",
         "cloud-builder-review-gateway-access-20261119"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Observe cloud-builder gateway access in a Claude cloud session (review-cloud client)"
     },
     "oracle-gateway-long-silence-timeout-20261022": {
