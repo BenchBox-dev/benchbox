@@ -394,7 +394,7 @@ class TestGetPlatformMetadata:
         mock_conn.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [
             ("Firebolt 1.2.3",),
-            ("my-engine", "M", "RUNNING"),
+            ("my-engine", "M", "STORAGE_OPTIMIZED", 2, "RUNNING", 1, 1),
         ]
 
         metadata = adapter._get_platform_metadata(mock_conn)
@@ -1010,7 +1010,7 @@ class TestNormalizedResultMetadata:
         mock_conn.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [
             ("3.0.0",),
-            ("engine", "M", "COMPUTE_OPTIMIZED", 2, "RUNNING"),
+            ("engine", "M", "COMPUTE_OPTIMIZED", 2, "RUNNING", 1, 1),
         ]
 
         info = adapter.get_platform_info(mock_conn)
@@ -1099,7 +1099,8 @@ def test_cost_estimate_uses_engine_metadata_and_option_overrides(options, accoun
     mock_conn = Mock()
     mock_cursor = Mock()
     mock_conn.cursor.return_value = mock_cursor
-    mock_cursor.fetchone.side_effect = [("3.0.0",), ("engine", "M", "COMPUTE_OPTIMIZED", 2, "RUNNING"), *account_rows]
+    engine_row = ("engine", "M", "COMPUTE_OPTIMIZED", 2, "RUNNING", 1, 1)
+    mock_cursor.fetchone.side_effect = [("3.0.0",), engine_row, *account_rows]
     info = adapter.get_platform_info(mock_conn)
     results = SimpleNamespace(platform_info=info)
 
@@ -1112,6 +1113,28 @@ def test_cost_estimate_uses_engine_metadata_and_option_overrides(options, accoun
         assert cost is not None
         assert cost.compute_cost == pytest.approx(expected_cost)
         assert "region" not in config.get("_defaulted_fields", [])
+
+
+@pytest.mark.parametrize(("clusters", "expected_cost"), [((3, 3), 3 * 16 * 0.23), ((1, 3), None)])
+def test_cost_estimate_bills_every_cluster_of_a_fixed_size_engine(clusters, expected_cost):
+    adapter = _make_cloud_adapter(edition="standard", region="us-east-1")
+    mock_conn = Mock()
+    mock_cursor = Mock()
+    mock_conn.cursor.return_value = mock_cursor
+    mock_cursor.fetchone.side_effect = [("3.0.0",), ("engine", "M", "COMPUTE_OPTIMIZED", 2, "RUNNING", *clusters)]
+    info = adapter.get_platform_info(mock_conn)
+    config = _extract_platform_config_from_results(SimpleNamespace(platform_info=info))
+    calculator = CostCalculator()
+    cost = calculator.calculate_query_cost("firebolt", {"execution_time_seconds": 3600}, config)
+
+    if expected_cost is None:
+        assert cost is None
+        benchmark_cost = calculator.calculate_benchmark_cost([], {"platform": "firebolt"})
+        _, warnings = calculator.calculate_normalized_benchmark_cost("firebolt", benchmark_cost, config)
+        assert any("running cluster count is unknown" in warning for warning in warnings)
+    else:
+        assert cost is not None
+        assert cost.compute_cost == pytest.approx(expected_cost)
 
 
 class TestQuoteIdentifier:

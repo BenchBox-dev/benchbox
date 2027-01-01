@@ -475,9 +475,10 @@ class CostOptimizer:
             what=f"snowflake credit price for {edition}/{cloud}/{region}",
         )
 
+        us_region = {"azure": "eastus2", "gcp": "us-central1"}.get(cloud, "us-east-1")
         us_price = _verified_price(
-            resolve_snowflake_credit_price(edition, cloud, "us-east-1"),
-            what=f"snowflake credit price for {edition}/{cloud}/us-east-1",
+            resolve_snowflake_credit_price(edition, cloud, us_region),
+            what=f"snowflake credit price for {edition}/{cloud}/{us_region}",
         )
 
         if current_price <= us_price:
@@ -531,7 +532,7 @@ class CostOptimizer:
             priority=40,
             platform="snowflake",
             current_config={"region": region, "price_per_credit": current_price},
-            recommended_config={"region": "us-east-1", "price_per_credit": us_price},
+            recommended_config={"region": us_region, "price_per_credit": us_price},
         )
 
     def _check_bigquery_region(

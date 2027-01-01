@@ -47,7 +47,7 @@ from benchbox.core.cost.models import CostScope, CostStatus, DeploymentMetadata,
 from benchbox.core.cost.pricing import (
     PRICING_VERSION,
     resolve_databricks_dbu_price,
-    resolve_databricks_serverless_sql_dbu_per_hour,
+    resolve_databricks_warehouse_dbu_per_hour,
     resolve_snowflake_credit_price,
     resolve_snowflake_warehouse_credits_per_hour,
 )
@@ -1165,7 +1165,7 @@ def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedC
     )
     if observed_size is None:
         return None
-    size_rate = resolve_databricks_serverless_sql_dbu_per_hour(observed_size)
+    size_rate = resolve_databricks_warehouse_dbu_per_hour(observed_size)
     observed_cloud = _first_string(
         _bundle_value(cloud_block, "provider"),
         _bundle_value(deployment_block, "cloud_provider"),

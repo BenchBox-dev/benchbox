@@ -15,7 +15,7 @@ from _project.scripts.explorer_pipeline.transformer import (
 from benchbox.core.cost.pricing import (
     DATABRICKS_DBU_PRICES,
     resolve_databricks_dbu_price,
-    resolve_databricks_serverless_sql_dbu_per_hour,
+    resolve_databricks_warehouse_dbu_per_hour,
     resolve_snowflake_credit_price,
     resolve_snowflake_warehouse_credits_per_hour,
 )
@@ -112,7 +112,7 @@ def test_serverless_databricks_estimate_uses_sql_serverless_dbu_rate() -> None:
     assert cost is not None
     assert cost.cost_status == "estimated"
     assert cost.billing_unit == "dbu"
-    dbu_per_hour = resolve_databricks_serverless_sql_dbu_per_hour("2X-Small")
+    dbu_per_hour = resolve_databricks_warehouse_dbu_per_hour("2X-Small")
     expected = (Decimal("0.605") * Decimal(str(dbu_per_hour.value)) * Decimal("0.70") / Decimal("3600")).quantize(
         Decimal("0.000001")
     )

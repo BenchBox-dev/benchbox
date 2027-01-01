@@ -387,12 +387,12 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     def _query_firebolt_engine(self, cursor: Any) -> dict[str, Any]:
         engine_name = str(self.engine_name or "").replace("'", "''")
         cursor.execute(
-            "SELECT engine_name, type, family, nodes, status "
+            "SELECT engine_name, type, family, nodes, status, min_clusters, max_clusters "
             "FROM information_schema.engines "
             f"WHERE engine_name = '{engine_name}'"
         )
         row = cursor.fetchone()
-        if not row or len(row) < 5:
+        if not row or len(row) < 7:
             return {}
         return _compact_metadata(
             {
@@ -401,6 +401,8 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 "node_family": str(row[2]).lower() if row[2] else None,
                 "node_count": row[3],
                 "engine_status": row[4],
+                "min_cluster_count": row[5],
+                "max_cluster_count": row[6],
             }
         )
 
@@ -550,6 +552,8 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 "node_type": compute.get("node_type"),
                 "node_family": compute.get("node_family"),
                 "node_count": compute.get("node_count"),
+                "min_cluster_count": compute.get("min_cluster_count"),
+                "max_cluster_count": compute.get("max_cluster_count"),
                 "engine_size": config.get("compute_size") or config.get("engine_size"),
                 "engine_status": compute.get("engine_status"),
                 "result_cache_enabled": config.get("result_cache_enabled") if is_cloud else None,

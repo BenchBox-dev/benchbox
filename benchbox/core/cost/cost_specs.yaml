@@ -233,6 +233,7 @@ platform_config_requirements:
     - node_type
     - node_family
     - node_count
+    - cluster_count
     - region
     - edition
     optional: []

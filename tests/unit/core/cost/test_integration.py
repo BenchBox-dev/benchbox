@@ -302,7 +302,7 @@ class TestExtractPlatformConfigFromResults:
 
         config = _extract_platform_config_from_results(results)
 
-        assert config["cluster_size_dbu_per_hour"] == 8.0
+        assert config["cluster_size_dbu_per_hour"] == 24.0
         assert config["warehouse_size"] == "Medium"
         assert config["workload_type"] == "sql_compute"
 
@@ -325,15 +325,15 @@ class TestExtractPlatformConfigFromResults:
 
     def test_databricks_various_warehouse_sizes(self):
         test_cases = [
-            ("2X-Small", 1.0),
-            ("X-Small", 2.0),
-            ("Small", 4.0),
-            ("Medium", 8.0),
-            ("Large", 16.0),
-            ("X-Large", 32.0),
-            ("2X-Large", 64.0),
-            ("3X-Large", 128.0),
-            ("4X-Large", 256.0),
+            ("2X-Small", 4.0),
+            ("X-Small", 6.0),
+            ("Small", 12.0),
+            ("Medium", 24.0),
+            ("Large", 40.0),
+            ("X-Large", 80.0),
+            ("2X-Large", 144.0),
+            ("3X-Large", 272.0),
+            ("4X-Large", 528.0),
         ]
 
         for warehouse_size, expected_dbu in test_cases:

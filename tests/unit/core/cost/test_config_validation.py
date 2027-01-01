@@ -250,13 +250,16 @@ class TestValidatePlatformConfig:
         assert len(warnings) == 1
         assert "region" in warnings[0]
 
-    @pytest.mark.parametrize("missing", ["node_type", "node_family", "node_count", "region", "edition"])
+    @pytest.mark.parametrize(
+        "missing", ["node_type", "node_family", "node_count", "cluster_count", "region", "edition"]
+    )
     def test_firebolt_requires_every_pricing_input(self, missing):
 
         config = {
             "node_type": "m",
             "node_family": "storage_optimized",
             "node_count": 1,
+            "cluster_count": 1,
             "region": "us-east-1",
             "edition": "standard",
         }

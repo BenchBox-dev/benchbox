@@ -424,6 +424,14 @@ def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str
     )
 
     compute = _effective_compute_block(normalized, platform_info)
+    minimum, maximum = (
+        compute.get(key) if compute.get(key) is not None else _first_present(dicts, [key])
+        for key in ("min_cluster_count", "max_cluster_count")
+    )
+    if minimum is not None and minimum == maximum:
+        config["cluster_count"] = int(maximum)
+    elif maximum is not None and int(maximum) > 1:
+        config["cluster_count"] = None
 
     if platform_type == "snowflake":
         edition = _first_present(dicts, ["edition"])
@@ -638,6 +646,8 @@ def _resolve_firebolt_compute(
     if platform_info.get("connection_mode") == "cloud" and "cloud" not in config:
         config["cloud"] = "aws"
         defaulted_fields.remove("cloud")
+    if "cluster_count" not in config:
+        defaulted_fields.append("cluster_count")
     for key in ("node_type", "node_family", "node_count", "edition"):
         value = compute.get(key)
         if value is None:

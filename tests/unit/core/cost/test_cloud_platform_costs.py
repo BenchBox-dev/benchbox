@@ -179,6 +179,7 @@ def _firebolt_config(**overrides):
         "node_count": 1,
         "region": "us-east-1",
         "edition": "standard",
+        "cluster_count": 1,
         **overrides,
     }
 
@@ -225,6 +226,7 @@ class TestFireboltCostCalculation:
             {"edition": None},
             {"edition": "dedicated"},
             {"node_count": None},
+            {"cluster_count": None},
         ],
     )
     def test_firebolt_unknown_input_yields_no_cost(self, overrides):

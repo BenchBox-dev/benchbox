@@ -321,7 +321,8 @@ scan under 1 TiB, so do not read a BenchBox BigQuery figure as a Google bill.
 ### Firebolt
 
 `fbu × price_per_fbu`, where `fbu` is metered or
-`hours × FBU per node × node_count`. Node type, family and count come from
+`hours × FBU per node × nodes × clusters`. Node type, family, node and cluster
+counts come from
 `information_schema.engines` and the region from
 `information_schema.accounts`. The edition is not queryable: set
 `--platform-option edition=standard|enterprise`. `node_family` and `region`
@@ -380,16 +381,22 @@ Cost: 1 hour × 4 nodes × $3.26 per node-hour = $13.04
 - `workload_type` - all_purpose | sql_compute | serverless_sql | jobs_compute
 - `cluster_size_dbu_per_hour` - Extracted from warehouse size or provided
 
-**Warehouse Size to DBU Mapping**:
-- 2X-Small: 1 DBU/hour
-- X-Small: 2 DBU/hour
-- Small: 4 DBU/hour
-- Medium: 8 DBU/hour
-- Large: 16 DBU/hour
-- X-Large: 32 DBU/hour
-- 2X-Large: 64 DBU/hour
-- 3X-Large: 128 DBU/hour
-- 4X-Large: 256 DBU/hour
+**Warehouse Size to DBU Mapping** (DBU per hour per cluster, the same for SQL
+Classic, Pro and Serverless warehouses):
+- 2X-Small: 4
+- X-Small: 6
+- Small: 12
+- Medium: 24
+- Large: 40
+- X-Large: 80
+- 2X-Large: 144
+- 3X-Large: 272
+- 4X-Large: 528
+
+A warehouse or engine with a fixed cluster count is billed for every cluster. An
+estimate from execution time has no value when the count can vary
+(`min_cluster_count` differs from `max_cluster_count`); this also applies to
+Snowflake warehouses and Firebolt engines.
 
 **Pricing** (AWS Premium tier; full per-cloud table in
 [`pricing_data.yaml`](./pricing_data.yaml), the source of truth). The prices
@@ -409,14 +416,14 @@ config = {
     "cloud": "aws",
     "tier": "premium",
     "workload_type": "sql_compute",
-    "cluster_size_dbu_per_hour": 8.0,
+    "cluster_size_dbu_per_hour": 24.0,
 }
 ```
 
 Here 1800 seconds is 30 minutes, `sql_compute` is billed at the SQL Pro rate, and
-8 DBU/hour is a Medium warehouse.
+24 DBU/hour is a Medium warehouse.
 
-Cost: 0.5 hours × 8 DBU/hour × $0.55 per DBU = $2.20
+Cost: 0.5 hours × 24 DBU/hour × $0.55 per DBU = $6.60
 
 ## Concurrent Query Cost Semantics
 

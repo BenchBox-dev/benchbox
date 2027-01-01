@@ -151,18 +151,36 @@ def _firebolt_fbu_rate(platform_config: dict[str, Any]) -> PriceResolution:
     return resolve_firebolt_fbu_rate(_setting(platform_config, "node_type"), _setting(platform_config, "node_family"))
 
 
+def _cluster_count(platform_lower: str, platform_config: dict[str, Any]) -> PriceResolution:
+    count = platform_config.get("cluster_count", None if platform_lower == "firebolt" else 1)
+    table = {"snowflake": "snowflake_credit_prices", "firebolt": "firebolt_node_fbu_rates"}.get(
+        platform_lower, "databricks_dbu_prices"
+    )
+    return PriceResolution(
+        value=count or None,
+        table=table,
+        resolved_key=(),
+        fallback_used=not count,
+        reason=None if count else f"{platform_lower} running cluster count is unknown",
+    )
+
+
 def _unpriced_lookups(
     platform_lower: str, platform_config: dict[str, Any], benchmark_cost: BenchmarkCost
 ) -> list[PriceResolution]:
 
     if platform_lower == "snowflake":
         lookups = [_snowflake_credit_price(platform_config)]
+        if not benchmark_cost.phase_costs:
+            lookups.append(_cluster_count(platform_lower, platform_config))
     elif platform_lower in {"databricks", "databricks-df"}:
         lookups = [_databricks_dbu_price(platform_config)]
+        if not benchmark_cost.phase_costs:
+            lookups.append(_cluster_count(platform_lower, platform_config))
     elif platform_lower == "firebolt":
         lookups = [_firebolt_fbu_price(platform_config)]
         if not benchmark_cost.phase_costs:
-            lookups.append(_firebolt_fbu_rate(platform_config))
+            lookups.extend([_firebolt_fbu_rate(platform_config), _cluster_count(platform_lower, platform_config)])
     else:
         return []
     return [resolution for resolution in lookups if resolution.value is None]
@@ -505,7 +523,10 @@ class CostCalculator:
         size_resolution = resolve_snowflake_warehouse_credits_per_hour(str(warehouse_size))
         if size_resolution.value is None:
             return None
-        credits_per_hour = size_resolution.value
+        cluster_count = _cluster_count("snowflake", platform_config).value
+        if cluster_count is None:
+            return None
+        credits_per_hour = size_resolution.value * cluster_count
 
         credits_used_estimated = (execution_seconds / 3600.0) * credits_per_hour
         compute_cost = credits_used_estimated * price_per_credit
@@ -615,11 +636,12 @@ class CostCalculator:
             execution_time_seconds = resource_usage.get("execution_time_seconds")
             cluster_size_dbu_per_hour = platform_config.get("cluster_size_dbu_per_hour")
 
-            if execution_time_seconds is None or cluster_size_dbu_per_hour is None:
+            cluster_count = _cluster_count("databricks", platform_config).value
+            if execution_time_seconds is None or cluster_size_dbu_per_hour is None or cluster_count is None:
                 return None
 
             hours = execution_time_seconds / 3600.0
-            dbu_consumed = hours * cluster_size_dbu_per_hour
+            dbu_consumed = hours * cluster_size_dbu_per_hour * cluster_count
             is_estimated = True
         else:
             is_estimated = False
@@ -820,11 +842,12 @@ class CostCalculator:
 
             rate_resolution = _firebolt_fbu_rate(platform_config)
             node_count = platform_config.get("node_count")
-            if rate_resolution.value is None or not node_count:
+            cluster_count = _cluster_count("firebolt", platform_config).value
+            if rate_resolution.value is None or not node_count or cluster_count is None:
                 return None
 
             hours = execution_time_seconds / 3600.0
-            fbu_consumed = hours * rate_resolution.value * node_count
+            fbu_consumed = hours * rate_resolution.value * node_count * cluster_count
             is_estimated = True
         else:
             is_estimated = False
@@ -842,6 +865,7 @@ class CostCalculator:
             "node_type": platform_config.get("node_type"),
             "node_family": platform_config.get("node_family"),
             "node_count": node_count,
+            "cluster_count": platform_config.get("cluster_count"),
             "region": platform_config.get("region"),
             "edition": platform_config.get("edition"),
             "is_estimated": is_estimated,

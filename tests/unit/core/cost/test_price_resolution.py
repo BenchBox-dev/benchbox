@@ -9,7 +9,6 @@ from benchbox.core.cost.pricing import (
     resolve_athena_price_per_tb,
     resolve_bigquery_price_per_tb,
     resolve_databricks_dbu_price,
-    resolve_databricks_serverless_sql_dbu_per_hour,
     resolve_databricks_warehouse_dbu_per_hour,
     resolve_fabric_cu_price,
     resolve_fabric_sku_cu_count,
@@ -47,10 +46,8 @@ def test_quantity_lookups_return_price_resolution():
     assert isinstance(resolve_fabric_sku_cu_count("f64"), PriceResolution)
     assert isinstance(resolve_firebolt_fbu_rate("m", "storage_optimized"), PriceResolution)
     assert isinstance(resolve_databricks_warehouse_dbu_per_hour("Medium"), PriceResolution)
-    assert isinstance(resolve_databricks_serverless_sql_dbu_per_hour("Medium"), PriceResolution)
     assert resolve_fabric_sku_cu_count("f64").value == 64
-    assert resolve_databricks_warehouse_dbu_per_hour("Medium").value == 8.0
-    assert resolve_databricks_serverless_sql_dbu_per_hour("Medium").value == 24.0
+    assert resolve_databricks_warehouse_dbu_per_hour("Medium").value == 24.0
 
 
 def test_every_lookup_strips_whitespace():
@@ -64,7 +61,7 @@ def test_every_lookup_strips_whitespace():
     assert resolve_athena_price_per_tb(" us-east-1 ").fallback_used is False
     assert resolve_synapse_serverless_price_per_tb(" eastus ").fallback_used is False
     assert resolve_synapse_dedicated_price(" dw100c ", " eastus ").fallback_used is False
-    assert resolve_databricks_warehouse_dbu_per_hour(" Medium ").value == 8.0
+    assert resolve_databricks_warehouse_dbu_per_hour(" Medium ").value == 24.0
 
 
 def test_designed_bucket_is_not_a_fallback():
@@ -106,9 +103,7 @@ def test_unknown_keys_are_flagged():
     node = resolve_firebolt_fbu_rate("xxl", "storage_optimized")
     assert node.fallback_used is True and node.reason
     size = resolve_databricks_warehouse_dbu_per_hour("9X-Large")
-    assert size.value == 2.0 and size.fallback_used is True
-    serverless_size = resolve_databricks_serverless_sql_dbu_per_hour("9X-Large")
-    assert serverless_size.value is None and serverless_size.fallback_used is True
+    assert size.value is None and size.fallback_used is True and size.reason
     dwu = resolve_synapse_dedicated_price("dw999c", "eastus")
     assert dwu.fallback_used is True and dwu.reason
 
@@ -143,7 +138,7 @@ def test_unknown_databricks_warehouse_size_is_defaulted_at_extraction():
         {},
         defaulted,
     )
-    assert config["cluster_size_dbu_per_hour"] == 2.0
+    assert config["cluster_size_dbu_per_hour"] is None
     assert "cluster_size_dbu_per_hour" in defaulted
 
 
@@ -249,6 +244,25 @@ def test_unpriced_run_reports_the_reason_instead_of_a_cost(platform, platform_co
     assert normalized_cost.cost_status == "unavailable"
     assert normalized_cost.normalized_cost_usd is None
     assert any(f"fallback pricing used for {table}" in warning for warning in warnings)
+
+
+@pytest.mark.parametrize(
+    ("platform", "platform_config", "price"),
+    [
+        ("snowflake", {"region": "us-east-1", "warehouse_size": "X-Small"}, 2.0),
+        ("databricks", {"region": "us-east-1", "cluster_size_dbu_per_hour": 1.0}, 0.55),
+    ],
+)
+@pytest.mark.parametrize(("cluster_count", "multiplier"), [(3, 3), (None, None)])
+def test_estimate_bills_every_running_cluster(platform, platform_config, price, cluster_count, multiplier):
+    config = {**platform_config, "cluster_count": cluster_count}
+    cost = CostCalculator().calculate_query_cost(platform, {"execution_time_seconds": 3600.0}, config)
+
+    if multiplier is None:
+        assert cost is None
+    else:
+        assert cost is not None
+        assert cost.compute_cost == pytest.approx(multiplier * price)
 
 
 def test_known_keys_leave_no_unavailable_marker():
