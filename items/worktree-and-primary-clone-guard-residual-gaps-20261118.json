@@ -17,6 +17,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, 2026-12-26, BenchBox agent session",
       "text": "Close gaps 3, 4 and 5 as not worth fixing. Keep gaps 1, 2, 6 and 7. No code for gap 1 until a real loss occurs or the owner sets a policy for ignored files in retired worktrees."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T00:48:19Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2027-01-01 00:13 UTC, workspace recovery and storage delivery",
+      "text": "Only proven reproducible output. Hold unknowns, unsafe links and ambiguous content at preview and removal. (Recommended)"
     }
   ],
   "description": "Independent reviews of the primary-clone preflight hardening (PR #4323), the stray-override fix (PR #4353) and the release-line and detached-worktree reaping change (PR #4330) found these gaps. The ignored-data risk is potentially destructive. The owner chose on 2026-11-18 to track them together, not fix them in those PRs.\n\n1. scripts/worktree_finish.py checks a detached worktree for ignored files that are not tool temp files before removing it, but a branch worktree gets no such check, so ignored data files in a branch worktree are removed with it.\n2. Release-line refs are fetched without a + refspec. After a release branch is force-pushed, the fetch fails, so detached worktrees integrated into that line stay held until git fetch --prune runs. This is safe but leaves them behind.\n3. A gap of a few milliseconds remains between the HEAD re-check at apply time and git worktree remove for a detached worktree; a commit made in that window would be lost from the worktree but stay in the object store until gc.\n4. scripts/check_primary_clone_clean.sh creates temp files without a trap, so an interrupted run leaves them in the temp directory.\n5. Primary-clone snapshots recorded before PR #4323 stored files with quoted names as deleted, so such a file is reported once after the upgrade. BENCHBOX_PRIMARY_SNAPSHOT_REFRESH=1 or a new session clears it.\n6. BENCHBOX_AGENT_PRIMARY_CLONE is still honoured when it names another existing worktree of the same repository, so exporting it from inside an agent's own worktree would hide primary-clone writes. test_preflight_rejects_primary_clone_without_override relies on this.\n7. A session can still remove the worktree it is working in, which breaks its own later commands. PR #5252 holds a worktree owned by another live session, but the owning session and agents sharing its process can still retire it. docs/agent/merge-authority.md now says to run worktree-finish from the primary clone or any other worktree (PR #5281); nothing enforces that.",
@@ -82,6 +91,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "35aa8172a8aa49fbb9d04d149d57c8c4",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:48:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "66740628d4a94bb9aa74a799bbf070c4",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
