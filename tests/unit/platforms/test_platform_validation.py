@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms.base.models import DatabaseValidationResult
 from benchbox.platforms.base.validation import (
     ConnectionValidator,
@@ -728,16 +729,18 @@ class TestRowCountValidator:
 
         mock_adapter = Mock()
         mock_adapter.scale_factor = 1.0
-        mock_adapter.benchmark_instance = SimpleNamespace(_STAGING_TABLE_NAMES=("merge_ops_target",))
+        mock_adapter.benchmark_instance = SimpleNamespace(
+            _STAGING_TABLE_NAMES=WritePrimitivesBenchmark._STAGING_TABLE_NAMES
+        )
 
         mock_adapter.get_table_row_count = Mock(return_value=0)
 
         mock_connection = Mock()
 
         validator = RowCountValidator(mock_adapter, {})
-        result = validator.validate(mock_connection, {"some_table", "MERGE_OPS_TARGET"})
+        result = validator.validate(mock_connection, {"orders", "MERGE_OPS_TARGET"})
 
-        assert result.errors == ["Table some_table is empty"]
+        assert result.errors == ["Table orders is empty"]
 
 
 class TestDatabaseValidator:
