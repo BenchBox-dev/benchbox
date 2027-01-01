@@ -12,7 +12,8 @@
     "A failed PostgreSQL-family table load stops the run and names the table (test).",
     "DataFusion refuses Vortex and Quanton refuses Parquet before any file is written; CedarDB accepts Parquet (tests).",
     "The Polars SQL external-table method is removed or fixed.",
-    "platform_manifest.py --check passes."
+    "platform_manifest.py --check passes.",
+    "Merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "2026-12-30: implementation started on branch fix/load-failures-format-lists.\n\n2026-12-30: PR #5627 open at ba10b2e04f, checks green, hosted review found nothing. Waiting for the 0.6.1 release to merge. Its DataFrame loader edit conflicts textually with PR #5628.\n\n2026-12-30: review follow-ups committed locally (3dfca9799b), not pushed: Quanton now creates Delta tables by default, and the PostgreSQL failed-load test still passes when #5583 is merged in. Push when the release session says there is room.\n\n2026-12-31 status refresh: PR #5627 is now pushed at `c0acc8a0ee` (`MERGEABLE/CLEAN`, 0 failing checks) with Quanton defaulting to `delta` and the PostgreSQL failed-load test updated for `#5583` compatibility. Minor follow-up noted in review: in `benchbox/core/dataframe/data_loader.py` `_convert_table_files`, CSV failures raise `WriteLayoutError` whenever `not table_write_config.is_default()` (including compression/row_group_size, not just sorting).\n\n2026-12-31: PR #5627 green on head c0acc8a0ee, unarmed, waiting for 0.6.1 to be published. Since opening: merged develop; Quanton now creates Delta tables by default; CSV to Parquet conversion always raises on failure. It conflicts with #5648 in runner.py (_cached_format_unusable) and tests/unit/utils/test_native_direct_parquet.py: keep the #5648 side.",
   "decisions": [
@@ -129,6 +130,14 @@
       "generation": "81c46445b18844f2b74f04dc6796c3bf",
       "op": "take",
       "op_id": "1f81b539780b4e5eaeebff71f1bb3daa",
+      "session_id": "c394785f9be44f05899f25cefdbeabc2"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-01T01:06:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "99fb820d536446fd8e754bf4fcda4c42",
       "session_id": "c394785f9be44f05899f25cefdbeabc2"
     }
   ]
