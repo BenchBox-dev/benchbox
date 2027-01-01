@@ -51,6 +51,8 @@ class DecimalSupport(WorkerPlugin):
     def teardown(self, worker: Any) -> None:
         global _users
         with _dispatch_lock:
+            if _users <= 0:
+                return
             _users -= 1
             if not _users:
                 if from_pyarrow_table_dispatch.dispatch(pd.DataFrame) is _from_arrow_keeping_decimals:

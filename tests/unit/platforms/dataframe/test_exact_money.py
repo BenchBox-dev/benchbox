@@ -84,6 +84,7 @@ with LocalCluster(
             working_dir=sys.argv[1], execution_engine="distributed", scheduler_address=cluster.scheduler_address
         )
         try:
+            adapter.create_etl_context()
             received = shuffled(money)
             pd.testing.assert_frame_equal(received, money)
             print(received["amount"].sum())
