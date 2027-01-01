@@ -1089,10 +1089,6 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
                 if result_digest_enabled() and not in_stream:
                     result_digest = compute_emitted_result_digest(fetched.rows)
 
-            timing_fields = self.timing_fields_for(
-                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, is_throughput=in_stream
-            )
-
             result = self._build_query_result_with_validation(
                 query_id=query_id,
                 execution_time=execution_time,
@@ -1102,7 +1098,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
                 result_digest=result_digest,
                 materialized_rows=fetched.rows,
                 fetch_mode=fetched.fetch_mode,
-                timing_fields=timing_fields,
+                timing_fields=self.timing_fields_for(
+                    connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, is_throughput=in_stream
+                ),
             )
 
             self._merge_plan_capture_into_result(result, connection, query, query_id)

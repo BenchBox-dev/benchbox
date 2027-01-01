@@ -1790,8 +1790,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 self.log_verbose(f"Executing query {query_id} on Snowflake")
                 from benchbox.platforms.base.mysql_wire import split_sql_statements
 
-                statements = split_sql_statements(query)
-                statements_to_run = statements or [query]
+                statements_to_run = split_sql_statements(query) or [query]
 
                 keywords = [self._first_statement_keyword(s) for s in statements_to_run]
                 has_tx_control = any(kw in {"BEGIN", "START", "COMMIT", "ROLLBACK"} for kw in keywords)

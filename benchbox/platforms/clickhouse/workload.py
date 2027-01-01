@@ -860,15 +860,11 @@ class ClickHouseWorkloadMixin:
                 result_dict["row_count_validation"] = row_count_validation_record(validation_result, actual_row_count)
 
             self._apply_result_validation(result_dict, query_id, fetched.rows)
-            result_dict.update(
-                self.timing_fields_for(
-                    connection,
-                    ledger,
-                    rows=fetched.rows,
-                    elapsed_seconds=execution_time,
-                    is_throughput=is_throughput_stream_active(),
-                )
+            in_stream = is_throughput_stream_active()
+            timing_fields = self.timing_fields_for(
+                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, is_throughput=in_stream
             )
+            result_dict.update(timing_fields)
 
         except Exception as e:
             execution_time = elapsed_seconds(start_time) if start_time is not None else 0.0
