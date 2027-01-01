@@ -13,7 +13,7 @@
     "TPC-H time at SF 0.1 before and after is recorded here.",
     "After BenchBox runs with its Dask decimal support loaded, a workload without decimals gives the same results and types as before, in the same process and on a scheduler the user supplied (tests). Any process-wide effect that remains is documented."
   ],
-  "context": "Summary, 2026-12-31. Older notes are in this record's history.\n\nCurrent state: develop loads and calculates money in FLOATING POINT on pandas and Dask outside TPC-DI, by owner decision 6 (#5635, 7e0dfe236c). Results are labelled float. Exact money returns after 0.6.1, within the acceptance limits. This item is that work and stays open.\n\nWhy it was undone: exact decimals exceeded the acceptance run's time and memory limits (run 52790302325).\n\nWhat the exact version (#5506 cb22688e60, #5616 db3cb3c571) had proven, and #5635 undid on develop:\n- 0, 1: TPC-H 22, TPC-DS 103 and SSB 13 matched DuckDB on pandas from text, plain and sorted Parquet, SF 0.01.\n- 2: every other pandas difference was on a gate's approved list.\n- 3: refusals were Vector Search on Dask by design; Modin was removed in #2116.\nThese criteria must be met again on the new version.\n\nStill true:\n- 5: TPC-H SF 0.1, before and after #5506: pandas 0.7 s and 4.3 s, Dask 2.0 s and 10.3 s.\n- 7: tested on macOS and Linux. A Dask adapter collected without close leaves its decimal hooks in the process.\n\n4: #5621 adds the Q15 tie test. It expects floats from pandas and Dask today. When exact money returns, change it to expect decimals there.\n\nStart from:\n- exact-grouped-sums-speed-20261230: a faster exact grouped sum.\n- Text loading: Arrow strings and nullable integers made pandas TPC-DS 22 to 84% slower (runs 52891738120 and 52894583327). Do not bring that path back unmeasured.\n- Limits to meet: tpcds@1 and tpchavoc@1 on pandas within 1200 s and 13 GiB.\n",
+  "context": "Current state: pandas and Dask use float money outside TPC-DI (decision 5, #5635). This item restores exact money.\n\nWhy it was undone: exact decimals exceeded the acceptance run's time and memory limits (run 52790302325).\n\nWhat the exact version (#5506 cb22688e60, #5616 db3cb3c571) had proven, and #5635 undid on develop:\n- 0, 1: TPC-H 22, TPC-DS 103 and SSB 13 matched DuckDB on pandas from text, plain and sorted Parquet, SF 0.01.\n- 2: every other pandas difference was on a gate's approved list.\n- 3: refusals were Vector Search on Dask by design; Modin was removed in #2116.\nMeet them again.\n\nStill true:\n- 5: TPC-H SF 0.1, before and after #5506: pandas 0.7 s and 4.3 s, Dask 2.0 s and 10.3 s.\n- 7: tested on macOS and Linux. A Dask adapter collected without close leaves its decimal hooks in the process.\n\n4: #5621 adds the Q15 tie test. It expects floats from pandas and Dask today. When exact money returns, change it to expect decimals there.\n\nStart from:\n- exact-grouped-sums-speed-20261230: a faster exact grouped sum.\n- Text loading: Arrow strings and nullable integers made pandas TPC-DS 22 to 84% slower (runs 52891738120 and 52894583327). Do not bring that path back unmeasured.\n- Limits to meet: tpcds@1 and tpchavoc@1 on pandas within 1200 s and 13 GiB.\n",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -267,6 +267,14 @@
       "op": "update",
       "op_id": "8c68e0ba5ad14a069e085dbd186e6a9c",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "exact-money-closeout-20261231",
+      "at": "2027-01-01T00:40:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4145e2d76a814a37adc778f7f65218a8",
+      "session_id": "d352b72d7df046be8867587afc974bbf"
     }
   ]
 }
