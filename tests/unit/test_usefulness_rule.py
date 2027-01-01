@@ -349,6 +349,7 @@ def test_nested_def_assertion_counts_only_when_called_or_referenced(tmp_path: Pa
         "try:\n    assert run() == 1\nexcept (ValueError, AssertionError):\n    print('x')\n",
         "try:\n    assert run() == 1\nexcept ImportError:\n    raise\nexcept Exception as exc:\n    pytest.skip(str(exc))\n",
         "try:\n    pytest.fail('x')\nexcept BaseException:\n    pass\n",
+        "try:\n    self.fail('x')\nexcept Exception:\n    pass\n",
         "for item in run():\n    try:\n        mock.assert_called_once()\n    except Exception:\n        continue\n",
         "def boom():\n    raise ValueError\ntry:\n    assert run(boom) == 1\nexcept Exception:\n    pass\n",
     ],
@@ -369,6 +370,7 @@ def test_swallowed_assertions_are_flagged(tmp_path: Path, body: str) -> None:
         "try:\n    assert run() == 1\nexcept Exception:\n    pass\nassert run() == 2\n",
         "try:\n    value = run()\nexcept Exception:\n    pass\nelse:\n    assert value == 1\n",
         "try:\n    assert run() == 1\nfinally:\n    close()\n",
+        "try:\n    def confirm():\n        assert run() == 1\nexcept Exception:\n    pass\nconfirm()\n",
         "errors = []\ntry:\n    assert run() == 1\nexcept Exception as exc:\n    errors.append(exc)\nif errors:\n    raise errors[0]\n",
     ],
 )
@@ -396,6 +398,29 @@ def test_helper_that_fails_outside_exception_is_not_flagged(tmp_path: Path) -> N
                 pass
     """
     assert _violations(tmp_path, source) == {"test_swallowed": "S3"}
+
+
+def test_handler_that_raises_through_a_helper_is_not_flagged(tmp_path: Path) -> None:
+    source = """
+        def abort(error):
+            raise RuntimeError("wrong result") from error
+
+        def note(error):
+            print(error)
+
+        def test_aborts():
+            try:
+                assert run() == 1
+            except Exception as error:
+                abort(error)
+
+        def test_notes():
+            try:
+                assert run() == 1
+            except Exception as error:
+                note(error)
+    """
+    assert _violations(tmp_path, source) == {"test_notes": "S3"}
 
 
 def test_helper_called_outside_the_try_keeps_the_test_useful(tmp_path: Path) -> None:

@@ -315,11 +315,11 @@ class UsefulnessAnalyzer:
         handled: set[int] = set()
         for child in nodes:
             if isinstance(child, ast.Try):
-                inside = {id(inner) for statement in child.body for inner in ast.walk(statement)}
-                if _swallows(child, _CATCHES_ASSERTION_ERROR):
+                inside = {id(inner) for inner in _same_scope_nodes(child.body)}
+                if self._swallows(index, child, receiver, _CATCHES_ASSERTION_ERROR):
                     swallowed |= inside
                     handled |= {id(inner) for handler in child.handlers for inner in ast.walk(handler)}
-                if _swallows(child, {"BaseException"}):
+                if self._swallows(index, child, receiver, {"BaseException"}):
                     swallowed_by_base_exception |= inside
         if not swallowed or _raises_outside(node, swallowed | handled):
             return False
@@ -335,7 +335,7 @@ class UsefulnessAnalyzer:
     ) -> bool:
         if not isinstance(node, ast.Call):
             return False
-        if _call_name(node) in _ASSERTING_CONTEXT_CALLS:
+        if _call_name(node) in _ASSERTING_CONTEXT_CALLS and not _is_self_call(node):
             return True
         return depth > 0 and any(
             self._fails_outside_exception(target, child, helper_receiver, depth - 1)
@@ -343,25 +343,48 @@ class UsefulnessAnalyzer:
             for child in _scope_nodes(helper.body)
         )
 
+    def _swallows(self, index: _ModuleIndex, node: ast.Try, receiver: ClassRef | None, caught: set[str]) -> bool:
+        for handler in node.handlers:
+            kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+            if any(kind is None or (isinstance(kind, ast.Name) and kind.id in caught) for kind in kinds):
+                return not self._can_raise(index, handler.body, receiver)
+        return False
+
+    def _can_raise(
+        self, index: _ModuleIndex, body: list[ast.stmt], receiver: ClassRef | None, depth: int = HELPER_DEPTH
+    ) -> bool:
+        nodes = _scope_nodes(body)
+        return any(isinstance(child, ast.Raise) for child in nodes) or (
+            depth > 0
+            and any(
+                self._can_raise(target, helper.body, helper_receiver, depth - 1)
+                for child in nodes
+                if isinstance(child, ast.Call)
+                for target, helper, helper_receiver in self._callees(index, receiver, child)
+            )
+        )
+
+
+def _is_self_call(node: ast.Call) -> bool:
+    return (
+        isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id in {"self", "cls"}
+    )
+
+
+def _same_scope_nodes(body: list[ast.stmt]) -> Iterator[ast.AST]:
+    stack: list[ast.AST] = [*body]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, _NESTED_SCOPES):
+            continue
+        yield node
+        stack.extend(ast.iter_child_nodes(node))
+
 
 def _raises_outside(node: FunctionNode, excluded: set[int]) -> bool:
-    stack: list[ast.AST] = [*node.body]
-    while stack:
-        child = stack.pop()
-        if isinstance(child, _NESTED_SCOPES):
-            continue
-        if isinstance(child, ast.Raise) and id(child) not in excluded:
-            return True
-        stack.extend(ast.iter_child_nodes(child))
-    return False
-
-
-def _swallows(node: ast.Try, caught: set[str]) -> bool:
-    for handler in node.handlers:
-        kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
-        if any(kind is None or (isinstance(kind, ast.Name) and kind.id in caught) for kind in kinds):
-            return not any(isinstance(child, ast.Raise) for child in _scope_nodes(handler.body))
-    return False
+    return any(isinstance(child, ast.Raise) and id(child) not in excluded for child in _same_scope_nodes(node.body))
 
 
 def _truthy_literal(node: ast.expr) -> bool:
