@@ -9,7 +9,7 @@
     "Results for the affected queries are unchanged against DuckDB.",
     "Before and after query times on one Spark Connect or LakeSail run are recorded here."
   ],
-  "context": "2026-12-31 adversarial review of #5506 (`cb22688e60`): `_bind_arguments` (`benchbox/platforms/dataframe/unified_frame.py`) now generalizes `_native_type` -> `frame.select(expr.alias(\"__type__\")).schema` across Polars, PySpark, and DataFusion for `.mean()`, `.quantile()`, and `.fixed_quotient()` (twice per `fixed_quotient`), adding Catalyst/RPC round-trips on PySpark/Spark Connect/LakeSail. Cache `frame.schema` / `collect_schema()` once per `_bind_arguments` call for bare column references.\n\n2027-01-01, #5727 (4056c9dc18). LakeSail at SF 0.01, TPC-H, median of 20 runs on a busy Mac (load about 23), so times are noisy. Remote schema calls: Q1 3 to 1, Q17 6 to 5, Q22 3 to 3. Times: Q1 21.3 to 16.4 ms, Q17 24.0 to 23.0 ms, Q22 21.9 to 29.0 ms. Rows were identical. TPC-H and TPC-DS gates on Polars and DataFusion: no differences. Merges after #5685 and before the TPC-DI digests are accepted.\n\n2027-01-01: #5727 at 4056c9dc18 would fail on Spark Connect 3.5, because it uses a private attribute that version lacks. c1a4a549c8 (local, not pushed) falls back to the old lookup there; its test uses stand-in objects, not a real 3.5 server. It merges with #5685 without conflicts, so waiting for #5685 is a choice agreed with its session, not a technical need.",
+  "context": "2026-12-31 adversarial review of #5506 (`cb22688e60`): `_bind_arguments` (`benchbox/platforms/dataframe/unified_frame.py`) now generalizes `_native_type` -> `frame.select(expr.alias(\"__type__\")).schema` across Polars, PySpark, and DataFusion for `.mean()`, `.quantile()`, and `.fixed_quotient()` (twice per `fixed_quotient`), adding Catalyst/RPC round-trips on PySpark/Spark Connect/LakeSail. Cache `frame.schema` / `collect_schema()` once per `_bind_arguments` call for bare column references.\n\n2027-01-01, #5727 (4056c9dc18). LakeSail at SF 0.01, TPC-H, median of 20 runs on a busy Mac (load about 23), so times are noisy. Remote schema calls: Q1 3 to 1, Q17 6 to 5, Q22 3 to 3. Times: Q1 21.3 to 16.4 ms, Q17 24.0 to 23.0 ms, Q22 21.9 to 29.0 ms. Rows were identical. TPC-H and TPC-DS gates on Polars and DataFusion: no differences. Merges after #5685 and before the TPC-DI digests are accepted.\n\n2027-01-01: #5727 at 4056c9dc18 would fail on Spark Connect 3.5, because it uses a private attribute that version lacks. c1a4a549c8 (local, not pushed) falls back to the old lookup there; its test uses stand-in objects, not a real 3.5 server. It merges with #5685 without conflicts, so waiting for #5685 is a choice agreed with its session, not a technical need.\n\n2027-01-01: #5727 keeps waiting for #5685. Its session asked for that order, because a new head of #5685 is coming tonight and a change to unified_frame.py would cost it another full CI round. Then push c1a4a549c8 with develop merged.",
   "description": "## Problem\nThe exact-money code looks up the frame's schema for every average. On Spark Connect and LakeSail each lookup is a remote call, and that time counts in the query.\n\n## Limits\n- Keep decimal256 in pandas: decimal128(38, s) fails on price * (1 - discount).\n- Keep the text step when converting cents to float: a direct cast changed 27,866 of 200,000 values.\n- Keep pandas' own grouping for exact money, as the owner decided.",
   "links": [
     "benchbox/platforms/dataframe/unified_frame.py"
@@ -54,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9b367a8633ed5d4eb1d891bf6d603b67",
+      "session_id": "73618c5e0ae540cdbf4f0d2abf587ddf"
+    },
+    {
+      "actor": "schema-lookup-20270101",
+      "at": "2027-01-01T21:59:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "275afb36327ae90836528703bfe83088",
       "session_id": "73618c5e0ae540cdbf4f0d2abf587ddf"
     }
   ]
