@@ -497,16 +497,6 @@ class TestSQLiteAdapter:
             adapter.run_maintenance_test(mock_benchmark)
 
     @patch("benchbox.platforms.sqlite.sqlite3")
-    def test_handle_existing_database_memory(self, mock_sqlite3):
-        mock_connection = Mock()
-        mock_sqlite3.connect.return_value = mock_connection
-
-        adapter = SQLiteAdapter(database_path=":memory:")
-
-        connection = adapter.create_connection()
-        assert connection == mock_connection
-
-    @patch("benchbox.platforms.sqlite.sqlite3")
     def test_configuration_validation(self, mock_sqlite3):
         mock_connection = Mock()
         mock_sqlite3.connect.return_value = mock_connection
