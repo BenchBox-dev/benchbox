@@ -37,6 +37,15 @@
       "op": "take",
       "op_id": "180bbc49e2504947a5e8b2eed5185986",
       "session_id": "180dcc29ba2d43b3a82fb99d8c961c21"
+    },
+    {
+      "actor": "share-helpers-20261231",
+      "at": "2027-01-01T14:25:07Z",
+      "client": "omp",
+      "generation": "322cedb6dab74386813052fbf6427848",
+      "op": "renew",
+      "op_id": "518b9147834f4063bfc4a93a83d41642",
+      "session_id": "180dcc29ba2d43b3a82fb99d8c961c21"
     }
   ]
 }

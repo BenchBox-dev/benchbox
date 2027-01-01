@@ -63554,9 +63554,9 @@
     },
     "share-path-and-plan-helpers-20261229": {
       "claim": {
-        "expires_at": "2027-01-01T23:01:11Z",
+        "expires_at": "2027-01-02T14:25:07Z",
         "generation": "322cedb6dab74386813052fbf6427848",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "share-helpers-20261231"
       },
       "needs": [
