@@ -75117,10 +75117,15 @@
       "title": "Revalidate managed container stacks under Apple container and Mocker"
     },
     "uat-dockerfile-copied-sources-parser-20261231": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T14:06:05Z",
+        "generation": "53ba7ea90df5473e9cd7401b1087b36c",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Fix mocker_launch.copied_sources to handle ADD, numeric --from stages, and duplicate unnamed stages"
     },
     "uat-duckdb-reference-triage": {
