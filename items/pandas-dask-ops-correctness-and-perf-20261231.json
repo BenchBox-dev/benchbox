@@ -7,7 +7,7 @@
     "TPC-DS Q78 guards its .copy() behind `if money:` and reuses _grouped_pandas_aggregates; float round_half_up helpers are consolidated in pandas_ops.py without misrounding 1.004999999 to 1.01; test_money_schemas.py explicitly partitions _FLOAT_MONEY_ADAPTERS so the exact-money guard checks true behavior.",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
-  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5600 (6a9de2a6b5), #5616 (db3cb3c571), #5625 (39cd2df6f0), and #5635 (7e0dfe236c) on 2026-12-30 (findings C2, R2, R3, R12, R14b, R15, S3). Also delete stale proof branch origin/ci/float-money-proof once confirmed unneeded.\n\n2026-12-31: started on branch fix/pandas-dask-money-ops after #5660 merged. Merge order agreed with the TPC-DI session: #5685, then perf/tpcdi-default-steps, then this branch rebased on it. This pull request must accept the changed dask-df digest itself, with SF3 evidence, and the TPC-DI session reads the records before it is armed. After the rebase, add a test that runs DaskDataFrameAdapter.compute_all() on decimal columns. read_parquet stays unchanged until Dask TPC-DS SF 0.1 can be measured (this host refuses heavy runs below 50 GiB free disk). Largest and smallest amounts per group belong to exact-grouped-sums-speed-20261230.\n\n2027-01-01: on develop at 249625aff0, check_tpcdi_digest_acceptance.py --release rejects the TPC-DI digests of five DataFrame engines: dask, datafusion, lakesail, polars and pyspark. The TPC-DI performance branch was going to accept them, but the session that owned it has ended. This pull request therefore accepts all five with SF3 evidence, after #5645 and #5685 merge. A release tag would fail this check until then.",
+  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5600 (6a9de2a6b5), #5616 (db3cb3c571), #5625 (39cd2df6f0), and #5635 (7e0dfe236c) on 2026-12-30 (findings C2, R2, R3, R12, R14b, R15, S3). Also delete stale proof branch origin/ci/float-money-proof once confirmed unneeded.\n\n2026-12-31: started on branch fix/pandas-dask-money-ops after #5660 merged. Merge order agreed with the TPC-DI session: #5685, then perf/tpcdi-default-steps, then this branch rebased on it. This pull request must accept the changed dask-df digest itself, with SF3 evidence, and the TPC-DI session reads the records before it is armed. After the rebase, add a test that runs DaskDataFrameAdapter.compute_all() on decimal columns. read_parquet stays unchanged until Dask TPC-DS SF 0.1 can be measured (this host refuses heavy runs below 50 GiB free disk). Largest and smallest amounts per group belong to exact-grouped-sums-speed-20261230.\n\n2027-01-01: on develop at 249625aff0, check_tpcdi_digest_acceptance.py --release rejects the TPC-DI digests of five DataFrame engines: dask, datafusion, lakesail, polars and pyspark. The TPC-DI performance branch was going to accept them, but the session that owned it has ended. This pull request therefore accepts all five with SF3 evidence, after #5645 and #5685 merge. A release tag would fail this check until then.\n\n2027-01-01: merge order is #5645, #5685, this branch (fix/pandas-dask-money-ops), then feat/exact-money-pandas-dask, which makes pandas and Dask money exact by default again. After rebasing on #5685, register the Dask decimal plugin when the adapter starts whenever engine_money_mode(\"dask\") is not FLOAT_MONEY, and add a test. Then merge the PySpark timing change first if it is ready, run --accept as the last commit, run SF3, and have the TPC-DI session check the head and run before arming.",
   "decisions": [
     {
       "actor": "review-items-20261231",
@@ -67,6 +67,14 @@
       "op": "update",
       "op_id": "b4c98c796e014fe1885420ea5221ec39",
       "session_id": "41a4ec72e18b4106968b3758eeb861e2"
+    },
+    {
+      "actor": "review-pandas-dask-20261231",
+      "at": "2027-01-01T14:41:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8d35d73c151f47fbad3eb524d6113c70",
+      "session_id": "28cb5522ad12440ea378ee16631ec053"
     }
   ]
 }
