@@ -42,11 +42,7 @@ else:
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
-from benchbox.platforms.base.spark_execution_mixin import (
-    SPARK_ARROW_PANDAS_CONF,
-    spark_arrow_source,
-    spark_dataframe_supports_arrow,
-)
+from benchbox.platforms.base.spark_execution_mixin import spark_pandas_to_arrow
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
@@ -84,6 +80,14 @@ def _with_aligned_decimals(table: Any) -> Any:
         if any(buffer is not None and buffer.address % field.type.byte_width for buffer in buffers):
             table = table.set_column(index, field, column.take(pa.array(range(len(column)), pa.int64())))
     return table
+
+
+def _arrow_batches_to_table(df: Any) -> Any:
+    import pyarrow as pa
+    from pyspark.sql.pandas.types import to_arrow_schema
+
+    batches = df._collect_as_arrow()
+    return pa.Table.from_batches(batches, schema=batches[0].schema if batches else to_arrow_schema(df.schema))
 
 
 def _spark_path(path: Path) -> str:
@@ -173,8 +177,6 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 verbose=self.verbose,
             )
             self._session_claimed = True
-            if not spark_dataframe_supports_arrow():
-                self._spark.conf.set(SPARK_ARROW_PANDAS_CONF, "true")
             self.begin_task_attempt_count()
 
             if self.verbose and self._spark is not None:
@@ -328,7 +330,11 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return self.spark.read.parquet(_spark_path(path))
 
     def collect(self, df: PySparkLazyDF) -> pa.Table:
-        return spark_arrow_source(df, pandas_enabled=True)()
+        if hasattr(df, "toArrow"):
+            return df.toArrow()
+        if hasattr(df, "_collect_as_arrow"):
+            return _arrow_batches_to_table(df)
+        return spark_pandas_to_arrow(df)
 
     def get_row_count(self, df: PySparkLazyDF | pa.Table) -> int:
         return df.count() if hasattr(df, "count") else df.num_rows
@@ -546,11 +552,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def native_to_arrow(self, df: PySparkLazyDF) -> Any:
         if hasattr(df, "toArrow"):
             return _with_aligned_decimals(df.toArrow())
-
-        import pyarrow as pa
-        from pyspark.sql.pandas.types import to_arrow_schema
-
-        return _with_aligned_decimals(pa.Table.from_batches(df._collect_as_arrow(), schema=to_arrow_schema(df.schema)))
+        return _with_aligned_decimals(_arrow_batches_to_table(df))
 
     def window_rank(
         self,

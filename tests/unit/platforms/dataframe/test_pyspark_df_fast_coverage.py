@@ -314,6 +314,16 @@ class TestPySparkCoverageMocked:
             mock_fp.assert_called_once()
 
 
+def test_collect_without_to_arrow_does_not_need_pandas():
+    pytest.importorskip("pyspark")
+    table = pa.table({"amount": [Decimal("1.25"), None], "id": [1, 2]})
+    frame = MagicMock(spec=["_collect_as_arrow", "schema", "toPandas"])
+    frame._collect_as_arrow.return_value = table.to_batches()
+    frame.toPandas.side_effect = ModuleNotFoundError("No module named 'pandas'")
+
+    assert _mod.PySparkDataFrameAdapter.collect(MagicMock(), frame).equals(table)
+
+
 def test_native_to_arrow_realigns_decimal_buffers_delta_cannot_import():
     pa = pytest.importorskip("pyarrow")
     decimal = pa.decimal128(8, 2)
