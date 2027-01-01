@@ -1237,9 +1237,10 @@ class DatabricksAdapter(PlatformAdapter):
             cursor.fetchall()
             self.log_very_verbose("Databricks connection test successful")
 
-            if not (getattr(self, "create_catalog", False) and not getattr(self, "database_was_reused", False)):
+            exists = getattr(self, "database_was_reused", False) or getattr(self, "_validating_database", False)
+            if exists or not getattr(self, "create_catalog", False):
                 cursor.execute(f"USE CATALOG {self.catalog}")
-                if not getattr(self, "database_was_reused", False) and not getattr(self, "_validating_database", False):
+                if not exists:
                     cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.catalog}.{self.schema}")
                 cursor.execute(f"USE SCHEMA {self.schema}")
             self.log_very_verbose(f"Set schema context to {self.catalog}.{self.schema}")
@@ -3127,6 +3128,14 @@ class DatabricksAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
+    def _lacks_information_schema(self, error: Exception) -> bool:
+        if self.catalog.lower() in ("hive_metastore", "spark_catalog"):
+            return True
+        message = str(error).lower()
+        return "information_schema" in message and any(
+            condition in message for condition in ("table_or_view_not_found", "schema_not_found")
+        )
+
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         cursor = connection.cursor()
         try:
@@ -3138,6 +3147,8 @@ class DatabricksAdapter(PlatformAdapter):
                 )
                 rows = cursor.fetchall()
             except Exception as e:
+                if not self._lacks_information_schema(e):
+                    raise
                 self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
                 cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
                 rows = [(row[1], "MANAGED") for row in cursor.fetchall() if not row[2]]

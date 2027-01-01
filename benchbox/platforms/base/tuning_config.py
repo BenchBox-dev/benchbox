@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.exceptions import FileLayoutMismatchError
 from benchbox.core.loaded_tables import is_data_loading_skipped
 
 if TYPE_CHECKING:
@@ -59,6 +60,8 @@ class TuningConfigMixin:
 
         return unified_config.validate_for_platform(self.canonical_platform_type)
 
+    has_tuning_metadata_store = True
+
     def _validate_database_tunings(self, **connection_config):
         try:
             from benchbox.core.tuning.metadata import (
@@ -98,6 +101,8 @@ class TuningConfigMixin:
                     result = MetadataValidationResult()
                     if metadata_manager.last_load_error:
                         result.add_error(f"Failed to load tuning metadata: {metadata_manager.last_load_error}")
+                        if not metadata_manager.last_load_records_invalid:
+                            result.check_error = metadata_manager.last_load_error
                     if (
                         existing_tunings is not None or self._has_tuned_run_marker(metadata_manager)
                     ) and metadata_manager.tuned_records_apply_to_this_benchmark():
@@ -106,6 +111,8 @@ class TuningConfigMixin:
                             result.add_error(
                                 "Refusing to reuse a tuned database for a notuning run; recreate the database first"
                             )
+                if not self.has_tuning_metadata_store:
+                    result.check_error = None
                 self._drift_validation_result = result
                 return result
 
@@ -119,6 +126,8 @@ class TuningConfigMixin:
             self._validating_database = False
             result = MetadataValidationResult()
             result.add_error(f"Failed to validate database tunings: {e}")
+            if self.has_tuning_metadata_store:
+                result.check_error = str(e) or type(e).__name__
             self._drift_validation_result = result
             return result
 
@@ -140,15 +149,11 @@ class TuningConfigMixin:
             )
         return True
 
-    @staticmethod
-    def _has_tuned_run_marker(metadata_manager: Any) -> bool:
+    def _has_tuned_run_marker(self, metadata_manager: Any) -> bool:
         probe = getattr(metadata_manager, "has_tuned_run_marker", None)
-        if not callable(probe):
+        if not self.has_tuning_metadata_store or not callable(probe):
             return False
-        try:
-            return bool(probe())
-        except Exception:
-            return False
+        return bool(probe())
 
     def ensure_tuned_run_marker(self, connection: Any) -> bool:
         effective_config = self.get_effective_tuning_configuration()
@@ -248,7 +253,7 @@ class TuningConfigMixin:
                 "Reload it explicitly with --platform-option force_recreate=true (keeps the generated files), "
                 "or --force datagen to regenerate them first."
             )
-        raise RuntimeError(
+        raise FileLayoutMismatchError(
             "Refusing to reuse the existing database: it was not recorded as loaded with the current file layout "
             "(file count, sorting, partitioning, table format or compression). It was left unchanged. " + remedy
         )
