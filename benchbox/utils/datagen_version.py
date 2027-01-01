@@ -48,18 +48,21 @@ BYTE_IDENTICAL_SOURCE_BENCHMARKS: Mapping[str, str] = MappingProxyType(
     }
 )
 
-PARQUET_WRITER = "benchbox-pyarrow-streaming-v2"
-PARTITIONED_PARQUET_WRITER = "benchbox-pyarrow-partitioned-v2"
+PARQUET_WRITER = "benchbox-pyarrow-streaming-v3"
+PARTITIONED_PARQUET_WRITER = "benchbox-pyarrow-partitioned-v3"
 _CURRENT_PARQUET_WRITERS = frozenset({PARQUET_WRITER, PARTITIONED_PARQUET_WRITER})
-BENCHBOX_PARQUET_WRITERS = _CURRENT_PARQUET_WRITERS | frozenset(
+_RETIRED_PARQUET_WRITERS = frozenset(
     {
         "benchbox-legacy",
         "benchbox-streaming",
         "benchbox-duckdb-streaming",
         "benchbox-pyarrow-streaming",
         "benchbox-pyarrow-partitioned",
+        "benchbox-pyarrow-streaming-v2",
+        "benchbox-pyarrow-partitioned-v2",
     }
 )
+BENCHBOX_PARQUET_WRITERS = _CURRENT_PARQUET_WRITERS | _RETIRED_PARQUET_WRITERS
 
 _BENCHMARK_SPECS_FILES: dict[str, tuple[str, ...]] = {
     "tpch": ("benchbox/core/tpch/generator_specs.yaml",),
@@ -600,7 +603,7 @@ def _parquet_layout_staleness(manifest: Mapping[str, Any], *, expected_table_for
             "regenerating with the current Parquet layout"
         )
     writer = parquet_writer.strip().lower()
-    if is_benchbox_parquet_writer(writer) and writer not in _CURRENT_PARQUET_WRITERS:
+    if _RETIRED_PARQUET_WRITERS.intersection(writer.split("+")):
         return f"cached Parquet files were written by {writer}; regenerating with the current Parquet writer"
     return None
 

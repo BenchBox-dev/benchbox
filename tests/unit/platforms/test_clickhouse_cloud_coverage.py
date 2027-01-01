@@ -993,7 +993,7 @@ def test_diagnostics_check_server_database_exists_false() -> None:
     assert result is False
 
 
-def test_diagnostics_check_server_database_exists_exception_returns_false() -> None:
+def test_diagnostics_check_server_database_exists_exception_raises() -> None:
 
     mock_driver = MagicMock()
     with patch.dict("sys.modules", {"clickhouse_driver": mock_driver}):
@@ -1002,9 +1002,8 @@ def test_diagnostics_check_server_database_exists_exception_returns_false() -> N
         adapter = ClickHouseAdapter(_deployment_selector="server", host="localhost", password="pass")
 
     with patch.object(adapter, "_create_admin_client", side_effect=ConnectionError("refused")):
-        result = adapter.check_server_database_exists(database="benchbox")
-
-    assert result is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists(database="benchbox")
 
 
 def _make_ch_server_adapter():

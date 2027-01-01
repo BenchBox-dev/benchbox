@@ -14,6 +14,10 @@ IN_SCHEMA = (
     "WHERE LOWER(TABLE_SCHEMA) = LOWER('{schema}') AND LOWER(TABLE_NAME) = LOWER('sales')"
 )
 ENGINES = [
+    ("clickhouse_server", "ClickHouseServerAdapter", {}, "DESCRIBE TABLE sales", "Decimal(15, 2)", "Float64"),
+    ("databricks.adapter", "DatabricksAdapter", {}, "DESCRIBE TABLE sales", "decimal(15,2)", "double"),
+    ("questdb", "QuestDBAdapter", {}, 'SHOW COLUMNS FROM "sales"', "DECIMAL(15,2)", "DOUBLE"),
+    ("sqlite", "SQLiteAdapter", {}, "SELECT name, type FROM pragma_table_info('sales')", "DECIMAL(15,2)", "REAL"),
     ("snowflake", "SnowflakeAdapter", {}, "DESCRIBE TABLE sales", "NUMBER(15,2)", "FLOAT"),
     ("trino", "TrinoAdapter", {}, "DESCRIBE sales", "decimal(15,2)", "double"),
     ("starburst", "StarburstAdapter", {}, "DESCRIBE sales", "decimal(15,2)", "double"),
@@ -111,10 +115,17 @@ def test_the_label_reports_the_stored_type_and_a_failed_lookup_stays_unknown(
     assert labels == {exact: "decimal", floating: "float", "varchar": "unknown", None: "unknown"}
 
 
-def test_a_name_that_is_not_an_identifier_is_never_sent_to_the_engine() -> None:
+@pytest.mark.parametrize(
+    ("module", "adapter_class", "settings"), [row[:3] for row in ENGINES], ids=[row[1] for row in ENGINES]
+)
+def test_a_name_that_is_not_an_identifier_is_never_sent_to_the_engine(
+    module: str, adapter_class: str, settings: dict[str, str]
+) -> None:
     from benchbox.platforms.base.data_loading import DataLoadingError
-    from benchbox.platforms.trino import TrinoAdapter
 
-    adapter = object.__new__(TrinoAdapter)
+    adapter = object.__new__(getattr(importlib.import_module(f"benchbox.platforms.{module}"), adapter_class))
+    for name, value in settings.items():
+        setattr(adapter, name, value)
+    connect = DatabendConnection if adapter_class == "DatabendAdapter" else Connection
     with pytest.raises(DataLoadingError, match="table name"):
-        adapter.loaded_column_types(Connection("", "double"), "sales; DROP TABLE sales")
+        adapter.loaded_column_types(connect("", "double"), "sales; DROP TABLE sales")

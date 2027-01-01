@@ -112,6 +112,9 @@ class _Server:
         if text == "SET use_cached_result":
             self._result = [("use_cached_result", "false")]
             return
+        if text.startswith("SELECT COUNT(*) FROM"):
+            self._result = [(0,)]
+            return
         if text.startswith("SHOW TABLES IN"):
             self._result = [("default", name, False) for name in self._listed()]
             return

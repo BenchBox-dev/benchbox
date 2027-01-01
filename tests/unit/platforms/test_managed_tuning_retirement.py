@@ -237,7 +237,9 @@ def test_gizmo_refuses_interrupted_incremental_load(tmp_path, monkeypatch, disco
             assert not adapter.database_was_reused
         else:
             message = (
-                "tuned database for a notuning run" if discovery == "available" else "Failed to load tuning metadata"
+                "tuned database for a notuning run"
+                if discovery == "available"
+                else r"Refusing to reuse the managed database: .*Could not read the tuned-run marker: \S"
             )
             for _ in range(2):
                 with pytest.raises(RuntimeError, match=message):
