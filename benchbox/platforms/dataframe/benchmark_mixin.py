@@ -669,8 +669,6 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     monitor=monitor,
                     run_options=options,
                 )
-                if skip_summary := self._skip_summary(query_results):
-                    builder.add_execution_metadata("dataframe_skip_summary", skip_summary)
 
                 validation_summary = validate_dataframe_query_results(
                     query_results,
@@ -692,13 +690,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 ):
                     builder.set_phase_status("validation", validation_summary.status)
 
-                for qr in query_results:
-                    builder.add_query_result(
-                        normalize_query_result(
-                            {k: v for k, v in qr.items() if k not in {"data_refreshed", "generation"}}
-                        )
-                    )
-
+                self._record_query_results(builder, query_results)
                 self._finish_plan_capture(builder, benchmark_config, query_results)
 
         except (PlanCaptureError, RunTimeoutError, RunRefusedError):
@@ -1740,6 +1732,14 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if getattr(dag, "raw_explain_output", None) is None:
             dag.raw_explain_output = plan_text
         return dag
+
+    def _record_query_results(self, builder: Any, query_results: list[dict[str, Any]]) -> None:
+        for qr in query_results:
+            builder.add_query_result(
+                normalize_query_result({k: v for k, v in qr.items() if k not in {"data_refreshed", "generation"}})
+            )
+        if skip_summary := self._skip_summary(query_results):
+            builder.add_execution_metadata("dataframe_skip_summary", skip_summary)
 
     def _skip_summary(self, query_results: list[dict[str, Any]]) -> dict[str, Any] | None:
         skipped = {str(row["query_id"]) for row in query_results if row.get("run_type") == "metadata"}
