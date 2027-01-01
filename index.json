@@ -32971,10 +32971,15 @@
       "title": "Prove which Claude model a cloud hand-off session runs after the 5.6 release"
     },
     "cloud-builder-explicit-draft-20270101": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T16:30:00Z",
+        "generation": "348c0e34b896491782233b062eba3361",
+        "renewals": 0,
+        "worker": "cloud-handoff-reliability-20261231"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Allow reviewed cloud pilot PRs to request draft creation explicitly"
     },
     "cloud-builder-reports-model-20261222": {
