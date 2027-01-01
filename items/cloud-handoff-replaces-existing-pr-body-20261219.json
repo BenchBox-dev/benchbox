@@ -5,7 +5,7 @@
     "One real hand-off on an existing PR after the merge keeps the reviewed body; the PR number is recorded here.",
     "Verify a normal update preserves the reviewed title and body and still runs review, receipt and head checks. Test races and new-PR mismatch refusal; retain the ordinary local publication path."
   ],
-  "context": "2026-12-24/25, seen again on #5323: both hand-offs that updated the open PR (heads 68fe7e56b5 and 81dfa850be) replaced its body with a session-written one. The author's body was restored by hand each time. That body held the list of make variables that still reach the shell, which the task required, so the loss mattered. Three PRs are now affected: #5105, #5129 and #5323. The owner question is still open.\n\n2026-12-31: PR #5672 open. Its own second hand-off kept the edited body; only the lines pr-open manages changed. The check after the merge is still to do.",
+  "context": "2026-12-24/25, seen again on #5323: both hand-offs that updated the open PR (heads 68fe7e56b5 and 81dfa850be) replaced its body with a session-written one. The author's body was restored by hand each time. That body held the list of make variables that still reach the shell, which the task required, so the loss mattered. Three PRs are now affected: #5105, #5129 and #5323. The owner question is still open.\n\n2026-12-31: PR #5672 open. Its own second hand-off kept the edited body; only the lines pr-open manages changed. The check after the merge is still to do.\n\n2027-01-01: PR #5672 was refreshed (e51b8930b5) and waits for CI and a new review. After it merges, one hand-off of an open pull request must still show that the title and body stay unchanged.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -27,6 +27,9 @@
     }
   ],
   "description": "For a branch that already has an open PR, step 5 of scripts/cloud_handoff_prompt.txt has the session write a fresh body from the diff, and make pr-open applies it, replacing the body the author wrote and the reviewer read. On 2026-12-19 this replaced #5129's body on both hand-offs (heads a3269d5614 and f7d5df4513) and #5105's (38a30e0025); each was restored by hand with gh pr edit. The local body file is not carried to the session.\n\nDecision gate (owner): for an existing PR, keep the current body (the session only verifies and pushes), regenerate it and require a local re-approval, or carry a body file with the hand-off.\n\nGuardrails: no change to the review, arm or merge gates; no attribution added; keep the existing body-mismatch check; the cloud-proxy footer exemption is unchanged.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5672"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -92,6 +95,14 @@
       "op": "update",
       "op_id": "798201f17772481cbd9d88c08f3ce31b",
       "session_id": "524c610340d84639a8bbc11ff3da51ba"
+    },
+    {
+      "actor": "infra-handoff-body-20261231",
+      "at": "2027-01-01T18:19:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "80787ea89f5044c198c6249e907c9276",
+      "session_id": "3269ec136b954c62b8ee25400fa357f4"
     }
   ]
 }
