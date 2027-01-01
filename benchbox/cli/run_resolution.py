@@ -112,7 +112,9 @@ def _active_non_replayable_options(state: types.SimpleNamespace) -> tuple[str, .
         "normalize_plan_literals": bool(getattr(state, "normalize_plan_literals", False)),
         "official": bool(getattr(state, "official", False)),
         "plan_config": bool(getattr(state, "plan_config", None)),
-        "platform_options": bool(getattr(state, "platform_option_pairs", ())),
+        "platform_options": bool(
+            getattr(state, "platform_option_pairs", ()) or getattr(state, "_interactive_platform_options", None)
+        ),
         "presort": getattr(state, "presort", None) is not None,
         "file_layout": getattr(state, "file_layout", None) is not None,
         "show_plans": bool(getattr(state, "show_plans", False)),

@@ -148,13 +148,17 @@ class _ManifestStreamCapability:
 def _recording_staging_ownership(create_schema: Callable[..., float]) -> Callable[..., float]:
     @functools.wraps(create_schema)
     def wrapper(self: Any, benchmark: Any, connection: Any, *args: Any, **kwargs: Any) -> float:
+        nested = getattr(self, "_inside_create_schema", False)
         try:
             self._staging_ownership_claim(benchmark, connection)
+            self._inside_create_schema, self._creation_scope_is_current = True, False
             elapsed = create_schema(self, benchmark, connection, *args, **kwargs)
         except BaseException:
             if isinstance(self, PlatformAdapter):
                 self._discard_pending_marker(connection)
             raise
+        finally:
+            self._inside_create_schema, self._creation_scope_is_current = nested, False
         if isinstance(self, PlatformAdapter):
             self._finish_pending_marker(connection)
         return elapsed
@@ -211,16 +215,14 @@ class PlatformAdapter(
         target = getattr(benchmark, "_impl", benchmark)
         return isinstance(target, TransactionalBenchmarkBase) and name.lower() in target._STAGING_TABLE_NAMES
 
-    def _record_primitive_script(self, benchmark: Any, connection: Any, script: str, dialect: str) -> None:
-        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
-        from benchbox.utils.dialect_utils import split_sql_statements
-
-        if isinstance(getattr(benchmark, "_impl", benchmark), TransactionalBenchmarkBase):
-            for statement in split_sql_statements(script, dialect):
-                self._record_primitive_ddl(benchmark, connection, statement)
-
-    def _record_primitive_ddl(self, benchmark: Any, connection: Any, statement: str) -> None:
-        self._record_primitive_table_created(benchmark, connection, self.remember_created_table(statement))
+    def _record_primitive_ddl(
+        self, benchmark: Any, connection: Any, statement: str, *, before: set[str] | None = None
+    ) -> None:
+        if not self._creation_scope_is_current:
+            self._scope_created_tables(connection)
+            self._creation_scope_is_current = self._inside_create_schema
+        name = self.remember_created_table(statement, before=before)
+        self._record_primitive_table_created(benchmark, connection, name)
 
     def _record_primitive_table_created(self, benchmark: Any, connection: Any, table_name: str | None) -> None:
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase

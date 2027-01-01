@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -137,6 +138,42 @@ def test_each_platform_reads_its_format_and_leaves_the_other_dataset_alone(
 
     assert _suffixes(repeat.tables) == expected[order[0]]
     assert calls == generated
+
+
+def _contents(directory: Path) -> dict[str, str]:
+    return {
+        str(path.relative_to(directory)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in directory.rglob("*")
+        if path.is_file() and path.suffix != ".lock"
+    }
+
+
+def test_an_mcp_text_run_leaves_the_parquet_dataset_byte_for_byte_unchanged(tmp_path: Path) -> None:
+    pytest.importorskip("mcp")
+    from benchbox.mcp.tools.benchmark import MCPRunRequest, _run_benchmark_impl
+
+    datagen = tmp_path / "runs" / "datagen"
+    parquet = Path(str(_run(tmp_path, "datafusion", None, "parquet").output_dir))
+    before = _contents(parquet)
+    assert any(name.endswith(".parquet") for name in before)
+
+    response = _run_benchmark_impl(
+        MCPRunRequest(
+            platform="duckdb",
+            benchmark="tpch",
+            scale_factor=SCALE,
+            results_dir=tmp_path / "results",
+            anonymize=False,
+        )
+    )
+
+    assert response["mcp_metadata"]["status"] == "completed", response
+    assert response["summary"]["queries"]["total"] > 0, response
+    assert response["summary"]["queries"]["failed"] == 0, response
+    assert list((datagen / TEXT_FOLDER).glob("lineitem.tbl*"))
+    assert not list((datagen / TEXT_FOLDER).rglob("*.parquet"))
+    assert _contents(parquet) == before
+    assert parquet == datagen / PARQUET_FOLDER
 
 
 def _cli_generate(*args: str, benchmark: str = "tpch", exit_code: int = 0) -> str:

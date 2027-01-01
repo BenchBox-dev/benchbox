@@ -48,10 +48,12 @@ def _load_duckdb_cell(benchmark: Any, output_dir: Path, table_names: Sequence[st
 
     connection = PythonLambdaConnection(duckdb.connect(":memory:"), duckdb.__version__)
     try:
+        adapter = DuckDBAdapter(database=":memory:")
+        adapter.write_database_marker(connection)
         for statement in benchmark.get_create_tables_sql(dialect="duckdb").strip().split(";"):
             if statement.strip():
                 connection.execute(statement.strip())
-        table_stats, _, _ = DuckDBAdapter(database=":memory:").load_data(benchmark, connection, Path(output_dir))
+        table_stats, _, _ = adapter.load_data(benchmark, connection, Path(output_dir))
 
         stats_lower = {str(name).lower(): rows for name, rows in table_stats.items()}
         empty = [name for name in table_names if stats_lower.get(name.lower(), 0) <= 0]

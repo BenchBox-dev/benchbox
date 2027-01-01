@@ -435,7 +435,7 @@ class TestDorisSchemaOperations:
         assert isinstance(schema_time, float)
         assert schema_time >= 0
         assert mock_cursor.execute.call_count >= 2
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     def test_create_schema_raises_on_create_table_failure(self):
         adapter = DorisAdapter()
@@ -459,7 +459,12 @@ class TestDorisSchemaOperations:
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.execute.side_effect = [None, Exception("Index error")]
+
+        def execute(sql, *_):
+            if sql.startswith("ALTER"):
+                raise Exception("Index error")
+
+        mock_cursor.execute.side_effect = execute
 
         mock_benchmark = Mock()
 
@@ -513,7 +518,9 @@ class TestDorisDataLoading:
                 mock_resolver_cls.return_value.resolve.return_value = fake_ds
                 mock_requests.put.return_value = mock_response
                 mock_requests.__bool__ = Mock(return_value=True)
-                table_stats, load_time, per_table = adapter.load_data(mock_benchmark, Mock(), Path("/tmp"))
+                table_stats, load_time, per_table = adapter.load_data(
+                    mock_benchmark, Mock(**{"cursor.return_value.fetchall.return_value": []}), Path("/tmp")
+                )
 
             assert isinstance(table_stats, dict)
             assert isinstance(load_time, float)
@@ -538,7 +545,9 @@ class TestDorisDataLoading:
 
         with patch("benchbox.platforms.doris.DataSourceResolver") as mock_resolver_cls:
             mock_resolver_cls.return_value.resolve.return_value = fake_ds
-            table_stats, load_time, _ = adapter.load_data(mock_benchmark, Mock(), Path("/tmp"))
+            table_stats, load_time, _ = adapter.load_data(
+                mock_benchmark, Mock(**{"cursor.return_value.fetchall.return_value": []}), Path("/tmp")
+            )
 
         assert table_stats["missing_table"] == 0
 

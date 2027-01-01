@@ -418,8 +418,12 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `read_primitives`, `tpchavoc` and `ai_primitives`. `write_primitives`,
      `transaction_primitives` and `datavault` write their staged tables as
      Parquet directly too, but for Delta Lake and Iceberg they still convert
-     delimited files. `tpcdi`, `tpcds_obt`, `semi_structured`, real
-     `joinorder` data and real TLC or BTS downloads are unchanged.
+     delimited files. `datavault` writes its Parquet tables with DuckDB `COPY`,
+     not the library: one `<table>.parquet` file per table with the requested
+     codec and row groups of up to 122,880 rows, recorded as `parquet_writer`
+     `duckdb`. `tpcdi`, `tpcds_obt`, `semi_structured`, real `joinorder` data
+     and real BTS downloads are unchanged. Real TLC downloads requested as
+     Parquet are written as one PyArrow Parquet file per table.
    - **Identity and provenance for direct Parquet.** The manifest records
      `parquet_writer`, `parquet_row_group_size`, the codec as
      `parquet_compression`, and the SHA-256 of every file, all taken from the

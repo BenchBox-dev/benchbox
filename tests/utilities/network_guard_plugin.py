@@ -6,6 +6,7 @@ import os
 import shutil
 import tempfile
 from collections.abc import Callable, Iterator
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -70,9 +71,14 @@ def is_guarded(request: pytest.FixtureRequest) -> bool:
     return False
 
 
+@cache
+def _resolves_under_unit_tree(path: str) -> bool:
+    return _UNIT_ROOT in Path(path).resolve().parents
+
+
 def _under_unit_tree(node: pytest.Item) -> bool:
     try:
-        return _UNIT_ROOT in Path(str(node.path)).resolve().parents
+        return _resolves_under_unit_tree(str(node.path))
     except (AttributeError, OSError):
         return False
 

@@ -16,7 +16,6 @@ from urllib.parse import unquote, urlparse
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
-from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import DatabricksVolumeAdapter
@@ -303,6 +302,7 @@ class DatabricksAdapter(PlatformAdapter):
     supports_external_tables = True
     physical_identifier_case = "lower"
     post_load_connection_recording = False
+    column_types_sql = "DESCRIBE TABLE {table}"
 
     def __init__(self, **config):
         super().__init__(**config)
@@ -1109,9 +1109,6 @@ class DatabricksAdapter(PlatformAdapter):
             }
         )
 
-    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
-        return [(row[0], row[1]) for row in read_rows(self, connection, f"DESCRIBE TABLE {table}")]
-
     def get_target_dialect(self) -> str:
         return "databricks"
 
@@ -1322,12 +1319,11 @@ class DatabricksAdapter(PlatformAdapter):
                 self.logger.error(f"Raw schema SQL (first 500 chars): {schema_sql[:500]}")
                 raise RuntimeError("Schema SQL produced no executable statements")
 
-            def on_created(statement: str) -> None:
-                name = self.remember_created_table(statement)
-                if name is not None:
-                    self._record_primitive_table_created(benchmark, connection, name)
-
-            tables_created, failed_tables = self._execute_schema_statements(statements, cursor, on_created=on_created)
+            tables_created, failed_tables = self._execute_schema_statements(
+                statements,
+                cursor,
+                on_created=lambda statement: self._record_primitive_ddl(benchmark, connection, statement),
+            )
 
             duration = elapsed_seconds(start_time)
             self.log_operation_complete("Schema creation", duration, f"{tables_created} Delta Lake tables created")
@@ -1948,6 +1944,7 @@ class DatabricksAdapter(PlatformAdapter):
             data_source = self._resolve_databricks_data_files(benchmark, data_dir)
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
             stage_root = self._resolve_stage_root(data_dir)
             data_source.tables = self._maybe_upload_to_uc_volume(data_source.tables, stage_root, data_dir, connection)
 

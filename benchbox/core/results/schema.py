@@ -33,6 +33,7 @@ from benchbox.core.results.plans_companion import (
     plan_error_matches,
     plan_variant_segment,
 )
+from benchbox.core.results.platform_info import platform_info_entry
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.platform_timing import resolve_net_estimate_status, summarize_run_platform_timing
 from benchbox.core.results.provenance import VENDOR_PROVENANCE_FIELDS
@@ -832,13 +833,6 @@ def _build_platform_section(
     return platform
 
 
-def _platform_info_entry(platform_info: Mapping[str, Any], key: str) -> Any:
-    if key in platform_info:
-        return platform_info[key]
-    configuration = platform_info.get("configuration")
-    return configuration.get(key) if isinstance(configuration, Mapping) else None
-
-
 def _requested_execution_engine(result: BenchmarkResults, engine_block: Mapping[str, Any]) -> str:
     if engine_block.get("requested"):
         return str(engine_block["requested"])
@@ -851,7 +845,7 @@ def _requested_execution_engine(result: BenchmarkResults, engine_block: Mapping[
     if isinstance(execution_engine, Mapping) and execution_engine.get("requested"):
         return str(execution_engine["requested"])
     platform_info = result.platform_info if isinstance(result.platform_info, Mapping) else {}
-    requested = _platform_info_entry(platform_info, "engine_requested")
+    requested = platform_info_entry(platform_info, "engine_requested")
     return str(requested) if requested else DEFAULT_EXECUTION_ENGINE
 
 
@@ -893,7 +887,7 @@ def _variant_id(
 def _add_execution_variant_fields(platform: dict[str, Any], result: BenchmarkResults) -> None:
     platform_info = result.platform_info if isinstance(result.platform_info, Mapping) else {}
     engine_block = sanitize_platform_options(
-        execution_engine_payload(_platform_info_entry(platform_info, "execution_engine"))
+        execution_engine_payload(platform_info_entry(platform_info, "execution_engine"))
     )
     if engine_block:
         platform["execution_engine"] = order_dict(engine_block, PLATFORM_EXECUTION_ENGINE_KEY_ORDER)

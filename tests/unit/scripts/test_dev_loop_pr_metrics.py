@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import importlib.util
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-import scripts.check_make_targets as make_targets
+from tests.utilities.pr_repo import requires_make
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -1992,11 +1994,19 @@ def test_client_waits_for_the_rate_limit_reset_before_the_reserve_is_spent(monke
     assert slept == [11.0]
 
 
+@requires_make
 def test_make_target_and_help_expose_the_usage_report() -> None:
-    makefile = make_targets.makefile_sources(ROOT)
-    assert "\nci-usage-report:\n" in makefile
-    assert "--usage-report --since" in makefile
-    assert "ci-usage-report" in (ROOT / "make" / "help.mk").read_text(encoding="utf-8")
+    def make(*args: str) -> str:
+        env = {**os.environ, "BENCHBOX_MAKE_TIMINGS": "0"}
+        return subprocess.run(
+            ["make", *args], cwd=ROOT, env=env, check=True, capture_output=True, encoding="utf-8"
+        ).stdout
+
+    recipe = make("-n", "ci-usage-report", "CI_USAGE_SINCE=2026-01-01", "CI_USAGE_UNTIL=2026-01-31")
+
+    assert "dev_loop_pr_metrics.py --usage-report --since" in recipe
+    assert "--until" in recipe and "--output" in recipe
+    assert "ci-usage-report" in make("help")
 
 
 def test_urllib_api_retries_truncated_bodies_and_reports_exhaustion(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -53,7 +53,6 @@ class PrestoAdapter(PrestoTrinoAdapterBase):
     default_driver_package = "presto-python-client"
     platform_config_fields = PrestoTrinoAdapterBase.common_platform_config_fields
     supported_tuning_type_names = ("PARTITIONING",)
-    qualify_analyze_table = True
     runtime_planning_column = "distributed_planning_time_ms"
     driver_module_attr = "prestodb"
     olap_session_settings = (

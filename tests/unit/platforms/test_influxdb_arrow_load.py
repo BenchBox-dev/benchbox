@@ -27,6 +27,8 @@ class _FakeClient:
         self.writes.append((data, write_precision))
 
     def query(self, query):
+        if "information_schema" in query:
+            return pa.table({"table_name": pa.array([], pa.string())})
         total = sum(len(data.split("\n")) for data, _ in self.writes)
         return pa.table({"count(*)": [total + self.visible_offset]})
 
@@ -200,6 +202,9 @@ class TestInfluxLoadFailsLoudly:
         (tmp_path / "cpu.csv").write_text("time,hostname,usage_user\n2026-01-01T00:00:00Z,a,1\n")
 
         class Conn:
+            def execute(self, query):
+                return []
+
             def write_table(self, **kwargs):
                 raise RuntimeError("boom")
 

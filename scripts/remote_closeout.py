@@ -20,6 +20,7 @@ import batch_integration
 import pr_arm
 import pr_combined_tree
 import pr_landing
+import pr_stale_base
 
 CLI_DESCRIPTION = "Bind, record, arm, withdraw, and re-arm a cloud-built pull request from fetched objects alone."
 
@@ -29,7 +30,7 @@ STORE_SCHEMA = "remote_closeout_v1"
 STORE_ENV = "BENCHBOX_REVIEWS_DIR"
 ENV_PREFIX = "REMOTE_CLOSEOUT_"
 TRACKER_CONFIG = pr_landing.REPO_ROOT / ".tractable" / "config.json"
-FETCH = ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--no-tags", "origin"]
+FETCH = [*pr_stale_base.FETCH, "origin"]
 VIEW_FIELDS = (
     "number,state,isDraft,labels,reviewDecision,headRefOid,headRefName,baseRefName,id,isCrossRepository,title,body"
 )
@@ -591,10 +592,9 @@ def _arm(
         found, changes = evaluate(run, repo, checkout, number, head, state, explained)
         reasons.extend(found)
         if not reasons:
-            try:
-                reasons.extend(pr_combined_tree.combined_tree_refusals(run, repo, number, head, BASE_BRANCH))
-            except pr_combined_tree.CombinedTreeError as exc:
-                raise Refused(str(exc)) from exc
+            reasons.extend(pr_stale_base.stale_base_refusals(run, repo, number, head, BASE_BRANCH))
+        if not reasons:
+            reasons.extend(pr_combined_tree.combined_tree_refusals(run, repo, number, head, BASE_BRANCH))
         if reasons:
             raise Refused("\n".join(reasons))
         reviewer = state["records"][-1]["reviewer"]

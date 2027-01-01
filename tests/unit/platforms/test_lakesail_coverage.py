@@ -639,7 +639,10 @@ class TestLakeSailCloseConnection:
         mock_session.stop.side_effect = RuntimeError("stop error")
 
         adapter = LakeSailAdapter()
-        adapter.close_connection(mock_session)
+        with patch.object(adapter.logger, "warning") as warning:
+            adapter.close_connection(mock_session)
+
+        warning.assert_called_once_with("Error closing LakeSail session: stop error")
 
 
 class TestLakeSailTestConnection:
@@ -776,7 +779,7 @@ class TestLakeSailApplyPlatformOptimizations:
         adapter = LakeSailAdapter()
         adapter.apply_platform_optimizations(None, MagicMock())
 
-    def test_apply_platform_opts_sets_spark_conf(self, mock_pyspark):
+    def test_apply_platform_opts_does_not_set_spark_conf(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         _, mock_session = mock_pyspark
@@ -896,6 +899,8 @@ class _LeftoverWarehouse:
             listTables=lambda: [SimpleNamespace(name=name) for name in self.tables],
             listFunctions=lambda: self.functions,
             clearCache=lambda: None,
+            currentCatalog=lambda: "spark_catalog",
+            currentDatabase=lambda: "bench",
         )
 
     def sql(self, query: str) -> SimpleNamespace:

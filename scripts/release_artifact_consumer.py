@@ -554,6 +554,8 @@ CREATION_LANDING_PATHS = (
     "scripts/check_added_test_usefulness.py",
     "scripts/check_primary_clone_clean.sh",
     "scripts/check_primary_clone_stale.py",
+    "scripts/cloud_codex_proxy.py",
+    "scripts/cloud_gateway.sh",
     "scripts/make_timing.py",
     "scripts/make_timing_shell.sh",
     "scripts/delta_base.py",
@@ -601,6 +603,7 @@ CREATION_LANDING_TESTS = (
     "tests/unit/scripts/test_pr_preflight_base.py",
     "tests/unit/scripts/test_preflight_receipt.py",
     "tests/unit/test_release_infrastructure.py",
+    "tests/utilities/pr_repo.py",
 )
 
 

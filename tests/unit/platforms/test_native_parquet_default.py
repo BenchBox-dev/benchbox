@@ -196,9 +196,7 @@ def test_motherduck_accepts_the_default_data(datasets, tmp_path):
     adapter = MotherDuckAdapter(token="token")
     adapter.requested_table_format = "parquet"
     connection = duckdb.connect()
-    for statement in benchmark.get_create_tables_sql(dialect="duckdb").split(";"):
-        if statement.strip():
-            connection.execute(statement)
+    adapter.create_schema(benchmark, connection)
 
     stats, _, _ = adapter.load_data(benchmark, connection, benchmark.output_dir)
 

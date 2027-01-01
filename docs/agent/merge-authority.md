@@ -287,14 +287,21 @@ whether to arm, and the trunk check before it, are always fresh.
 The `develop` ruleset does not require branches to be up to date, so a PR can
 be green on a base that no longer matches `develop`. Two PRs that each pass
 on their own base can then break `develop` together when they merge minutes
-apart. After every other gate passes, `make pr-arm` reads the commit the newest
-`CI` run for the head really tested, and refuses when it lacks a `develop`
-commit that changed a file the PR also changes. The refusal names each missing
-commit and its files. The way out is `make pr-refresh`, `make pr-preflight` and
-`make pr-open`, in that order, then arm the new head: `make pr-refresh` merges
-`develop` but stops before the push, because the merged tree has no preflight
-receipt yet. Resolve any merge conflict by hand first. While that `CI` run is
-unfinished the outcome is `waiting` instead.
+apart. Before arming, `make pr-arm`, `make pr-arm-remote`,
+`make pr-landing-remote ACTION=ready` and the evidence-backed `make pr-ready`
+read the commit the newest `CI` run for the head really tested, and refuse when
+it lacks a `develop` commit that changed a file the PR also changes. The refusal
+names each missing commit and its files. The way out is `make pr-refresh`,
+`make pr-preflight` and `make pr-open`, in that order, then arm the new head:
+`make pr-refresh` merges `develop` but stops before the push, because the merged
+tree has no preflight receipt yet. Resolve any merge conflict by hand first.
+The four commands share this guard but differ in what surrounds it:
+
+| Command | Guard says `waiting` | Failed result from an older `CI` run | Required checks still pending on the first `CI` run |
+|---|---|---|---|
+| `make pr-arm` | reports `waiting` | ignored | can arm once `core` has uploaded its duration verdict |
+| `make pr-arm-remote`, `make pr-landing-remote ACTION=ready` | refuses | can still refuse | can arm once `core` has uploaded its duration verdict |
+| `make pr-ready` with evidence | refuses | can still refuse | refuses until every check the evidence requires succeeds |
 
 - The tested commit is the one the run lists in `referenced_workflows` for
   `refs/pull/<n>/merge`. The start time of a run proves nothing: GitHub can build
@@ -306,18 +313,18 @@ unfinished the outcome is `waiting` instead.
   a merge of `develop` with the PR head, or when local Git cannot get a commit or
   trace the history between them. In a shallow clone, run
   `git fetch --unshallow origin`.
-- When a head has more than one `CI` run, `make pr-arm` arms only when every
+- When a head has more than one `CI` run, the guard passes only when every
   required check has the conclusion `success` in the newest one. Anything else
   there, `skipped` and `neutral` included, is `waiting` while that run is
-  unfinished and `refused` once it has ended. Results of older `CI` runs are
-  never read. Advisory jobs may still be running. After a reopen, it waits until
-  the new run is listed.
+  unfinished and `refused` once it has ended. A success from an older `CI` run
+  never counts. Advisory jobs may still be running. After a reopen, the guard
+  says `waiting` until the new run is listed.
 - The required checks come from the branch ruleset. One that only another
   workflow or a commit status reports on this head (`hold`, `review-gate`,
   `verify`, `release-v2 probe`) is judged as before; `verify` is normally
   `skipped`, because it runs only for seed corpus branches.
 - The first `CI` run on a head has no older successes that GitHub could count, so
-  the PR arms while other required checks are pending.
+  the guard does not wait for pending required checks.
 
 A head with no recorded `CI` run is refused, because its tested base cannot be
 established. The guard compares file names only. It does not see two PRs that

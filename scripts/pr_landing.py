@@ -1590,15 +1590,17 @@ def enqueue_pr(
     if gate_reasons:
         raise LandingError("; ".join(gate_reasons))
     import pr_combined_tree
+    import pr_stale_base
 
+    base = str(current.get("baseRefName") or "develop")
     try:
-        combined = pr_combined_tree.combined_tree_refusals(
-            run, repo_full, pr_number, expected_head, str(current.get("baseRefName") or "develop")
-        )
-    except pr_combined_tree.CombinedTreeError as exc:
+        refused = pr_stale_base.stale_base_refusals(
+            run, repo_full, pr_number, expected_head, base
+        ) or pr_combined_tree.combined_tree_refusals(run, repo_full, pr_number, expected_head, base)
+    except (pr_combined_tree.CombinedTreeError, pr_stale_base.StaleBaseError) as exc:
         raise LandingError(str(exc)) from exc
-    if combined:
-        raise LandingError("; ".join(combined))
+    if refused:
+        raise LandingError("; ".join(refused))
     rc, out = run(
         [
             "gh",

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import http.server
 import os
 import shlex
@@ -618,6 +619,7 @@ def _gateway_env(tmp_path: Path, *, credentials: bool = True, **overrides: str |
         "FAKE_THESEUS": str(stub_dir / "bin" / "theseus"),
         "THESEUS_OMP_DOWNLOAD_MIRROR": _omp_server(tmp_path, overrides.get("STUB_OMP_CONTENT") or FAKE_OMP).origin,
         "BENCHBOX_GATEWAY_PROXY_PORT": "1055",
+        "BENCHBOX_CODEX_VPN": None,
         "TS_AUTHKEY": FAKE_KEY if credentials else None,
         "REVIEW_GATEWAY_URL": FAKE_URL if credentials else None,
         "REVIEW_CLOUD_GATEWAY_TOKEN": FAKE_TOKEN if credentials else None,
@@ -733,6 +735,97 @@ def test_gateway_joins_userspace_verifies_and_installs_omp_without_printing_secr
         _assert_no_secrets(result.stdout, result.stderr)
         assert FAKE_TOKEN not in "\n".join(_stub_lines(tmp_path, "downloads.log"))
         _assert_no_secrets(_status(repo), "\n".join(tailscale_log))
+    finally:
+        _stop(repo, env)
+
+
+def test_codex_proxy_preserves_connect_hostname_and_tunnel_bytes() -> None:
+    from functools import partial
+
+    from scripts import cloud_codex_proxy
+
+    connections = 0
+    request = b"CONNECT example.invalid:4000 HTTP/1.1\r\n\r\n"
+    response = b"HTTP/1.1 200 OK\r\n\r\n\x00\xff"
+
+    async def upstream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        nonlocal connections
+        connections += 1
+        if await reader.readexactly(len(request)) == request:
+            writer.write(response)
+            await writer.drain()
+        writer.close()
+
+    async def exercise() -> None:
+        async with await asyncio.start_server(upstream, "127.0.0.1", 0) as remote:
+            forward = partial(cloud_codex_proxy._forward, destination=remote.sockets[0].getsockname())
+            async with await asyncio.start_server(forward, "127.0.0.1", 0) as local:
+                address = local.sockets[0].getsockname()
+                probe, probe_writer = await asyncio.open_connection(*address)
+                probe_writer.write_eof()
+                assert await asyncio.wait_for(probe.read(), timeout=5) == b""
+                probe_writer.close()
+                await probe_writer.wait_closed()
+                assert connections == 0
+
+                reader, writer = await asyncio.open_connection(*address)
+                try:
+                    writer.write(request)
+                    await writer.drain()
+                    assert await asyncio.wait_for(reader.read(), timeout=5) == response
+                    assert connections == 1
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
+
+    asyncio.run(exercise())
+
+
+def test_codex_vpn_refuses_an_exposed_enrollment_key(tmp_path: Path) -> None:
+    repo = _gateway_clone(tmp_path)
+    env = _gateway_env(tmp_path, BENCHBOX_CODEX_VPN="1")
+    result = _run(GATEWAY, cwd=repo, env=env)
+    assert result.returncode == 1
+    assert "remove TS_AUTHKEY" in result.stdout
+    assert "gateway=unavailable" in _status(repo)
+    assert not (tmp_path / "stubs" / "tailscaled.log").exists()
+    _assert_no_secrets(result.stdout, result.stderr, _status(repo))
+
+
+@pytest.mark.parametrize("missing", ["REVIEW_GATEWAY_URL", "REVIEW_CLOUD_GATEWAY_TOKEN"])
+def test_codex_vpn_requires_configured_gateway(tmp_path: Path, missing: str) -> None:
+    repo = _gateway_clone(tmp_path)
+    env = _gateway_env(tmp_path, BENCHBOX_CODEX_VPN="1", TS_AUTHKEY=None, **{missing: None})
+    result = _run(GATEWAY, cwd=repo, env=env)
+    assert result.returncode == 1
+    assert "gateway=unavailable" in _status(repo)
+    assert "gateway_proxy=" not in _status(repo)
+    _assert_no_secrets(result.stdout, result.stderr, _status(repo))
+
+
+@pytest.mark.parametrize("models", ["200", "401"])
+def test_codex_vpn_requires_authenticated_gateway_without_joining(tmp_path: Path, models: str) -> None:
+    repo = _gateway_clone(tmp_path)
+    bridge = GATEWAY.with_name("cloud_codex_proxy.py")
+    (repo / "scripts" / bridge.name).write_bytes(bridge.read_bytes())
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = str(listener.getsockname()[1])
+    env = _gateway_env(
+        tmp_path, BENCHBOX_CODEX_VPN="1", TS_AUTHKEY=None, BENCHBOX_GATEWAY_PROXY_PORT=port, STUB_MODELS=models
+    )
+    try:
+        result = _run(GATEWAY, cwd=repo, env=env)
+        assert result.returncode == int(models != "200"), result.stderr
+        status = _run(GATEWAY, "status", cwd=repo, env=env).stdout
+        if models == "200":
+            assert f"gateway_proxy=http://127.0.0.1:{port}" in status
+            assert "gateway=reachable" in status
+        else:
+            assert "gateway=unavailable" in status
+            assert "gateway_proxy=" not in status
+        assert not (tmp_path / "stubs" / "tailscaled.log").exists()
+        _assert_no_secrets(result.stdout, result.stderr, status)
     finally:
         _stop(repo, env)
 

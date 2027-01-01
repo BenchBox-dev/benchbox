@@ -193,12 +193,10 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def measured_money_type(self) -> Optional[str]:
         return self._money_type
 
-    def _sql_warehouse_money_type(self, adapter: Any, runtime: TPCDIRuntime, connection: Any) -> str:
+    def _sql_warehouse_money_type(self, adapter: Any, connection: Any) -> str:
         def column_types(connection: Any, table: str) -> Iterable[tuple[str, str]]:
             stored = adapter.resolve_physical_table(table, connection)
-            return adapter.loaded_column_types(connection, stored) or [
-                (row[0], row[1]) for row in runtime.hooks.execute(connection, f"DESCRIBE {table}").fetchall()
-            ]
+            return adapter.loaded_column_types(connection, stored)
 
         return sql_money_type(
             self, "tpcdi", connection, tuple(TABLES), column_types, adapter.declared_decimal_money_type
@@ -226,7 +224,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             audit_engine=TPCDI_AUDIT_ROLE_SUT,
             row_count=lambda name: int(adapter.get_table_row_count(connection, name)),
             tables=tuple(TABLES),
-            read_money_type=lambda: self._sql_warehouse_money_type(adapter, runtime, connection),
+            read_money_type=lambda: self._sql_warehouse_money_type(adapter, connection),
         )
 
     def finish_power_test(
@@ -245,9 +243,11 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         (initialization, phases, visibility), self._measured_phases = self._measured_phases, None
         first, last = phases[0], phases[-1]
         try:
+            audit_runtime.hooks.audit_starting(connection)
             visibility.run_audit_query()
             audit_started = mono_time()
             outcome = run_audit(connection, self.source_staging_dir, latest_batch=last.batch_id, runtime=audit_runtime)
+            audit_runtime.hooks.audit_finished(connection)
             emit(f"TPC-DI automated audit finished in {elapsed_seconds(audit_started):.1f} seconds")
             engine = audit_runtime.profile.sql_engine
             if engine:

@@ -4,6 +4,7 @@ import hashlib
 import json
 import random
 import shlex
+import shutil
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -310,10 +311,11 @@ def test_every_offered_engine_passes_the_audit_on_converted_inputs(
 
 @pytest.mark.parametrize("platform", ["duckdb", "polars-df"])
 def test_a_failed_run_removes_its_layout_directory(
-    platform: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    platform: str, staging: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pytest.importorskip("polars")
     pytest.importorskip("deltalake")
+    shutil.copytree(staging, tmp_path / "out" / staging.relative_to(staging.parents[2]))
 
     def fail(*args: object, **kwargs: object) -> None:
         raise RuntimeError("the historical load failed")
