@@ -450,6 +450,12 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   (`batch-feature-delivery.md`).
 - Never delete a branch with `git branch -D`, and never run `git worktree
   prune` or `git gc`, to get around a hold. Fix the cause or stop and report.
-- `make worktree-reap` and `make branch-prune-merged` clean many worktrees or
-  branches at once. Run them only when the owner approved bulk cleanup in the
-  task that does it.
+- `make worktree-reap IDLE=1 APPLY=1` removes idle worktrees, merged or not, and
+  keeps every branch. The owner has approved it as routine: run it at close-out
+  without asking. It removes a worktree only when its owning session has ended,
+  it is unlocked, on a branch and clean, and its ignored files are all ones the
+  tooling regenerates. Never work around a hold. `git worktree add <path>
+  <branch>` brings a folder back.
+- `make worktree-reap` without `IDLE=1` and `make branch-prune-merged` delete
+  branches as well. Run them with effect only when the owner approved bulk
+  cleanup in the task that does it.

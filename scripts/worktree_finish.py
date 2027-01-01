@@ -354,8 +354,20 @@ def _dirty_reason(target_path: Path, tool_temp_files: Optional[List[str]]) -> Op
 
 IN_PROGRESS_MARKERS = ("rebase-merge", "rebase-apply", "BISECT_LOG", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 IGNORED_CACHE_NAMES = frozenset(
-    {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".venv", "node_modules", ".DS_Store"}
+    {
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".mypy_cache",
+        ".import_linter_cache",
+        ".venv",
+        "node_modules",
+        "benchbox.egg-info",
+        ".benchbox-preflight-receipt",
+        ".DS_Store",
+    }
 )
+EXTRACTED_TYPING_PATH = "quality/sqlglot-typing/benchbox/"
 
 
 def _integration_refs(repo_root: Path, refresh_target: Optional[TargetRefresher]) -> Optional[List[str]]:
@@ -384,7 +396,9 @@ def _has_foreign_ignored_files(target_path: Path) -> bool:
     if code != 0:
         return True
     for line in stdout.splitlines():
-        if line.startswith("!! ") and not IGNORED_CACHE_NAMES.intersection(Path(line[3:]).parts):
+        if not line.startswith("!! ") or line[3:].startswith(EXTRACTED_TYPING_PATH):
+            continue
+        if not IGNORED_CACHE_NAMES.intersection(Path(line[3:]).parts):
             return True
     return False
 
