@@ -393,7 +393,7 @@ def test_publication_refuses_redirected_partition_ancestors(tmp_path, relative):
     external = tmp_path / "external"
     directory.rename(external)
     if os.name == "nt":
-        subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(directory), str(external)], check=True)
+        subprocess.run(f'cmd.exe /c mklink /J "{directory}" "{external}"', check=True)
     else:
         directory.symlink_to(external, target_is_directory=True)
     before = {path: path.read_bytes() for path in external.rglob("*.parquet")}

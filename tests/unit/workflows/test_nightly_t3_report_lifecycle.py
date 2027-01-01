@@ -32,6 +32,7 @@ DOMAIN_JOBS = [
     "quarantine",
     "liveness",
     "windows",
+    "windows-medium",
     "tpcds-obt",
     "sql-execution-gate-obt",
     "security",
