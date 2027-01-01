@@ -371,8 +371,8 @@ class ExternalObjectGuardMixin:
     def refuse_replacing(self, names: Iterable[str], kind: str = EXTERNAL_TABLE, advice: str = "") -> None:
         self.refuse_foreign_objects(
             names,
-            "differ from what this run would create, and BenchBox cannot show it made them for this benchmark"
-            f"{advice}. Nothing was changed for them",
+            "cannot be confirmed to match what this run would create, and BenchBox cannot show it made them for "
+            f"this benchmark{advice}. Nothing was changed for them",
             kind,
         )
 
