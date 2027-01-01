@@ -128,6 +128,15 @@
       "op": "update",
       "op_id": "a22e0e534cfc49a397581e6cf52b81c7",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T01:22:43Z",
+      "client": "omp-coding-agent",
+      "generation": "1e22e280cbd443a8b912d806b87bc4be",
+      "op": "take",
+      "op_id": "ec327bea169344e2b29cd74f03a34a61",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
 }
