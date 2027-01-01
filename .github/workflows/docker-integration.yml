@@ -28,6 +28,7 @@ on:
       - 'benchbox/core/tpcds/maintenance_test.py'
       - 'benchbox/core/write_primitives/catalog/operations.yaml'
       - 'benchbox/platforms/firebolt.py'
+      - 'benchbox/platforms/firebolt_*.py'
       - 'docker/firebolt/**'
       - 'tests/integration/platforms/test_firebolt_core_live.py'
       - 'tests/integration/platforms/test_firebolt_core_native_load_live.py'
@@ -213,7 +214,7 @@ jobs:
                   for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done
                   if [ "$path" = .github/workflows/docker-integration.yml ]; then docker_changes=true; fi ;;
                 docker/cedardb/*|docker/singlestore/*|docker/firebolt/*|docker/trino/*|docker/presto/*|docker/clickhouse/*|\
-                benchbox/platforms/singlestore.py|benchbox/platforms/cedardb.py|benchbox/platforms/firebolt.py|\
+                benchbox/platforms/singlestore.py|benchbox/platforms/cedardb.py|benchbox/platforms/firebolt.py|benchbox/platforms/firebolt_*.py|\
                 benchbox/platforms/trino.py|benchbox/platforms/presto.py|benchbox/platforms/presto_trino_*.py|\
                 benchbox/platforms/clickhouse/*|benchbox/platforms/clickhouse_cloud.py|benchbox/platforms/base/data_loading.py|\
                 benchbox/core/query_plans/parsers/clickhouse.py|benchbox/core/query_plans/parsers/presto_trino.py|\

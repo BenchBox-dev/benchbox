@@ -331,6 +331,7 @@ def test_pull_request_trigger_is_path_filtered_and_selects_only_new_jobs() -> No
         ".github/workflows/docker-integration.yml",
         "docker/firebolt/**",
         "benchbox/platforms/firebolt.py",
+        "benchbox/platforms/firebolt_*.py",
         "tests/integration/platforms/test_firebolt_core_live.py",
         "tests/integration/platforms/test_firebolt_core_native_load_live.py",
     } <= set(paths)
