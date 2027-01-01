@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "With core still running and a job it needs failed on the exact head, WAIT ends at the next check and its outcome line names the job, shown by a test that fails before the change.",
+    "A failed check that core does not need, a superseded run, and a rerun earlier attempt do not end the wait, shown by tests.",
+    "Each waiting check makes at most one more GitHub request than before, shown by a test that counts them."
+  ],
+  "description": "## Problem\nWhile make pr-arm WAIT waits for a running core job, it does not read the other checks (scripts/pr_arm.py, arm_waiting: \"the other checks are re-read when it does\"). Since core depends on the lint and test jobs, a failure in one of them already decides the result, but the wait carries on and says nothing.\n\nSeen on PR 5674, 2027-01-01: lint failed at 16:35 UTC. The wait was still running at 17:12 and its log never mentioned lint. The failure was found only because the caller's own time limit ended the wait.\n\nPR 4288 added the shortcut on purpose, to save GitHub API calls.\n\n## Change\nEnd the wait with a clear outcome that names the failed job once a job that core needs has failed on the exact head. Keep the saving: at most one extra request per check.\n\n## Guardrails\n- Never arm on a reused read.\n- Do not stop for a failed check that core does not need, for a cancelled or superseded run, or for an earlier attempt that has been rerun.\n- Related but separate: pr-arm-advises-rerun-for-real-test-failure-20261124 and github-wait-on-forwarded-events-20261209.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5674",
+    "https://github.com/BenchBox-dev/BenchBox/pull/4288"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:00:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "45ec1b066c60453ba9419e877692025f",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

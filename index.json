@@ -55444,6 +55444,13 @@
       "status": "done",
       "title": "make pr-arm WAIT ends at once on the reviewer's current pending-verdict wording"
     },
+    "pr-arm-wait-reports-failed-check-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make pr-arm WAIT stop when a check that core depends on has already failed"
+    },
     "pr-arm-wait-review-pending-classification-20261111": {
       "claim": null,
       "needs": [
