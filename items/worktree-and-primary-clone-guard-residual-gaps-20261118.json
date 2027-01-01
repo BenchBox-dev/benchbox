@@ -10,7 +10,14 @@
     "Guardrails: never remove a worktree with --force; never unlock a worktree someone else locked; BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 still bypasses the primary-clone checks; snapshot format stays readable by the current check.",
     "Use focused lifecycle and direct-entry tests on isolated fixtures. Retain documented decisions for other guard gaps. Gap 2 is tracked independently at worktree-release-ref-refresh-20261231."
   ],
-  "context": "2026-12-26 dispositions, after an independent review:\nGap 1 keep: confirmed in code; only detached worktrees get the ignored-file check. No known loss. Copying the detached check would also hold worktrees that contain only generated files such as benchbox.egg-info.\nGap 2 keep, low priority: reproduced on Git 2.54.0. After a force-push, git fetch origin rel:refs/remotes/x/rel exits 1 (non-fast-forward) and +rel:... exits 0, although the Git documentation says such updates are accepted. Smallest fix: a + in refresh_target_ref() plus a regression test.\nGap 3 closed: re-validation at apply time already narrows the window; another check cannot remove the race; no loss seen.\nGap 4 closed: no measured build-up of temp files.\nGap 5 closed: transitional; it clears itself on the next session.\nGap 6 keep as a documented exception: existing tests rely on it and no accidental use is known.\nGap 7 keep: docs/agent/merge-authority.md gives the rule. Change the code only after another costly incident or an owner decision.\nThe magic edit format stays in the write guard: omp 19.8.14 still supports it. This replaces the 2026-12-23 note that said to remove it.\nAlso seen: two reset: moving to HEAD reflog entries in the primary clone on 2026-12-20 at 00:43 local time with no matching agent call. Investigate only if it happens again.\n\n2026-12-31: Gap 1: isolated fixture in the review reproduced ignored-data deletion, not a confirmed user loss. Do not treat that as approval under the December 26 decision. Gate implementation in worktree-ignored-data-policy-20261231. Retain gap 2 here as an independent low-priority fix. Preserve the existing dispositions for 3–7 and all supported edit formats.\n\nThe 2027-01-01 policy decision resolves the earlier hold on gap 1. This item replaces worktree-ignored-data-policy-20261231 and worktree-ownership-in-process-subagent-session-20261205. Preserve the current manual takeover ruling; no parent relationship inferred solely from the PID. Common cleanup safety does not authorize live cleanup.",
+  "acceptance_met": [
+    "Record trigger evidence and approved treatment by file class. Unknown content, credentials, patches, local notes, databases, symlinks escaping the root and results without verified disposition must hold. Only prove disposal for explicitly reproducible artifacts; test a valuable file inside a normally generated directory.",
+    "Use isolated fixtures to demonstrate the prior defect and verify branch and detached paths for finish, reap and explicit removal, plus any batch removal that bypasses them. Preview and apply agree. Newly added ignored content between preview and apply prevents removal; approved cache-only work remains retireable.",
+    "Recheck exact OID, provenance, locks, active ownership and dirty/untracked files. Include failed enumeration and interrupted apply: no loss, no deletion of an unrelated branch, nonzero refusal and recovery instructions. Verify behavior with multiple repositories and no global prune.",
+    "Refuse live foreign, ambiguous or malformed ownership; no automatic takeover. Warn for an unregistered harness. Isolate session variables and cover same-process parent/child, completed child, unrelated live session, PID reuse and audited takeover. Do not infer child completion or change parent-sharing policy without a reliable liveness signal and separate owner choice.",
+    "After removal failure inspect remaining path, registration and ref. Report partial or unknown state, do not continue branch deletion. Test interruption, failed listing and stray files introduced after preview. Ensure DuckDB fuzz writes stay in test-owned temporary paths."
+  ],
+  "context": "26 December review: ignored-file loss reproduced in an isolated fixture, no known user loss. Detached logic also blocked ordinary packaging output. The January owner choice permits recognized generated files only. Replaces worktree-ignored-data-policy-20261231 and worktree-ownership-in-process-subagent-session-20261205. Preserve manual takeover, same-PID policy and magic edits (still supported in OMP 19.8.14). Investigate primary reflog resets from Dec 20 only on recurrence. Release-line fetch gap reproduced on Apple Git 2.54.0: no + fails with status 1, + succeeds. See worktree-release-ref-refresh-20261231.\n1c101b928f on fix/worktree-removal-safety; 34 focused checks passed, including ignored state, partial unregister, active owners and DuckDB. Cloud handoff session_01XSrqkDqqDTGXMUkKess519. No live removals. Verify gates before closing.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -136,6 +143,14 @@
       "generation": "1e22e280cbd443a8b912d806b87bc4be",
       "op": "take",
       "op_id": "ec327bea169344e2b29cd74f03a34a61",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T01:32:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "283cb777a209452a96a330f152dbef8a",
       "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
