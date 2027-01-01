@@ -92,8 +92,9 @@ def _databricks(adapter_class=DatabricksAdapter, **options):
     )
 
     def platform_info(connection):
-        with patch("databricks.sdk.WorkspaceClient") as client:
-            client.return_value.warehouses.get.return_value = warehouse
+        workspace = Mock()
+        workspace.warehouses.get.return_value = warehouse
+        with patch.object(adapter, "_get_workspace_client", return_value=workspace):
             return adapter.get_platform_info(connection)
 
     return adapter, platform_info, _connection(lambda _sql: [("15.0",)])

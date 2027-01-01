@@ -808,12 +808,8 @@ class DatabricksAdapter(PlatformAdapter):
 
         warehouse_id = self._warehouse_id_from_http_path(self.http_path)
         try:
-            from databricks.sdk import WorkspaceClient
-
             if warehouse_id:
-                workspace = WorkspaceClient(host=f"https://{self.server_hostname}", token=self.access_token)
-
-                warehouse = workspace.warehouses.get(warehouse_id)
+                warehouse = self._get_workspace_client().warehouses.get(warehouse_id)
 
                 platform_info["compute_configuration"] = self._warehouse_compute_configuration(warehouse, warehouse_id)
 
