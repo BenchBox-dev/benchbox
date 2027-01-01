@@ -2446,3 +2446,24 @@ def test_synapse_follows_the_database_collation_for_a_name_in_another_case(colla
 
     assert platform.writes == []
     assert _state(platform) == before
+
+
+class DeltaSpark(Spark):
+    provider = "delta"
+
+    def run(self, benchmark):
+        source = Path(benchmark.tables["orders"][0]).parent
+        self.adapter.stage_and_register_tables(
+            benchmark, None, source, list(benchmark.tables), "delta", "delta", data_files=benchmark.tables
+        )
+
+
+@pytest.mark.parametrize("partitions", ["", "Partition Columns: [`flag`]\n"], ids=["flat", "partitioned"])
+def test_an_unchanged_rerun_keeps_a_delta_table_on_managed_spark(partitions, tmp_path) -> None:
+    platform = DeltaSpark(ObjectStore(), tmp_path)
+    folder = _delta(tmp_path / "delta" / "orders", [column for column, _ in COLUMNS])
+    platform.files = lambda *_: {"orders": [folder]}
+    assert platform.load("first")
+    platform.extra["orders"] = partitions
+
+    assert platform.load("first") == []
