@@ -315,13 +315,14 @@ class UsefulnessAnalyzer:
         swallowed: set[int] = set()
         swallowed_by_base_exception: set[int] = set()
         handled: set[int] = set()
+        local = {helper.name: helper for helper in _local_helpers(node)}
         for child in nodes:
             if isinstance(child, ast.Try):
                 inside = {id(inner) for inner in _same_scope_nodes(child.body)}
-                if self._swallows(index, child, receiver, _CATCHES_ASSERTION_ERROR):
+                if self._swallows(index, child, receiver, local, _CATCHES_ASSERTION_ERROR):
                     swallowed |= inside
                     handled |= {id(inner) for handler in child.handlers for inner in ast.walk(handler)}
-                if self._swallows(index, child, receiver, {"BaseException"}):
+                if self._swallows(index, child, receiver, local, {"BaseException"}):
                     swallowed_by_base_exception |= inside
         if _raises_outside(node, swallowed | handled):
             return False
@@ -356,15 +357,27 @@ class UsefulnessAnalyzer:
             for child in _scope_nodes(helper.body)
         )
 
-    def _swallows(self, index: _ModuleIndex, node: ast.Try, receiver: ClassRef | None, caught: set[str]) -> bool:
+    def _swallows(
+        self,
+        index: _ModuleIndex,
+        node: ast.Try,
+        receiver: ClassRef | None,
+        local: dict[str, FunctionNode],
+        caught: set[str],
+    ) -> bool:
         for handler in node.handlers:
             kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
             if any(kind is None or (isinstance(kind, ast.Name) and kind.id in caught) for kind in kinds):
-                return not self._can_fail(index, handler.body, receiver)
+                return not self._can_fail(index, handler.body, receiver, local)
         return False
 
     def _can_fail(
-        self, index: _ModuleIndex, body: list[ast.stmt], receiver: ClassRef | None, depth: int = HELPER_DEPTH
+        self,
+        index: _ModuleIndex,
+        body: list[ast.stmt],
+        receiver: ClassRef | None,
+        local: dict[str, FunctionNode],
+        depth: int = HELPER_DEPTH,
     ) -> bool:
         nodes = _scope_nodes(body)
         calls = [child for child in nodes if isinstance(child, ast.Call)]
@@ -372,8 +385,14 @@ class UsefulnessAnalyzer:
             _call_name(call) in _ASSERTING_CONTEXT_CALLS for call in calls
         ):
             return True
-        return depth > 0 and any(
-            self._can_fail(target, helper.body, helper_receiver, depth - 1)
+        if depth == 0:
+            return False
+        return any(
+            self._can_fail(index, local[call.func.id].body, receiver, local, depth - 1)
+            for call in calls
+            if isinstance(call.func, ast.Name) and call.func.id in local
+        ) or any(
+            self._can_fail(target, helper.body, helper_receiver, {}, depth - 1)
             for call in calls
             for target, helper, helper_receiver in self._callees(index, receiver, call)
         )
@@ -397,16 +416,19 @@ def _same_scope_nodes(body: list[ast.stmt]) -> Iterator[ast.AST]:
         stack.extend(ast.iter_child_nodes(node))
 
 
-def _guard_local_helpers(node: FunctionNode, nodes: list[ast.AST], guarded: set[int]) -> None:
-    helpers = [
+def _local_helpers(node: FunctionNode) -> list[FunctionNode]:
+    return [
         child
         for child in ast.walk(node)
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and child is not node
     ]
+
+
+def _guard_local_helpers(node: FunctionNode, nodes: list[ast.AST], guarded: set[int]) -> None:
     pending = True
     while pending:
         pending = False
-        for helper in helpers:
+        for helper in _local_helpers(node):
             body = {id(child) for child in _same_scope_nodes(helper.body)}
             uses = [
                 id(child)

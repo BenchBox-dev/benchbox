@@ -354,6 +354,7 @@ def test_nested_def_assertion_counts_only_when_called_or_referenced(tmp_path: Pa
         "def inner():\n    assert run() == 1\ndef outer():\n    inner()\ntry:\n    outer()\nexcept Exception:\n    pass\n",
         "for item in run():\n    try:\n        mock.assert_called_once()\n    except Exception:\n        continue\n",
         "def boom():\n    raise ValueError\ntry:\n    assert run(boom) == 1\nexcept Exception:\n    pass\n",
+        "def note():\n    print('x')\ntry:\n    assert run() == 1\nexcept Exception:\n    note()\n",
     ],
 )
 def test_swallowed_assertions_are_flagged(tmp_path: Path, body: str) -> None:
@@ -373,6 +374,7 @@ def test_swallowed_assertions_are_flagged(tmp_path: Path, body: str) -> None:
         "try:\n    assert run() == 1\nexcept Exception:\n    pass\nassert run() == 2\n",
         "try:\n    value = run()\nexcept Exception:\n    pass\nelse:\n    assert value == 1\n",
         "try:\n    assert run() == 1\nfinally:\n    close()\n",
+        "def abort():\n    raise RuntimeError\ntry:\n    assert run() == 1\nexcept Exception:\n    abort()\n",
         "try:\n    def confirm():\n        assert run() == 1\nexcept Exception:\n    pass\nconfirm()\n",
         "def confirm():\n    assert run() == 1\ntry:\n    confirm()\nexcept Exception:\n    pass\nconfirm()\n",
         "errors = []\ntry:\n    assert run() == 1\nexcept Exception as exc:\n    errors.append(exc)\nif errors:\n    raise errors[0]\n",
