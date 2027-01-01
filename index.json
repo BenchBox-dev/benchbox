@@ -77722,6 +77722,13 @@
       "status": "open",
       "title": "Keep routine checks from leaving ambiguous worktree contents"
     },
+    "worktree-idle-retirement-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Let agents routinely retire clean idle worktrees and keep their branches"
+    },
     "worktree-ignored-data-policy-20261231": {
       "claim": null,
       "needs": [],
