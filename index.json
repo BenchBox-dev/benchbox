@@ -33261,15 +33261,10 @@
       "title": "Stop cloud handoff sessions from killing and rerunning make pr-preflight at tool time limits"
     },
     "cloud-handoff-progress-heartbeat-20261208": {
-      "claim": {
-        "expires_at": "2027-01-02T22:47:44Z",
-        "generation": "fd1dd12a9355476a861acdaaca9cc978",
-        "renewals": 1,
-        "worker": "cloud-handoff-reliability-20261231"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Record per-step progress in cloud handoffs so a stalled session is detected early"
     },
     "cloud-handoff-prompt-names-pr-body-file-variable-20261208": {
