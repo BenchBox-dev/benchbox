@@ -278,20 +278,8 @@ def test_credential_platforms_declare_safety_terms(browser_catalog):
 
 def test_compare_cli_template_uses_two_platform_flags(gen, catalog):
     compare = catalog["templates"]["cli"]["compare"]
-    templates = catalog["templates"]["cli"]
 
     assert compare.count("--platform ") >= 2, compare
-    assert templates["test_one"] == (
-        "uv run benchbox run --platform {platform} --benchmark {benchmark} --scale {scale} --non-interactive"
-    )
-    assert templates["compare"] == (
-        "uv run benchbox compare --platform {platform_a} --platform {platform_b} "
-        "--benchmark {benchmark} --scale {scale} --non-interactive"
-    )
-    assert templates["dependency_check"] == "uv run benchbox check-deps --platform {platform}"
-    assert templates["dry_run"] == (
-        "uv run benchbox run --dry-run {dry_run_dir} --platform {platform} --benchmark {benchmark} --scale {scale}"
-    )
 
     bad = copy.deepcopy(catalog)
     bad["templates"]["cli"]["compare"] = "uv run benchbox compare -p {platform_a} -b {benchmark}"

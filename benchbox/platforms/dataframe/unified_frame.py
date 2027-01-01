@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar
@@ -124,14 +125,21 @@ def _pyspark_python_type(dtype: Any) -> Any:
     return _PYSPARK_PYTHON_TYPE_MAP[dtype]
 
 
+_PYSPARK_TRAILING_ALIAS = re.compile(r" AS (`(?:[^`]|``)*`|[^`'()]+)$")
+
+
 def _is_pyspark_column(expr: Any) -> bool:
     type_name = type(expr).__module__
     return "pyspark" in type_name and "Column" in type(expr).__name__
 
 
-def _pyspark_output_name(column: Any) -> str:
+def _pyspark_output_name(column: Any) -> str | None:
+    alias = getattr(vars(column).get("_expr"), "_alias", None)
+    if alias and len(alias) == 1:
+        return alias[0]
     described = str(column).removeprefix("Column<'").removesuffix("'>")
-    return described.rsplit(" AS ", 1)[-1].strip("`")
+    match = _PYSPARK_TRAILING_ALIAS.search(described)
+    return match[1].strip("`") if match else None
 
 
 def _null_for_zero(divisor: Any) -> Any:
@@ -2553,7 +2561,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
         if _is_pyspark_df(self._df):
             result = self._df
             for expr in unwrapped:
-                col_name = _pyspark_output_name(expr) if " AS " in str(expr) else None
+                col_name = _pyspark_output_name(expr)
                 result = result.withColumn(col_name, expr) if col_name else result.select("*", expr)
         elif _is_polars_df(self._df):
             result = self._df.with_columns(*unwrapped)
@@ -2782,6 +2790,15 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
             if hasattr(self._df, "collect"):
                 return self._df.collect()
             return self._df
+
+    def first_row(self) -> Sequence[Any]:
+        collected = self.collect()
+        kind = type(collected)
+        if hasattr(kind, "row"):
+            return collected.row(0)
+        if hasattr(kind, "column"):
+            return [column[0].as_py() for column in collected.columns]
+        return collected.first()
 
     def collect_column_as_list(self, column: str) -> list:
         if _is_pyspark_df(self._df):

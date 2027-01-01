@@ -329,7 +329,8 @@ class TestPySparkExpressionMethods:
 
     def test_cast_date(self, adapter):
         expr = adapter.cast_date(adapter.col("date_str"))
-        assert expr.alias("d") is not None
+
+        assert "CAST(date_str AS DATE)" in str(expr)
 
     def test_cast_string(self, adapter):
         expr = adapter.cast_string(adapter.col("number"))

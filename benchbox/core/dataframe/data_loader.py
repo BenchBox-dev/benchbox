@@ -464,7 +464,7 @@ class FormatConverter:
         import pyarrow.csv as pv
         import pyarrow.parquet as pq
 
-        from benchbox.utils.format_converters.parquet_converter import _row_groups
+        from benchbox.utils.format_converters.parquet_converter import iter_row_groups
 
         read_options, parse_options, convert_options = csv_options
         row_group_size = (write_config.row_group_size if write_config else None) or DEFAULT_PARQUET_ROW_GROUP_SIZE
@@ -483,7 +483,7 @@ class FormatConverter:
             with _atomic_cache_write(target_path) as tmp_path:
                 with pq.ParquetWriter(tmp_path, schema, **write_kwargs) as writer:
                     raw_schema = reader.schema
-                    for group in _row_groups(iter(reader), raw_schema, row_group_size):
+                    for group in iter_row_groups(iter(reader), raw_schema, row_group_size):
                         group = finalize(group)
                         writer.write_table(group, row_group_size=row_group_size)
                         row_count += group.num_rows

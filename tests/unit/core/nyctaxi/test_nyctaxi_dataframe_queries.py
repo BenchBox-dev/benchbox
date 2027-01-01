@@ -178,9 +178,10 @@ class TestNYCTaxiQueryCategories:
 class TestNYCTaxiParameters:
     def test_all_queries_have_parameters(self):
 
+        from benchbox.core.nyctaxi.dataframe_queries import NYCTAXI_DATAFRAME_QUERIES
         from benchbox.core.nyctaxi.dataframe_queries.parameters import NYCTAXI_DEFAULT_PARAMS
 
-        assert len(NYCTAXI_DEFAULT_PARAMS) == 25
+        assert set(NYCTAXI_DEFAULT_PARAMS) == set(NYCTAXI_DATAFRAME_QUERIES.get_query_ids())
 
     @pytest.mark.parametrize("query_id", ALL_QUERY_IDS)
     def test_parameter_entries_exist(self, query_id):

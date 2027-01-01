@@ -370,6 +370,32 @@ def test_mirror_copies_only_a_missing_digest_and_checks_the_result(
     )
 
 
+def test_mirror_dispatch_takes_the_same_images_input_and_runs_only_the_mirror_job() -> None:
+    mirror = _load(WORKFLOWS_DIR / "mirror-ci-images.yml")
+    triggers = mirror.get("on", mirror.get(True))
+
+    assert triggers["workflow_dispatch"]["inputs"]["images"]["required"] is True
+    assert set(mirror["jobs"]) == {"mirror"}
+
+
+def test_measurement_clickhouse_pin_is_copied_by_digest_and_verified(tmp_path: Path) -> None:
+    digest = "0423b6d76626fe2868e8bfbeda848131464d65507978264fbed2bebca3649005"
+    result, calls = _run_mirror_step(
+        tmp_path,
+        image="clickhouse-26-10",
+        source_image="unused/compose-image:1",
+        source_manifest='{"schemaVersion":2,"annotations":{"revision":"other"}}',
+        mirror_error="Error reading manifest: manifest unknown",
+    )
+
+    copy = next(call for call in calls if call[0] == "copy")
+    assert "--all" in copy and "--preserve-digests" in copy
+    assert copy[-2] == f"docker://docker.io/clickhouse/clickhouse-server@sha256:{digest}"
+    assert copy[-1] == f"docker://ghcr.io/benchbox-dev/clickhouse:digest-{digest}"
+    assert result.returncode != 0
+    assert "GHCR mirror digest mismatch" in result.stdout + result.stderr
+
+
 @pytest.mark.parametrize(
     ("image", "source_image"),
     [
