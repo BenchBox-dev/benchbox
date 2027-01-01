@@ -77565,9 +77565,9 @@
     "worktree-and-primary-clone-guard-residual-gaps-20261118": {
       "claim": null,
       "needs": [],
-      "priority": "low",
+      "priority": "high",
       "status": "open",
-      "title": "Resolve worktree retirement and primary-clone guard gaps under the recorded decisions"
+      "title": "Protect ignored data and live owners on all worktree retirement paths"
     },
     "worktree-build-artifact-not-ignored-20261018": {
       "claim": null,
