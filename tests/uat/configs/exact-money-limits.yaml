@@ -1,5 +1,5 @@
 name: "exact-money-limits"
-description: "Temporary: pandas SF 1 under the acceptance limits"
+description: "Temporary: pandas and Dask under the acceptance limits"
 
 phases:
   - preflight
@@ -9,7 +9,7 @@ phases:
   - report
 
 platforms:
-  include: ["pandas-df"]
+  include: ["SELECTED_PLATFORM"]
 
 benchmarks:
   include: ["SELECTED_BENCHMARK"]
@@ -18,7 +18,7 @@ compatibility:
   release_gate_runtime_envelopes: true
 
 scales:
-  rungs: [1.0]
+  rungs: [SELECTED_SCALE]
 
 execute:
   per_cell_timeout_s: 1200
