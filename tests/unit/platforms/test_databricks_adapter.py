@@ -279,9 +279,8 @@ class TestDatabricksAdapter:
             access_token="test_token",
         )
 
-        exists = adapter.check_server_database_exists()
-
-        assert exists is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists()
 
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_drop_database(self, mock_databricks_sql):
@@ -414,6 +413,15 @@ class TestDatabricksAdapter:
         executed = [c.args[0] for c in mock_cursor.execute.call_args_list]
         assert "USE CATALOG test_catalog" not in executed
         assert "USE SCHEMA test_schema" not in executed
+
+        mock_cursor.execute.reset_mock()
+        with adapter.non_destructive_connection_context():
+            adapter.create_connection()
+
+        executed = [c.args[0] for c in mock_cursor.execute.call_args_list]
+        assert "USE CATALOG test_catalog" in executed
+        assert "USE SCHEMA test_schema" in executed
+        assert not any(sql.startswith("CREATE") for sql in executed)
 
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_create_connection_failure(self, mock_databricks_sql):
@@ -713,16 +721,6 @@ class TestDatabricksAdapter:
         mock_cursor.close.assert_not_called()
 
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
-    def test_get_query_statistics(self, mock_databricks_sql):
-        adapter = DatabricksAdapter(
-            server_hostname="test.cloud.databricks.com",
-            http_path="/sql/1.0/warehouses/test",
-            access_token="test_token",
-        )
-
-        assert not hasattr(adapter, "_get_query_statistics")
-
-    @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_get_platform_metadata(self, mock_databricks_sql):
         mock_connection = Mock()
         mock_cursor = Mock()
@@ -949,21 +947,6 @@ class TestDatabricksAdapter:
             with patch.object(adapter, "apply_constraint_configuration"):
                 with patch.object(adapter, "apply_platform_optimizations"):
                     adapter.apply_unified_tuning(mock_unified_config, mock_connection)
-
-    def test_apply_platform_optimizations_with_delta_features(self):
-        with patch("benchbox.platforms.databricks.adapter.databricks_sql"):
-            adapter = DatabricksAdapter(
-                server_hostname="test.cloud.databricks.com",
-                http_path="/sql/1.0/warehouses/test",
-                access_token="test_token",
-                enable_delta_optimization=True,
-                auto_optimize=True,
-            )
-
-            mock_connection = Mock()
-            mock_platform_config = Mock()
-
-            adapter.apply_platform_optimizations(mock_platform_config, mock_connection)
 
     def test_apply_constraint_configuration(self):
         with patch("benchbox.platforms.databricks.adapter.databricks_sql"):

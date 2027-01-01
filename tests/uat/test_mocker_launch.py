@@ -238,6 +238,40 @@ def test_copied_sources_follow_only_the_stages_a_build_needs(stage, expected):
     assert sorted(mocker_launch.copied_sources(dockerfile, stage)) == sorted(expected)
 
 
+@pytest.mark.parametrize(
+    ("dockerfile", "expected"),
+    [
+        ("FROM spark\nADD pkg /pkg\n", ["pkg"]),
+        ("FROM spark\nADD https://example.com/tool.tgz /tool\nCOPY conf /conf\n", ["conf"]),
+        ("FROM golang\nCOPY src /src\nFROM spark\nCOPY --from=0 /tool /bin/\n", ["src"]),
+        ("FROM spark\nCOPY one /one\nFROM spark\nCOPY two /two\nCOPY --from=0 /one /one\n", ["one", "two"]),
+        ("FROM spark\nCOPY unused /unused\nFROM golang\nCOPY pkg /pkg\n", ["pkg"]),
+        ("FROM spark\nCOPY unused /unused\nFROM spark\nCOPY pkg /pkg\n", ["pkg"]),
+        ("FROM golang AS Build\nCOPY src /src\nFROM spark\nCOPY --from=build /tool /bin/\n", ["src"]),
+        ("FROM spark AS spark\nCOPY --from=ghcr.io/tools/uv:1 /uv /bin/\nCOPY pkg /pkg\n", ["pkg"]),
+        ('FROM spark\nADD ["pkg", "/pkg"]\nCOPY --chown=1:1 ["conf", "etc", "/conf/"]\n', ["conf", "etc", "pkg"]),
+    ],
+    ids=[
+        "add",
+        "remote-add",
+        "numbered-stage",
+        "two-unnamed-stages",
+        "unneeded-stage",
+        "unneeded-stage-with-the-same-image",
+        "stage-name-in-another-case",
+        "stage-named-like-its-image",
+        "json-form",
+    ],
+)
+def test_copied_sources_reads_added_files_and_numbered_stages(dockerfile, expected):
+    assert sorted(mocker_launch.copied_sources(dockerfile)) == expected
+
+
+def test_copied_sources_follows_a_stage_that_is_declared_later():
+    dockerfile = "FROM spark AS final\nCOPY --from=builder /tool /bin/\nFROM golang AS builder\nCOPY src /src\n"
+    assert mocker_launch.copied_sources(dockerfile, "final") == ["src"]
+
+
 def test_uat_images_build_while_the_checkout_package_is_hidden():
     root = docker_assets.REPO_ROOT
     action = (root / ".github/actions/release-uat-env/action.yml").read_text(encoding="utf-8")

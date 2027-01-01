@@ -537,15 +537,15 @@ class TestRedshiftAdapter:
             with patch.object(
                 redshift_module.redshift_connector, "connect", side_effect=Exception("Connection failed")
             ):
-                result = adapter.check_server_database_exists(database="test_db")
+                with pytest.raises(RuntimeError, match="Could not check whether database"):
+                    adapter.check_server_database_exists(database="test_db")
         elif redshift_module.psycopg:
             with patch.object(redshift_module.psycopg, "connect", side_effect=Exception("Connection failed")):
-                result = adapter.check_server_database_exists(database="test_db")
+                with pytest.raises(RuntimeError, match="Could not check whether database"):
+                    adapter.check_server_database_exists(database="test_db")
         else:
             pytest.skip("Neither redshift_connector nor psycopg available")
             return
-
-        assert result is False
 
     def test_drop_database(self):
         try:

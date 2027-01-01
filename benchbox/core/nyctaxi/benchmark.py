@@ -49,6 +49,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.datagen_version import PARQUET_WRITER, native_parquet_identity
 from benchbox.utils.native_datagen import (
     DELIMITED_FORMATS,
+    PARQUET_ROW_GROUP_ROWS,
     load_benchbox_datagen,
     manifest_matches_plain_output,
 )
@@ -374,19 +375,17 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         parquet_stamp: dict[str, Any] = {}
         parquet_metadata: dict[str, str] = {}
         if codec:
-            from benchbox.utils.format_converters.base import DEFAULT_ROW_GROUP_SIZE
-
             parquet_stamp = {
                 "formats": ["parquet"],
                 "parquet_writer": PARQUET_WRITER,
-                "parquet_row_group_size": DEFAULT_ROW_GROUP_SIZE,
+                "parquet_row_group_size": PARQUET_ROW_GROUP_ROWS,
             }
             parquet_metadata = {
                 "parquet_compression": codec,
                 "parquet_data_generation_identity_hash": native_parquet_identity(
                     {"benchmark": "nyctaxi", "scale_factor": float(self.scale_factor)},
                     parquet_writer=PARQUET_WRITER,
-                    parquet_row_group_size=DEFAULT_ROW_GROUP_SIZE,
+                    parquet_row_group_size=PARQUET_ROW_GROUP_ROWS,
                     table_layouts=None,
                 ),
             }

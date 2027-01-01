@@ -1476,6 +1476,9 @@ jobs:
             -p scripts.pytest_shard_evidence \
             --assigned-nodeids "t2-artifacts/shard-${SHARD_INDEX}-nodeids.txt" \
             --shard-evidence "t2-artifacts/shard-${SHARD_INDEX}-execution.json" \
+            -p scripts.fast_tier_calibration \
+            --collection-timing "t2-artifacts/shard-${SHARD_INDEX}-collection.jsonl" \
+            --phases "t2-artifacts/shard-${SHARD_INDEX}-phases.jsonl" \
             --junitxml "t2-artifacts/shard-${SHARD_INDEX}-junit.xml" \
             --checked-sha "${{ github.sha }}" "${node_ids[@]}"
 
@@ -2449,7 +2452,7 @@ jobs:
         run: |
           uv build
           uv run -- python -m scripts.verify_sqlglot_runtime_distribution dist/*.whl dist/*.tar.gz
-          uv run -- python scripts/verify_distribution_binaries.py dist/*.whl dist/*.tar.gz
+          uv run -- python scripts/verify_distribution_binaries.py dist/*.whl dist/*.tar.gz --tracked-root .
 
       - name: Test package installation
         shell: bash

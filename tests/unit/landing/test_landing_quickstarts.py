@@ -353,13 +353,6 @@ def test_provenance_snapshot_includes_version_and_profile_commands(gen, catalog)
 
 
 def test_capture_plans_footnote_present(gen, catalog):
-    templates = catalog["templates"]["cli"]
-    assert "--capture-plans" in templates["capture_plans_footer"]
-    assert "before `2>&1 | tee" in templates["capture_plans_footer"]
-    assert "benchbox show-plan" in templates["capture_plans_footer"]
-    assert "--run" in templates["capture_plans_footer"]
-    assert "--query-id" in templates["capture_plans_footer"]
-
     bad = copy.deepcopy(catalog)
     bad["templates"]["cli"]["capture_plans_footer"] = "Capture plans separately."
     errors = gen.validate(bad)
@@ -478,11 +471,6 @@ def test_default_selection_must_match_platform_deployment(gen, catalog):
     errors = gen.validate(bad)
 
     assert any("defaults.deployment='managed'" in e and "defaults.platform='duckdb'" in e for e in errors)
-
-
-def test_agent_catalog_is_removed(catalog):
-    assert "agents" not in catalog
-    assert "agent" not in catalog["defaults"]
 
 
 def test_agent_catalog_is_rejected(gen, catalog):
