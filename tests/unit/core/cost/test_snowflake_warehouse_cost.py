@@ -196,16 +196,14 @@ class TestSnowflakeEstimation:
         marker = cost.pricing_details["price_unavailable"]
         assert marker["table"] == "snowflake_warehouse_credits_per_hour"
 
-    def test_both_fallbacks_name_the_credit_price_table(self) -> None:
+    def test_unpriced_credit_cell_yields_no_estimate(self) -> None:
         calculator = CostCalculator()
         cost = calculator.calculate_query_cost(
             "snowflake",
             {"execution_time_seconds": 60.0, "warehouse_size": "11X-Colossal"},
             _config(edition="nonexistent"),
         )
-        assert isinstance(cost, QueryCost)
-        marker = cost.pricing_details["price_unavailable"]
-        assert marker["table"] == "snowflake_credit_prices"
+        assert cost is None
 
     def test_metered_branch_keeps_reported_runtime(self) -> None:
         calculator = CostCalculator()

@@ -96,7 +96,7 @@ def test_valid_non_us_regions_stay_available():
 
 def test_unknown_keys_are_flagged():
     snowflake = resolve_snowflake_credit_price("nonexistent", "aws", "us-east-1")
-    assert snowflake.fallback_used is True and snowflake.reason
+    assert snowflake.value is None and snowflake.fallback_used is True and snowflake.reason
     redshift = resolve_redshift_node_price("xx.mega", "us-east-1")
     assert redshift.value == 1.00 and redshift.fallback_used is True
     databricks = resolve_databricks_dbu_price("aws", "premium", "nope")
@@ -150,7 +150,6 @@ def test_unknown_databricks_warehouse_size_is_defaulted_at_extraction():
 @pytest.mark.parametrize(
     ("platform", "resource_usage", "platform_config"),
     [
-        ("snowflake", {"credits_used": 1.0}, {"edition": "nonexistent", "cloud": "aws", "region": "us-east-1"}),
         ("bigquery", {"bytes_processed": 1024**4}, {"location": "moon-central9"}),
         ("redshift", {"execution_time_seconds": 3600.0}, {"node_type": "xx.mega", "node_count": 1}),
         ("fabric_dw", {"execution_time_seconds": 3600.0}, {"sku": "f4096", "region": "eastus"}),
@@ -170,6 +169,41 @@ def test_fallback_still_returns_flagged_query_cost(platform, resource_usage, pla
     marker = cost.pricing_details.get("price_unavailable")
     assert isinstance(marker, dict), f"{platform} fallback must stamp pricing_details['price_unavailable']"
     assert marker["table"] and marker["reason"]
+
+
+@pytest.mark.parametrize(
+    ("edition", "cloud", "region", "expected"),
+    [
+        ("standard", "aws", "eu-west-1", 2.60),
+        ("standard", "aws", "AWS_AP_SOUTHEAST_2", 2.75),
+        ("enterprise", "aws", "PUBLIC.AWS_CA_CENTRAL_1", 3.50),
+        ("standard", "azure", "AZURE_WESTEUROPE", 2.60),
+        ("business_critical", "azure", "switzerlandnorth", 6.20),
+        ("standard", "gcp", "GCP_EUROPE_WEST2", 2.70),
+        ("enterprise", "gcp", "me-central2", 4.90),
+        ("business_critical", "aws", "us-gov-west-1", 5.60),
+    ],
+)
+def test_snowflake_credit_price_follows_published_region(edition, cloud, region, expected):
+    resolution = resolve_snowflake_credit_price(edition, cloud, region)
+    assert resolution.value == expected
+    assert resolution.fallback_used is False
+
+
+@pytest.mark.parametrize(
+    ("edition", "cloud", "region"),
+    [
+        ("standard", "aws", "me-central-1"),
+        ("standard", "aws", "eastus"),
+        ("standard", "aws", ""),
+        ("standard", "aws", "us-gov-west-1"),
+        ("vps", "aws", "us-east-1"),
+    ],
+)
+def test_snowflake_unpublished_cell_has_no_price(edition, cloud, region):
+    resolution = resolve_snowflake_credit_price(edition, cloud, region)
+    assert resolution.value is None
+    assert resolution.fallback_used is True and resolution.reason
 
 
 @pytest.mark.parametrize(
@@ -195,6 +229,7 @@ def test_databricks_azure_standard_is_still_priced():
 @pytest.mark.parametrize(
     ("platform", "platform_config", "table"),
     [
+        ("snowflake", {"edition": "standard", "cloud": "aws", "region": "me-central-1"}, "snowflake_credit_prices"),
         ("databricks", {"cloud": "aws", "tier": "standard", "region": "us-east-1"}, "databricks_dbu_prices"),
         ("firebolt", {"region": "us-east-1"}, "firebolt_fbu_price"),
     ],

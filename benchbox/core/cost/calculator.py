@@ -126,6 +126,14 @@ def _setting(platform_config: dict[str, Any], key: str, default: str = "") -> st
     return str(platform_config.get(key) or default)
 
 
+def _snowflake_credit_price(platform_config: dict[str, Any]) -> PriceResolution:
+    return resolve_snowflake_credit_price(
+        _setting(platform_config, "edition", "standard"),
+        _setting(platform_config, "cloud", "aws"),
+        _setting(platform_config, "region"),
+    )
+
+
 def _databricks_dbu_price(platform_config: dict[str, Any]) -> PriceResolution:
     return resolve_databricks_dbu_price(
         _setting(platform_config, "cloud", "aws"),
@@ -147,7 +155,9 @@ def _unpriced_lookups(
     platform_lower: str, platform_config: dict[str, Any], benchmark_cost: BenchmarkCost
 ) -> list[PriceResolution]:
 
-    if platform_lower in {"databricks", "databricks-df"}:
+    if platform_lower == "snowflake":
+        lookups = [_snowflake_credit_price(platform_config)]
+    elif platform_lower in {"databricks", "databricks-df"}:
         lookups = [_databricks_dbu_price(platform_config)]
     elif platform_lower == "firebolt":
         lookups = [_firebolt_fbu_price(platform_config)]
@@ -459,11 +469,11 @@ class CostCalculator:
         platform_config: dict[str, Any],
     ) -> Optional[QueryCost]:
 
-        edition = platform_config.get("edition", "standard")
-        cloud = platform_config.get("cloud", "aws")
-        region = platform_config.get("region", "us-east-1")
+        edition = _setting(platform_config, "edition", "standard")
+        cloud = _setting(platform_config, "cloud", "aws")
+        region = _setting(platform_config, "region")
 
-        resolution = resolve_snowflake_credit_price(edition, cloud, region)
+        resolution = _snowflake_credit_price(platform_config)
         if resolution.value is None:
             return None
         price_per_credit = resolution.value
@@ -481,7 +491,6 @@ class CostCalculator:
             execution_seconds = _execution_seconds_from_resource_usage(resource_usage)
             if execution_seconds is not None:
                 details["execution_time_seconds"] = execution_seconds
-            _stamp_price_unavailable(details, resolution)
             return QueryCost(
                 compute_cost=compute_cost,
                 currency=CURRENCY,
@@ -515,7 +524,6 @@ class CostCalculator:
         }
 
         _stamp_price_unavailable(estimated_details, size_resolution)
-        _stamp_price_unavailable(estimated_details, resolution)
         return QueryCost(
             compute_cost=compute_cost,
             currency=CURRENCY,

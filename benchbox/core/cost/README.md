@@ -258,7 +258,7 @@ The estimate is a marginal per-query cost: warehouse idle time between queries
 and multi-cluster scaling are excluded.
 
 **Configuration Required**:
-- `edition` - standard | enterprise | business_critical | vps. The edition is
+- `edition` - standard | enterprise | business_critical. The edition is
   not queryable from the service, so the operator must set it
   (`--platform-option edition=...`); normalized cost stays `unavailable`
   without it.
@@ -267,22 +267,12 @@ and multi-cluster scaling are excluded.
 - `warehouse_size` - e.g., X-Small, Medium (for estimation; read from observed
   warehouse metadata when available)
 
-**Pricing** (list prices; the calculator reads
-[`pricing_data.yaml`](./pricing_data.yaml), which is the source of truth):
-- Standard: $2.00/credit (US tier), $2.50/credit (EU tier), $2.60/credit (AP tier)
-- Enterprise: $3.00/credit (US tier), $3.75/credit (EU tier), $3.90/credit (AP tier)
-- Business Critical: $4.00/credit (US tier), $5.00/credit (EU tier), $5.20/credit (AP tier)
-- VPS: $6.00/credit (US tier), $7.50/credit (EU tier), $7.80/credit (AP tier)
-
-Tier values are approximations: within a tier, Snowflake list prices vary by
-region. Per the Snowflake Service Consumption Table (effective 2026-09-16),
-Standard is $2.40 in AWS Stockholm, $2.60 in AWS Dublin/Frankfurt, Azure West
-Europe/North Europe, and GCP Netherlands/Frankfurt, and $2.70 in London and GCP
-London — so the previous README figure of "$2.40 EU" was Stockholm's price
-mislabeled as the EU-wide rate, and the table's `eu: 2.5` splits the common
-$2.40–$2.60 range. The same applies to the other tiers (e.g. Enterprise EU is
-$3.60 Stockholm / $3.90 Dublin/Frankfurt / $4.00 London). For exact regions, see
-the vendor table; for what the calculator charges, see `pricing_data.yaml`.
+**Pricing**: per published region, cloud and edition, from
+[`pricing_data.yaml`](./pricing_data.yaml). Standard, Enterprise and Business
+Critical are priced; VPS is not published and has no estimate. A region the
+price list does not publish (including a missing region) has no cost estimate,
+and normalized cost is `unavailable` with the reason. Government regions publish
+Business Critical only.
 
 **Example**:
 ```python

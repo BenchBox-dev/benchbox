@@ -1428,7 +1428,7 @@ asserted contracts; they do not certify live platforms or benchmark compliance.
   | Firebolt FBU | firebolt_fbu_price; manual, Firebolt billing page, retrieved 2026-12-31 |
   | Redshift rg.12xlarge | redshift_node_prices; AWS Price List API, published 2026-12-11T18:36:04Z, retrieved 2026-12-19 |
   | Synapse DW100c | synapse_dedicated_dwu_prices; Azure Retail Prices API, retrieved 2026-12-19 |
-  | Snowflake standard AWS US | snowflake_credit_prices; manual, retrieval unknown; US editions checked on the Snowflake pricing page on 2026-12-18, non-US unverified |
+  | Snowflake standard AWS US | snowflake_credit_prices; manual, per-region price list of the Snowflake pricing page, retrieved 2026-12-31 |
   | Databricks premium AWS serverless SQL | databricks_dbu_prices; manual, Databricks pricing page price list and Azure Retail Prices API, retrieved 2026-12-31 |
   | Athena regional rates | athena_price_per_tb; AWS Price List API, retrieved 2026-12-19 |
   | Synapse serverless regional rates | synapse_serverless_price_per_tb; Azure Retail Prices API, retrieved 2026-12-19 |

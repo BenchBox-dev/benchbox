@@ -9,23 +9,6 @@ pytestmark = [
 ]
 
 
-def test_fallback_priced_snowflake_run_is_unavailable() -> None:
-    calculator = CostCalculator()
-    config = {"edition": "nonexistent", "cloud": "aws", "region": "us-east-1"}
-    query_cost = calculator.calculate_query_cost("snowflake", {"credits_used": 1.0}, config)
-    assert query_cost is not None
-    assert "price_unavailable" in query_cost.pricing_details
-
-    phase_cost = calculator.calculate_phase_cost("power_test", [query_cost])
-    benchmark_cost = calculator.calculate_benchmark_cost([phase_cost], {"platform": "snowflake"})
-    normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost("snowflake", benchmark_cost, config)
-
-    assert normalized_cost.cost_status == "unavailable"
-    assert normalized_cost.normalized_cost_usd is None
-    assert any("snowflake_credit_prices" in warning for warning in warnings)
-    assert normalized_cost.unavailability_reasons == tuple(warnings)
-
-
 def test_stale_pricing_table_is_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -34,7 +17,7 @@ def test_stale_pricing_table_is_unavailable(
     calculator = CostCalculator()
     phase_cost = calculator.calculate_phase_cost(
         "power_test",
-        [calculator.calculate_query_cost("snowflake", {"credits_used": 0.5}, {"edition": "standard"})],
+        [calculator.calculate_query_cost("snowflake", {"credits_used": 0.5}, {"region": "us-east-1"})],
     )
     benchmark_cost = calculator.calculate_benchmark_cost([phase_cost], {"platform": "snowflake"})
     normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost(
@@ -53,7 +36,7 @@ def test_fresh_pricing_table_emits_no_staleness_warning() -> None:
     calculator = CostCalculator()
     phase_cost = calculator.calculate_phase_cost(
         "power_test",
-        [calculator.calculate_query_cost("snowflake", {"credits_used": 0.5}, {"edition": "standard"})],
+        [calculator.calculate_query_cost("snowflake", {"credits_used": 0.5}, {"region": "us-east-1"})],
     )
     benchmark_cost = calculator.calculate_benchmark_cost([phase_cost], {"platform": "snowflake"})
     normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost(
@@ -64,6 +47,30 @@ def test_fresh_pricing_table_emits_no_staleness_warning() -> None:
 
     assert normalized_cost.cost_status == "normalized"
     assert not any("days old" in warning for warning in warnings)
+
+
+@pytest.mark.usefixtures("fresh_pricing")
+@pytest.mark.parametrize(
+    ("cloud", "region", "price"),
+    [
+        ("aws", "AWS_EU_CENTRAL_1", 2.60),
+        ("azure", "AZURE_AUSTRALIAEAST", 2.75),
+        ("gcp", "GCP_EUROPE_WEST2", 2.70),
+    ],
+)
+def test_snowflake_non_us_region_is_normalized_at_its_published_price(cloud, region, price) -> None:
+    calculator = CostCalculator()
+    config = {"edition": "standard", "cloud": cloud, "region": region, "warehouse_size": "MEDIUM"}
+    query_cost = calculator.calculate_query_cost("snowflake", {"credits_used": 2.0}, config)
+    assert query_cost is not None
+
+    phase_cost = calculator.calculate_phase_cost("power_test", [query_cost])
+    benchmark_cost = calculator.calculate_benchmark_cost([phase_cost], {"platform": "snowflake"})
+    normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost("snowflake", benchmark_cost, config)
+
+    assert warnings == []
+    assert normalized_cost.cost_status == "normalized"
+    assert float(normalized_cost.normalized_cost_usd) == pytest.approx(2.0 * price)
 
 
 @pytest.mark.usefixtures("fresh_pricing")

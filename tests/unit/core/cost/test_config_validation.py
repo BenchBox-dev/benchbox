@@ -387,7 +387,7 @@ class TestConfigValidationIntegration:
         config_override = {
             "edition": "enterprise",
             "cloud": "azure",
-            "region": "eu-west-1",
+            "region": "westeurope",
         }
 
         with caplog.at_level("WARNING"):

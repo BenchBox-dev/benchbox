@@ -122,7 +122,7 @@ class TestAddCostEstimationToResults:
             benchmark_name="TPC-H",
             platform="snowflake",
             scale_factor=1,
-            platform_info={"platform_type": "snowflake"},
+            platform_info={"platform_type": "snowflake", "cloud_region": "AWS_US_EAST_1"},
             query_results=[
                 {"query_id": "Q1", "execution_time": 1.5},
                 {"query_id": "Q2", "resource_usage": {"credits_used": 0.5}},

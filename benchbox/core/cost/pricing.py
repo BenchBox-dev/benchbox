@@ -251,33 +251,31 @@ def _unpriced(table: str, key: tuple[str, ...], reason: str) -> PriceResolution:
     return PriceResolution(value=None, table=table, resolved_key=key, fallback_used=True, reason=reason)
 
 
+def _snowflake_region_key(region: str) -> str:
+
+    token = region.strip().lower().rsplit(".", 1)[-1]
+    for prefix in ("aws_", "azure_", "gcp_"):
+        token = token.removeprefix(prefix)
+    return token.replace("-", "").replace("_", "")
+
+
 def resolve_snowflake_credit_price(edition: str, cloud: str, region: str) -> PriceResolution:
 
     table = "snowflake_credit_prices"
     edition = edition.strip().lower().replace("-", "_").replace(" ", "_")
     cloud = cloud.strip().lower()
+    wanted = _snowflake_region_key(region)
 
-    region_tier = _map_region_to_tier(region)
-
-    try:
-        return PriceResolution(
-            value=SNOWFLAKE_CREDIT_PRICES[edition][cloud][region_tier],
-            table=table,
-            resolved_key=(edition, cloud, region_tier),
-            fallback_used=False,
-        )
-    except KeyError:
-        value = SNOWFLAKE_CREDIT_PRICES.get("standard", {}).get("aws", {}).get("us", 2.00)
-        logger.warning(
-            f"Unknown Snowflake edition/cloud '{edition}/{cloud}'; defaulting to standard/aws/us (${value:.2f}/credit)"
-        )
-        return PriceResolution(
-            value=value,
-            table=table,
-            resolved_key=("standard", "aws", "us"),
-            fallback_used=True,
-            reason=f"snowflake edition/cloud '{edition}/{cloud}' not in price table",
-        )
+    for region_id, value in SNOWFLAKE_CREDIT_PRICES.get(edition, {}).get(cloud, {}).items():
+        if _snowflake_region_key(region_id) == wanted:
+            return PriceResolution(
+                value=value, table=table, resolved_key=(edition, cloud, region_id), fallback_used=False
+            )
+    return _unpriced(
+        table,
+        (edition, cloud, region.strip()),
+        f"snowflake has no published credit price for {edition}/{cloud} in region '{region.strip()}'",
+    )
 
 
 def resolve_bigquery_price_per_tb(location: str) -> PriceResolution:

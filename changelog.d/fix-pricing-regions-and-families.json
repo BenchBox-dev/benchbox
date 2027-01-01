@@ -4,12 +4,17 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Databricks normalized cost is available in US regions. The AWS and GCP Standard tier, Enterprise `sql_warehouse` (use `sql_classic`, `sql_pro` or `sql_serverless`), unknown keys and non-US regions now have no estimate instead of a guessed or US price."
+      "text": "Snowflake cost estimates use the published credit price of the account's region instead of a US/EU/AP bucket, so estimates outside the US change. VPS edition, unpublished regions and a missing region now have no estimate, and normalized Snowflake cost is available."
     },
     {
       "category": "changed",
       "breaking": false,
       "text": "Firebolt cost estimates follow the engine's node family, region and edition (set the edition with `--platform-option edition=...`). Compute-optimized, non-US and Enterprise estimates change, unknown values have no estimate instead of a Medium US guess, and normalized Firebolt cost is available."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Databricks normalized cost is available in US regions. The AWS and GCP Standard tier, Enterprise `sql_warehouse` (use `sql_classic`, `sql_pro` or `sql_serverless`), unknown keys and non-US regions now have no estimate instead of a guessed or US price."
     }
   ]
 }
