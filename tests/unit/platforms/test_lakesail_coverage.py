@@ -775,7 +775,7 @@ class TestLakeSailApplyPlatformOptimizations:
         adapter = LakeSailAdapter()
         adapter.apply_platform_optimizations(None, MagicMock())
 
-    def test_apply_platform_opts_sets_spark_conf(self, mock_pyspark):
+    def test_apply_platform_opts_does_not_set_spark_conf(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         _, mock_session = mock_pyspark

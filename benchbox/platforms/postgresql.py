@@ -912,7 +912,6 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
             qualified_table = f'"{self.schema}"."{table_name_lower}"'
 
-            load_failed = False
             sessions = self._group_files_into_copy_sessions(data_source, table_name, data_files, benchmark)
             for dialect, force_csv, session_files in sessions:
                 is_parquet = bool(session_files) and get_data_extension(session_files[0][0]) == ".parquet"
@@ -936,14 +935,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                     connection.commit()
                 except Exception as e:
                     failed_names = ", ".join(data_file.name for data_file, _ in session_files)
-                    self.logger.error(f"Failed to load {table_name_lower} chunk {failed_names}: {e}")
                     connection.rollback()
-                    load_failed = True
-                    break
-
-            if load_failed:
-                table_stats[table_name_lower] = 0
-                continue
+                    raise RuntimeError(f"Failed to load table {table_name_lower} from {failed_names}: {e}") from e
 
             try:
                 cursor.execute(f"SELECT COUNT(*) FROM {qualified_table}")
@@ -956,9 +949,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
                 self.log_verbose(f"Loaded {row_count:,} rows into {table_name_lower}")
             except Exception as e:
-                self.logger.error(f"Failed to count rows for {table_name_lower}: {e}")
                 connection.rollback()
-                table_stats[table_name_lower] = 0
+                raise RuntimeError(f"Failed to load table {table_name_lower}: {e}") from e
 
         for loaded_table in [name for name, rows in table_stats.items() if rows]:
             try:

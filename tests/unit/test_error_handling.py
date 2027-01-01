@@ -340,22 +340,20 @@ class TestParameterValidationEdgeCases:
         except (UnicodeError, OSError):
             pass
 
-    def test_null_and_empty_parameter_handling(self, temp_dir):
-        invalid_values = [None, "", [], {}, False]
+    @pytest.mark.parametrize(
+        "invalid_argument",
+        [{"scale_factor": None}, {"output_dir": []}, {"output_dir": {}}, {"output_dir": False}],
+    )
+    def test_null_and_empty_parameter_handling(self, temp_dir, invalid_argument):
+        arguments = {"scale_factor": 1.0, "output_dir": temp_dir, **invalid_argument}
 
-        for invalid_value in invalid_values:
-            try:
-                if invalid_value is None:
-                    with pytest.raises((TypeError, ValueError)):
-                        TPCH(scale_factor=invalid_value, output_dir=temp_dir)
-                elif invalid_value == "":
-                    benchmark = TPCH(scale_factor=1.0, output_dir=invalid_value)
-                    assert benchmark is not None
-                else:
-                    with pytest.raises((TypeError, ValueError)):
-                        TPCH(scale_factor=1.0, output_dir=invalid_value)
-            except (AssertionError, Exception):
-                pass
+        with pytest.raises((TypeError, ValueError)):
+            TPCH(**arguments)
+
+    def test_empty_output_dir_is_current_directory(self):
+        benchmark = TPCH(scale_factor=1.0, output_dir="")
+
+        assert str(benchmark.output_dir) == "."
 
 
 @pytest.mark.unit

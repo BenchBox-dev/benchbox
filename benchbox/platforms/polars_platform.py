@@ -358,6 +358,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        self._table_schemas = self._get_benchmark_schema(benchmark)
         return self.load_data(benchmark, connection, data_dir)
 
     def _detect_file_format(self, file_paths: list[Path]) -> tuple[str, str]:

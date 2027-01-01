@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "BigQuery, Snowflake and Databricks submissions must record the vendor declarations whatever date the run has. Runs dated before 2026-11-18 were exempt before. Results that are already published are not affected."
+    }
+  ]
+}
