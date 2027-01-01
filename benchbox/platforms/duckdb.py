@@ -415,10 +415,6 @@ def relations_outside_current_schema(connection: Any) -> list[str]:
 
 
 class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformAdapter):
-    written_elsewhere_reason = (
-        f"{DuckDBConnectionMixin.written_elsewhere_reason}; drop or rename "
-        "that table, detach that database, or switch back to the schema BenchBox loads into"
-    )
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     timing_method = TIMING_METHOD_QUERY_ONLY
     supports_external_tables = True

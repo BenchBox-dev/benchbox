@@ -314,6 +314,7 @@ class TestUnrecordedEntriesAndMixedRuns:
         ):
             runner = _build_platform_runner()
             kwargs = {"benchmark": "tpch", "scale_factor": 0.01, "query_ids": None, "iterations": 1, "data_dir": None}
+            kwargs["warmup_iterations"] = 0
             runner(platform="duckdb", **kwargs)
             with pytest.raises(ValueError, match="compared and ranked within one mode"):
                 runner(platform="sqlite", **kwargs)

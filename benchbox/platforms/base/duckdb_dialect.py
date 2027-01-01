@@ -37,17 +37,14 @@ def _names_written_elsewhere(query: Callable[[str], Any], names: set[str]) -> se
 
 
 class DuckDBDialectMixin(ConnectionLifecycleMixin):
-    written_elsewhere_reason = (
-        "an unqualified insert would write to a temporary or attached table, or to another schema"
-    )
-
     def _dialect_rows(self, connection: Any, sql: str) -> list[Any]:
         raise NotImplementedError
 
     def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         self._refuse_elsewhere(
             _names_written_elsewhere(lambda sql: self._dialect_rows(connection, sql), names),
-            self.written_elsewhere_reason,
+            "an unqualified insert would write to a temporary or attached table, or to another schema; drop or rename "
+            "that table, detach that database, or switch back to the schema BenchBox loads into",
         )
 
 
