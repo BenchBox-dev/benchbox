@@ -18,6 +18,15 @@
       "op": "create",
       "op_id": "a100000000000000000000000000000f",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "review-plan-signature-20261231",
+      "at": "2027-01-01T15:55:04Z",
+      "client": "omp-coding-agent",
+      "generation": "48ea99cf3a364102ad82e6624034a050",
+      "op": "take",
+      "op_id": "061f6888af5a4690abba3b5103770847",
+      "session_id": "f7b896a6da7e40c49c1acf513647b163"
     }
   ]
 }
