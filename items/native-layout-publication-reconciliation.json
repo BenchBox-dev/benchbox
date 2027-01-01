@@ -22,6 +22,15 @@
       "session": "63af485814f1495cb5e24c20dd0f5e91",
       "source": "Owner, answer in the decision form, 2027-01-01, about 21:47 UTC",
       "text": "Question: the nine result reruns whose queries never read the changed files. Answer: \"Run none, and change the criterion to say so\"."
+    },
+    {
+      "actor": "load-safety-20261229",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T21:48:40Z",
+      "session": "63af485814f1495cb5e24c20dd0f5e91",
+      "source": "Owner, answer in the decision form, 2027-01-01, about 21:47 UTC",
+      "text": "Question: the DuckLake TPC-H scale 1 result. Answer: \"Leave it out\"."
     }
   ],
   "description": "Problem: native output defaults change the physical layout of published results (Parquet row groups of 122,880 rows with the byte cap; #5194 applies the same default to organized output), so published cells produced with older layouts may no longer match what a new run writes. Outcome: a before/after inventory of affected published cells and add-only replays of the changed eligible local ones.\nPublish verified eligible local results add-only to develop with producer manifests, anonymization, result companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check the deployed Explorer and export. Layout rule: default 122,880 rows with the applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nScope: this item publishes result bundles. Certification measurements belong to native-organized-certified-evidence, and the user guide to the site item native-organized-generation-guide; do not publish either here.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
@@ -120,6 +129,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0154364dfa6048b0bd473fbc2c622119",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T21:48:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "31089db727724fbd84430465ec2f3b7c",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
