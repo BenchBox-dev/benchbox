@@ -468,6 +468,14 @@ def _reported_cpu_frequency_mhz(psutil_module: Any) -> float | None:
 class ResultCaptureMixin:
     logger: logging.Logger
 
+    def _input_format_unknown(self) -> bool:
+        return (
+            self.load_format_defaulted
+            and self.database_was_reused
+            and self.table_mode != "external"
+            and not self.loaded_layout_confirmed
+        )
+
     def collect_queried_file_layout(self) -> dict[str, dict[str, Any]]:
         return {}
 
@@ -1815,7 +1823,7 @@ class ResultCaptureMixin:
                 "table_mode": self.table_mode if self.table_mode != "native" else None,
                 "external_format": self.external_format,
                 "queried_file_layout": self.collect_queried_file_layout() or None,
-                "table_format": run_config.get("table_format"),
+                "table_format": None if self._input_format_unknown() else run_config.get("table_format"),
                 "table_format_compression": (
                     None if self.database_was_reused else run_config.get("table_format_compression")
                 ),

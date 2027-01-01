@@ -232,7 +232,7 @@ class TuningConfigMixin:
             )
 
     def require_loaded_file_layout(self, connection: Any, *, allow_unrecorded: bool = False) -> None:
-        if not self.load_layout_checked or not self._loads_layout_files():
+        if not (self.load_layout_checked or self.load_format_defaulted) or not self._loads_layout_files():
             return
         from benchbox.core.tuning.metadata import TuningMetadataManager
 
@@ -240,8 +240,11 @@ class TuningConfigMixin:
         recorded = unrecorded
         if self._can_store_load_layout():
             recorded = TuningMetadataManager(self, connection=connection).loaded_layouts()
-        if recorded == {self.load_file_layout} or (
-            recorded == unrecorded and (allow_unrecorded or not self.load_layout_requested)
+        self.loaded_layout_confirmed = recorded == {self.load_file_layout}
+        if (
+            self.loaded_layout_confirmed
+            or not self.load_layout_checked
+            or (recorded == unrecorded and (allow_unrecorded or not self.load_layout_requested))
         ):
             return
         if getattr(self, "skip_database_management", False):

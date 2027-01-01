@@ -1482,14 +1482,19 @@ def _bind_load_file_layout(
     table_format: str | None,
     loads: bool,
     platform_config: Mapping[str, Any] | None,
+    *,
+    format_defaulted: bool = False,
 ) -> None:
     if adapter is None:
         return
     adapter.load_file_layout = _file_layout_identity(
         benchmark, options, table_format, getattr(adapter, "platform_name", None), platform_config
     )
-    adapter.load_layout_requested = bool(table_format or options.get("data_organization"))
-    adapter.load_layout_checked = loads or adapter.load_layout_requested
+    requested_format = None if format_defaulted else table_format
+    adapter.load_layout_requested = bool(requested_format or options.get("data_organization"))
+    adapter.load_layout_checked = adapter.load_layout_requested or (loads and not format_defaulted)
+    adapter.load_format_defaulted = format_defaulted
+    adapter.loaded_layout_confirmed = False
 
 
 def _parse_partition_cols(raw: Any) -> list[str]:
@@ -2265,6 +2270,7 @@ def run_benchmark_lifecycle(
     datagen_duration, freshly_generated, manifest_reused = 0.0, False, False
     target_platform_name = _target_platform_name(database_config, platform_adapter, platform_config)
     table_mode = str(options_map.get("table_mode", "native") or "native").lower()
+    named_format = options_map.get("table_format")
     benchmark_config, adapter, is_dataframe_adapter, table_format, attaches_tables = _prepare_lifecycle_adapter(
         benchmark,
         benchmark_config,
@@ -2321,7 +2327,15 @@ def run_benchmark_lifecycle(
 
     load_started_at = datetime.now().astimezone()
     load_only = test_type == "load_only"
-    _bind_load_file_layout(adapter, benchmark, options_map, table_format, phases.load or load_only, platform_config)
+    _bind_load_file_layout(
+        adapter,
+        benchmark,
+        options_map,
+        table_format,
+        phases.load or load_only,
+        platform_config,
+        format_defaulted=bool(table_format) and not named_format,
+    )
 
     def identity_established() -> bool:
         return dataset_identity_established and not _adapter_reused_database(adapter)

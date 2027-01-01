@@ -272,6 +272,8 @@ class PlatformAdapter(
     load_file_layout: str | None = None
     load_layout_requested = False
     load_layout_checked = True
+    load_format_defaulted = False
+    loaded_layout_confirmed = False
     stores_load_layout = True
     schema_is_namespace_only = False
     stores_staging_ownership = True
