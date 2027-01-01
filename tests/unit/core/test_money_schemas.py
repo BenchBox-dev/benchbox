@@ -2,20 +2,32 @@ from __future__ import annotations
 
 import ast
 import re
+from decimal import Decimal
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import yaml
 
 from benchbox.core.benchmark_registry import get_benchmark_class, list_benchmark_ids
 from benchbox.core.dataframe.data_loader import SchemaMapper
 from benchbox.core.dataframe.schema_utils import extract_schema_columns
+from benchbox.core.execution_variant import (
+    ENGINE_MONEY_MODES,
+    EXACT_MONEY,
+    FLOAT_MONEY,
+    REFUSED_MONEY,
+    engine_money_mode,
+)
+from benchbox.core.loaded_data import dataframe_money_type
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
 from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
 from tests.uat import matrix
 from tests.uat.compatibility import compatibility_rule_for
-from tests.unit.platforms.dataframe.test_exact_money import _ADAPTERS
+from tests.unit.platforms.dataframe.test_exact_money import _ADAPTERS, _adapter, _Sales
+from tests.utilities.optional_engines import pyspark_usable
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -129,13 +141,49 @@ def _decimals_mapped_to_float(node):
             yield from _decimals_mapped_to_float(value)
 
 
-def test_every_dataframe_engine_is_exact_or_a_named_exception():
-    engines = {path.stem for path in (_ROOT / "platforms" / "dataframe").glob("*_df.py")}
-    floating_point = {"pandas_df", "dask_df"}
-    exact = {module for module, _ in _ADAPTERS.values()} - floating_point
-    shares_pyspark_loading = {"lakesail_df"}
-    refuses_decimals = {"cudf_df"}
-    assert engines == exact | floating_point | shares_pyspark_loading | refuses_decimals
+def test_every_dataframe_engine_declares_a_money_mode():
+    engines = {path.stem.removesuffix("_df") for path in (_ROOT / "platforms" / "dataframe").glob("*_df.py")}
+    assert engines == set(ENGINE_MONEY_MODES) - {"sqlite"}
+    shares_pyspark_loading = {"lakesail"}
+    refused = {engine for engine in engines if engine_money_mode(engine) == REFUSED_MONEY}
+    assert engines - refused == set(_ADAPTERS) | shares_pyspark_loading
+
+
+def _assert_loads_the_declared_money(engine: str, directory: Path) -> None:
+    if engine == "pyspark" and not pyspark_usable():
+        pytest.skip("PySpark needs a working Java runtime")
+    amounts = {"id": pa.array([1], pa.int64()), "amount": pa.array([Decimal("1.25")], pa.decimal128(16, 2))}
+    pq.write_table(pa.table(amounts), directory / "sales.parquet")
+    (directory / "sales.tbl").write_text("1|1.25\n", encoding="utf-8")
+    expected = "float" if engine_money_mode(engine) == FLOAT_MONEY else "decimal"
+    for path in (directory / "sales.parquet", directory / "sales.tbl"):
+        adapter = _adapter(engine)
+        ctx = adapter.create_context()
+        adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
+        assert dataframe_money_type(_Sales(), "sales", ctx) == expected, (engine, path.name)
+
+
+@pytest.mark.parametrize("engine", sorted(_ADAPTERS))
+def test_each_engine_loads_money_as_its_declared_mode(engine, tmp_path):
+    _assert_loads_the_declared_money(engine, tmp_path)
+
+
+@pytest.mark.parametrize("declared", [EXACT_MONEY, FLOAT_MONEY])
+def test_the_load_and_its_check_follow_the_declared_mode_alone(declared, monkeypatch, tmp_path):
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "dask", declared)
+    _assert_loads_the_declared_money("dask", tmp_path)
+
+
+def test_a_float_engine_declared_exact_fails_the_check(monkeypatch, tmp_path):
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "pandas", EXACT_MONEY)
+    with pytest.raises(AssertionError, match="sales.tbl"):
+        _assert_loads_the_declared_money("pandas", tmp_path)
+
+
+def test_declaring_an_engine_refused_refuses_its_run(monkeypatch):
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "polars", REFUSED_MONEY)
+    with pytest.raises(RunRefusedError, match="DECIMAL"):
+        refuse_unsupported_run("tpch", platform="polars-df")
 
 
 def test_lakesail_replaces_only_session_settings_of_the_tested_pyspark_adapter():
