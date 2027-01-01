@@ -5,11 +5,6 @@
 BenchBox stores, adds, subtracts and multiplies money as exact decimals. An average or ratio divides exact totals once,
 at the end. [The workaround index](../platforms/workaround-index.md) names the queries that do not.
 
-pandas and Dask DataFrames are the exception. Outside TPC-DI they use floating-point money for now, because exact
-decimals exceeded the acceptance run's time and memory limits
-([run 52790302325](https://github.com/BenchBox-dev/BenchBox/actions/runs/52790302325)). Their results are labelled
-`float`.
-
 This page records what was tested at commit `42cc46a6be`, merged unchanged as `cb22688e60` on 2026-12-30. A result covers
 only the cases listed. A platform that shares an adapter with a tested one is still listed as not run.
 
@@ -29,8 +24,8 @@ were identical, with matching decimal scale
 | SQL | `trino` | Delta Lake and Iceberg loads match text loads |
 | SQL | `ducklake`, `postgresql`, `hardcharger`, `starrocks`, `databend`, `doris`, `pyspark` | Nothing more |
 | SQL | `questdb` (not in the TPC-DI run) | Sums and products equal DuckDB on small tables; TPC-H Parquet totals |
-| DataFrame | `polars`, `datafusion` | TPC-H 22 of 22 and TPC-DS 103 of 103 match DuckDB |
-| DataFrame | `pandas`, `dask` | Nothing more. Exact in TPC-DI only |
+| DataFrame | `polars`, `pandas`, `datafusion` | TPC-H 22 of 22 and TPC-DS 103 of 103 match DuckDB |
+| DataFrame | `dask` | TPC-H 22 of 22 and TPC-DS 102 of 103. Q75 exceeded the time limit, so it is not proven |
 | DataFrame | `pyspark` | Loading, and TPC-H Q8, Q11 and Q15 |
 | DataFrame | `lakesail` | Nothing more |
 

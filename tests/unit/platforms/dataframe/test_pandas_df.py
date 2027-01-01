@@ -175,7 +175,7 @@ class TestPandasDataLoading:
         assert len(df) == 2
         assert list(df.columns) == ["id", "name", "amount"]
 
-    def test_whole_amounts_in_text_load_as_floats(self, tmp_path: Path) -> None:
+    def test_exact_amounts_in_text_leave_complete_integer_keys_in_numpy(self, tmp_path: Path) -> None:
         path = tmp_path / "lines.csv"
         path.write_text("9007199254740993|7|1\n2|8|2\n", encoding="utf-8")
 
@@ -187,7 +187,7 @@ class TestPandasDataLoading:
             column_types=["BIGINT", "BIGINT", "DECIMAL(15,2)"],
         )
 
-        assert [str(kind) for kind in frame.dtypes] == ["int64", "int64", "float64"]
+        assert [str(kind) for kind in frame.dtypes] == ["int64", "int64", "decimal256(17, 2)[pyarrow]"]
         assert frame["line"].tolist() == [9007199254740993, 2]
 
     def test_read_csv_with_delimiter(self, tmp_path):
@@ -1074,5 +1074,5 @@ class TestDateColumnArrowCast:
         assert df["l_shipdate"].isna().tolist() == [False, True]
         assert df["l_commitdate"].tolist() == [date(1996, 2, 12), date(1996, 2, 28)]
         assert df["l_receiptdate"].tolist() == [date(1996, 3, 22), date(1996, 4, 20)]
-        assert df["l_extendedprice"].tolist() == [24386.67, 58958.28]
+        assert df["l_extendedprice"].tolist() == [Decimal("24386.67"), Decimal("58958.28")]
         assert df["l_comment"].isna().tolist() == [False, True]

@@ -196,7 +196,7 @@ def test_taxi_ratios_and_buckets_on_decimal_fares_match_duckdb(tmp_path, engine,
     for actual, wanted in zip(rows, expected, strict=True):
         assert actual.keys() == wanted.keys()
         for column, value in wanted.items():
-            tolerance = 1e-9 if engine == "pandas" or column.startswith("avg_") else 0
+            tolerance = 1e-9 if column.startswith("avg_") else 0
             assert float(actual[column]) == pytest.approx(float(value), abs=tolerance, rel=0), column
 
 

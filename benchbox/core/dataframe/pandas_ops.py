@@ -10,7 +10,6 @@ import numpy as np
 _DIGITS_FOR_LARGE_SUMS = 12
 _PRODUCT_SAFE_DIGITS = 17
 _SQL_DECIMAL_DIGITS = 38
-_FLOAT_EXACT_DIGITS = 15
 _FLOAT_NOISE_DIGITS = 6
 _HALF_REVENUE_UNIT = 0.00005
 _EXACT_REDUCTIONS = ("sum", "min", "max")
@@ -358,13 +357,14 @@ def loaded_decimal(kind: Any) -> Any:
     return pd.ArrowDtype(pa.decimal256(digits, kind.scale))
 
 
-def _nearest_float(values: Any) -> Any:
-    kind = values.dtype.pyarrow_dtype
-    if kind.precision > _FLOAT_EXACT_DIGITS:
-        return to_float(values).astype("float64")
-    return (to_units(values).astype("float64[pyarrow]") / float(10**kind.scale)).astype("float64")
+def cast_columns(frame: Any, types: dict[str, Any]) -> Any:
+    if is_lazy_frame(frame):
+        return frame.assign(**{name: frame[name].astype(dtype) for name, dtype in types.items()}) if types else frame
+    return frame.astype(types) if types else frame
 
 
-def decimals_to_float(frame: Any) -> Any:
-    floats = {name: _nearest_float(frame[name]) for name in frame.columns if is_decimal(frame[name])}
-    return frame.assign(**floats) if floats else frame
+def widen_decimals(frame: Any) -> Any:
+    types = {
+        name: loaded_decimal(dtype.pyarrow_dtype) for name, dtype in frame.dtypes.items() if is_decimal(frame[name])
+    }
+    return cast_columns(frame, types)
