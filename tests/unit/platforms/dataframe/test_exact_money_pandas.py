@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 import duckdb
@@ -508,6 +508,29 @@ def test_float_money_rounds_only_real_half_cents_up(engine: str) -> None:
     rounded = round_half_up(_for_engine(engine, values), 2)
 
     assert _amounts(rounded) == [1.01, 1.0, -1.0, 2.68, 0.29, -0.29, 1000000000.01, 1000000000.0]
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize(
+    ("amounts", "decimals"),
+    [
+        (["8796097461564.72", "11258999068426.25", "20000000000000.01", "-20000000000000.01"], 2),
+        (["668882000709.6649", "1.0049999997"], 2),
+        (["9137240714.130049"], 4),
+        (["6871947.675", "5358376183.525", "-9565717928.425", "4721058.045"], 2),
+    ],
+    ids=["whole_cents", "just_under_half", "four_places", "half_cents"],
+)
+def test_float_money_rounds_as_exact_decimals_do(engine: str, amounts: list[str], decimals: int) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.dataframe.pandas_ops import round_half_up
+
+    values = pd.Series([float(amount) for amount in amounts], dtype="float64[pyarrow]", name="v")
+
+    rounded = round_half_up(_for_engine(engine, values), decimals)
+
+    step = Decimal(1).scaleb(-decimals)
+    assert _amounts(rounded) == [float(Decimal(amount).quantize(step, ROUND_HALF_UP)) for amount in amounts]
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])

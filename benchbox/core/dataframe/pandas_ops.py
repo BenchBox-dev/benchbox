@@ -17,6 +17,7 @@ _EXACT_FLOAT_POWER_OF_TEN = 22
 _EXACT_FLOAT_INTEGERS = 2**53
 _HALF_NOISE_UNITS = 1e-8
 _HALF_NOISE_RELATIVE = 2.0**-51
+_HALF_NOISE_CEILING = 0.005
 _VELTKAMP_SPLITTER = float(2**27 + 1)
 _HALF_REVENUE_UNIT = 0.00005
 
@@ -177,8 +178,9 @@ def round_half_up(values: Any, decimals: int) -> Any:
     if not is_decimal(values):
         units = values * 10**decimals
         size = units.abs()
-        noise = (size * _HALF_NOISE_RELATIVE).clip(lower=_HALF_NOISE_UNITS)
-        magnitude = (size + 0.5 + noise) // 1
+        noise = (size * _HALF_NOISE_RELATIVE).clip(lower=_HALF_NOISE_UNITS, upper=_HALF_NOISE_CEILING)
+        whole = size // 1
+        magnitude = whole + (size - whole >= 0.5 - noise).astype(size.dtype)
         return magnitude.where(units.fillna(0) >= 0, -magnitude) / 10**decimals
     if is_lazy_frame(values):
         return values.map_partitions(round_half_up, decimals)
