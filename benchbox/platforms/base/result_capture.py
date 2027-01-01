@@ -8,13 +8,13 @@ import re
 import statistics
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from benchbox.core.errors import PlanCaptureError, SerializationError
 from benchbox.core.execution_engine import statements_are_unmeasured
@@ -25,10 +25,12 @@ from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
     normalize_benchmark_id,
 )
-from benchbox.core.results.metrics import percentile_ms, sample_stdev_ms
+from benchbox.core.results.corpus_rule import row_run
+from benchbox.core.results.metrics import NON_POWER_TEST_TYPES, percentile_ms, sample_stdev_ms
 from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT
 from benchbox.core.results.plans_companion import plan_capture_in_scope
 from benchbox.core.results.query_execution import (
+    PHASE_INSTRUMENTATION_FIELDS,
     query_duration_ms_from_legacy,
     query_execution_from_legacy_dict,
     query_execution_to_legacy_dict,
@@ -53,12 +55,18 @@ from benchbox.platforms.base.runtime_metadata import build_default_normalized_re
 from benchbox.platforms.base.utils import is_non_interactive
 from benchbox.utils.clock import elapsed_seconds
 from benchbox.utils.printing import quiet_console
-from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, limit_to_remaining
+from benchbox.utils.run_deadline import (
+    TIMED_OUT_QUERY_STATUS,
+    bind_run_deadline,
+    current_run_deadline,
+    limit_to_remaining,
+)
 
 if TYPE_CHECKING:
     from benchbox.core.expected_results.models import ValidationResult as RowCountValidationResult
 
 MaterializedRows = Sequence[Sequence[object]]
+_PhaseItem = TypeVar("_PhaseItem")
 MaterializedRowsSource = MaterializedRows | Callable[[], MaterializedRows]
 MaterializedResultValidator = Callable[[str, MaterializedRows], None]
 
@@ -463,6 +471,55 @@ def _reported_cpu_frequency_mhz(psutil_module: Any) -> float | None:
     if not isinstance(current, (int, float)) or current <= 0:
         return None
     return current
+
+
+def _stream_query_execution(
+    query_result: Mapping[str, Any], stream_id: Any, persisted_order: int, run_type: str | None
+) -> QueryExecution:
+    execution_order = query_result.get("execution_order")
+    seconds = query_result.get("execution_time_seconds")
+    succeeded = "SUCCESS" if query_result.get("success", True) else "FAILED"
+    return QueryExecution(
+        query_id=str(query_result.get("query_id")),
+        stream_id=str(stream_id),
+        execution_order=int(persisted_order if execution_order is None else execution_order),
+        execution_time_ms=None if seconds is None else float(seconds) * 1000,
+        status=TIMED_OUT_QUERY_STATUS if query_result.get("timed_out") else succeeded,
+        rows_returned=query_result.get("result_count"),
+        error_message=query_result.get("error"),
+        run_type=run_type,
+        **{field: query_result.get(field) for field in PHASE_INSTRUMENTATION_FIELDS},
+    )
+
+
+def _timed_out_streams(
+    throughput_result: Any, end_time: str, duration_ms: int, persisted_order: int
+) -> list[ThroughputStream]:
+    from benchbox.core.throughput.result import timed_out_query_rows
+
+    if not isinstance(getattr(throughput_result, "timed_out_queries", None), list):
+        return []
+    return [
+        ThroughputStream(
+            stream_id=row["stream_id"],
+            start_time=throughput_result.start_time,
+            end_time=end_time,
+            duration_ms=duration_ms,
+            query_executions=[
+                query_execution_from_legacy_dict(
+                    {
+                        **row,
+                        "stream_id": str(row["stream_id"]),
+                        "execution_order": execution_order,
+                        "run_type": QUERY_RUN_TYPE_MEASUREMENT,
+                    }
+                )
+            ],
+            success=False,
+            error_message=row["error"],
+        )
+        for execution_order, row in enumerate(timed_out_query_rows(throughput_result), persisted_order + 1)
+    ]
 
 
 class ResultCaptureMixin:
@@ -1354,7 +1411,10 @@ class ResultCaptureMixin:
         if throughput_result is None:
             return None
 
-        from benchbox.core.throughput.result import throughput_result_succeeded, throughput_stream_succeeded
+        from benchbox.core.throughput.result import (
+            throughput_result_succeeded,
+            throughput_stream_succeeded,
+        )
 
         streams: list[ThroughputStream] = []
         total_queries_executed = 0
@@ -1376,25 +1436,9 @@ class ResultCaptureMixin:
             query_executions: list[QueryExecution] = []
             for query_result in stream_result.query_results:
                 persisted_order += 1
-                execution_order_value = query_result.get("execution_order")
-                if execution_order_value is not None:
-                    execution_order = execution_order_value
-                else:
-                    execution_order = persisted_order
-                execution_time_seconds = query_result.get("execution_time_seconds")
-                execution_time_ms = None if execution_time_seconds is None else float(execution_time_seconds) * 1000
-
+                run_type = self._infer_query_result_run_type(query_result)
                 query_executions.append(
-                    QueryExecution(
-                        query_id=str(query_result.get("query_id")),
-                        stream_id=str(stream_result.stream_id),
-                        execution_order=int(execution_order),
-                        execution_time_ms=execution_time_ms,
-                        status="SUCCESS" if query_result.get("success", True) else "FAILED",
-                        rows_returned=query_result.get("result_count"),
-                        error_message=query_result.get("error"),
-                        run_type=self._infer_query_result_run_type(query_result),
-                    )
+                    _stream_query_execution(query_result, stream_result.stream_id, persisted_order, run_type)
                 )
 
             stream_success = throughput_stream_succeeded(stream_result)
@@ -1420,6 +1464,7 @@ class ResultCaptureMixin:
 
         duration_ms = int(float(getattr(throughput_result, "total_time", 0.0)) * 1000)
         end_time_iso = throughput_result.end_time or datetime.now().isoformat()
+        streams.extend(_timed_out_streams(throughput_result, end_time_iso, duration_ms, persisted_order))
         phase_success = throughput_result_succeeded(throughput_result)
         raw_outstanding_stream_ids = getattr(throughput_result, "outstanding_stream_ids", None)
         outstanding_stream_ids = (
@@ -1461,7 +1506,9 @@ class ResultCaptureMixin:
             refresh_stream=refresh_stream,
         )
 
-    def _create_maintenance_phase(self, maintenance_result: Mapping[str, Any]) -> MaintenanceTestPhase:
+    def _create_maintenance_phase(
+        self, maintenance_result: Mapping[str, Any], query_executions: Sequence[QueryExecution] = ()
+    ) -> MaintenanceTestPhase:
         operations = [
             MaintenanceOperation(
                 operation=operation.function,
@@ -1483,7 +1530,7 @@ class ResultCaptureMixin:
             end_time=self._format_timestamp(maintenance_result.get("end_time")),
             duration_ms=int(float(maintenance_result.get("total_time") or 0.0) * 1000),
             maintenance_operations=operations,
-            query_executions=[],
+            query_executions=list(query_executions),
             seed=maintenance_result.get("seed"),
             maintenance_method=maintenance_result.get("maintenance_method"),
             success=bool(maintenance_result.get("success", False)),
@@ -1657,6 +1704,36 @@ class ResultCaptureMixin:
                 )
         return fields
 
+    def _partition_by_phase(
+        self, items: Sequence[_PhaseItem], query_results: list[dict[str, Any]], recorded_phases: set[str]
+    ) -> dict[tuple[str, int], list[_PhaseItem]]:
+        partitions: dict[tuple[str, int], list[_PhaseItem]] = {}
+        second_maintenance = getattr(self, "_second_maintenance_test_result", None) or {}
+        first_round_rows = sum(row.get("test_type") == "maintenance" for row in query_results)
+        first_round_rows -= second_maintenance.get("query_row_count", 0)
+        maintenance_rows = 0
+        for item, row in zip(items, query_results):
+            phase = row.get("test_type") if row.get("test_type") in NON_POWER_TEST_TYPES else "power"
+            phase_round = row_run(row)
+            if phase == "maintenance":
+                maintenance_rows += 1
+                phase_round = 2 if maintenance_rows > first_round_rows else 1
+            key = (phase, phase_round) if phase in recorded_phases else ("power", 1)
+            partitions.setdefault(key, []).append(item)
+        return partitions
+
+    def _recorded_phases(self) -> set[str]:
+        return {"power"} | {
+            phase
+            for phase in NON_POWER_TEST_TYPES
+            if getattr(self, f"_last_{phase}_test_result", None) is not None
+            or getattr(self, f"_second_{phase}_test_result", None) is not None
+        }
+
+    @staticmethod
+    def _successful_seconds(rows: Iterable[Mapping[str, Any]]) -> list[float]:
+        return [row["execution_time_seconds"] for row in rows if row.get("status") == "SUCCESS"]
+
     def _build_execution_phases(
         self,
         query_results,
@@ -1668,9 +1745,7 @@ class ResultCaptureMixin:
     ) -> tuple:
         from datetime import datetime as _datetime
 
-        successful_queries = len([r for r in query_results if r["status"] == "SUCCESS"])
         total_exec_time = sum(r["execution_time_seconds"] for r in query_results if r["status"] == "SUCCESS")
-        avg_time = total_exec_time / max(successful_queries, 1)
 
         if self.capture_plans:
             self._log_plan_capture_summary(query_results)
@@ -1680,35 +1755,39 @@ class ResultCaptureMixin:
 
         power_fields = {"power_at_size": 0.0, "refresh_first_set": None, "refresh_functions": None}
         power_timing = None
-        if getattr(self, "_last_power_test_result", None) is not None:
+        power_recorded = getattr(self, "_last_power_test_result", None) is not None
+        if power_recorded:
             power_fields = self._power_result_fields(self._last_power_test_result, execution_type, run_config)
             power_timing = power_fields.pop("timing")
             self._last_power_test_result = None
 
-        second_power_rows = [row for row in query_results if row.get("test_type") == "power" and row.get("run") == 2]
-        run_one_executions = (
-            [execution for execution, row in zip(query_executions, query_results) if row.get("run") != 2]
-            if second_power_rows or getattr(self, "_second_power_test_result", None) is not None
-            else query_executions
+        recorded_phases = self._recorded_phases()
+        partitions = self._partition_by_phase(query_executions, query_results, recorded_phases)
+        row_partitions = self._partition_by_phase(query_results, query_results, recorded_phases)
+        power_executions = partitions.get(("power", 1), [])
+        power_times = self._successful_seconds(
+            row
+            for row in row_partitions.get(("power", 1), [])
+            if not (power_recorded and row.get("test_type") in NON_POWER_TEST_TYPES)
         )
 
         power_test_phase = None
-        if execution_type not in {"throughput"}:
+        if execution_type not in {"throughput"} and (power_recorded or power_executions or not partitions):
             start_time, end_time, duration_ms = (
                 power_workload_timing
                 or power_timing
                 or (
                     _datetime.now().isoformat(),
                     _datetime.now().isoformat(),
-                    int(total_exec_time * 1000),
+                    int(sum(power_times) * 1000),
                 )
             )
             power_test_phase = PowerTestPhase(
                 start_time=start_time,
                 end_time=end_time,
                 duration_ms=duration_ms,
-                query_executions=run_one_executions,
-                geometric_mean_time=avg_time,
+                query_executions=power_executions,
+                geometric_mean_time=sum(power_times) / max(len(power_times), 1),
                 **power_fields,
             )
 
@@ -1719,7 +1798,9 @@ class ResultCaptureMixin:
 
         maintenance_test_phase = None
         if getattr(self, "_last_maintenance_test_result", None) is not None:
-            maintenance_test_phase = self._create_maintenance_phase(self._last_maintenance_test_result)
+            maintenance_test_phase = self._create_maintenance_phase(
+                self._last_maintenance_test_result, partitions.get(("maintenance", 1), [])
+            )
             self._last_maintenance_test_result = None
 
         throughput_test_phase_2 = None
@@ -1729,7 +1810,9 @@ class ResultCaptureMixin:
 
         maintenance_test_phase_2 = None
         if getattr(self, "_second_maintenance_test_result", None) is not None:
-            maintenance_test_phase_2 = self._create_maintenance_phase(self._second_maintenance_test_result)
+            maintenance_test_phase_2 = self._create_maintenance_phase(
+                self._second_maintenance_test_result, partitions.get(("maintenance", 2), [])
+            )
         self._second_maintenance_test_result = None
 
         power_test_phase_2 = None
@@ -1737,9 +1820,7 @@ class ResultCaptureMixin:
         if second_power_result is not None:
             second_fields = self._power_result_fields(second_power_result, execution_type, run_config)
             second_timing = second_fields.pop("timing")
-            second_times = [
-                row["execution_time_seconds"] for row in second_power_rows if row.get("status") == "SUCCESS"
-            ]
+            second_times = self._successful_seconds(row_partitions.get(("power", 2), []))
             start_time, end_time, duration_ms = second_timing or (
                 _datetime.now().isoformat(),
                 _datetime.now().isoformat(),
@@ -1749,11 +1830,7 @@ class ResultCaptureMixin:
                 start_time=start_time,
                 end_time=end_time,
                 duration_ms=duration_ms,
-                query_executions=[
-                    execution
-                    for execution, row in zip(query_executions, query_results)
-                    if row.get("test_type") == "power" and row.get("run") == 2
-                ],
+                query_executions=partitions.get(("power", 2), []),
                 geometric_mean_time=sum(second_times) / max(len(second_times), 1),
                 **second_fields,
             )

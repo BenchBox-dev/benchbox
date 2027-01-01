@@ -137,7 +137,14 @@ def _throughput_result(rows):
     streams = [
         SimpleNamespace(
             stream_id=row["stream_id"],
-            query_results=[{"query_id": "Q1", "execution_time_seconds": SECONDS, "success": True}],
+            query_results=[
+                {
+                    "query_id": "Q1",
+                    "execution_time_seconds": SECONDS,
+                    "success": True,
+                    "resource_usage": row.get("resource_usage"),
+                }
+            ],
             duration=SECONDS,
             start_time=0.0,
             end_time=SECONDS,
@@ -174,14 +181,20 @@ def _firebolt_executed_rows(adapter, rows):
         row.update(executed)
 
 
-def _live_cost(platform_setup, mode, rows):
+def _live_summary(platform_setup, mode, rows, *, second_power_run=False):
     adapter, get_platform_info, connection = platform_setup
     if isinstance(adapter, FireboltAdapter):
         _firebolt_executed_rows(adapter, rows)
     executions = adapter._create_standard_execution_phase(rows, "standard")
     throughput_rows = [row for row in rows if row.get("test_type") == "throughput"]
     adapter._last_throughput_test_result = _throughput_result(throughput_rows) if throughput_rows else None
-    phases = adapter._build_execution_phases(rows, executions, {"test_execution_type": mode}, None)[0]
+    if any(row.get("test_type") == "maintenance" for row in rows):
+        adapter._last_maintenance_test_result = {"total_time": SECONDS, "start_time": "", "end_time": ""}
+    if second_power_run:
+        adapter._second_power_test_result = object()
+    power_fields = {"power_at_size": 0.0, "refresh_first_set": None, "refresh_functions": None, "timing": None}
+    with patch.object(adapter, "_power_result_fields", side_effect=lambda *_args: dict(power_fields)):
+        phases = adapter._build_execution_phases(rows, executions, {"test_execution_type": mode}, None)[0]
     info = get_platform_info(connection)
     result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
         platform=adapter.platform_name,
@@ -192,7 +205,11 @@ def _live_cost(platform_setup, mode, rows):
         **adapter._resolve_normalized_metadata(connection, info),
         test_execution_type=mode,
     )
-    return add_cost_estimation_to_results(result).cost_summary["normalized_cost"]
+    return add_cost_estimation_to_results(result).cost_summary
+
+
+def _live_cost(platform_setup, mode, rows):
+    return _live_summary(platform_setup, mode, rows)["normalized_cost"]
 
 
 MODES = {
@@ -219,6 +236,32 @@ def test_live_run_is_estimated_only_when_its_costed_queries_did_not_overlap(plat
         assert cost["cost_status"] == "unavailable"
         assert cost["normalized_cost_usd"] is None
         assert any("overlap concurrent streams" in reason for reason in cost["unavailability_reasons"])
+
+
+def _two_power_runs():
+    return _rows("power", [None], run=1) + _rows("power", [None], run=2)
+
+
+CHARGING = {
+    **{mode: (mode, build) for mode, build in MODES.items()},
+    "maintenance": ("maintenance", lambda: _rows("maintenance", [None, None])),
+    "power-and-maintenance": ("power", lambda: _rows("power", [None]) + _rows("maintenance", [None])),
+    "two-power-runs": ("power", _two_power_runs),
+}
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+@pytest.mark.parametrize("shape", CHARGING)
+def test_live_run_charges_every_execution_exactly_once(platform, shape) -> None:
+    setup, price_per_query = PLATFORMS[platform]
+    mode, build = CHARGING[shape]
+    rows = build()
+
+    summary = _live_summary(setup(), mode, rows, second_power_run=shape == "two-power-runs")
+
+    assert summary["total_cost"] == pytest.approx(len(rows) * price_per_query)
+    reasons = summary["normalized_cost"].get("unavailability_reasons", [])
+    assert not any("have no cost" in reason for reason in reasons)
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
