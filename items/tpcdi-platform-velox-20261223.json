@@ -13,9 +13,10 @@
     "Hosted SF0.01 cell on the merged head: the engine's own audit is 258 of 258 and the 20-table comparison with DuckDB exits 0 with 0 unaccepted differences.",
     "Reader tests for this engine's publish method pass with at least 20 overlapping reads: each step is seen whole, no table is ever missing, no orphan rows, and prior data is intact after a mid-batch failure (clauses 4.3.5.2, 4.3.5.8).",
     "Hosted SF3 evidence on the merged head: own audit 258 of 258 within 2 hours and all 20 tables equal to the DuckDB run from the same data.",
-    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so."
+    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed."
   ],
-  "context": "Decision 1 on tpcdi-review-c-simplify-20261226: wait for verified PySpark SQL admission, not its score. Preserve the ANSI prerequisite, native evidence in each result and the post-tag hold.\nf7607d072e counts native Delta and Spark scans separately for ETL and audit, needs 90% native, checks the exact Gluten build (engine_version, source gluten_build_info) and bounds collection. It is in #5446.\n#5446 merged as 46bb2b6f7e. The native-scan minimum (90%) comes from the engine profile through corpus_rule_data.json.\n2027-01-01: SF0.01 job 164291911389 (60 overlapping reads); SF3 on merged code 53069116605: 258/258, identical, 99.56% native scans. SF5 run 53162544051 in progress. \"README\" in the criteria means the site guide.",
+  "context": "Decision 1 on tpcdi-review-c-simplify-20261226: wait for verified PySpark SQL admission, not its score. Preserve the ANSI prerequisite, native evidence in each result and the post-tag hold.\nf7607d072e counts native Delta and Spark scans separately for ETL and audit, needs 90% native, checks the exact Gluten build (engine_version, source gluten_build_info) and bounds collection. It is in #5446.\n#5446 merged as 46bb2b6f7e. The native-scan minimum (90%) comes from the engine profile through corpus_rule_data.json.\n2027-01-01: SF0.01 job 164291911389 (60 overlapping reads); SF3 on merged code 53069116605: 258/258, identical, 99.56% native scans. SF5 53162544051 PASSED: 258/258, identical to DuckDB, 99.6% native table scans, 29 min. Scale recorded on docs/tpcdi-scope-refresh. \"README\" in the criteria means the site guide.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -190,6 +191,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c8364d93289145599335cf3d6295251a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T17:14:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a92c6c6dce3048e7a0944a96ca9424c0",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
