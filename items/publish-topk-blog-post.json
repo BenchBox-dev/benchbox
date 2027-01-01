@@ -7,7 +7,7 @@
     "lint:blog, lint:guard, lint:comments, lint:docs, inventory:core-links -- --check, build and check:llms pass, and the rendered post, tables and every link are inspected in preview on desktop and phone.",
     "The owner has merged the PR with required ci green on the merged head; the live URL returns 200, post 11 links to it, the post is in the blog index and feed, and main is merged into next."
   ],
-  "blocked_reason": "Open owner decision (question 1): awaiting post #11 live and v0.6.1 release pin on benchbox-site main (Decision Gates 1-2) before owner sets publication date and approves moving post #12 into blog/ on main.",
+  "blocked_reason": "Waiting for the owner to review, date and merge draft benchbox-site #617 himself (decisions 3 and 4), after post 11 (#616) is live. The 0.6.1 gate is met.",
   "context": "2026-12-31 pre-check on the 0.6.1 candidate (11e650d629, not yet tagged): the post's benchbox run command passes a dry run and selects all four queries. It has not been executed: the host refuses heavy work while free disk is below 50 GiB. Run it on the released package before publication.\n\n2026-12-31: draft PR benchbox-site #617, placeholder date 2027-01-07, stacked on #616. Post command run on benchbox 0.6.1 from PyPI. Repeat runs show the ordered top 100 reads one or two row groups; the post now says so.\n\n2026-12-31: site main pins v0.6.1 and the guides are live. #617 is rebased on #616, which now targets main. After #616 merges, rebase #617 onto main and change its base.",
   "decisions": [
     {
@@ -134,6 +134,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7b6968ffcbde48e1b8de03f9d9d0daf5",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:20:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "29080f7a52425820c51f4b66c5565856",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
