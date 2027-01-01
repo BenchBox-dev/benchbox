@@ -227,12 +227,12 @@ class ExecutionLog:
         self._offset = max(0, offset - sum(number > self._through for number in listed))
         return listed
 
-    def _read(self, number: int, deadline: float) -> dict[str, Any]:
+    def _read(self, number: int, deadline: float) -> dict[str, Any] | None:
         path = f"/{self._application}/sql/{number}?details=true&planDescription=true"
         execution = self._request(path, deadline)
-        if execution["id"] != number or execution["status"] != "COMPLETED":
+        if execution["id"] != number or execution["status"] == "FAILED":
             raise ValueError(f"Spark UI execution {number} is not a completed statement")
-        return execution
+        return execution if execution["status"] == "COMPLETED" else None
 
     def _mark(self, phase: str, number: int) -> None:
         with self._lock:
@@ -250,7 +250,8 @@ class ExecutionLog:
         for number in sorted(listed, reverse=True)[:_START_CANDIDATES]:
             if number <= self._through or number in self._pending or listed[number][0] != "COMPLETED":
                 continue
-            if token in self._read(number, deadline).get("planDescription", ""):
+            execution = self._read(number, deadline)
+            if execution is not None and token in execution.get("planDescription", ""):
                 self._mark(phase, number)
                 if phase == "etl":
                     self._through = number
@@ -280,8 +281,10 @@ class ExecutionLog:
                 raise ValueError("Spark UI execution gap exceeds the retained window")
             if reads == _MAX_READS:
                 return True
-            plan = (execution := self._read(number, deadline)).get("planDescription", "")
+            if (execution := self._read(number, deadline)) is None:
+                continue
             reads += 1
+            plan = execution.get("planDescription", "")
             with self._lock:
                 phase = next((phase for token, phase in self._expected.items() if token in plan), None)
             if phase is not None:

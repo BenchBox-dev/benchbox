@@ -4,8 +4,9 @@ import sys
 import time
 from dataclasses import replace
 from http.client import RemoteDisconnected
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import count
-from threading import Event
+from threading import Event, Thread
 from types import SimpleNamespace
 
 import pytest
@@ -287,17 +288,59 @@ def test_the_shared_state_lock_is_free_while_the_spark_ui_is_read(settled):
     assert not any(held)
 
 
-def test_a_finished_marker_is_confirmed_without_another_poll(settled, monkeypatch):
-    ui, sleeps = SparkUI(), []
-    monkeypatch.setattr(share, "time", SimpleNamespace(sleep=sleeps.append))
-    log = share.ExecutionLog(ui, interval=60)
+def test_a_finished_marker_is_confirmed_without_another_poll(settled):
+    ui, listings = SparkUI(), []
+
+    def fetch(path):
+        if "/sql?" in path:
+            listings.append(path)
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=60)
     marked(ui, log, 1, "etl")
     ui.add(execution(2, "Filter"))
+    listings.clear()
 
     marked(ui, log, 3, "audit")
     log.close()
 
-    assert (sleeps, ui.downloads) == ([], [1, 3])
+    assert (len(listings), ui.downloads) == (1, [1, 3])
+
+
+def records_first_seen_as(status, number, ui):
+    pending = [status]
+
+    def fetch(path):
+        record = ui(path)
+        if f"/sql/{number}?" in path and pending:
+            return {**record, "status": pending.pop()}
+        return record
+
+    return fetch
+
+
+def test_a_marker_whose_record_is_not_final_yet_is_read_again(settled):
+    ui = SparkUI()
+    log = share.ExecutionLog(records_first_seen_as("RUNNING", 3, ui), interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(execution(2, "DeltaScanTransformer"))
+
+    marked(ui, log, 3, "audit")
+    marked(ui, log, 4, "end")
+    etl, audit = log.phases()
+
+    assert (etl.native, etl.other.total(), audit.share()) == (1, 0, None)
+    assert ui.downloads.count(3) == 2
+
+
+def test_a_marker_whose_record_failed_fails_the_run(settled):
+    ui = SparkUI()
+    log = share.ExecutionLog(records_first_seen_as("FAILED", 3, ui), interval=60)
+    marked(ui, log, 1, "etl")
+
+    with pytest.raises(ValueError, match="execution 3"):
+        marked(ui, log, 3, "audit")
+    log.close()
 
 
 def test_a_poll_failure_after_a_slow_burst_still_fails_the_run(settled):
@@ -319,54 +362,64 @@ def test_a_poll_failure_after_a_slow_burst_still_fails_the_run(settled):
         log.phases()
 
 
-class FakeConnection:
-    def __init__(self, netloc, timeout):
-        self.opened = 0
+class SparkServer(ThreadingHTTPServer):
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), SparkHandler)
+        self.accepted = 0
         self.requests = []
-        self.connected = False
         self.drops = set()
-        self.status = 200
 
-    def request(self, method, path):
-        self.opened += not self.connected
-        self.connected = True
-        self.requests.append(path)
-
-    def getresponse(self):
-        if len(self.requests) in self.drops:
-            raise RemoteDisconnected("closed")
-        return SimpleNamespace(status=self.status, reason="nope", read=lambda: b"[1]")
-
-    def close(self):
-        self.connected = False
+    def get_request(self):
+        accepted = super().get_request()
+        self.accepted += 1
+        return accepted
 
 
-def test_polling_reuses_one_connection_and_reconnects_once_after_a_drop(monkeypatch):
-    connections = []
+class SparkHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
 
-    def connect(*args, **kwargs):
-        connections.append(FakeConnection(*args, **kwargs))
-        return connections[-1]
+    def do_GET(self):
+        self.server.requests.append(self.path)
+        if len(self.server.requests) in self.server.drops:
+            self.close_connection = True
+            return
+        self.send_response(500 if self.path.endswith("/broken") else 200)
+        self.send_header("Content-Length", "3")
+        self.end_headers()
+        self.wfile.write(b"[1]")
 
-    monkeypatch.setattr(share, "HTTPConnection", connect)
-    fetch = share.http_fetch("http://localhost:4040")
-    (connection,) = connections
+    def log_message(self, *_):
+        return None
+
+
+@pytest.fixture
+def spark_server():
+    server = SparkServer()
+    thread = Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+    thread.start()
+    yield server
+    server.shutdown()
+    server.server_close()
+    thread.join()
+
+
+def test_polling_reuses_one_connection_and_reconnects_once_after_a_drop(spark_server):
+    fetch = share.http_fetch(f"http://127.0.0.1:{spark_server.server_port}")
 
     assert (fetch(""), fetch("/a")) == ([1], [1])
-    assert (connection.opened, connection.requests[-1]) == (1, "/api/v1/applications/a")
+    assert (spark_server.accepted, spark_server.requests[-1]) == (1, "/api/v1/applications/a")
 
-    connection.drops = {3}
+    spark_server.drops = {3}
     assert fetch("/b") == [1]
-    assert (connection.opened, len(connection.requests)) == (2, 4)
+    assert (spark_server.accepted, len(spark_server.requests)) == (2, 4)
 
-    connection.drops = {5, 6}
+    spark_server.drops = {5, 6}
     with pytest.raises(RemoteDisconnected):
         fetch("/c")
-    assert len(connection.requests) == 6
+    assert len(spark_server.requests) == 6
 
-    connection.status = 500
     with pytest.raises(OSError, match="500"):
-        fetch("/d")
+        fetch("/broken")
 
 
 def test_importing_the_hooks_does_not_load_pyspark():
