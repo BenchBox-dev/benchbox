@@ -17,6 +17,7 @@
     "Refuse live foreign, ambiguous or malformed ownership; no automatic takeover. Warn for an unregistered harness. Isolate session variables and cover same-process parent/child, completed child, unrelated live session, PID reuse and audited takeover. Do not infer child completion or change parent-sharing policy without a reliable liveness signal and separate owner choice.",
     "After removal failure inspect remaining path, registration and ref. Report partial or unknown state, do not continue branch deletion. Test interruption, failed listing and stray files introduced after preview. Ensure DuckDB fuzz writes stay in test-owned temporary paths."
   ],
+  "blocked_reason": "Waiting for cloud preflight, review and merge of 1c101b928f.",
   "context": "26 December review: ignored-file loss reproduced in an isolated fixture, no known user loss. Detached logic also blocked ordinary packaging output. The January owner choice permits recognized generated files only. Replaces worktree-ignored-data-policy-20261231 and worktree-ownership-in-process-subagent-session-20261205. Preserve manual takeover, same-PID policy and magic edits (still supported in OMP 19.8.14). Investigate primary reflog resets from Dec 20 only on recurrence. Release-line fetch gap reproduced on Apple Git 2.54.0: no + fails with status 1, + succeeds. See worktree-release-ref-refresh-20261231.\n1c101b928f on fix/worktree-removal-safety; 34 focused checks passed, including ignored state, partial unregister, active owners and DuckDB. Cloud handoff session_01XSrqkDqqDTGXMUkKess519. No live removals. Verify gates before closing.",
   "decisions": [
     {
@@ -160,6 +161,14 @@
       "generation": "1e22e280cbd443a8b912d806b87bc4be",
       "op": "release",
       "op_id": "eb75fcc6f9644e06b9fff82c7754d273",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T01:32:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "04417342ccf44744be03cf98265428d2",
       "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
