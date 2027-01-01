@@ -1035,15 +1035,15 @@ def test_idle_mode_holds_only_the_worktree_with_unreadable_evidence(
 def test_idle_mode_holds_a_worktree_a_process_is_working_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _init_repo(tmp_path / "repo")
     wt, _ = _idle_worktree(repo, "occupied")
-    (wt / "docs").mkdir()
-    occupant = subprocess.Popen([sys.executable, "-c", "input()"], cwd=wt / "docs", stdin=subprocess.PIPE)
+    (wt / "inside").mkdir()
+    occupant = subprocess.Popen([sys.executable, "-c", "input()"], cwd=wt / "inside", stdin=subprocess.PIPE)
     try:
         assert _run_idle(repo, monkeypatch, "--apply") == 0
         assert wt.is_dir()
     finally:
         occupant.communicate(b"\n")
 
-    (wt / "docs").rmdir()
+    (wt / "inside").rmdir()
     assert _run_idle(repo, monkeypatch, "--apply") == 0
     assert not wt.exists()
 
