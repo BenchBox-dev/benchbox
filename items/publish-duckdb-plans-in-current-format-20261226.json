@@ -5,7 +5,7 @@
     "All published entries meet the rubric; counts recorded per benchmark.",
     "Live files and viewer checked; result IDs recorded."
   ],
-  "blocked_reason": "Wait for the v0.6.1 tag and confirm it contains #5435, #5436, #5571 and #5594. Then check for any active seed job or PR before dispatch.",
+  "blocked_reason": "Waiting for the scheduled Seed Corpus run due 2027-01-01 07:00 UTC and its PR. v0.6.1 (e5b58d9422) is tagged and contains #5435, #5436, #5571 and #5594.",
   "context": "Keep blocked until a live v0.6.1 tag with those four PRs. Owner authorized the existing DuckDB-only path, not a release or an expanded matrix. Count TPC-DS logical query numbers and emitted lettered cases separately. Reject missing parts, bad hashes, unexpected redaction, incorrect identity or viewer/ranking failures. Preserve all legacy companions.\n\nThe owner chose to include the unrecognised-steps fix in v0.6.1 (2026-12-30); it merged as #5594. All four PRs are on develop. Wait for the 0.6.1 release session to confirm the tag before dispatch.",
   "decisions": [
     {
@@ -83,6 +83,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "bdf86108051d4db8a88c5cc074905538",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-01T00:11:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e4495e9fb7534b0e88f8f3831815dd76",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
