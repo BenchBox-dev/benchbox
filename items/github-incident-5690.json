@@ -3,6 +3,10 @@
     "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open.",
     "Link a verified recovery or reviewed correction with regression evidence. A deferral is not a pass."
   ],
+  "acceptance_met": [
+    "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open."
+  ],
+  "context": "2027-01-01: release canary run 53075991373 on e5e74b3ea3 failed in shard 5 only, on tests/integration/platforms/test_starrocks_smoke_resource_heavy.py::test_starrocks_smoke_full_workflow. This is the same test fault as #5688: the StarRocks stand-in did not match the new table protection. Fixed by #5699 (94d3d7c165), which passed on Linux and Windows in smoke run 53100859593. Close when a scheduled canary that includes 94d3d7c165 passes and #5690 closes.",
   "description": "Response owner: joeharris76. Respond on #5690 within 24 hours of opening or reopening. Inspect the linked producer evidence and isolate the cause. No threshold changes, blanket skips or unverified closure. Review gaps require a linked disposition under merge-and-trunk governance. Producer: incident:release-canary-red.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/issues/5690"
@@ -15,6 +19,14 @@
       "op": "create",
       "op_id": "fc732ee69db047639a5a567e8c1d846b",
       "session_id": "b3a0196f6b684204837e91bdb9c2ad65"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-01T18:17:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "96f3186ee24548fc9d4cf84b69a79f86",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]
 }
