@@ -77674,7 +77674,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Check whether new worktrees still appear outside ~/Developer/worktrees and decide whether worktree-create should refuse them"
     },
     "worktree-maintenance-bossmode-adapter": {
