@@ -24,6 +24,15 @@
       "session": "a2fd62f1490c429bb48962bba7fe9888",
       "source": "Owner response in blocking question dialog, 2026-12-31",
       "text": "Remove AWS/GCP standard tier (keep Azure standard; return None) and drop enterprise sql_warehouse (return None; require sql_classic/sql_pro/sql_serverless)."
+    },
+    {
+      "actor": "pricing-databricks-20261231",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2027-01-01T21:53:15Z",
+      "session": "62c246897d004f6388ed885d772ebf31",
+      "source": "Owner, in the delivery session on 2027-01-01, answering: What should runtime-based costs be called?",
+      "text": "Costs worked out from run time are called estimated, not normalized: they leave out idle and startup time. The results file and the Explorer use the same word."
     }
   ],
   "description": "databricks_dbu_prices keeps retrieved unknown (checked 2026-12-18 for #5129): the AWS and GCP Premium and Enterprise cells match the vendor pages and the Azure block comes from the Retail Prices API, but the standard tier is no longer listed and the enterprise sql_warehouse cell has no public line item. Normalized Databricks cost on AWS and GCP is therefore unavailable.\n\nDecision gate (owner): whether to remove the standard tier and what a tier=standard lookup returns, and how to handle enterprise sql_warehouse (drop the cell, map it to a published SKU, or keep it unknown).\n\nGuardrails: public list prices only, never account-specific or authenticated pricing; no estimate presented as a list price.",
@@ -103,6 +112,14 @@
       "op": "update",
       "op_id": "1cc9a024e06a42189516eeac757e9220",
       "session_id": "6430cecdeab44b88beb26839ee6cb741"
+    },
+    {
+      "actor": "pricing-databricks-20261231",
+      "at": "2027-01-01T21:53:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d3a86d60d8e5418e913a7e37d2d74de8",
+      "session_id": "62c246897d004f6388ed885d772ebf31"
     }
   ]
 }
