@@ -259,9 +259,9 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         return "Polars"
 
     def tpcdi_hooks(self) -> Any:
-        from benchbox.platforms.dataframe.polars_tpcdi import PolarsTPCDIHooks
+        from benchbox.core.tpcdi.hooks import DataFrameTPCDIHooks
 
-        return PolarsTPCDIHooks()
+        return DataFrameTPCDIHooks("polars")
 
     @property
     def collect_engine(self) -> str:

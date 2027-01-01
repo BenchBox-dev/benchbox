@@ -299,7 +299,7 @@
       "WA003": 1
     },
     "tests/unit/platforms/test_compression_support.py": {
-      "WA003": 3
+      "WA003": 1
     },
     "tests/unit/platforms/test_ducklake_adapter.py": {
       "WA003": 1
