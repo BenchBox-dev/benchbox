@@ -48794,6 +48794,13 @@
       "status": "done",
       "title": "Let a second run of the same benchmark work on local Spark"
     },
+    "local-spark-tests-unsupported-java-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Skip or redirect local Spark tests when the default Java is unsupported"
+    },
     "local-tpcdi-bundles-regenerate-current-generator": {
       "claim": null,
       "needs": [

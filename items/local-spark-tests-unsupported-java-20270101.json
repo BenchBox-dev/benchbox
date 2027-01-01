@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The cause is confirmed by running the test file with an unsupported default Java, and recorded.",
+    "With an unsupported default and a supported Java installed, the file passes; with no supported Java, it is skipped with a clear reason (test of the helper).",
+    "Other tests that call pyspark_usable() are checked for the same fault and listed.",
+    "Merged pull request with required CI and hosted review."
+  ],
+  "description": "Problem: BenchBox supports Java 17 and 21 for PySpark 4. On a Mac whose default is Java 27, tests/unit/platforms/test_spark_local_task_attempts.py runs and fails; with JAVA_HOME set to Java 17 it passes. CI uses a supported version, so only local runs are affected, but the failure looks like a product fault.\n\nLikely cause, not yet confirmed: pyspark_usable() in tests/utilities/optional_engines.py lets ensure_compatible_java() find a supported Java, reports Spark as usable, then restores the old JAVA_HOME, so the test starts Spark with the unsupported one.\n\nExpected: on a host with an unsupported default, these tests either use an installed supported Java or are skipped with a reason that names the version. They still run on a supported default.\n\nConstraint: do not change the product's supported Java versions.",
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-01T17:54:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c28deeae74194d62b25ed8044740e4cd",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}
