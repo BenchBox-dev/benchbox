@@ -33264,7 +33264,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Stop cloud handoff sessions from killing and rerunning make pr-preflight at tool time limits"
     },
     "cloud-handoff-progress-heartbeat-20261208": {

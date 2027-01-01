@@ -5,8 +5,7 @@
     "Guardrails: the session still edits nothing, pushes only leased progress and one terminal report to its assigned report ref besides pr-open, prints no secrets or log bodies, and follows docs/agent/cloud-builder.md; no preflight step is skipped or shortened to fit the limit.",
     "Use the two measured #5055 interruptions (10-minute foreground and 30-minute background) as prior evidence. Keep one monitored process per attempt with periodic progress; test timeout, cleanup, fast failure and a single receipt. No extra preflight after uncertain launch."
   ],
-  "blocked_reason": "No qualifying long Claude handoffs on available changes. Awaiting owner choice on separate Claude-only evidence; do not replay or change adoption gate without authorization.",
-  "context": "The #5055 measurements establish 10 min foreground and 30 min unattended defaults. Use one supervised preflight, explicit background timeout covering the overall budget and no detached shell or retries. The only added pushes are heartbeat updates to the same report ref, as authorized for fail-fast.\n\nAt ed71d96a6ad6e55aea73ac1218c6b18ddaab13ed the live Claude builder ran one preflight (101s), emitted progress, passed five steps without Linux selection and reached pr-open (201s). A fresh Sonnet 5.6 review refused before PR creation, and wait returned 1. This short invocation alone does not prove crossing the ten-minute foreground limit.",
+  "context": "The #5055 measurements establish 10 min foreground and 30 min unattended defaults. Use one supervised preflight, explicit background timeout covering the overall budget and no detached shell or retries. The only added pushes are heartbeat updates to the same report ref, as authorized for fail-fast.\n\nAt ed71d96a6ad6e55aea73ac1218c6b18ddaab13ed the live Claude builder ran one preflight (101s), emitted progress, passed five steps without Linux selection and reached pr-open (201s). A fresh Sonnet 5.6 review refused before PR creation, and wait returned 1. This short invocation alone does not prove crossing the ten-minute foreground limit.\n\nUse only genuine future Claude workloads. Record once-per-head invocation, receipt, elapsed time and whether each crossed 10 or 30 minutes. Do not infer 30-minute resilience from a 15-minute run.",
   "decisions": [
     {
       "actor": "cloud-handoff-reliability-20261231",
@@ -84,6 +83,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "144f009607ddd0f1e0a010011bfc6b2a",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T23:38:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bea19c857160710bbdebc39f730ea2a4",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
