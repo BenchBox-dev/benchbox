@@ -6,6 +6,7 @@
     "Negative check: a connection from the cloud session to any other tailnet host or port is refused (command and refusal recorded); with REVIEW_CLOUD_GATEWAY_TOKEN unset, make pr-open either refuses before any push (exit 2) or opens a draft marked 'Local review: unavailable (...); the hosted review decides' that make pr-arm refuses, as docs/agent/cloud-builder.md describes; it never reports a pass.",
     "Guardrail: do not run this before the gateway-access item (cloud-builder-review-gateway-access-20261119) is done; record outputs only, no tokens or secrets in the item."
   ],
+  "closing_note": "Disposable draft #5721 verified unarmed at a4ec9aeef31c306e00256ca807acbbfa006468a6, closed unmerged. Codex make cloud-bootstrap 206.8s gateway=reachable, gateway_proxy set, authenticated models 200 and OMP pin verified. Single preflight 336.1s; GitHub matches receipt tree ee47dae33ff0bc0d0fae125e190042708264e03d. env -u REVIEW_CLOUD_GATEWAY_TOKEN make pr-open DRAFT=1 refused (exit 2, 9.4s), zero pushes or PRs and no pass. Restored normal credentials: make pr-open DRAFT=1 took 216s, independent review-cloud SHIP, no findings. Negative port proof: prior owner policy tests and one credential-free CONNECT through configured proxy to same host TCP 22, timed out after 5.006s per decision 5, not an explicit refusal.",
   "context": "2026-11-11: merged duplicate oracle-cloud-review-reachability-smoke-20261030 into this item. That item asked for the same cloud-session observation: make cloud-bootstrap reports gateway=reachable with gateway_proxy set in cloud-gateway status, and make pr-open completes a local review through the cloud client. Both checks are in this item's steps.\n\n2026-11-23: depends on cloud-builder-review-gateway-access-20261119. tag:oracle-cloud was removed from the tailnet on 2026-11-19, so cloud sessions cannot reach the gateway until that item restores access under tag:review-cloud. The smoke's 'through oracle-cloud' step now means through the review-cloud tag.\n\n2026-12-05: wording moved from 'oracle-cloud' to 'review-cloud'; the pre-PR review is Theseus's local review (BenchBox locks 0.2.28, #4674). Merged duplicate oracle-cloud-review-reachability-smoke-20261030 (2026-11-11) already covered in the steps.\n\nStill blocked on cloud-builder-review-gateway-access-20261119. The check does not belong in the Theseus tracker: it observes BenchBox's cloud environment.\n\n2026-12-05: the tag cloud sessions join under is an open owner decision on cloud-builder-review-gateway-access-20261119 (tag:review-ci per docs/agent/cloud-builder.md, or a separate tag:review-cloud); this item must not be read as settling it. 'review-cloud' remains only the gateway client name and the REVIEW_CLOUD_GATEWAY_TOKEN variable.\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.\n\ntest/cloud-review-gateway-smoke head 754506c4cfb6df95fc5cb0ee80e2048320fa75cf. Bootstrap exit 0 in 157.54 s, gateway=reachable and gateway_proxy set, authenticated models and pinned OMP passed. One credential-free CONNECT to the same gateway on port 22 timed out at 5.006 s, no tunnel observed. No other target, no retries. Stopped before missing-token probe, preflight or draft. This does not by itself establish policy refusal.\n\nGateway negative criterion uses decision 5. Resume from credential-removal check and publication on the reserved smoke branch after coordinated CI pause, no repeat of denied-port check.\n\nLive Codex check of make pr-open on green develop selected ready, not draft. Stopped before preflight and publication. Use explicit DRAFT=1 after the prerequisite lands. Do not repeat the denied-port probe; see accepted evidence on gateway smoke.",
   "decisions": [
     {
@@ -184,6 +185,15 @@
       "generation": "6a50ae349028470a80f7d3461da212dd",
       "op": "take",
       "op_id": "56138e491cf071e40550ad233bf64327",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T16:57:36Z",
+      "client": "omp-coding-agent",
+      "generation": "6a50ae349028470a80f7d3461da212dd",
+      "op": "finish",
+      "op_id": "4c3528360184fefdb5fc84f2d37da976",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
