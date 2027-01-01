@@ -5,7 +5,7 @@
     "Unit tests cover both families and at least one non-US and one Enterprise price; normalized Firebolt cost is available only when the whole table is verified; a changelog fragment states the changed estimates.",
     "The PR merges after CI and review."
   ],
-  "context": "2026-12-20: hosted review on #5171 (finding D1) found firebolt_fbu_price had the same gap, so both Firebolt tables keep retrieved unknown. Retrieval dates on both tables move only once this item lets the lookups tell family, region and edition apart.\n\n2026-12-31: implemented on branch fix/pricing-regions-and-families; PR not open yet. Firebolt does not document a source for the edition, so cost needs --platform-option edition=...",
+  "context": "2026-12-20: hosted review on #5171 (finding D1) found firebolt_fbu_price had the same gap, so both Firebolt tables keep retrieved unknown. Retrieval dates on both tables move only once this item lets the lookups tell family, region and edition apart.\n\n2026-12-31: implemented on branch fix/pricing-regions-and-families; PR not open yet. Firebolt does not document a source for the edition, so cost needs --platform-option edition=...\n\n2027-01-01: PR #5703 covers the Databricks, Firebolt and Snowflake items. It waits for #5700, which changes firebolt.py too; then merge develop, run CI again and arm after review. ",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -27,6 +27,9 @@
     }
   ],
   "description": "firebolt_node_fbu_rates holds the storage-optimized FBU per node size (S/M/L/XL = 8/16/32/64) and firebolt_fbu_price one Standard US price ($0.23 per FBU-hour). docs.firebolt.io/managed-service/billing (checked 2026-12-18) also lists compute-optimized nodes at half those FBU, Standard non-US at $0.28 and Enterprise at $0.35 and $0.42. resolve_firebolt_fbu_price() applies one price everywhere and the node lookup cannot tell the families apart, so firebolt_node_fbu_rates stays at retrieved unknown and normalized Firebolt cost is unavailable.\n\nDecision gate (owner): how the engine's family, region and edition reach the cost lookup (adapter options or engine metadata), and whether an unknown family fails closed or assumes storage-optimized.\n\nGuardrails: no live Firebolt spend; provenance stays unknown until every cell the lookup uses is verified; Firebolt Core (local) behaviour is unchanged.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5703"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -76,6 +79,14 @@
       "op": "update",
       "op_id": "59e331138f254d889b7a1474371475c7",
       "session_id": "524c610340d84639a8bbc11ff3da51ba"
+    },
+    {
+      "actor": "pricing-firebolt-20261231",
+      "at": "2027-01-01T18:19:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bc0a98ff48064a4db6f6366b5db6161f",
+      "session_id": "b024d383bbc24711aa8bf8573dbf14a9"
     }
   ]
 }
