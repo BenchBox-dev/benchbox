@@ -6,7 +6,12 @@
     "With the fixed wheel, a quiet run and a verbose run each use their own settings file.",
     "Close when the PR is merged with a changelog entry, required CI and hosted review."
   ],
-  "context": "The owner approved adding this item on 2026-12-31, for work after 0.6.1. The answer was given in the 0.6.1 release session, which passed it on.",
+  "acceptance_met": [
+    "The wheel and the source distribution contain both files.",
+    "A check fails when a tracked file under benchbox/ is missing from the wheel, apart from a short list of intended exclusions. Extend an existing packaging check if there is one.",
+    "With the fixed wheel, a quiet run and a verbose run each use their own settings file."
+  ],
+  "context": "The owner approved adding this item on 2026-12-31, for work after 0.6.1. The answer was given in the 0.6.1 release session, which passed it on.\n\n2027-01-01: PR #5659 merged as 6cefb286fc; 66 checks passed, hosted review ran on the final head. Both files are in the wheel and sdist, and CI now fails when a tracked file under benchbox/ is missing from a wheel.\nBefore the fix, an installed wheel made Spark print \"Reconfiguration failed\" and use its default log profile; the query result and compared Spark settings were the same. With the fix, quiet and verbose runs each load their own file.\nLeft: criterion 1 also asks for a small benchmark and whether timings differ. That comparison, the published 0.6.1 package with and without the two files, is queued locally.",
   "description": "Problem: the BenchBox wheel leaves out benchbox/platforms/pyspark/log4j2-quiet.properties and log4j2-verbose.properties. benchbox/platforms/pyspark/session.py passes the path of one of them to Spark as log4j.configurationFile, so an installed BenchBox points Spark at a file that does not exist. A source checkout has both files.\n\nEvidence, 2026-12-31: a wheel built from develop 11e650d629 holds 1,802 of the 1,804 files under benchbox/; only these two are missing. The published 0.6.0 wheel has neither, so this is not new in 0.6.1.\n\nCause: MANIFEST.in and [tool.setuptools.package-data] in pyproject.toml do not list *.properties.\n\nEffect: untested. Expected to be noisier Spark logs, not wrong results.\n\nOutcome: an installed BenchBox uses the same Spark logging settings as a source checkout.",
   "links": [
     "benchbox/platforms/pyspark/session.py",
@@ -39,6 +44,14 @@
       "op": "renew",
       "op_id": "92146ec450184eb0bab8105ec621833e",
       "session_id": "b057d82dcb9c44c19af19e03b746a0bf"
+    },
+    {
+      "actor": "pyspark-timing-20261231",
+      "at": "2027-01-01T16:56:07Z",
+      "client": "omp",
+      "op": "update",
+      "op_id": "17c9c91c3cfd425a92c0422b9b77cd15",
+      "session_id": "57d9e3061cb945b29af8c2e7301c5012"
     }
   ]
 }
