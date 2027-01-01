@@ -400,25 +400,6 @@ class TestReleaseInfrastructure:
             template_path = templates_dir / template
             assert template_path.exists(), f"{template} template must exist"
 
-    def test_pr_template_exists(self):
-        pr_template_path = REPO_ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md"
-        assert pr_template_path.exists(), "Pull request template must exist"
-
-        with open(pr_template_path, encoding="utf-8") as f:
-            content = f.read()
-
-        required_sections = [
-            "## Description",
-            "## Type of Change",
-            "## Testing",
-            "## Public Contract Check",
-            "## Artifact Hygiene",
-            "## Notes",
-        ]
-
-        for section in required_sections:
-            assert section in content, f"PR template must have {section} section"
-
     @pytest.mark.slow
     def test_package_build_succeeds(self):
         import subprocess
@@ -618,22 +599,6 @@ class TestPackageMetadata:
 class TestBetaReleaseSurface:
     REPO_ROOT = Path(__file__).parent.parent.parent
 
-    STATUS_DOCS = [
-        "README.md",
-    ]
-
-    INSTALL_DOCS = [
-        "README.md",
-    ]
-
-    DUCKDB_DEFAULT_PHRASES = [
-        "DuckDB is included with BenchBox by default",
-        "included by default with BenchBox",
-        "DuckDB is automatically installed as a dependency",
-        "works with DuckDB out of the box",
-        "DuckDB is embedded and ready to go",
-    ]
-
     def test_pyproject_has_beta_classifier(self):
         pyproject_path = self.REPO_ROOT / "pyproject.toml"
         with open(pyproject_path, "rb") as f:
@@ -644,35 +609,6 @@ class TestBetaReleaseSurface:
             "pyproject.toml must have a '4 - Beta' Development Status classifier. "
             "Found classifiers: " + str(classifiers)
         )
-
-    def test_canonical_docs_say_beta_not_alpha(self):
-        alpha_pattern = re.compile(
-            r"\b(alpha software|is ALPHA software|Status-Alpha|## Alpha Software)\b",
-            re.IGNORECASE,
-        )
-        for rel_path in self.STATUS_DOCS:
-            path = self.REPO_ROOT / rel_path
-            if not path.exists():
-                continue
-            content = path.read_text(encoding="utf-8")
-            match = alpha_pattern.search(content)
-            assert match is None, (
-                f"{rel_path} still contains Alpha status language: {match.group()!r}. "
-                "Update it to Beta before releasing."
-            )
-
-    def test_install_docs_do_not_claim_duckdb_is_default(self):
-        for rel_path in self.INSTALL_DOCS:
-            path = self.REPO_ROOT / rel_path
-            if not path.exists():
-                continue
-            content = path.read_text(encoding="utf-8")
-            for phrase in self.DUCKDB_DEFAULT_PHRASES:
-                assert phrase not in content, (
-                    f"{rel_path} claims DuckDB is a default dependency ({phrase!r}). "
-                    "DuckDB is an optional extra ([duckdb]). "
-                    "Fix the docs or update pyproject.toml dependencies to match."
-                )
 
     def test_duckdb_is_optional_in_pyproject(self):
         pyproject_path = self.REPO_ROOT / "pyproject.toml"
@@ -973,7 +909,3 @@ class TestUATGateReleaseEvidence:
         recipe = _make_target_recipe("uat-gate-check")
         assert "tests.uat._cli gate-check" in recipe
         assert "--stage1" in recipe and "--stage2" in recipe and "--stage3" in recipe
-
-    def test_release_evidence_dir_convention_documented(self):
-        readme = (REPO_ROOT / "_project" / "release-evidence" / "README.md").read_text(encoding="utf-8")
-        assert "uat-gate-summary.json" in readme

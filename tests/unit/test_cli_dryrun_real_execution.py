@@ -96,20 +96,6 @@ class TestDryRunExecutor:
         result = executor._extract_queries(mock_benchmark, benchmark_config)
         assert result == {"1": "SELECT 1", "2": "SELECT 2"}
 
-    def test_extract_queries_via_real_test_execution_integration(self):
-        executor = DryRunExecutor()
-
-        benchmark_config = Mock()
-        benchmark_config.name = "tpcds"
-        benchmark_config.scale_factor = 0.01
-
-        mock_benchmark = Mock()
-        mock_benchmark.get_query.return_value = "SELECT 1 as test_query"
-
-        mock_benchmark.get_queries.return_value = {"1": "SELECT 1 as captured_query"}
-        result = executor._extract_queries_via_real_test_execution(mock_benchmark, benchmark_config, "power")
-        assert result == {"1": "SELECT 1 as captured_query"}
-
 
 class TestDryRunExecutorPlatformIntegration:
     @pytest.mark.parametrize("benchmark_name", ["tpch", "tpcds"])

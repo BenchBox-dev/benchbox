@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import stat
+import subprocess
 import tarfile
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -14,6 +15,22 @@ from benchbox.utils.binary_manifest import (
 )
 
 CLI_DESCRIPTION = "Verify source, wheel, and sdist bundled generators against one manifest."
+INTENDED_WHEEL_EXCLUSIONS: frozenset[str] = frozenset()
+
+
+def verify_wheel_tracked_files(wheel: Path, repo_root: Path) -> None:
+    listing = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-files", "-z", "--", "benchbox"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    tracked = set(listing.decode().split("\0")) - {""}
+    if not tracked:
+        raise ValueError(f"no tracked benchbox files under {repo_root}")
+    with zipfile.ZipFile(wheel) as archive:
+        missing = sorted(tracked - set(archive.namelist()) - INTENDED_WHEEL_EXCLUSIONS)
+    if missing:
+        raise ValueError(f"wheel is missing tracked files: {', '.join(missing)}")
 
 
 def _member_name(raw_name: str, seen: dict[str, bool], binary_prefix: str, directory: bool) -> str:
@@ -106,11 +123,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("distributions", type=Path, nargs="+")
     parser.add_argument("--source-root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument(
+        "--tracked-root", type=Path, help="Checkout whose tracked benchbox/ files every wheel must hold."
+    )
     args = parser.parse_args(argv)
     try:
         for distribution in args.distributions:
             verify_distribution_binaries(distribution, args.source_root)
-    except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
+            if args.tracked_root and distribution.name.endswith(".whl"):
+                verify_wheel_tracked_files(distribution, args.tracked_root)
+    except (OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"Distribution binary verification failed: {exc}\n")
     print("Distribution bundled files match the source manifest.")
     return 0
