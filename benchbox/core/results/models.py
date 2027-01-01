@@ -307,6 +307,7 @@ class ThroughputTestPhase:
     outstanding_work: ThroughputOutstandingWork | None = None
     stream_numbering: dict[str, Any] | None = None
     refresh_stream: dict[str, Any] | None = None
+    started_at_maintenance_end: bool = False
 
 
 @dataclass
@@ -461,6 +462,7 @@ class BenchmarkResults:
     reported_run: int | None = None
     qphds_unavailable: list[str] | None = None
     qphds_terms: dict[str, float] | None = None
+    throughput_test_2_start: str | None = None
     geometric_mean_execution_time: float | None = None
     validation_status: str = "PASSED"
     validation_details: dict[str, Any] | None = None

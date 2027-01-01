@@ -1430,10 +1430,7 @@ class ResultCaptureMixin:
             cleanup_state = "complete"
         outstanding_work = None
         if outstanding_stream_ids or cleanup_state != "complete":
-            outstanding_work = {
-                "stream_ids": outstanding_stream_ids,
-                "cleanup_state": cleanup_state,
-            }
+            outstanding_work = {"stream_ids": outstanding_stream_ids, "cleanup_state": cleanup_state}
 
         raw_stream_numbering = getattr(throughput_result, "stream_numbering", None)
         stream_numbering = dict(raw_stream_numbering) if isinstance(raw_stream_numbering, dict) else None
@@ -1459,6 +1456,7 @@ class ResultCaptureMixin:
             outstanding_work=outstanding_work,
             stream_numbering=stream_numbering,
             refresh_stream=refresh_stream,
+            started_at_maintenance_end=getattr(throughput_result, "started_at_maintenance_end", False) is True,
         )
 
     def _create_maintenance_phase(self, maintenance_result: Mapping[str, Any]) -> MaintenanceTestPhase:

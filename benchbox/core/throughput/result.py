@@ -87,6 +87,7 @@ class ThroughputResult:
     timed_out_queries: list[dict[str, Any]] = field(default_factory=list)
     cleanup_state: str = "complete"
     stream_numbering: dict[str, Any] = field(default_factory=throughput_stream_numbering)
+    started_at_maintenance_end: bool = False
 
     @property
     def has_outstanding_work(self) -> bool:

@@ -5,6 +5,7 @@ from typing import Any
 
 from benchbox.core.results import corpus_score
 from benchbox.core.results.metrics import TPC_QUERIES_PER_STREAM, TPCMetricsCalculator
+from benchbox.core.results.schema_policy import MAINTENANCE_TEST_END
 from benchbox.core.tpcds.streams import MULTI_PART_QUERY_IDS
 
 QUERY_STATEMENTS_PER_STREAM = TPC_QUERIES_PER_STREAM["tpcds"] + len(MULTI_PART_QUERY_IDS)
@@ -14,6 +15,7 @@ QUERY_STATEMENTS_PER_STREAM = TPC_QUERIES_PER_STREAM["tpcds"] + len(MULTI_PART_Q
 class QphDSEvaluation:
     qphds_at_size: float | None = None
     terms: dict[str, float] | None = None
+    throughput_test_2_start: str | None = None
     unavailable: list[str] = field(default_factory=list)
 
 
@@ -166,4 +168,9 @@ def evaluate_qphds(
     qphds = TPCMetricsCalculator.calculate_qphds_at_size(
         scale_factor, stream_count, power_seconds, throughput_seconds, maintenance_seconds, load_seconds
     )
-    return QphDSEvaluation(qphds_at_size=qphds, terms=terms)
+    started_at_maintenance_end = getattr(throughput_2, "started_at_maintenance_end", False)
+    return QphDSEvaluation(
+        qphds_at_size=qphds,
+        terms=terms,
+        throughput_test_2_start=MAINTENANCE_TEST_END if started_at_maintenance_end else None,
+    )

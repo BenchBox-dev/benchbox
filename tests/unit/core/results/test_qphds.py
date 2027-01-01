@@ -401,6 +401,51 @@ class TestExactFloor:
         assert TPCMetricsCalculator.floor_qphds(1.0, 396.0, 16.000001) == 197.0
 
 
+def _bounded_phases() -> ExecutionPhases:
+    phases = _phases()
+    return replace(phases, throughput_test_2=replace(phases.throughput_test_2, started_at_maintenance_end=True))
+
+
+def test_scores_record_that_throughput_test_2_started_at_the_maintenance_end() -> None:
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    first = _payload(_bounded_phases(), 1.0, "official")
+    second = build_result_payload(reconstruct_benchmark_results(first))
+
+    for payload in (first, second):
+        assert payload["summary"]["tpc_metrics"]["throughput_test_2_start"] == "maintenance_test_end"
+    assert "throughput_test_2_start" not in _payload(_phases(), 1.0, "official")["summary"]["tpc_metrics"]
+
+
+@pytest.mark.parametrize(
+    ("version", "start", "accepted"),
+    [
+        ("2.18", "maintenance_test_end", True),
+        ("2.17", "maintenance_test_end", False),
+        ("2.18", "first_stream_start", False),
+    ],
+)
+def test_every_validator_agrees_on_the_throughput_test_2_start_marker(version: str, start: str, accepted: bool) -> None:
+    import json
+
+    from jsonschema import Draft202012Validator
+
+    from benchbox.core.results.bundle_json_schema import render_result_bundle_schema
+    from benchbox.core.results.schema_policy import tpc_field_problem
+
+    payload = _payload(_bounded_phases(), 1.0, "official")
+    payload["result_schema_version"] = payload["version"] = version
+    payload["summary"]["tpc_metrics"]["throughput_test_2_start"] = start
+    schema_errors = [
+        error
+        for error in Draft202012Validator(json.loads(render_result_bundle_schema())).iter_errors(payload)
+        if "throughput_test_2_start" in str(error.message) or "throughput_test_2_start" in error.json_path
+    ]
+
+    assert (tpc_field_problem(payload, version) is None) is accepted
+    assert (not schema_errors) is accepted
+
+
 def test_exported_result_round_trips_through_save_and_load(tmp_path) -> None:
     import json
 

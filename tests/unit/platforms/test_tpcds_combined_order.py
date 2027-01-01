@@ -91,6 +91,7 @@ class _FakeThroughputTest:
             outstanding_stream_ids=outstanding,
             success=True,
             stream_numbering={"basis": "tpc_spec_throughput_streams_1_to_s", "first_stream_id": config.first_stream_id},
+            started_at_maintenance_end=config.start_boundary is not None,
         )
 
 
@@ -274,6 +275,7 @@ def test_load_time_and_both_rounds_reach_the_result_and_feed_the_metric(
 
     assert evaluation.unavailable == []
     assert evaluation.qphds_at_size == 11453.0
+    assert evaluation.throughput_test_2_start == "maintenance_test_end"
     assert evaluation.terms["t_ld_hours"] == pytest.approx(0.01 * STREAMS * 1000.0 / 3600.0)
 
 

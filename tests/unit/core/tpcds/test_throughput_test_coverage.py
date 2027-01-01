@@ -93,6 +93,8 @@ def test_start_boundary_extends_the_measured_interval_and_lowers_the_score(monke
     assert (streams_only.total_time, streams_only.start_time) == (10.0, "2026-10-04T10:00:10")
     assert (bounded.total_time, bounded.start_time) == (16.0, "2026-10-04T10:00:04")
     assert bounded.end_time == "2026-10-04T10:00:20"
+    assert bounded.started_at_maintenance_end is True
+    assert streams_only.started_at_maintenance_end is False
     assert bounded.throughput_at_size == pytest.approx(streams_only.throughput_at_size * 10.0 / 16.0)
     assert bounded.stream_results[0].duration == 10.0
 

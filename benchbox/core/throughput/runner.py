@@ -271,6 +271,7 @@ class StreamRunner:
             started, started_wall = start_boundary or (first_interval[0], first_interval[2])
             total_time = last_interval[1] - started
             result.start_time = started_wall or result.start_time
+            result.started_at_maintenance_end = start_boundary is not None
             result.end_time = last_interval[3] or result.end_time
         else:
             total_time = elapsed_seconds(start_time)
