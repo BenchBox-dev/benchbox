@@ -4,13 +4,13 @@
     "Separate merged exact PR heads, merged with added commits, open/closed, superseded, never-published with or without reachable commits, and dirty or conflicting checkouts. Check origin and PR refs plus branch-specific integration proof. Do not equate squash, a missing branch, a branch name, absent owner PID or clean status with safety.",
     "For each candidate verify staged, unstaged, untracked and ignored state, active sessions/processes, current and descendant worktrees, evidence dependencies, other stores and live claims. Route existing batch, legacy, corpus, native data and loose-file cases to their existing items. Record exceptions and recovery owners privately.",
     "Report a dated private candidate list with expected OID, PR provenance, owner, hold reason and next operator per retained worktree, including open, remote, interrupted and abandoned work. Identify unexplained clean no-PR checkouts over seven days and classify each dirty checkout; never infer permission from age.",
-    "No apply, prune, secret inspection, push, branch deletion or takeover. Require independent recovery for unique or uncertain content; fully disposable material does not depend on unrelated restores. Any later cleanup needs fresh exact authorization and apply-time validation from outside the target."
+    "This inventory is read-only. Under decision 6 only a separate idle-retirement operation may remove a clean, recorded, attached, unlocked checkout after its session ends; retain branches and skip any unknown file. Require fresh approval for exceptions, independent recovery of unique data, and revalidation from outside the target. No prune, takeover or secret inspection."
   ],
   "acceptance_met": [
     "Reconcile one dated population including primary, registered, duplicate, missing, legacy siblings, detached, stale, batches, unknown, active, locked and unmanaged directories. Classify each once; report coverage gaps, GitHub pagination, forks and uncertain identities. Reconcile counts to the raw registration total."
   ],
-  "blocked_reason": "Await merged removal safeguards before classifying exact eligible candidates; leave active and uncertain checkouts alone. No disposal authority.",
-  "context": "Absorbs closeout disposition and independent checkout triage from datagen-workspace-cleanup. Keep oracle and unmerged material behind existing gates. Report no-PR and dirty cases separately; an approved list is not a standing rule. Existing evidence replaces a new baseline or guide amendment.\n\n01 Jan 01:32 UTC: 265 registrations; no duplicate, missing or prunable path; 257 in designated folder, 7 legacy and primary. Disjoint precedence: primary 1; locked 1; live/PID-reuse hold 55; conflicted 1; other dirty 40; detached 12; unmanaged 5; no matched PR 128; merged exact name 4; merged by alternate name 7; closed 5; fork/other closed 2; divergent 3; open 1. 13 detached incl conflict or earlier holds; none marked batch. 251 branch queries completed without pagination gaps plus exact live refs. 38 inactive clean no-match cases >=7 days, 37 also ignored. Local ancestry to matching develop snapshot proved 16 of 38; rest held. No authoritative age rule or ancestry-only disposal. Submodules, open users, all active state, ignored contents, evidence dependencies and claim overlap not certified; rerun before decisions. No live removal or general authorization.",
+  "blocked_reason": "Await #5682 and reconciliation with the separate idle-retirement implementation. Decision 6 covers only verified clean idle worktrees with branches retained.",
+  "context": "Absorbs closeout disposition and checkout triage from datagen-workspace-cleanup. Retain oracle and unmerged gates. The 01:32 UTC survey of 265 is historical: subsequent separate operations removed 13 then 44 then 105 checkouts (one additional target held when a user appeared). Decision 6 reported 109 remaining at that point, not a live count. Rerun before any decision; check the owner and ignored contents at apply, not just preview. Coordinate the separate idle-worktree change with #5682; directory names alone do not prove all contents disposable.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -67,7 +67,7 @@
       "text": "Two approvals. (1) Remove all 106 clean, unused worktrees and keep every branch: 105 removed, 1 held because a session had started using it; 109 linked worktrees remained. (2) Standing rule: agents may routinely remove clean worktrees after their session ends, keeping branches and skipping unrecognised files. This replaces the earlier 'no standing deletion authority' answer for clean worktrees only; dirty, detached, locked, live-owned and unrecorded ones still need approval. Implemented as `make worktree-reap IDLE=1 APPLY=1` on branch feat/reap-idle-worktrees."
     }
   ],
-  "description": "Reconcile the current population, not the expired preview. The 20:10 UTC keep decision for 21 was followed by a single authorization at 21:58 and 32 reported removals on 31 December. Inspect only. Include scratch, no-PR, dirty, legacy and aborted work; age is a triage signal, not proof. Keep operator and per-target details private.",
+  "description": "Reconcile a current inventory, not an expired preview. Include scratch, no-PR, dirty, legacy and aborted work. Age is not proof. Keep per-target details private. Decision 6 supersedes the earlier no-standing-rule answer only for eligible idle worktrees.",
   "links": [
     "aborted-batch-worktrees-have-no-cleanup-path-20261107",
     "retire-legacy-sibling-worktrees-20261201",
@@ -178,6 +178,14 @@
       "op": "decide",
       "op_id": "d82a9b6df345422daa17b44e81a89857",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T16:11:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "72e5d35cae494ca3b0207143787578d0",
+      "session_id": "a995fd4e12c7441686496e383ad0463e"
     }
   ]
 }
