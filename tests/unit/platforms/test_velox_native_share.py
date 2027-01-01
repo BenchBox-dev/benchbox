@@ -3,7 +3,10 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
+from http.client import RemoteDisconnected
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import count
+from threading import Event, Thread
 from types import SimpleNamespace
 
 import pytest
@@ -104,6 +107,8 @@ def test_many_pages_are_folded_without_retaining_each_statement(settled):
     marked(ui, log, 1, "etl")
     ui.add(*(execution(n, "DeltaScanTransformer") for n in range(2, 403)))
     marked(ui, log, 403, "audit")
+    while log._tick():
+        pass
     assert not log._pending
     ui.add(execution(404, "Scan parquet default.trade"))
     marked(ui, log, 405, "end")
@@ -144,6 +149,8 @@ def test_history_dropped_by_spark_between_polls_does_not_hide_later_statements(s
     marked(ui, log, 1, "etl")
     ui.add(*(execution(n, "DeltaScanTransformer") for n in range(2, 901)))
     marked(ui, log, 901, "audit")
+    while log._tick():
+        pass
     for number in range(1, 700):
         del ui.executions[number]
     ui.add(*(execution(n, "Scan parquet default.trade") for n in range(902, 1300)))
@@ -208,13 +215,233 @@ def test_a_marker_does_not_spend_its_deadline_waiting_for_another_poll(settled, 
         def __exit__(self, *_):
             return None
 
-    log._lock = BusyLock()
+    log._collecting = BusyLock()
     try:
         log.confirm("mark-audit")
     finally:
         log.close()
 
     assert log.marks["audit"] == 2
+
+
+@pytest.mark.parametrize("scan", ["Scan csv ", "ArrowFileScan csv "])
+def test_a_delta_write_that_reads_csv_is_counted(scan):
+    counted = share.count_operators(
+        execution(
+            2,
+            "AppendDataExecV1",
+            "HashAggregate",
+            "FilterExecTransformer",
+            scan,
+            plan="Location: /t/_delta_log",
+        )
+    )
+
+    assert (counted.native, counted.other.total()) == (1, 3)
+
+
+def test_a_delta_log_replay_stays_out_of_the_share():
+    counted = share.count_operators(
+        execution(2, "HashAggregate", "Exchange", "Scan json ", "Scan parquet ", plan="Location: /t/_delta_log")
+    )
+
+    assert counted.share() is None
+
+
+def test_a_burst_at_a_phase_change_is_finished_over_capped_ticks(settled, monkeypatch):
+    ui, events = SparkUI(), []
+    clock = SimpleNamespace(now=0.0, read_seconds=0)
+    monkeypatch.setattr(share, "mono_time", lambda: clock.now)
+    monkeypatch.setattr(share, "_MAX_READS", 3, raising=False)
+
+    def fetch(path):
+        events.append("r" if "/sql/" in path else "l")
+        if "/sql/" in path:
+            clock.now += clock.read_seconds
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(*(execution(n, "DeltaScanTransformer") for n in range(2, 12)))
+    clock.read_seconds = share._COLLECT_SECONDS / 2
+    marked(ui, log, 12, "audit")
+    marked(ui, log, 13, "end")
+    events.clear()
+
+    etl, _ = log.phases()
+
+    assert etl.native_scans == 10
+    assert max(map(len, "".join(events).split("l"))) <= 3
+
+
+def test_the_shared_state_lock_is_free_while_the_spark_ui_is_read(settled):
+    ui, held = SparkUI(), []
+
+    def fetch(path):
+        held.append(log._lock.locked())
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=60)
+    marked(ui, log, 1, "etl")
+    log.close()
+
+    assert not any(held)
+
+
+def test_a_finished_marker_is_confirmed_without_another_poll(settled):
+    ui, listings = SparkUI(), []
+
+    def fetch(path):
+        if "/sql?" in path:
+            listings.append(path)
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(execution(2, "Filter"))
+    listings.clear()
+
+    marked(ui, log, 3, "audit")
+    log.close()
+
+    assert (len(listings), ui.downloads) == (1, [1, 3])
+
+
+def records_first_seen_as(status, number, ui):
+    pending = [status]
+
+    def fetch(path):
+        record = ui(path)
+        if f"/sql/{number}?" in path and pending:
+            return {**record, "status": pending.pop()}
+        return record
+
+    return fetch
+
+
+def test_a_marker_whose_record_is_not_final_yet_is_read_again(settled):
+    ui = SparkUI()
+    log = share.ExecutionLog(records_first_seen_as("RUNNING", 3, ui), interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(execution(2, "DeltaScanTransformer"))
+
+    marked(ui, log, 3, "audit")
+    marked(ui, log, 4, "end")
+    etl, audit = log.phases()
+
+    assert (etl.native, etl.other.total(), audit.share()) == (1, 0, None)
+    assert ui.downloads.count(3) == 2
+
+
+def test_a_marker_whose_record_failed_fails_the_run(settled):
+    ui = SparkUI()
+    log = share.ExecutionLog(records_first_seen_as("FAILED", 3, ui), interval=60)
+    marked(ui, log, 1, "etl")
+
+    with pytest.raises(ValueError, match="execution 3"):
+        marked(ui, log, 3, "audit")
+    log.close()
+
+
+def test_a_marker_behind_many_newer_statements_is_found_without_spending_the_tick(settled, monkeypatch):
+    ui = SparkUI()
+    clock = SimpleNamespace(now=0.0, read_seconds=0.0)
+    monkeypatch.setattr(share, "mono_time", lambda: clock.now)
+
+    def fetch(path):
+        if "/sql/" in path:
+            clock.now += clock.read_seconds
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(*(execution(n, "Filter") for n in range(3, 43)))
+    ui.running = set(range(3, 43))
+    clock.read_seconds = 0.6
+
+    marked(ui, log, 2, "audit")
+    log.close()
+
+    assert log.marks["audit"] == 2
+
+
+def test_a_poll_failure_after_a_slow_burst_still_fails_the_run(settled):
+    ui, failed = SparkUI(), Event()
+    broken = False
+
+    def fetch(path):
+        if broken:
+            failed.set()
+            raise ConnectionRefusedError("Spark UI is gone")
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=0.001)
+    marked(ui, log, 1, "etl")
+    broken = True
+    assert failed.wait(5)
+
+    with pytest.raises(ValueError, match="gone"):
+        log.phases()
+
+
+class SparkServer(ThreadingHTTPServer):
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), SparkHandler)
+        self.accepted = 0
+        self.requests = []
+        self.drops = set()
+
+    def get_request(self):
+        accepted = super().get_request()
+        self.accepted += 1
+        return accepted
+
+
+class SparkHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def do_GET(self):
+        self.server.requests.append(self.path)
+        if len(self.server.requests) in self.server.drops:
+            self.close_connection = True
+            return
+        self.send_response(500 if self.path.endswith("/broken") else 200)
+        self.send_header("Content-Length", "3")
+        self.end_headers()
+        self.wfile.write(b"[1]")
+
+    def log_message(self, *_):
+        return None
+
+
+@pytest.fixture
+def spark_server():
+    server = SparkServer()
+    thread = Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+    thread.start()
+    yield server
+    server.shutdown()
+    server.server_close()
+    thread.join()
+
+
+def test_polling_reuses_one_connection_and_reconnects_once_after_a_drop(spark_server):
+    fetch = share.http_fetch(f"http://127.0.0.1:{spark_server.server_port}")
+
+    assert (fetch(""), fetch("/a")) == ([1], [1])
+    assert (spark_server.accepted, spark_server.requests[-1]) == (1, "/api/v1/applications/a")
+
+    spark_server.drops = {3}
+    assert fetch("/b") == [1]
+    assert (spark_server.accepted, len(spark_server.requests)) == (2, 4)
+
+    spark_server.drops = {5, 6}
+    with pytest.raises(RemoteDisconnected):
+        fetch("/c")
+    assert len(spark_server.requests) == 6
+
+    with pytest.raises(OSError, match="500"):
+        fetch("/broken")
 
 
 def test_importing_the_hooks_does_not_load_pyspark():
