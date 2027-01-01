@@ -33002,13 +33002,15 @@
     "cloud-codex-parity-acceptance-20261214": {
       "claim": null,
       "needs": [
-        "cloud-handoff-codex-dispatch-20261214",
-        "cloud-handoff-usage-routing-20261214",
-        "codex-cloud-builder-push-access-20261208",
-        "preflight-receipt-passes-when-killed-20261125",
         "cloud-gateway-status-reports-stale-marker-20261208",
+        "cloud-handoff-codex-dispatch-20261214",
+        "cloud-handoff-preflight-tool-timeout-20261216",
+        "cloud-handoff-replaces-existing-pr-body-20261219",
+        "cloud-handoff-usage-routing-20261214",
         "cloud-verify-raw-logs-unredacted-20261208",
-        "oracle-gateway-cloud-builder-smoke-20261031"
+        "codex-cloud-builder-push-access-20261208",
+        "oracle-gateway-cloud-builder-smoke-20261031",
+        "preflight-receipt-passes-when-killed-20261125"
       ],
       "priority": "medium",
       "status": "open",
