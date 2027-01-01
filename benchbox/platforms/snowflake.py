@@ -448,48 +448,8 @@ class SnowflakeAdapter(PlatformAdapter):
                     degraded = True
                     self.logger.debug(f"Could not query Snowflake region: {e}")
 
-                if self.warehouse:
-                    try:
-                        warehouse_escaped = self._resolved_warehouse_name().replace("'", "''")
-                        cursor.execute(f"SHOW WAREHOUSES LIKE '{warehouse_escaped}'")
-                        result = self._own_warehouse_row(cursor, cursor.fetchall())
-
-                        if result:
-                            columns = self._row_by_column_name(cursor, result)
-                            compute_configuration = {
-                                "warehouse_name": columns.get("name"),
-                                "warehouse_state": columns.get("state"),
-                                "warehouse_type": columns.get("type"),
-                                "warehouse_size": columns.get("size"),
-                                "generation": columns.get("generation"),
-                                "min_cluster_count": columns.get("min_cluster_count"),
-                                "max_cluster_count": columns.get("max_cluster_count"),
-                                "auto_suspend": columns.get("auto_suspend"),
-                                "auto_resume": columns.get("auto_resume"),
-                                "enable_query_acceleration": columns.get("enable_query_acceleration"),
-                                "query_acceleration_max_scale_factor": columns.get(
-                                    "query_acceleration_max_scale_factor"
-                                ),
-                                "scaling_policy": columns.get("scaling_policy"),
-                            }
-                            platform_info["compute_configuration"] = compute_configuration
-                            observed_size = compute_configuration["warehouse_size"]
-                            if observed_size:
-                                platform_info["configuration"]["warehouse_size"] = observed_size
-                            if not columns.keys() >= self._WAREHOUSE_COLUMNS:
-                                degraded = True
-
-                            self.logger.debug(
-                                f"Successfully captured Snowflake warehouse metadata for {self.warehouse}"
-                            )
-                        else:
-                            degraded = True
-                    except Exception as e:
-                        degraded = True
-                        platform_info["compute_configuration"] = self._unavailable_warehouse_metadata(e)
-                        self.logger.debug(
-                            f"Could not fetch Snowflake warehouse metadata (insufficient permissions or warehouse not found): {e}"
-                        )
+                if self.warehouse and not self._record_warehouse_compute(cursor, platform_info):
+                    degraded = True
 
                 try:
                     result = cursor.execute("SELECT current_account_name(), current_organization_name()").fetchone()
@@ -516,6 +476,47 @@ class SnowflakeAdapter(PlatformAdapter):
             platform_info["platform_version"] = None
 
         return platform_info
+
+    def _record_warehouse_compute(self, cursor: Any, platform_info: dict[str, Any]) -> bool:
+        complete = True
+        try:
+            warehouse_escaped = self._resolved_warehouse_name().replace("'", "''")
+            cursor.execute(f"SHOW WAREHOUSES LIKE '{warehouse_escaped}'")
+            result = self._own_warehouse_row(cursor, cursor.fetchall())
+
+            if result:
+                columns = self._row_by_column_name(cursor, result)
+                compute_configuration = {
+                    "warehouse_name": columns.get("name"),
+                    "warehouse_state": columns.get("state"),
+                    "warehouse_type": columns.get("type"),
+                    "warehouse_size": columns.get("size"),
+                    "generation": columns.get("generation"),
+                    "min_cluster_count": columns.get("min_cluster_count"),
+                    "max_cluster_count": columns.get("max_cluster_count"),
+                    "auto_suspend": columns.get("auto_suspend"),
+                    "auto_resume": columns.get("auto_resume"),
+                    "enable_query_acceleration": columns.get("enable_query_acceleration"),
+                    "query_acceleration_max_scale_factor": columns.get("query_acceleration_max_scale_factor"),
+                    "scaling_policy": columns.get("scaling_policy"),
+                }
+                platform_info["compute_configuration"] = compute_configuration
+                observed_size = compute_configuration["warehouse_size"]
+                if observed_size:
+                    platform_info["configuration"]["warehouse_size"] = observed_size
+                if not columns.keys() >= self._WAREHOUSE_COLUMNS:
+                    complete = False
+
+                self.logger.debug(f"Successfully captured Snowflake warehouse metadata for {self.warehouse}")
+            else:
+                complete = False
+        except Exception as e:
+            complete = False
+            platform_info["compute_configuration"] = self._unavailable_warehouse_metadata(e)
+            self.logger.debug(
+                f"Could not fetch Snowflake warehouse metadata (insufficient permissions or warehouse not found): {e}"
+            )
+        return complete
 
     def _applied_warehouse_size(self) -> str | None:
         if self._warehouse_size_applied:
@@ -1872,11 +1873,7 @@ class SnowflakeAdapter(PlatformAdapter):
             if self.gateway_endpoint is not None:
                 result_dict["execution_engine"] = UNKNOWN_GATEWAY_ENGINE
             result_dict["query_statistics"] = query_stats
-            if query_stats.get("statements_without_statistics"):
-                query_stats = None
-            else:
-                query_stats = {**query_stats, "execution_time_seconds": execution_time}
-            result_dict["resource_usage"] = query_stats
+            result_dict["resource_usage"] = self._statement_resource_usage(query_stats, execution_time)
 
             if result_dict["status"] == "FAILED":
                 self.log_operation_complete("Snowflake query execution", execution_time, "FAILED: validation error")
@@ -2144,6 +2141,12 @@ class SnowflakeAdapter(PlatformAdapter):
 
         cursor.close()
         return {"note": "Query statistics not yet available", "retrieval_attempts": max_retries + 1}
+
+    @staticmethod
+    def _statement_resource_usage(query_stats: Mapping[str, Any], execution_time: float) -> dict[str, Any] | None:
+        if query_stats.get("statements_without_statistics"):
+            return None
+        return {**query_stats, "execution_time_seconds": execution_time}
 
     def _get_statements_statistics(self, connection: Any, statement_ids: Sequence[str | None]) -> dict[str, Any]:
         if unidentified := len(statement_ids) - len(self._valid_statement_ids(statement_ids)):

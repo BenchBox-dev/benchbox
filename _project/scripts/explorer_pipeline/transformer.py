@@ -1159,6 +1159,51 @@ def _has_complete_measured_queries(bundle: BundleDocument) -> bool:
     )
 
 
+def _observed_cloud_and_region(bundle: BundleDocument) -> tuple[str | None, str | None]:
+    cloud_block = bundle.platform.cloud
+    deployment_block = bundle.platform.deployment
+    return (
+        _first_string(
+            _bundle_value(cloud_block, "provider"),
+            _bundle_value(deployment_block, "cloud_provider"),
+        ),
+        _first_string(
+            _bundle_value(cloud_block, "region"),
+            _bundle_value(cloud_block, "location"),
+            _bundle_value(deployment_block, "cloud_region"),
+        ),
+    )
+
+
+def _snowflake_reference_assumptions(
+    size: str,
+    observed_size: str | None,
+    cluster_inputs: dict[str, int | None],
+    generation: str | None,
+    observed_cloud: str | None,
+    observed_region: str | None,
+) -> list[str]:
+    assumptions = [
+        "This timing-derived reference scenario is not metered usage, an actual cost, or a bill estimate.",
+        "One median runtime per query is summed, so iteration and stream multiplicity does not scale the estimate.",
+        "Concurrent query runtimes are summed independently, so overlap can overstate single-warehouse wall-clock consumption.",
+        "Startup, minimum billing, idle/auto-stop time, scaling overhead, discounts, and non-compute charges are excluded.",
+        "Historical rates are not reconstructed; the selected reference rate is applied to this run's recorded timings.",
+    ]
+    if observed_size is None:
+        assumptions.append(f"Warehouse size is assumed to be {size} because the bundle does not record it.")
+    else:
+        assumptions.append(f"Warehouse size {size} comes from bundle metadata.")
+    assumptions.append(_cluster_assumption(cluster_inputs))
+    if generation is None:
+        assumptions.append("A generation 1 warehouse is assumed because the bundle does not record a generation.")
+    if observed_cloud is None:
+        assumptions.append("AWS is used as the reference cloud because the bundle does not record a cloud provider.")
+    if observed_region is None:
+        assumptions.append("AWS us-east-2 is used as the reference region because the bundle does not record a region.")
+    return assumptions
+
+
 def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
     if not _has_complete_measured_queries(bundle):
         return None
@@ -1167,7 +1212,6 @@ def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedC
         return None
 
     compute = bundle.platform.compute
-    cloud_block = bundle.platform.cloud
     deployment_block = bundle.platform.deployment
     warehouse_type = _string_or_none(_bundle_value(compute, "warehouse_type"))
     if warehouse_type is None or warehouse_type.lower() != "serverless":
@@ -1189,16 +1233,8 @@ def _estimated_databricks_normalized_cost(bundle: BundleDocument) -> NormalizedC
             **cluster_inputs,
         },
     )
-    observed_cloud = _first_string(
-        _bundle_value(cloud_block, "provider"),
-        _bundle_value(deployment_block, "cloud_provider"),
-    )
+    observed_cloud, observed_region = _observed_cloud_and_region(bundle)
     cloud = observed_cloud.lower() if observed_cloud else "aws"
-    observed_region = _first_string(
-        _bundle_value(cloud_block, "region"),
-        _bundle_value(cloud_block, "location"),
-        _bundle_value(deployment_block, "cloud_region"),
-    )
     price_rate = resolve_databricks_dbu_price(
         cloud, "premium", "sql_serverless", _canonical_cost_region(observed_region) or "us-east-2"
     )
@@ -1260,8 +1296,12 @@ def _estimated_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
     platform = (bundle.platform.name or "").strip().lower()
     if platform == "databricks":
         return _estimated_databricks_normalized_cost(bundle)
-    if platform != "snowflake":
-        return None
+    if platform == "snowflake":
+        return _estimated_snowflake_normalized_cost(bundle)
+    return None
+
+
+def _estimated_snowflake_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
     if not _has_complete_measured_queries(bundle):
         return None
     runtime = _median_measured_seconds_per_query(bundle)
@@ -1270,7 +1310,6 @@ def _estimated_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
     runtime_seconds = runtime
 
     compute = bundle.platform.compute
-    cloud_block = bundle.platform.cloud
     deployment_block = bundle.platform.deployment
     compute_type = _string_or_none(_bundle_value(compute, "warehouse_type"))
     configured_type = _string_or_none(_bundle_value(bundle.platform.config, "warehouse_type"))
@@ -1279,16 +1318,8 @@ def _estimated_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
         _bundle_value(compute, "warehouse_size"),
         _bundle_value(deployment_block, "warehouse_size"),
     )
-    observed_cloud = _first_string(
-        _bundle_value(cloud_block, "provider"),
-        _bundle_value(deployment_block, "cloud_provider"),
-    )
+    observed_cloud, observed_region = _observed_cloud_and_region(bundle)
     cloud = observed_cloud.lower() if observed_cloud else "aws"
-    observed_region = _first_string(
-        _bundle_value(cloud_block, "region"),
-        _bundle_value(cloud_block, "location"),
-        _bundle_value(deployment_block, "cloud_region"),
-    )
     region = _canonical_cost_region(observed_region) or "us-east-2"
     size = observed_size or "X-Small"
     cluster_inputs = _bundle_cluster_inputs(compute)
@@ -1300,24 +1331,9 @@ def _estimated_normalized_cost(bundle: BundleDocument) -> NormalizedCost | None:
     verdict = judge_runtime_estimate("snowflake", gate_config)
     if verdict.refusals:
         return None
-    assumptions = [
-        "This timing-derived reference scenario is not metered usage, an actual cost, or a bill estimate.",
-        "One median runtime per query is summed, so iteration and stream multiplicity does not scale the estimate.",
-        "Concurrent query runtimes are summed independently, so overlap can overstate single-warehouse wall-clock consumption.",
-        "Startup, minimum billing, idle/auto-stop time, scaling overhead, discounts, and non-compute charges are excluded.",
-        "Historical rates are not reconstructed; the selected reference rate is applied to this run's recorded timings.",
-    ]
-    if observed_size is None:
-        assumptions.append(f"Warehouse size is assumed to be {size} because the bundle does not record it.")
-    else:
-        assumptions.append(f"Warehouse size {size} comes from bundle metadata.")
-    assumptions.append(_cluster_assumption(cluster_inputs))
-    if generation is None:
-        assumptions.append("A generation 1 warehouse is assumed because the bundle does not record a generation.")
-    if observed_cloud is None:
-        assumptions.append("AWS is used as the reference cloud because the bundle does not record a cloud provider.")
-    if observed_region is None:
-        assumptions.append("AWS us-east-2 is used as the reference region because the bundle does not record a region.")
+    assumptions = _snowflake_reference_assumptions(
+        size, observed_size, cluster_inputs, generation, observed_cloud, observed_region
+    )
     config_extra = getattr(bundle.platform.config, "model_extra", None)
     observed_edition = _bundle_value(bundle.platform.config, "edition") or (
         config_extra.get("edition") if isinstance(config_extra, dict) else None

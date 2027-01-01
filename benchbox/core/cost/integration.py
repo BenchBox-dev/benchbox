@@ -416,6 +416,30 @@ def _record_snowflake_warehouse(
             config[key] = str(value).strip().lower()
 
 
+def _resolve_snowflake_compute(
+    config: dict[str, Any],
+    compute: Mapping[str, Any],
+    defaulted_fields: list[str],
+    *,
+    dicts: list[Mapping[str, Any]],
+) -> None:
+    edition = _first_present(dicts, ["edition"])
+    if edition is None:
+        defaulted_fields.append("edition")
+        edition = "standard"
+    config["edition"] = str(edition).strip().lower()
+    warehouse_size = _observed_or_requested(
+        compute,
+        "warehouse_size",
+        "warehouse_size",
+        defaulted_fields,
+        fallback=_first_present(dicts, ["warehouse_size"]),
+    )
+    if warehouse_size:
+        config["warehouse_size"] = str(warehouse_size).strip()
+    _record_snowflake_warehouse(config, compute, dicts)
+
+
 def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str, Any]:
 
     config: dict[str, Any] = {}
@@ -449,21 +473,7 @@ def _extract_platform_config_from_results(results: BenchmarkResults) -> dict[str
     _record_cluster_count(config, compute, dicts)
 
     if platform_type == "snowflake":
-        edition = _first_present(dicts, ["edition"])
-        if edition is None:
-            defaulted_fields.append("edition")
-            edition = "standard"
-        config["edition"] = str(edition).strip().lower()
-        warehouse_size = _observed_or_requested(
-            compute,
-            "warehouse_size",
-            "warehouse_size",
-            defaulted_fields,
-            fallback=_first_present(dicts, ["warehouse_size"]),
-        )
-        if warehouse_size:
-            config["warehouse_size"] = str(warehouse_size).strip()
-        _record_snowflake_warehouse(config, compute, dicts)
+        _resolve_snowflake_compute(config, compute, defaulted_fields, dicts=dicts)
 
     elif platform_type == "bigquery":
         location = normalized["cloud"].get("location") or _first_present(
