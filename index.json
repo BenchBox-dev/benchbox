@@ -60226,15 +60226,10 @@
       "title": "Replace Q16-Q22 result-replay variants with deeper hand-written structural rewrites"
     },
     "replace-source-text-tests-20261230": {
-      "claim": {
-        "expires_at": "2027-01-02T20:02:43Z",
-        "generation": "f53b9b0f574941ab8767fb5c7652955e",
-        "renewals": 0,
-        "worker": "test-audit-session"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Replace source-text checks with behaviour tests and strengthen weak ones"
     },
     "repo-admin-settings-actions-pr-permission-doc-20261009": {
