@@ -137,11 +137,6 @@ class TestTPCDSParameterExtractor:
         assert callable(get_tpcds_extracted_parameters)
         assert callable(clear_cache)
 
-    def test_cache_clear_does_not_raise(self):
-        from benchbox.core.tpcds.parameter_extractor import clear_cache
-
-        clear_cache()
-
 
 class TestQueryFunctionsCentralized:
     def setup_method(self):

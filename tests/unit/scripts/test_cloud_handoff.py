@@ -242,6 +242,37 @@ def test_prompt_opens_the_pull_request_with_the_variables_pr_open_reads() -> Non
     assert "$CLAUDE_CODE_SESSION_ID" in prompt
 
 
+def _prompt_case(prompt: str, label: str) -> str:
+    (line,) = [line for line in prompt.splitlines() if line.startswith(f"{label}. ")]
+    return line
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_prompt_looks_for_an_open_pull_request_before_choosing_a_case(provider: str) -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA, provider)
+    lookup = _prompt_case(prompt, "5")
+    assert (
+        "gh api --method GET repos/BenchBox-dev/benchbox/pulls -f head=BenchBox-dev:ci/fast-gate-own-tests "
+        "-f state=open --jq" in lookup
+    )
+    assert "base=" not in lookup
+    assert '"\\(.number) \\(.base.ref)"' in lookup
+    assert "If any line names a base other than develop, report the lines and stop without running pr-open" in lookup
+    assert "if it prints nothing, follow 5a" in lookup
+    assert "if it prints a line, follow 5b" in lookup
+
+
+@pytest.mark.parametrize(("provider", "make"), [(name, parts["make"]) for name, parts in handoff.PROMPT_PARTS.items()])
+def test_prompt_keeps_the_title_and_body_of_an_open_pull_request(provider: str, make: str) -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA, provider)
+    existing = _prompt_case(prompt, "5b")
+    assert f"publication env {make} pr-open`" in existing
+    assert "TITLE=" not in existing and "PR_BODY_FILE=" not in existing and "CREATE_ONLY=" not in existing
+    assert "PR_BODY_FILE=/tmp/cloud-handoff-pr-body.md CREATE_ONLY=1" in _prompt_case(prompt, "5a")
+    assert "--jq .body > /tmp/cloud-handoff-pr-body-before.md" in existing
+    assert "starts with the text of /tmp/cloud-handoff-pr-body-before.md" in _prompt_case(prompt, "5c")
+
+
 def test_cloud_command_puts_session_flags_after_the_prompt() -> None:
     assert handoff.cloud_command("publish", "sonnet", "low") == [
         "claude",
