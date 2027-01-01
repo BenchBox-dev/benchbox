@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import errno
 import importlib
 import importlib.util
 import io
@@ -606,7 +605,5 @@ def scripted_lane(key: str, failing_stage: str | None = None, **config: Any) -> 
         stack.enter_context(patch.dict("os.environ"))
         os.environ.pop(FETCH_MODE_ENV, None)
         stack.enter_context(patch("benchbox.utils.clock.perf_counter", clock))
-        stack.enter_context(patch("time.sleep", clock.advance))
-        stack.enter_context(patch("socket.socket.connect_ex", return_value=errno.ECONNREFUSED))
         stack.enter_context(patch("importlib.util.find_spec", _find_engine))
         yield _build_lane(key, ScriptedService(clock, failing_stage), stack, config)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import re
+from contextlib import AbstractContextManager, nullcontext
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
@@ -29,6 +30,13 @@ from tests.unit.platforms._execution_lifecycle import (
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 INSIDE_FUNCTION_ERROR = "DuckDB execution is not supported inside functions"
+POLLING_MODULES = {
+    "athena-spark": "benchbox.platforms.aws.athena_spark_adapter",
+    "emr-serverless": "benchbox.platforms.aws.emr_serverless_adapter",
+    "fabric-spark": "benchbox.platforms.azure.spark_execution_utils",
+    "synapse-spark": "benchbox.platforms.azure.spark_execution_utils",
+    "quanton": "benchbox.platforms.onehouse.onehouse_client",
+}
 
 
 @pytest.mark.parametrize(
@@ -104,7 +112,7 @@ def test_mooncake_retry_closes_the_transaction_and_counts_both_attempts() -> Non
     assert result["status"] == "SUCCESS"
     assert result["rows_returned"] == len(ROWS)
     assert result["request_count"] == 4
-    assert MEASURED_SECONDS <= result["execution_time_seconds"] <= MEASURED_SECONDS + SUBMIT_SECONDS
+    assert result["execution_time_seconds"] == pytest.approx(MEASURED_SECONDS)
     assert query_execution_from_legacy_dict(result).request_count == 4
 
 
@@ -320,9 +328,15 @@ def test_failed_cloud_job_is_not_retrieved_or_cancelled(key: str, stage: str) ->
     assert lane.service.cancelled == []
 
 
+def _manual_polling(key: str, lane: Lane) -> AbstractContextManager[Any]:
+    if key not in POLLING_MODULES:
+        return nullcontext()
+    return patch(f"{POLLING_MODULES[key]}.time", SimpleNamespace(sleep=lane.service.clock.advance))
+
+
 @pytest.mark.parametrize("key", [key for key in MANAGED_KEYS if key not in UNBOUNDED_POLLING])
 def test_cloud_job_that_outlives_polling_stays_cancellable(key: str) -> None:
-    with scripted_lane(key, "hang") as lane:
+    with scripted_lane(key, "hang") as lane, _manual_polling(key, lane):
         result = lane.execute()
         outstanding = list(lane.service.cancelled)
         lane.adapter.cancel_remote_work()
