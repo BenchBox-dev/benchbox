@@ -9,7 +9,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "TPC-H and TPC-DS query times no longer include BenchBox's own query rewriting on DuckDB and ClickHouse or cursor creation on Athena and Redshift."
+      "text": "TPC-H and TPC-DS query times no longer include BenchBox's own query rewriting on DuckDB, ClickHouse and CedarDB, cursor creation on Athena, Redshift and Snowflake, or session setup on Hardcharger."
     }
   ]
 }

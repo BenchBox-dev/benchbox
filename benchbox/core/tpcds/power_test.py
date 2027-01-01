@@ -322,8 +322,9 @@ class TPCDSPowerTest:
                 conversion_clock.stop()
                 self.captured_items.append((label, query_text))
 
-            execution_time = max(0.0, elapsed_seconds(query_start) - conversion_clock.seconds)
-            query_result["end_monotonic"] = query_start + execution_time
+            elapsed = elapsed_seconds(query_start)
+            execution_time = max(0.0, elapsed - conversion_clock.seconds)
+            query_result["end_monotonic"] = query_start + elapsed
             query_result.update(
                 {
                     "execution_time_seconds": execution_time,

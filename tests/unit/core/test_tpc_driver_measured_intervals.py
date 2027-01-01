@@ -206,6 +206,24 @@ def test_every_driver_sends_its_stream_id(run_driver) -> None:
     assert [context["stream_id"] for context in connection.contexts] == [STREAM_ID]
 
 
+def test_tpcds_power_phase_keeps_preparation_in_every_query_including_the_last(clock) -> None:
+    from benchbox.platforms.base.result_capture import ResultCaptureMixin
+
+    result = TPCDSPowerTest(
+        benchmark=SimpleNamespace(),
+        connection_factory=lambda: _Connection(clock),
+        stream_id=STREAM_ID,
+        official_stream=[(SimpleNamespace(query_id=number, variant=None), f"SELECT {number}") for number in (1, 2)],
+    ).run()
+
+    exporter = SimpleNamespace(_format_timestamp=lambda value: value)
+    fields = ResultCaptureMixin._power_result_fields(exporter, result, "combined", {"benchmark_name": "tpcds"})
+    duration_ms = fields["timing"][2]
+
+    assert [row["execution_time_seconds"] for row in result.query_results] == [EXECUTION + RECEIPT + COMMIT] * 2
+    assert duration_ms == int(2 * (PREPARATION + EXECUTION + RECEIPT + COMMIT) * 1000)
+
+
 def test_tpcds_power_score_uses_the_query_intervals(clock) -> None:
     result = _tpcds_power_test(_Connection(clock)).run()
 

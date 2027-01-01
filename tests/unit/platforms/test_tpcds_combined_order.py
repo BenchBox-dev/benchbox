@@ -10,11 +10,7 @@ from benchbox.core.power_harnesses import resolve_combined_harness
 from benchbox.core.results.qphds import evaluate_qphds
 from benchbox.core.throughput.result import ThroughputStreamResult
 from benchbox.core.tpcds.throughput_test import TPCDSThroughputTestResult
-from benchbox.platforms.base.execution import (
-    _combined_phase_plan,
-    _refresh_window,
-    _second_throughput_start_boundary,
-)
+from benchbox.platforms.base.execution import TestDriversMixin as DriversMixin, _combined_phase_plan, _refresh_window
 from tests.unit.platforms.test_adapter_lifecycle import _LifecycleAdapter, _LifecycleBenchmark
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcds]
@@ -232,15 +228,24 @@ def test_only_the_second_throughput_test_starts_when_the_first_maintenance_test_
 def test_second_throughput_test_has_no_boundary_without_a_maintenance_end(
     maintenance_result: dict[str, Any] | None,
 ) -> None:
-    assert _second_throughput_start_boundary(maintenance_result) is None
+    driver = SimpleNamespace(_last_maintenance_test_result=maintenance_result)
+
+    assert DriversMixin._throughput_start_boundary(driver, {"_phase_round": 2}) is None
 
 
-def test_boundary_uses_the_last_function_end_and_the_recorded_maintenance_end() -> None:
+@pytest.mark.parametrize(
+    ("run_config", "expected"),
+    [({"_phase_round": 2}, (70.0, "2026-01-01T00:00:10")), ({"_phase_round": 1}, None), ({}, None)],
+)
+def test_boundary_of_the_second_round_uses_the_last_function_end_and_the_recorded_maintenance_end(
+    run_config: dict[str, Any], expected: tuple[float, str] | None
+) -> None:
     operations = [SimpleNamespace(end_time=40.0), SimpleNamespace(end_time=70.0)]
 
-    boundary = _second_throughput_start_boundary({"operations": operations, "end_time": "2026-01-01T00:00:10"})
+    maintenance_result = {"operations": operations, "end_time": "2026-01-01T00:00:10"}
+    driver = SimpleNamespace(_last_maintenance_test_result=maintenance_result)
 
-    assert boundary == (70.0, "2026-01-01T00:00:10")
+    assert DriversMixin._throughput_start_boundary(driver, run_config) == expected
 
 
 def test_each_maintenance_test_runs_half_the_streams_in_consecutive_refresh_sets(

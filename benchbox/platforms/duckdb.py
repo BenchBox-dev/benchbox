@@ -1031,8 +1031,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
         self.log_verbose(f"Executing query {query_id}")
         self.log_very_verbose(f"Query SQL (first 200 chars): {query[:200]}{'...' if len(query) > 200 else ''}")
 
+        duckdb_version = getattr(self._duckdb_module, "__version__", None)
         with outside_query_timer():
-            query = duckdb_query_text(query, getattr(self._duckdb_module, "__version__", None))
+            query = duckdb_query_text(query, duckdb_version)
 
         if self.dry_run_mode:
             self.capture_sql(query, "query", None)
@@ -1053,9 +1054,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
                     connection.execute("PRAGMA enable_profiling = 'query_tree'")
                 logger.debug("DuckDB query profiling enabled for this query")
 
-            via_relation = self.fetch_mode == FETCH_MODE_ARROW and duckdb_relation_arrow_supported(
-                getattr(self._duckdb_module, "__version__", None)
-            )
+            via_relation = self.fetch_mode == FETCH_MODE_ARROW and duckdb_relation_arrow_supported(duckdb_version)
             if via_relation:
                 with outside_query_timer():
                     finish_unfinished_result(connection)

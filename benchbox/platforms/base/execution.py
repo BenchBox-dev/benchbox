@@ -164,13 +164,6 @@ def _power_row_count_validation_requested(run_config: dict) -> bool:
     return _row_count_validation_requested(run_config) and has_row_count_provider(provider_key)
 
 
-def _second_throughput_start_boundary(maintenance_result: dict[str, Any] | None) -> tuple[float, str] | None:
-    if not maintenance_result:
-        return None
-    ended = max((operation.end_time for operation in maintenance_result["operations"]), default=0.0)
-    return (ended, maintenance_result["end_time"]) if ended else None
-
-
 def _format_throughput_metric(result: Any) -> str:
     if result.throughput_at_size is None:
         return "Throughput@Size not reported (query_subset runs are not TPC-compliant)"
@@ -347,6 +340,13 @@ class TestDriversMixin:
 
         return execute_tpcdi_power_test(self, benchmark, connection, run_config, console=quiet_console)
 
+    def _throughput_start_boundary(self, run_config: dict) -> tuple[float, str] | None:
+        if run_config.get("_phase_round", 1) != 2 or not self._last_maintenance_test_result:
+            return None
+        maintenance = self._last_maintenance_test_result
+        ended = max((operation.end_time for operation in maintenance["operations"]), default=0.0)
+        return (ended, maintenance["end_time"]) if ended else None
+
     def _execute_tpcds_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         from benchbox.core.expected_results.tpcds_results import parse_validation_mode, set_config_validation_mode
         from benchbox.core.tpcds.throughput_test import TPCDSThroughputTest, TPCDSThroughputTestConfig
@@ -367,10 +367,9 @@ class TestDriversMixin:
             )
 
             require_throughput_stream_capability(self, platform_name=self.platform_name, connection=connection)
-            benchmark_type = run_config.get("benchmark_type", "olap")
 
             def connection_factory():
-                stream_connection = open_stream_connection(self, connection, benchmark_type)
+                stream_connection = open_stream_connection(self, connection, run_config.get("benchmark_type", "olap"))
                 conn_wrapper = PlatformAdapterConnection(
                     stream_connection,
                     self,
@@ -389,14 +388,11 @@ class TestDriversMixin:
                 dialect=self._query_target("tpcds"),
             )
 
-            phase_round = run_config.get("_phase_round", 1)
             cfg = TPCDSThroughputTestConfig(
                 scale_factor=scale_factor,
                 num_streams=num_streams,
-                first_stream_id=throughput_round_stream_ids(num_streams, phase_round).start,
-                start_boundary=(
-                    _second_throughput_start_boundary(self._last_maintenance_test_result) if phase_round == 2 else None
-                ),
+                first_stream_id=throughput_round_stream_ids(num_streams, run_config.get("_phase_round", 1)).start,
+                start_boundary=self._throughput_start_boundary(run_config),
                 data_refreshed=bool(run_config.get("_data_refreshed")),
                 official=bool(run_config.get("official")),
                 **_throughput_config_options(run_config),

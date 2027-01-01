@@ -1772,10 +1772,10 @@ class SnowflakeAdapter(PlatformAdapter):
         start_time = mono_time()
         ledger = RequestLedger()
 
-        own_cursor = False
-        if hasattr(connection, "cursor"):
-            cursor = connection.cursor()
-            own_cursor = True
+        own_cursor = hasattr(connection, "cursor")
+        if own_cursor:
+            with outside_query_timer():
+                cursor = connection.cursor()
             stats_connection = connection
         else:
             cursor = connection

@@ -70,7 +70,48 @@ def trino():
         pytest.skip("Trino drivers not installed")
 
 
-@pytest.mark.parametrize("name", ["athena", "redshift", "trino"])
+@pytest.fixture
+def snowflake():
+    from benchbox.platforms.snowflake import SnowflakeAdapter
+
+    with (
+        patch("benchbox.platforms.snowflake.snowflake"),
+        patch("benchbox.platforms.snowflake.check_platform_dependencies", return_value=(True, [])),
+    ):
+        yield SnowflakeAdapter(account="a", username="u", password="p")
+
+
+def test_cedardb_query_rewriting_is_excluded_and_the_request_is_not(scope, monkeypatch) -> None:
+    from benchbox.platforms import cedardb
+
+    monkeypatch.setattr("benchbox.platforms.postgresql.psycopg", MagicMock(__version__="3.1.0"))
+    with patch("benchbox.security.credentials.CredentialManager.get_platform_credentials", return_value={}):
+        adapter = cedardb.CedarDBAdapter()
+    monkeypatch.setattr(adapter, "prepare_sql_for_execution", scope.spy("rewrite", lambda sql: f"{sql} rewritten"))
+    sent = MagicMock(side_effect=scope.spy("execute", lambda *_args, **_kwargs: {"status": "SUCCESS"}))
+    monkeypatch.setattr(cedardb.PostgreSQLAdapter, "execute_query", sent)
+
+    adapter.execute_query(MagicMock(), "SELECT 1", "Q1")
+
+    assert sent.call_args.args[1] == "SELECT 1 rewritten"
+    assert scope.excluded == {"rewrite": {True}, "execute": {False}}
+
+
+def test_hardcharger_session_setup_is_excluded_and_the_request_is_not(scope) -> None:
+    from benchbox.platforms.hardcharger import HardchargerAdapter
+
+    adapter = MagicMock(query_timeout=5.0, engine_statements=["SET threads = 1"], _engine_sessions=set())
+    adapter._rows.side_effect = scope.spy("session statement", lambda **_kwargs: [])
+    adapter.execute_query_with_plan_capture.side_effect = scope.spy("execute", lambda *_args, **_kwargs: {})
+    connection = MagicMock()
+    connection.adbc_connection.set_options.side_effect = scope.spy("timeout option", lambda **_kwargs: None)
+
+    HardchargerAdapter.execute_query(adapter, connection, "SELECT 1", "Q1")
+
+    assert scope.excluded == {"timeout option": {True}, "session statement": {True}, "execute": {False}}
+
+
+@pytest.mark.parametrize("name", ["athena", "redshift", "snowflake", "trino"])
 def test_cursor_creation_is_excluded_and_the_request_is_not(name, request, scope, monkeypatch) -> None:
     adapter = request.getfixturevalue(name)
     monkeypatch.setattr(adapter, "timing_fields_for", lambda *_args, **_kwargs: {"request_count": 1})
