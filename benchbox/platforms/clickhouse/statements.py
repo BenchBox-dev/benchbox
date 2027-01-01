@@ -105,9 +105,13 @@ def _rewrite(statement: str, rewrite: tuple[str, dict]) -> str:
 
 
 def _prepare_statement(statement: str, updated_later: frozenset[str]) -> str:
-    statement = statement.strip()
+    statement = _with_required_clauses(statement.strip(), updated_later)
     if "generate_series" in statement.lower():
         statement = _rewrite(statement, ("array_join_series_to_range", {}))
+    return statement
+
+
+def _with_required_clauses(statement: str, updated_later: frozenset[str]) -> str:
     if statement.upper().startswith(("UPDATE", "DELETE")) and is_unfiltered_update_or_delete(statement, "clickhouse"):
         return f"{statement} WHERE 1"
     create = _CREATE_TABLE_RE.match(statement)

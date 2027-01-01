@@ -279,6 +279,34 @@ def test_update_settings_leave_column_comments_untouched(comment: str) -> None:
     )
 
 
+SERIES = "SELECT arrayJoin(GENERATE_SERIES(1, 2)) AS n"
+
+
+@pytest.mark.parametrize(
+    ("sql", "clause"),
+    [
+        (f"UPDATE /* audit */ t SET a = (SELECT sum(n) FROM ({SERIES}))", "WHERE 1"),
+        (f"DELETE /* audit */ FROM t WHERE a IN ({SERIES})", "WHERE a IN"),
+        (f"CREATE TABLE t AS {SERIES.replace('SELECT', 'SELECT /* audit */')}", "ENGINE=MergeTree ORDER BY tuple()"),
+    ],
+)
+def test_comment_moved_by_the_series_rewrite_keeps_required_clauses(sql: str, clause: str) -> None:
+    (prepared,) = prepare_clickhouse_statements(sql)
+
+    assert "arrayJoin(range(1, 3))" in prepared
+    assert prepared.count(clause) == 1
+    assert prepared.count("WHERE 1") == (clause == "WHERE 1")
+
+
+def test_created_table_with_series_still_gets_update_settings() -> None:
+    created, _update = prepare_clickhouse_statements(
+        f"CREATE TABLE t AS {SERIES.replace('SELECT', 'SELECT /* audit */')}; UPDATE t SET n = 1"
+    )
+
+    assert "arrayJoin(range(1, 3))" in created
+    assert "SETTINGS enable_block_number_column = 1, enable_block_offset_column = 1" in created
+
+
 def test_series_text_inside_a_comment_is_untouched() -> None:
     assert prepare_clickhouse_statements(
         "SELECT /* arrayJoin(GENERATE_SERIES(1, 3)) */ arrayJoin(GENERATE_SERIES(1, 3))"
