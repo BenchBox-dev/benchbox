@@ -555,23 +555,22 @@ def test_submit_real_run_refuses_short_coverage(monkeypatch: pytest.MonkeyPatch,
     assert not out_dir.exists()
 
 
-def test_submit_dry_run_validator_is_packaged_library() -> None:
-    import inspect
-    import re
+def test_submit_dry_run_validator_is_packaged_library(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    src = tmp_path / "tpch_duckdb.json"
+    bundle = _valid_submission_bundle()
+    bundle["queries"] = [{"id": "Q1", "ms": 123, "status": "SUCCESS"}]
+    bundle["summary"]["queries"] = {"total": 1, "passed": 1, "failed": 0}
+    src.write_text(json.dumps(bundle), encoding="utf-8")
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (_fake_result(), {}))
+    elsewhere = tmp_path / "outside-checkout"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
 
-    assert not hasattr(sub, "_load_submission_validator_module")
-    source = inspect.getsource(sub._validate_submission_bundle)
-    forbidden_patterns = [
-        r"importlib",
-        r"\bPath\.cwd\b",
-        r"\bos\.getcwd\b",
-        r"""os\.environ\[\s*['"]PWD['"]\s*\]""",
-        r"""os\.getenv\(\s*['"]PWD['"]""",
-        r"""Path\(\s*['"]['"]\s*\)""",
-        r"validate_submission\.py",
-    ]
-    for pattern in forbidden_patterns:
-        assert not re.search(pattern, source), f"validator loader regressed — matched /{pattern}/"
+    result = CliRunner().invoke(sub.submit, [str(src), "--dry-run", "--output", str(tmp_path / "submission")])
+
+    assert result.exit_code == 1, result.output
+    assert "Submission validation failed" in result.output
+    assert "canonical queries" in result.output
 
 
 def test_submit_manifest_contains_bundle_hash(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

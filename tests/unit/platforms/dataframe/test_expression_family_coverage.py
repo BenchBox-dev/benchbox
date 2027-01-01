@@ -378,10 +378,14 @@ class TestAdapterHelperMethods:
 
         adapter._log_very_verbose("should not log")
 
-    def test_log_very_verbose_when_on(self):
+    def test_log_very_verbose_when_on(self, monkeypatch):
+        logger = MagicMock()
+        monkeypatch.setattr("benchbox.platforms.dataframe.expression_family.logger", logger)
         adapter = CoverageExpressionAdapter(very_verbose=True)
 
         adapter._log_very_verbose("verbose message")
+
+        logger.debug.assert_called_once_with("verbose message")
 
     def test_concat_dataframes_single_returns_same(self):
         adapter = CoverageExpressionAdapter()

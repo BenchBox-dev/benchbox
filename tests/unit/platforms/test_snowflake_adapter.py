@@ -4,7 +4,7 @@
 
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 import pytest
 
@@ -337,9 +337,8 @@ class TestSnowflakeAdapter:
             database="TEST_DB",
         )
 
-        exists = adapter.check_server_database_exists()
-
-        assert exists is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists()
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_drop_database(self, mock_snowflake):
@@ -1567,9 +1566,14 @@ benchbox-fixture-key-material
             mock_unified_config.platform_optimizations = Mock()
             mock_unified_config.table_tunings = {}
 
-            with patch.object(adapter, "apply_constraint_configuration"):
-                with patch.object(adapter, "apply_platform_optimizations"):
+            with patch.object(adapter, "apply_constraint_configuration") as apply_constraints:
+                with patch.object(adapter, "apply_platform_optimizations") as apply_optimizations:
                     adapter.apply_unified_tuning(mock_unified_config, mock_connection)
+
+            apply_constraints.assert_called_once_with(
+                mock_unified_config.primary_keys, mock_unified_config.foreign_keys, ANY
+            )
+            apply_optimizations.assert_called_once_with(mock_unified_config.platform_optimizations, ANY)
 
     def test_file_format_detection_for_chunked_files(self):
         with patch("benchbox.platforms.snowflake.snowflake"):
@@ -1752,6 +1756,7 @@ class TestSnowflakeShouldSkipSchemaCreation:
             result = adapter._should_skip_schema_creation(Mock(), mock_connection)
 
         assert result is False
+        mock_cursor.close.assert_called_once_with()
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_does_not_skip_when_no_expected_tables(self, mock_snowflake):
@@ -1764,16 +1769,15 @@ class TestSnowflakeShouldSkipSchemaCreation:
         assert result is False
 
     @patch("benchbox.platforms.snowflake.snowflake")
-    def test_returns_false_on_exception(self, mock_snowflake):
+    def test_a_failed_check_is_raised(self, mock_snowflake):
         adapter = SnowflakeAdapter(account="a", username="u", password="p", compute_resource="WH", database="DB")
 
         mock_connection = Mock()
         mock_connection.cursor.side_effect = Exception("DB unavailable")
 
         with patch.object(adapter, "_get_expected_tables", return_value=["LINEITEM"]):
-            result = adapter._should_skip_schema_creation(Mock(), mock_connection)
-
-        assert result is False
+            with pytest.raises(Exception, match="DB unavailable"):
+                adapter._should_skip_schema_creation(Mock(), mock_connection)
 
 
 class TestSnowflakeGetExistingTables:

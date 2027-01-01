@@ -19,7 +19,7 @@ from benchbox.platforms.base.data_loading import (
     FileFormatRegistry,
     _open_binary_stream,
 )
-from benchbox.platforms.base.sql_execution import execute_sql_query
+from benchbox.platforms.base.sql_execution import execute_sql_query, require_count_result
 from benchbox.utils.arrow_rows import open_csv_over_stream
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
@@ -93,19 +93,14 @@ class InfluxDBAdapter(
     def get_table_row_count(self, connection: Any, table: str) -> int:
         query = f'SELECT COUNT(*) FROM "{table}"'
         result = connection.execute(query)
-        if result and len(result) > 0:
-            return result[0][0] if result[0][0] else 0
-        return 0
+        return require_count_result(result, table)[0][0] or 0
 
     def get_tables(self, connection: Any = None) -> list[str]:
         if connection is None:
             connection = self.connection
         query = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'iox'"
-        try:
-            result = connection.execute(query)
-            return [row[0] for row in result if row[0]]
-        except (RuntimeError, ConnectionError):
-            return []
+        result = connection.execute(query)
+        return [row[0] for row in result if row[0]]
 
     def table_exists(self, table_name: str, connection: Any = None) -> bool:
         tables = self.get_tables(connection)

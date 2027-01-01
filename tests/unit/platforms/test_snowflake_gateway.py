@@ -80,6 +80,7 @@ def test_default_https_protocol_without_gateway_is_accepted() -> None:
 def test_gateway_maps_connection_params_for_benchmark_and_admin_paths(snowflake_dependencies) -> None:
     connect = snowflake_dependencies.connector.connect
     connect.return_value = Mock()
+    connect.return_value.cursor.return_value.fetchall.return_value = []
     adapter = _adapter(gateway="espresso", gateway_host="gw.example.com", gateway_port=8443)
 
     adapter.create_connection()

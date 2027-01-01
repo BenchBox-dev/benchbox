@@ -33,7 +33,7 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_manifest import file_entries, file_sha256, read_source_manifest, recorded_sha256
 from benchbox.utils.datagen_version import PARQUET_WRITER
 from benchbox.utils.generation_marker import generation_in_progress
-from benchbox.utils.native_datagen import PARQUET_WRITER_METADATA_KEY
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, PARQUET_WRITER_METADATA_KEY
 from benchbox.utils.organized_publication import (
     owned_table_paths,
     publishing_files,
@@ -153,15 +153,16 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
     def _write_parquet(self, path: Path, table_name: str, batches: Any) -> int:
         import pyarrow.parquet as pq
 
-        from benchbox.utils.format_converters.base import DEFAULT_ROW_GROUP_SIZE
-        from benchbox.utils.format_converters.parquet_converter import _row_groups
+        from benchbox.utils.format_converters.parquet_converter import iter_row_groups
 
         schema = self._arrow_schema(table_name)
         rows = 0
-        with pq.ParquetWriter(path, schema, compression=self.parquet_codec, use_dictionary=True) as writer:
+        with pq.ParquetWriter(
+            path, schema, compression=self.parquet_codec, use_dictionary=True, store_decimal_as_integer=True
+        ) as writer:
             writer.add_key_value_metadata({PARQUET_WRITER_METADATA_KEY: PARQUET_WRITER.encode()})
-            for group in _row_groups(batches, schema, DEFAULT_ROW_GROUP_SIZE):
-                writer.write_table(group, row_group_size=DEFAULT_ROW_GROUP_SIZE)
+            for group in iter_row_groups(batches, schema, PARQUET_ROW_GROUP_ROWS):
+                writer.write_table(group, row_group_size=PARQUET_ROW_GROUP_ROWS)
                 rows += group.num_rows
         return rows
 

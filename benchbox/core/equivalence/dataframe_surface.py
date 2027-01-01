@@ -57,9 +57,11 @@ def build_dataframe_contexts(connection: Any, tables: Iterable[Any]) -> dict[str
 
 def materialize_rows(result: Any) -> list[tuple[Any, ...]]:
     native = result if hasattr(result, "collect") else getattr(result, "native", result)
-    if hasattr(native, "collect"):
+    if hasattr(native, "collect") and not hasattr(type(native), "toArrow"):
         native = native.collect()
-    if hasattr(native, "rows"):
+    if hasattr(type(native), "toArrow"):
+        native = native.toArrow()
+    if hasattr(type(native), "rows"):
         raw_rows = native.rows()
     elif hasattr(native, "itertuples"):
         raw_rows = _pandas_rows(native)
