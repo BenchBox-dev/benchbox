@@ -50812,7 +50812,7 @@
         "native-organized-delivery"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Remove the worktrees and branches left by the native data work"
     },
     "native-direct-parquet-converters-and-derived": {
