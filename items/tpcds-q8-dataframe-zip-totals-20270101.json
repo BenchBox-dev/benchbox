@@ -4,6 +4,11 @@
     "Published DataFrame TPC-DS results with a non-empty Q8 are listed here, or none are found.",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "acceptance_met": [
+    "A test with zips 12345 and 12399, each with more than 10 preferred customers, matches DuckDB on pandas, Dask and Polars, and fails without the fix.",
+    "Published DataFrame TPC-DS results with a non-empty Q8 are listed here, or none are found."
+  ],
+  "context": "2027-01-01: reproduced against DuckDB (4.25 instead of 8.50 on pandas and Polars) and fixed in c61af70605, local; it is pushed after #5729 merges, because both change queries.py. Dask gives the right totals with one and three partitions. Published DataFrame TPC-DS results: four Polars SF 10 bundles in results-data/bundles/polars-version-matrix (20261205_192911, 20261206_140905, 20261206_142837, 20261206_143247) have a non-empty Q8. They store row counts and times, not totals, so no published value is wrong. pandas and Polars SF 1 have no Q8 rows.",
   "description": "## Problem\nTPC-DS Q8 returns totals that are too small on DataFrame engines when two or more matching zip codes start with the same two digits.\n\nThe SQL joins stores to the list of distinct matching five-digit zip codes on the first two digits, so a sale is counted once per matching zip (query8.tpl, line 141). Both DataFrame versions reduce that list to distinct two-digit prefixes, so each sale is counted once at most.\n\n## Evidence\nFound by reading the code on 2027-01-01, not yet reproduced. benchbox/core/tpcds/dataframe_queries/queries.py: q8_pandas_impl builds a set of prefixes and filters with isin; q8_expression_impl calls unique() on the prefixes and joins. Q8 returns no rows in the comparisons at SF 0.01 and SF 1, so they could not show it.\n\n## Outcome\nQ8 matches DuckDB on every DataFrame engine, including when matching zips share a prefix.\n\n## Scope\nBoth Q8 versions. The other TPC-DS queries that replace a join with a membership test were read on 2027-01-01 and do not have this fault, because their SQL uses IN or EXISTS, or joins on a unique key.\n\n## Constraints\n- Fix it in its own pull request.\n- Check whether any published DataFrame result has a non-empty Q8. If so, report it to the owner before changing any published result.",
   "sessions": [
     {
@@ -21,6 +26,14 @@
       "generation": "98516d1fa9b647aa938826694e8b4ea6",
       "op": "take",
       "op_id": "c76dd5d227504aa5ae71a1a9294c5f87",
+      "session_id": "4b9cbac6e96343a4b63f063c65639097"
+    },
+    {
+      "actor": "tpcds-q8-zip-totals-20270101",
+      "at": "2027-01-01T21:59:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "23d6830969cf4717007efed814032ac7",
       "session_id": "4b9cbac6e96343a4b63f063c65639097"
     }
   ]
