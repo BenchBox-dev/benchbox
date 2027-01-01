@@ -42871,7 +42871,9 @@
     },
     "execution-lifecycle-conformance-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "execution-ready-delivery-20261231"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Build behavioral execution-lifecycle characterization and conformance tests across platform seams"
