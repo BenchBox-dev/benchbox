@@ -5923,20 +5923,15 @@ def q78_pandas_impl(ctx: DataFrameContext) -> Any:
             ctx.get_table(returns_table), left_on=left_on, right_on=right_on, how="left"
         )
         joined = joined.merge(date_dim, left_on=date_key, right_on="d_date_sk")
-        kept = joined[joined[return_null_col].isna()].copy()
+        kept = joined[joined[return_null_col].isna()]
         money = {alias: kept[source].dtype for alias, source in value_cols.items() if is_decimal(kept[source])}
-        for alias in money:
-            kept[value_cols[alias]] = to_units(kept[value_cols[alias]])
-        agg_spec = {}
-        for alias, source in value_cols.items():
-            agg_spec[alias] = (source, "sum")
-            agg_spec[f"{alias}_n"] = (source, "count")
-        grouped = kept.groupby(group_cols, as_index=False, dropna=False).agg(**agg_spec)
-        for alias in value_cols:
-            grouped[alias] = grouped[alias].where(grouped[f"{alias}_n"] > 0)
+        if money:
+            kept = kept.assign(**{value_cols[alias]: to_units(kept[value_cols[alias]]) for alias in money})
+        sums = {alias: (source, "sum") for alias, source in value_cols.items()}
+        grouped = _grouped_pandas_aggregates(kept, group_cols, sums, dropna=False)
         for alias, dtype in money.items():
             grouped[alias] = from_units(grouped[alias], dtype)
-        return grouped.drop(columns=[f"{alias}_n" for alias in value_cols]).rename(columns=aliases)
+        return grouped.rename(columns=aliases)
 
     ss_agg = channel(
         "store_sales",
