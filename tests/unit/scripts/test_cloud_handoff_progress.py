@@ -14,9 +14,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 @pytest.mark.parametrize(
     ("phase", "age", "expected", "reason"),
     [
-        ("launch", 0, 120, "launch timeout"),
+        ("launch", 0, 300, "missing heartbeat"),
         ("workspace", 0, 300, "missing heartbeat"),
-        ("checkout", 119, 1, "checkout timeout"),
         ("bootstrap", 580, 20, "bootstrap timeout"),
         ("preflight", 0, 300, "missing heartbeat"),
         ("publication", 5399, 1, "overall timeout"),
@@ -64,14 +63,16 @@ def test_stage_lease_preserves_session_and_refuses_duplicates(tmp_path: Path, mo
     repo = _with_bare_origin(tmp_path)
     monkeypatch.chdir(repo)
     sha = _git(repo, "rev-parse", "HEAD")
-    state = handoff._initial("codex", sha, "fix/example").advance("checkout", "Codex test-thread")
+    state = handoff._initial("codex", sha, "fix/example").advance("workspace", "Codex test-thread")
     handoff.push_report(sha, state.message())
     from scripts import cloud_stage
 
     assert cloud_stage.run(sha, state.attempt, "bootstrap", []) == 0
     oid, message = handoff.read_report(sha)
     assert "Session: Codex test-thread" in message
-    assert handoff.progress.parse(message, sha).phase == "bootstrap"
+    assert handoff.progress.parse(message, sha).completed == "bootstrap"
+    cloud_stage.run(sha, state.attempt, "pulse", [])
+    oid, _ = handoff.read_report(sha)
     with pytest.raises(handoff.HandoffError, match="already started"):
         cloud_stage.run(sha, state.attempt, "bootstrap", [])
     assert handoff.read_report(sha)[0] == oid
@@ -112,7 +113,7 @@ def test_lost_heartbeat_and_read_do_not_renew_or_abort_healthy_child(monkeypatch
 
 
 def test_success_disarms_stale_checkout_watchdog(monkeypatch):
-    state = handoff._initial("codex", SHA, "fix/example").advance("checkout")
+    state = handoff._initial("codex", SHA, "fix/example").advance("workspace")
     monitor = handoff._CodexWatch(state, 1800)
     waits = []
 
@@ -125,6 +126,46 @@ def test_success_disarms_stale_checkout_watchdog(monkeypatch):
     monitor.watch(None)
     assert waits[1] > 1700
     assert not monitor.expiry
+
+
+def test_stage_success_survives_lost_completion_push(tmp_path, monkeypatch):
+    from scripts import cloud_stage
+
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    sha = _git(repo, "rev-parse", "HEAD")
+    state = replace(handoff._initial("codex", sha, "fix/example"), phase="publication")
+    handoff.push_report(sha, state.message())
+    with monkeypatch.context() as patch:
+
+        def offline(*args):
+            raise handoff.HandoffError("offline")
+
+        patch.setattr(cloud_stage, "push_report", offline)
+        cloud_stage._complete(state)
+    assert cloud_stage.run(sha, state.attempt, "pulse", []) == 0
+    assert handoff.progress.parse(handoff.read_report(sha)[1], sha).completed == "publication"
+
+
+def test_lost_heartbeat_is_recognised_after_network_recovers(monkeypatch):
+    from scripts import cloud_stage
+
+    state = replace(handoff._initial("claude", SHA, "fix/example"), phase="preflight")
+    monkeypatch.setattr(handoff.progress, "timestamp", lambda: state.started + 120)
+    prior = replace(state, updated=state.started + 60)
+
+    def missed_lease(*args):
+        raise handoff.HandoffError("lease refused")
+
+    monkeypatch.setattr(cloud_stage, "push_report", missed_lease)
+    monkeypatch.setattr(cloud_stage, "_poll_report", lambda *args: ("prior", prior.message()))
+    assert cloud_stage._heartbeat("old", state) == ("prior", prior)
+
+
+def test_completed_bootstrap_has_a_fresh_interstage_budget():
+    state = replace(handoff._initial("claude", SHA, "fix/example"), phase="bootstrap")
+    completed = replace(state, done=True, updated=state.started + 599)
+    assert completed.remaining(state.started + 600) == (299, "missing heartbeat")
 
 
 def test_wrong_attempt_cannot_continue_a_wait(monkeypatch):

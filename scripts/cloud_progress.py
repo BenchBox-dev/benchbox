@@ -13,8 +13,8 @@ BOOTSTRAP = 600
 HEARTBEAT = 60
 IDLE = 300
 OVERALL = 90 * 60
-PHASES = ("launch", "workspace", "checkout", "bootstrap", "preflight", "publication", "report")
-LIMITS = {"launch": CREATION, "checkout": CHECKOUT, "bootstrap": BOOTSTRAP}
+PHASES = ("launch", "workspace", "bootstrap", "preflight", "publication")
+LIMITS = {"bootstrap": BOOTSTRAP}
 PREFIX = "Handoff: "
 
 
@@ -33,6 +33,7 @@ class Progress:
     since: int
     updated: int
     session: str = ""
+    done: bool = False
 
     def launching(self) -> Progress:
         now = timestamp()
@@ -40,8 +41,7 @@ class Progress:
 
     def advance(self, phase: str, session: str = "") -> Progress:
         now = timestamp()
-        direct_checkout = self.phase == "launch" and phase == "checkout"
-        if not direct_checkout and phase != self.phase and PHASES.index(phase) != PHASES.index(self.phase) + 1:
+        if phase != self.phase and PHASES.index(phase) != PHASES.index(self.phase) + 1:
             raise ValueError("out-of-order handoff phase")
         return replace(
             self,
@@ -49,25 +49,28 @@ class Progress:
             since=self.since if phase == self.phase else now,
             updated=now,
             session=session or self.session,
+            done=self.done and phase == self.phase,
         )
 
     def message(self, headline: str = "") -> str:
         provider = "Codex " if self.provider == "codex" else ""
-        first = headline or f"pending: {provider}{self.phase}"
+        first = headline or f"pending: {provider}{self.phase}{' complete' if self.done else ''}"
         link = f"Session: {self.session}\n" if self.session else ""
         return f"{first}\n\n{link}{PREFIX}{json.dumps(asdict(self), separators=(',', ':'))}"
 
     def remaining(self, now: int) -> tuple[int, str]:
         limits = [(self.started + OVERALL, "overall timeout"), (self.updated + IDLE, "missing heartbeat")]
-        if self.phase in LIMITS:
+        if not self.done and self.phase in LIMITS:
             limits.append((self.since + LIMITS[self.phase], f"{self.phase} timeout"))
         until, reason = min(limits)
         return until - now, reason
 
     @property
     def completed(self) -> str:
-        if self.phase == "checkout" and self.provider == "claude":
-            return "launch"
+        if self.done:
+            return self.phase
+        if self.phase == "bootstrap":
+            return "checkout"
         return PHASES[PHASES.index(self.phase) - 1] if self.phase != "launch" else "none"
 
 
@@ -83,6 +86,7 @@ def parse(message: str, sha: str) -> Progress | None:
             and state.phase in PHASES
             and re.fullmatch(r"[0-9a-f]{32}", state.attempt)
             and isinstance(state.session, str)
+            and isinstance(state.done, bool)
             and isinstance(state.branch, str)
             and all(type(value) is int for value in (state.started, state.since, state.updated))
             and 0 < state.started <= state.since <= state.updated <= timestamp() + 30

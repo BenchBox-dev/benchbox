@@ -197,6 +197,7 @@ def render_prompt(repo: str, branch: str, sha: str, provider: str = "claude", at
         sha=sha,
         origin_check=origin_check,
         attempt=attempt or secrets.token_hex(16),
+        checkout_timeout=progress.CHECKOUT,
         execution=(
             "Use run_in_background=true with timeout=5400000 ms, and stay in this session until it finishes."
             if provider == "claude"
@@ -321,6 +322,9 @@ class _CodexWatch:
 
         while not self.stopped.is_set():
             remaining, reason = self.state.remaining(progress.timestamp())
+            if self.state.phase == "launch":
+                remaining = self.state.since + progress.CREATION - progress.timestamp()
+                reason = "launch timeout"
             budget = self.deadline - monotonic()
             if min(remaining, budget) <= 0:
                 self.expiry = reason if remaining <= 0 else f"stopped after the {self.timeout / 60:g}-minute limit"
@@ -343,7 +347,12 @@ class _CodexWatch:
                     self.expiry = "cloud session reported a failure"
                     break
                 update = progress.parse(report[1], self.state.sha)
-                if update and update.attempt == self.state.attempt and update.phase != "launch":
+                if (
+                    update
+                    and update.attempt == self.state.attempt
+                    and update.updated >= self.state.updated
+                    and update.phase != "launch"
+                ):
                     self.state = update
             except (HandoffError, ValueError):
                 continue
@@ -404,13 +413,7 @@ def run_codex(
                             flush=True,
                         )
                         print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
-                        reservation = _publish_stage(sha, state, reservation)
-                    elif kind == "item.started" and state.phase == "workspace":
-                        item = event.get("item")
-                        if isinstance(item, dict) and item.get("type") == "command_execution":
-                            state = state.advance("checkout")
-                            monitor.state = state
-                            _publish_stage(sha, state, reservation)
+                        _publish_stage(sha, state, reservation)
                     elif kind == "turn.completed":
                         completed = bool(thread)
                     elif kind in ("turn.failed", "error"):
@@ -734,7 +737,7 @@ def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "cla
     print(f"cloud-handoff: session {session} {url}", flush=True)
     print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
     try:
-        push_report(sha, state.advance("checkout", url).message(), reservation)
+        push_report(sha, state.advance("workspace", url).message(), reservation)
     except HandoffError as exc:
         raise HandoffError(
             f"the cloud session is running at {url}; do not start another one for {sha[:12]}. "
