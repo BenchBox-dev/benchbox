@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import base64
 import csv
+import hashlib
 import posixpath
 import re
 import subprocess
 import zipfile
+from collections import defaultdict
 from pathlib import Path
-from typing import List, Optional, Set
+from typing import Dict, List, Optional, Set
 
 TYPING_ROOT = "quality/sqlglot-typing/"
 TYPING_ARCHIVES = "benchbox/_vendor/benchbox_sqlglot-*.whl.zip"
@@ -29,14 +32,25 @@ ENVIRONMENT_LAYOUT = re.compile(
     r"|lib/python[0-9.]+/site-packages/_virtualenv\.(?:py|pth))"
 )
 
+LAYOUT_LINK = re.compile(r"\.venv/(?:lib64|bin/python[0-9.]*)")
 
-def _installed_files(root: Path) -> Set[str]:
-    installed: Set[str] = set()
+
+def _installed_hashes(root: Path) -> Dict[str, Set[str]]:
+    hashes: Dict[str, Set[str]] = defaultdict(set)
     for manifest in root.glob(ENVIRONMENT_MANIFESTS):
         site_packages = manifest.parent.parent.relative_to(root).as_posix()
         with manifest.open(encoding="utf-8", newline="") as rows:
-            installed.update(posixpath.normpath(f"{site_packages}/{row[0]}") for row in csv.reader(rows) if row)
-    return installed
+            for row in csv.reader(rows):
+                if len(row) >= 2:
+                    hashes[posixpath.normpath(f"{site_packages}/{row[0]}")].add(row[1])
+    return hashes
+
+
+def _matches_manifest(root: Path, name: str, recorded: Set[str]) -> bool:
+    if name.endswith(".dist-info/RECORD"):
+        return True
+    digest = base64.urlsafe_b64encode(hashlib.sha256((root / name).read_bytes()).digest())
+    return f"sha256={digest.decode('ascii').rstrip('=')}" in recorded
 
 
 def _matches_typing_source(root: Path, name: str) -> bool:
@@ -58,12 +72,15 @@ def unrecognised_ignored_file(root: Path) -> Optional[str]:
     if listing.returncode != 0 or listing.stderr:
         return "unreadable ignored-file listing"
     names: List[str] = [name for name in listing.stdout.decode("utf-8", "surrogateescape").split("\0") if name]
-    installed = _installed_files(root)
+    installed = _installed_hashes(root)
     for name in names:
-        if name in installed or ENVIRONMENT_LAYOUT.fullmatch(name):
+        path = root / name
+        if ENVIRONMENT_LAYOUT.fullmatch(name) and (not path.is_symlink() or LAYOUT_LINK.fullmatch(name)):
             continue
-        if not (root / name).is_symlink() and (root / name).is_file():
+        if not path.is_symlink() and path.is_file():
             if GENERATED.fullmatch(name):
+                continue
+            if name in installed and _matches_manifest(root, name, installed[name]):
                 continue
             if name.startswith(TYPING_ROOT) and _matches_typing_source(root, name):
                 continue

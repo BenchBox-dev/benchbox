@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import os
 import subprocess
 import sys
@@ -821,6 +823,11 @@ def test_idle_apply_removes_the_folder_and_keeps_unpublished_commits(
     assert _git(["show", f"{branch}:unpublished.txt"], repo) == "unpublished"
 
 
+def _record_hash(line: str) -> str:
+    digest = hashlib.sha256(f"{line}\n".encode()).digest()
+    return "sha256=" + base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
 def _with_generated_files(repo: Path, name: str) -> Path:
     archive = repo / "benchbox" / "_vendor" / "benchbox_sqlglot-1-py3-none-any.whl.zip"
     archive.parent.mkdir(parents=True)
@@ -833,7 +840,9 @@ def _with_generated_files(repo: Path, name: str) -> Path:
     packages = ".venv/lib/python3.12/site-packages"
     for path, text in {
         f"{packages}/tool/core.py": "code\n",
-        f"{packages}/tool-1.dist-info/RECORD": "tool/core.py,,\ntool-1.dist-info/RECORD,,\n../../../bin/tool,,\n",
+        f"{packages}/tool-1.dist-info/RECORD": (
+            f"tool/core.py,{_record_hash('code')},5\n../../../bin/tool,{_record_hash('script')},7\ntool-1.dist-info/RECORD,,\n"
+        ),
         ".venv/bin/tool": "script\n",
         ".venv/pyvenv.cfg": "home = x\n",
         ".import_linter_cache/benchbox.meta.json": "{}",
@@ -859,6 +868,7 @@ def test_idle_mode_removes_a_worktree_holding_only_reproducible_files(
     [
         ".venv/notes.md",
         ".venv/lib/python3.12/site-packages/tool/patch.py",
+        ".venv/lib/python3.12/site-packages/tool/core.py",
         ".import_linter_cache/results.db",
         "quality/sqlglot-typing/notes.md",
         "quality/sqlglot-typing/benchbox/_vendor/sqlglot/time.py",
@@ -873,6 +883,18 @@ def test_idle_mode_holds_a_file_added_or_edited_inside_a_generated_folder(
 
     assert _run_idle(repo, monkeypatch, "--apply") == 0
     assert (wt / stray).read_text(encoding="utf-8") == "mine\n"
+
+
+def test_idle_mode_holds_an_installed_file_replaced_by_a_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt = _with_generated_files(repo, "linked")
+    installed = wt / ".venv/lib/python3.12/site-packages/tool/core.py"
+    installed.unlink()
+    (tmp_path / "elsewhere.py").write_text("code\n", encoding="utf-8")
+    installed.symlink_to(tmp_path / "elsewhere.py")
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert installed.is_symlink()
 
 
 @pytest.mark.parametrize(
