@@ -161,6 +161,18 @@ def test_terminal_error_stops_client_while_pipe_is_open(tmp_path, monkeypatch, e
     assert '"retry_safe": false' in error
 
 
+@pytest.mark.parametrize("command", [False, True])
+def test_checkout_budget_starts_with_first_command(tmp_path, monkeypatch, command):
+    _, sha = _codex_repo(tmp_path, monkeypatch)
+    event = json.dumps({"type": "item.started", "item": {"type": "command_execution"}})
+    action = f"echo '{event}'" if command else ""
+    _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{action}\n{COMPLETED}")
+    assert handoff.main(["start", "--provider", "codex"]) == 0
+    state = handoff.progress.parse(handoff.read_report(sha)[1], sha)
+    assert state.phase == ("checkout" if command else "workspace")
+    assert state.remaining(state.since + 120)[0] == (0 if command else 180)
+
+
 def test_codex_rejects_api_login_before_push(tmp_path, monkeypatch, capsys):
     repo, _ = _codex_repo(tmp_path, monkeypatch)
     _codex_stub(tmp_path, monkeypatch, "exit 1")

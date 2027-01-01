@@ -86,7 +86,12 @@ def run(sha: str, attempt: str, phase: str, command: list[str]) -> int:
         raise HandoffError("pending handoff has expired")
     if (_run(["git", "rev-parse", "HEAD"]), _run(["git", "branch", "--show-current"])) != (sha, previous.branch):
         raise HandoffError("wrong branch or commit for this attempt")
-    if previous.phase == "launch" and phase == "bootstrap":
+    if phase == "bootstrap" and previous.phase in ("launch", "workspace"):
+        if previous.provider == "codex":
+            ready = int(Path(f"/tmp/cloud-checkout-{attempt}").read_text(encoding="ascii"))
+            now = progress.timestamp()
+            if not previous.started <= ready <= now or now - ready >= progress.CHECKOUT:
+                raise HandoffError("checkout timed out or workspace timestamp is invalid")
         previous = previous.advance("checkout")
     if phase == previous.phase:
         raise HandoffError("this handoff stage has already started; do not repeat it")

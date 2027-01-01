@@ -13,7 +13,7 @@ Before stopping, write /tmp/cloud-handoff-report.txt. Its first line is `success
 If the target checkout is unavailable or the report cannot be published, return the error to the caller without retrying. No other pushes besides this runner and make pr-open.
 
 Steps. Record the wall time of each.
-1. ${origin_check}Run both commands in order, stopping on failure. Confirm HEAD is exactly $sha and the tree is clean.
+1. As your first shell command, run `date +%s > /tmp/cloud-checkout-$attempt` to record workspace readiness. ${origin_check}Run both commands in order, stopping on failure. Confirm HEAD is exactly $sha and the tree is clean.
     git fetch origin +refs/heads/$branch:refs/remotes/origin/$branch +refs/heads/develop:refs/remotes/origin/develop
     git checkout -B $branch origin/$branch
 2. git push --dry-run --no-verify origin HEAD:refs/heads/$branch must succeed.

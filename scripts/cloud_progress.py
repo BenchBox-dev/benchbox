@@ -13,7 +13,7 @@ BOOTSTRAP = 600
 HEARTBEAT = 60
 IDLE = 300
 OVERALL = 90 * 60
-PHASES = ("launch", "checkout", "bootstrap", "preflight", "publication", "report")
+PHASES = ("launch", "workspace", "checkout", "bootstrap", "preflight", "publication", "report")
 LIMITS = {"launch": CREATION, "checkout": CHECKOUT, "bootstrap": BOOTSTRAP}
 PREFIX = "Handoff: "
 
@@ -40,7 +40,8 @@ class Progress:
 
     def advance(self, phase: str, session: str = "") -> Progress:
         now = timestamp()
-        if phase != self.phase and PHASES.index(phase) != PHASES.index(self.phase) + 1:
+        direct_checkout = self.phase == "launch" and phase == "checkout"
+        if not direct_checkout and phase != self.phase and PHASES.index(phase) != PHASES.index(self.phase) + 1:
             raise ValueError("out-of-order handoff phase")
         return replace(
             self,
@@ -65,6 +66,8 @@ class Progress:
 
     @property
     def completed(self) -> str:
+        if self.phase == "checkout" and self.provider == "claude":
+            return "launch"
         return PHASES[PHASES.index(self.phase) - 1] if self.phase != "launch" else "none"
 
 

@@ -15,6 +15,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
     ("phase", "age", "expected", "reason"),
     [
         ("launch", 0, 120, "launch timeout"),
+        ("workspace", 0, 300, "missing heartbeat"),
         ("checkout", 119, 1, "checkout timeout"),
         ("bootstrap", 580, 20, "bootstrap timeout"),
         ("preflight", 0, 300, "missing heartbeat"),

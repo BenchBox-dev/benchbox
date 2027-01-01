@@ -333,8 +333,10 @@ branches.
 
 Both providers check subscription sign-in before pushing (30 seconds for
 readiness), then reserve the report before launching. Allow two minutes for a
-session ID, two more for checkout and push access, and ten minutes for
-bootstrap. The cloud stage runner updates the same report every minute while
+session ID, two minutes for checkout and push access, and ten minutes for
+bootstrap. A Codex thread ID can precede the workspace. The five-minute
+silence limit applies while it starts; checkout timing begins with the first
+shell command. The cloud stage runner updates the same report every minute while
 a command runs. Give the preflight tool the full handoff timeout, keep its
 session open and run it once. Never restart it after a disconnect.
 

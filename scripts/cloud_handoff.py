@@ -349,6 +349,14 @@ class _CodexWatch:
             kill_process_group(proc)
 
 
+def _publish_stage(sha: str, state: progress.Progress, previous: str) -> str:
+    try:
+        return push_report(sha, state.message(), previous)
+    except HandoffError as exc:
+        print(f"cloud-handoff: warning: pending report not pushed: {exc}", file=sys.stderr, flush=True)
+        return previous
+
+
 def run_codex(
     command: Sequence[str], sha: str, timeout: float = CODEX_TIMEOUT_SECONDS, *, state: progress.Progress | None = None
 ) -> None:
@@ -387,19 +395,20 @@ def run_codex(
                             kill_process_group(proc)
                             break
                         thread = candidate
-                        state = state.advance("checkout", f"Codex {thread}")
+                        state = state.advance("workspace", f"Codex {thread}")
                         monitor.state = state
                         print(
                             f"cloud-handoff: Codex session {thread}; keep this command running until it ends",
                             flush=True,
                         )
                         print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
-                        try:
-                            push_report(sha, state.message(), reservation)
-                        except HandoffError as exc:
-                            print(
-                                f"cloud-handoff: warning: pending report not pushed: {exc}", file=sys.stderr, flush=True
-                            )
+                        reservation = _publish_stage(sha, state, reservation)
+                    elif kind == "item.started" and state.phase == "workspace":
+                        item = event.get("item")
+                        if isinstance(item, dict) and item.get("type") == "command_execution":
+                            state = state.advance("checkout")
+                            monitor.state = state
+                            _publish_stage(sha, state, reservation)
                     elif kind == "turn.completed":
                         completed = bool(thread)
                     elif kind in ("turn.failed", "error"):
