@@ -128,6 +128,11 @@ def _sql_merge(
     return left.merge(right.dropna(subset=right_keys), left_on=left_on, right_on=right_on, how=how)
 
 
+def _known_and_different(frame: Any, left: str, right: str) -> Any:
+    known = frame.dropna(subset=[left, right])
+    return known[known[left] != known[right]]
+
+
 _VELTKAMP_SPLITTER = float(2**27 + 1)
 
 
@@ -10536,8 +10541,7 @@ def q64_pandas_impl(ctx: DataFrameContext) -> Any:
     ib2.columns = ["ib2_sk"]
     cross_sales = cross_sales.merge(ib2, left_on="hd2_ib_sk", right_on="ib2_sk")
 
-    cross_sales = cross_sales.dropna(subset=["cd1_marital_status", "cd2_marital_status"])
-    cross_sales = cross_sales[cross_sales["cd1_marital_status"] != cross_sales["cd2_marital_status"]]
+    cross_sales = _known_and_different(cross_sales, "cd1_marital_status", "cd2_marital_status")
 
     grouped = _grouped_pandas_aggregates(
         cross_sales,
