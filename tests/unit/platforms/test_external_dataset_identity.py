@@ -424,7 +424,7 @@ def test_databricks_without_table_types_refuses_any_existing_table(tmp_path):
 def _snowflake_setup(
     existing, tmp_path, comment="BenchBox external table benchmark=SimpleNamespace definition=0123456789abcdef"
 ):
-    staged = ("ORDERS", "@DB.PUBLIC.BENCHBOX_EXTERNAL_STAGE_0A1B2C3D/db/orders/", "PARQUET", comment)
+    staged = ("ORDERS", comment)
     cursor = RecordingCursor(
         [("information_schema.tables", existing), ("information_schema.external_tables", [staged])]
     )

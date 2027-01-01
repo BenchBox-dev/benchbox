@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+import sys
 import traceback
 from collections.abc import Callable
 from functools import partial
@@ -19,6 +20,7 @@ from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTab
 from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.base.dataset_upload import MARKER_FILENAME
+from benchbox.platforms.base.external_objects import ExternalDefinition
 from benchbox.utils.format_converters.base import ArrowTypeMapper
 from tests.unit.platforms._object_store import ObjectStore
 
@@ -43,13 +45,6 @@ SYNAPSE_TYPES = [
     ("varchar", 25, 0, 0),
     ("decimal", 9, 15, 2),
     ("real", 4, 24, 0),
-]
-SNOWFLAKE_TYPES = [
-    ("NUMBER", None, 38, 0),
-    ("TEXT", 1, None, None),
-    ("TEXT", 25, None, None),
-    ("NUMBER", None, 15, 2),
-    ("FLOAT", None, None, None),
 ]
 
 
@@ -792,7 +787,6 @@ class Snowflake(Platform):
         self.iceberg: set[str] = set()
         self.statements: list[str] = []
         self.rows: list[tuple] = []
-        self.description: list[tuple] = []
         self.stored: dict[str, str] = {}
         self.sources: dict[str, object] | None = None
         self.views: set[str] = set()
@@ -804,20 +798,7 @@ class Snowflake(Platform):
         self.rows = [(1,)]
         external = [name for name in self.tables if name not in self.iceberg]
         if "information_schema.external_tables" in text:
-            self.rows = [(name, self.tables[name], "PARQUET", self.comments[name]) for name in external]
-        elif "information_schema.columns" in text:
-            self.rows = [
-                (name, column, *kind)
-                for name in external
-                for (column, _), kind in zip(
-                    [("VALUE", ""), *COLUMNS], [("VARIANT", None, None, None), *SNOWFLAKE_TYPES], strict=True
-                )
-            ]
-        elif text.startswith("SHOW EXTERNAL TABLES"):
-            self.description = [("created_on",), ("name",), ("table_format",)]
-            self.rows = [(None, name, self.table_formats.get(name, "UNSPECIFIED")) for name in external]
-            if not text.endswith("IN SCHEMA BENCH.PUBLIC"):
-                self.rows += [(None, name, "DELTA") for name in external]
+            self.rows = [(name, self.comments[name]) for name in external]
         elif "is_iceberg = 'YES'" in text:
             self.rows = [(name, self.comments[name]) for name in self.iceberg]
         elif "information_schema.tables" in text:
@@ -848,10 +829,6 @@ class Snowflake(Platform):
 
         class Cursor:
             execute = platform.execute
-
-            @property
-            def description(self):
-                return platform.description
 
             def fetchall(self):
                 return platform.rows
@@ -889,12 +866,26 @@ def _iceberg(tmp_path: Path, source: str) -> Path:
     return folder
 
 
-def test_snowflake_keeps_an_identical_unmarked_table_with_catalog_type_spellings(tmp_path) -> None:
+@pytest.mark.parametrize("stored", [str.lower, str.upper], ids=["identical", "reads another field"])
+def test_snowflake_never_keeps_an_unmarked_table(tmp_path, stored) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
     platform = Snowflake(ObjectStore(), tmp_path)
+    local = tmp_path / "orders.parquet"
+    platform.sources = {"orders": [local]}
+    platform.staged_names = [stored(column) for column, _ in COLUMNS]
+    pq.write_table(pa.table({name: ["x"] for name in platform.staged_names}), local)
     platform.load("first")
     platform.unmark()
+    platform.staged_names = [column for column, _ in COLUMNS]
+    pq.write_table(pa.table({name: ["x"] for name in platform.staged_names}), local)
+    platform.statements.clear()
 
-    assert platform.load("first") == []
+    with pytest.raises(RuntimeError, match="(?i)external table.*orders.*Drop them once"):
+        platform.load("first")
+
+    assert not [sql for sql in platform.statements if sql.split()[0] in ("CREATE", "DROP", "ALTER")]
 
 
 def test_snowflake_marked_and_unmarked_tables_of_another_table_format(tmp_path) -> None:
@@ -909,8 +900,6 @@ def test_snowflake_marked_and_unmarked_tables_of_another_table_format(tmp_path) 
     platform.comments["orders".upper()] = "BenchBox external table benchmark=tpch definition=0123456789abcdef"
     assert "CREATE OR REPLACE EXTERNAL TABLE ORDERS" in platform.load("first")[0]
     assert platform.table_formats == {"ORDERS": "DELTA"}
-    assert platform.load("first") == []
-    platform.unmark()
     assert platform.load("first") == []
 
 
@@ -2086,3 +2075,43 @@ def test_a_csv_table_is_recreated_only_when_benchbox_can_show_it_made_it(make, s
     assert "drop them yourself" in str(refused.value)
     assert platform.writes == []
     assert _state(platform) == before
+
+
+@pytest.mark.parametrize("requested", ["DOUBLE", "double", "DOUBLE PRECISION"], ids=["athena", "glue", "redshift"])
+def test_a_hive_32_bit_float_column_does_not_match_a_double(requested) -> None:
+    existing = ExternalDefinition("s3://stage/orders", "parquet", (("ratio", "float"),))
+
+    assert not existing.matches(ExternalDefinition("s3://stage/orders", "parquet", (("ratio", requested),)))
+
+
+def test_glue_does_not_keep_a_32_bit_float_column_for_64_bit_data(tmp_path, monkeypatch) -> None:
+    platform = Glue(ObjectStore(), tmp_path)
+    platform.load("first")
+    _delete_manifests(platform)
+    monkeypatch.setattr(sys.modules[__name__], "HIVE_TYPES", [*HIVE_TYPES[:-1], "double"])
+    before = _state(platform)
+
+    with pytest.raises(REFUSED, match="(?i)will not replace the .*orders"):
+        platform.load("first")
+
+    assert platform.writes == []
+    assert _state(platform) == before
+
+
+@pytest.mark.parametrize(
+    ("reported", "source", "kept"),
+    [
+        ("float", "DOUBLE", True),
+        ("float(53)", "DOUBLE", True),
+        ("real", "REAL", True),
+        ("real", "DOUBLE", False),
+        ("float", "REAL", False),
+    ],
+)
+def test_synapse_keeps_a_float_column_only_at_the_requested_width(reported, source, kept) -> None:
+    from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+
+    requested = AzureSynapseAdapter._map_external_column_type(source)
+    existing = ExternalDefinition("abfss://box/orders", "parquet", (("ratio", reported),))
+
+    assert existing.matches(ExternalDefinition("abfss://box/orders", "parquet", (("ratio", requested),))) is kept

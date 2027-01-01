@@ -143,7 +143,6 @@ _TYPE_ALIASES = {
     "character": "char",
     "bpchar": "char",
     "numeric": "decimal",
-    "float": "double",
     "float8": "double",
     "double precision": "double",
     "float4": "real",

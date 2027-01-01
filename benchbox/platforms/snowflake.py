@@ -29,7 +29,6 @@ from benchbox.platforms.base.external_objects import (
     TABLE,
     VIEW,
     ExternalDefinition,
-    comparable_type,
 )
 from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -168,30 +167,6 @@ _INFER_FILE_FORMAT = "BENCHBOX_INFER_PARQUET"
 
 def _variant_value(stored_name: str) -> str:
     return 'VALUE:"' + stored_name.replace('"', '""') + '"'
-
-
-def _snowflake_column_type(column_type: str) -> str:
-    text = comparable_type(column_type)
-    base = text.partition("(")[0]
-    if base == "char":
-        return f"varchar({re.sub(r'[^0-9]', '', text) or 1})"
-    if base in ("integer", "bigint", "smallint", "tinyint"):
-        return "integer"
-    if base == "number" or base == "decimal":
-        parameters = re.sub(r"[^0-9,]", "", column_type)
-        return "integer" if parameters in ("", "38,0", "38") else f"decimal({parameters})"
-    if base in ("double", "real"):
-        return "double"
-    return "varchar" if text == "varchar(16777216)" else text
-
-
-def _stage_location(location: str) -> str:
-    text = location.replace('"', "").rstrip("/")
-    start = text.upper().find(_EXTERNAL_STAGE_PREFIX)
-    if start < 0:
-        return text
-    stage, _, path = text[start:].partition("/")
-    return f"@{stage.upper()}/{path}"
 
 
 class SnowflakeAdapter(PlatformAdapter):
@@ -1231,7 +1206,7 @@ class SnowflakeAdapter(PlatformAdapter):
             existing, marks = self._existing_external_definitions(connection, data_source.tables)
             stage_root, stage_name = self._external_stage(self.schema)
             actions, comments, value_columns = self._plan_snowflake_tables(
-                benchmark, existing, marks, data_source.tables, stage_name, stage_root
+                benchmark, existing, marks, data_source.tables, stage_root
             )
 
             if any(formats[table] == "iceberg" and actions[table.lower()] != KEEP for table in formats):
@@ -1353,81 +1328,47 @@ class SnowflakeAdapter(PlatformAdapter):
 
     def _existing_external_definitions(
         self, connection: Any, table_names: Any
-    ) -> tuple[dict[str, ExternalDefinition], dict[str, tuple[str, str]]]:
+    ) -> tuple[dict[str, ExternalDefinition], dict[str, str]]:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
         self.refuse_views(name for name, kind in kinds.items() if kind == VIEW)
         external = {name for name, kind in kinds.items() if kind == EXTERNAL_TABLE}
         found: dict[str, ExternalDefinition] = {}
-        marks: dict[str, tuple[str, str]] = {}
+        marks: dict[str, str] = {}
         if not external:
             return found, marks
         cursor = connection.cursor()
         try:
             with self.catalog_lookup(external):
                 cursor.execute(
-                    "SELECT table_name, location, file_format_type, comment FROM information_schema.external_tables "
+                    "SELECT table_name, comment FROM information_schema.external_tables "
                     "WHERE table_schema = CURRENT_SCHEMA()"
                 )
-                staged = {name.lower(): rest for name, *rest in cursor.fetchall() if name.lower() in external}
-                for name, (_, _, comment) in staged.items():
-                    if marked := _EXTERNAL_MARK_RE.fullmatch(comment or ""):
-                        marks[name] = (marked[1], marked[2])
-                unmarked = staged.keys() - marks.keys()
-                if unmarked:
-                    found.update(self._unmarked_definitions(cursor, {name: staged[name] for name in unmarked}))
-                if external - staged.keys():
+                comments = {name.lower(): comment for name, comment in cursor.fetchall() if name.lower() in external}
+                if external - comments.keys():
                     cursor.execute(
                         "SELECT table_name, comment FROM information_schema.tables "
                         "WHERE table_schema = CURRENT_SCHEMA() AND is_iceberg = 'YES'"
                     )
-                    for name, comment in cursor.fetchall():
-                        if name.lower() in external - staged.keys():
-                            found[name.lower()] = ExternalDefinition("", "iceberg")
-                            if marked := _EXTERNAL_MARK_RE.fullmatch(comment or ""):
-                                marks[name.lower()] = (marked[1], marked[2])
-            self.refuse_unreadable(kinds, found.keys() | marks.keys())
+                    comments.update(
+                        (name.lower(), comment) for name, comment in cursor.fetchall() if name.lower() in external
+                    )
+            self.refuse_unreadable(kinds, comments)
+            for name, comment in comments.items():
+                marked = _EXTERNAL_MARK_RE.fullmatch(comment or "")
+                if marked:
+                    marks[name] = marked[1]
+                found[name] = ExternalDefinition(marked[2] if marked else "")
             return found, marks
         finally:
             cursor.close()
-
-    def _unmarked_definitions(self, cursor: Any, staged: dict[str, list[Any]]) -> dict[str, ExternalDefinition]:
-        cursor.execute(
-            "SELECT table_name, column_name, data_type, character_maximum_length, numeric_precision, "
-            "numeric_scale FROM information_schema.columns "
-            "WHERE table_schema = CURRENT_SCHEMA() ORDER BY table_name, ordinal_position"
-        )
-        columns: dict[str, list[tuple[str, str]]] = {}
-        for table, column, kind, length, precision, scale in cursor.fetchall():
-            if table.lower() in staged and column.upper() != "VALUE":
-                if kind.upper() == "NUMBER":
-                    kind = f"NUMBER({precision},{scale})"
-                elif length:
-                    kind = f"{kind}({length})"
-                columns.setdefault(table.lower(), []).append((column, _snowflake_column_type(kind)))
-        cursor.execute(f"SHOW EXTERNAL TABLES IN SCHEMA {self.database}.{self.schema}")
-        headings = [column[0].lower() for column in cursor.description]
-        delta = {
-            row[headings.index("name")].lower()
-            for row in cursor.fetchall()
-            if str(row[headings.index("table_format")]).upper() == "DELTA"
-        }
-        return {
-            name: ExternalDefinition(
-                _stage_location(location or ""),
-                "delta" if name in delta else str(file_format).lower(),
-                tuple(columns.get(name, ())),
-            )
-            for name, (location, file_format, _) in staged.items()
-        }
 
     def _plan_snowflake_tables(
         self,
         benchmark: Any,
         existing: dict[str, ExternalDefinition],
-        marks: dict[str, tuple[str, str]],
+        marks: dict[str, str],
         tables: Any,
-        stage_name: str,
         stage_root: str,
     ) -> tuple[dict[str, str], dict[str, str], dict[str, list[tuple[str, str, str]]]]:
         name = dataset_identity(benchmark)[0]
@@ -1449,25 +1390,16 @@ class SnowflakeAdapter(PlatformAdapter):
                     volume_path,
                     content_hash,
                 )
-                facts = ExternalDefinition(volume_path, source_format)
             else:
                 columns = value_columns[table] = self._external_value_columns(benchmark, table_name, file_paths)
                 digest = _definition_hash(source_format, source, columns, self.delta_table_format)
-                facts = ExternalDefinition(
-                    _stage_location(f"@{stage_name}/{table_path}"),
-                    source_format,
-                    tuple((column, _snowflake_column_type(column_type)) for column, column_type, _ in columns),
-                )
             comments[table] = _external_mark(name, digest)
-            if table in marks:
-                existing[table] = ExternalDefinition(marks[table][1])
-                facts = ExternalDefinition(digest)
-            requested[table] = facts
+            requested[table] = ExternalDefinition(digest)
         actions = self.plan_external_tables(
             requested,
             existing,
             benchmark=name,
-            marks={table: owner for table, (owner, _) in marks.items()},
+            marks=marks,
             advice=". Drop them once; BenchBox marks the external tables it creates",
         )
         return actions, comments, value_columns
