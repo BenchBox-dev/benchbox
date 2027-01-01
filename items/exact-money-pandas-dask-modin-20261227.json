@@ -13,7 +13,7 @@
     "TPC-H time at SF 0.1 before and after is recorded here.",
     "After BenchBox runs with its Dask decimal support loaded, a workload without decimals gives the same results and types as before, in the same process and on a scheduler the user supplied (tests). Any process-wide effect that remains is documented."
   ],
-  "context": "pandas and Dask use float money outside TPC-DI (decision 6, #5635). Decision 7 replaces 4 and 5, not 3.\n\nUndone for time and memory (run 52790302325). Limits to meet: tpcds@1 and tpchavoc@1 on pandas within 1200 s and 13 GiB.\n\nProven by #5506 (cb22688e60) and #5616 (db3cb3c571), then undone by #5635. Meet again:\n- 0, 1: TPC-H 22, TPC-DS 103 and SSB 13 matched DuckDB on pandas from text, plain and sorted Parquet, SF 0.01.\n- 2: other pandas differences were on a gate's approved list.\n- 3: Dask refuses Vector Search by design; Modin was removed in #2116.\n\nStill true:\n- 5: TPC-H SF 0.1, before and after #5506: pandas 0.7 s and 4.3 s, Dask 2.0 s and 10.3 s.\n- 7: tested on macOS and Linux. A Dask adapter never closed leaves its decimal hooks loaded.\n\n4: when exact money returns, make the #5621 Q15 test expect decimals.\n\nExact sums use Arrow since #5660. Arrow strings and nullable integers made pandas TPC-DS text runs 22 to 84% slower (runs 52891738120, 52894583327); measure before reusing them.\n",
+  "context": "pandas and Dask use float money outside TPC-DI (decision 6, #5635). Decision 7 replaces 4 and 5, not 3.\n\nBranch feat/exact-money-pandas-dask (2590381ea1, local) restores exact money: Arrow grouping (#5660, #5706), 16-byte decimals, one combined aggregation per Dask partition. Merge order: #5645, #5685, fix/pandas-dask-money-ops, then this.\n\nLimits: 1200 s and 13 GiB; aim for 1080 s. First runs passed (53165666380): pandas SF 1 tpcds 859 s, 11.9 GiB, tpchavoc 1008 s, 6.6 GiB; Dask SF 0.1 658 s and 535 s. Repeats against float: run 53170705841.\n\nTo do: missing values and split Dask tables (run 53171825266), Dask decimal plugin, ENGINE_MONEY_MODES, TPC-DI check, pandas and dask digests.\n\nStill true:\n- 3: Dask refuses Vector Search by design; Modin was removed in #2116.\n- 5: TPC-H SF 0.1, before and after #5506: pandas 0.7 and 4.3 s, Dask 2.0 and 10.3 s.\n- 7: tested on macOS and Linux.\n",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -341,6 +341,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "8101a0d9e7944844bca595da548b9495",
+      "session_id": "7fa28a07048c45a2a8aa34b6418bceb0"
+    },
+    {
+      "actor": "exact-money-pandas-20270101",
+      "at": "2027-01-01T17:53:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3358a0d0135a4927b44febadbb0201c7",
       "session_id": "7fa28a07048c45a2a8aa34b6418bceb0"
     }
   ]
