@@ -216,7 +216,14 @@ committed branch to a cloud session, which runs `make pr-preflight` and
 session, which is where `make pr-open` reads them.
 
 Hand off an update to an existing pull request the same way; never open a
-replacement. If the pull request already has a review from the review App and
+replacement. The session then passes no `TITLE` or `PR_BODY_FILE` to
+`make pr-open`, so the pull request keeps its title and body; only the lines that
+`make pr-open` and the cloud proxy manage can change. Edit the title or body
+yourself when the new commits make them wrong. The session writes a body only
+when the branch has no open pull request, and publishes it with `CREATE_ONLY=1`,
+so `make pr-open` refuses, before pushing, if one was opened in the meantime. The
+session also stops without running `make pr-open` when the branch has an open pull request
+into a base other than `develop`. If the pull request already has a review from the review App and
 the session lacks GitHub GraphQL access, the local reviewer cannot confirm
 that no review was edited after posting. `make pr-open`
 then reports the local review as unavailable, pushes the update to the same pull
@@ -431,7 +438,8 @@ again.
    `make pr-open TITLE="<title>" PR_BODY_FILE=<path>` with a PR body
    describing the change and verification. `make pr-open` reads only `TITLE`
    and `PR_BODY_FILE`, and refuses a body given under another name such as
-   `BODY_FILE`. Do not set `READY=1`. Report the PR URL and
+   `BODY_FILE`. `CREATE_ONLY=1` makes it refuse, before pushing, when the branch
+   already has an open pull request into any base. Do not set `READY=1`. Report the PR URL and
    exact head SHA. Never arm or merge a pull request, resolve review threads,
    change labels or draft state, or post an approval: those belong to the
    closer and the owner. After reporting, push again only when the closer

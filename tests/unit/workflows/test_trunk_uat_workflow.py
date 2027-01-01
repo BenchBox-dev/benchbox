@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import os
 import re
 import subprocess
@@ -21,6 +22,7 @@ STAGES = ("uat-stage1", "uat-stage2", "uat-stage3")
 UPLOAD = "actions/upload-artifact@"
 
 
+@functools.cache
 def _load(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
@@ -84,7 +86,7 @@ def test_workflow_level_env_matches_release_v2():
 @pytest.mark.parametrize("stage", STAGES)
 def test_every_shard_job_runs_the_admitted_trunk_distribution_of_the_selected_commit(stage):
     job = _jobs()[stage]
-    assert job["needs"] == ["plan", "admit", "bts-cache"]
+    assert job["needs"] == ["plan", "admit", "bts-cache", "images"]
     assert "needs.admit.result == 'success'" in job["if"]
     assert "!cancelled()" in job["if"]
     checkout = job["steps"][0]
@@ -153,11 +155,35 @@ def test_a_skipped_or_deferred_run_stops_after_the_plan_job():
 def test_the_record_job_runs_after_cancellation_and_reports_every_upstream_result():
     record = _jobs()["record"]
     assert record["if"].startswith("${{ always()")
-    assert set(record["needs"]) == {"plan", "admit", *STAGES, "gate"}
+    assert set(record["needs"]) == {"plan", "admit", "images", *STAGES, "gate"}
     command = _step(record, "Record the run and append per-cell history")["run"]
-    for name in ("admit", *STAGES, "gate"):
+    for name in ("admit", "images", *STAGES, "gate"):
         assert f'--job-result "{name}=$' in command
     assert _step(record, "Record the run and append per-cell history")["if"] == "always()"
+
+
+def test_no_shard_starts_unless_the_release_gate_images_build():
+    jobs = _jobs()
+    assert jobs["images"]["uses"] == "./.github/workflows/uat-images.yml"
+    for stage in STAGES:
+        assert "images" in jobs[stage]["needs"]
+        assert "needs.images.result == 'success'" in jobs[stage]["if"]
+    steps = _jobs(WORKFLOWS / "uat-images.yml")["build"]["steps"]
+    prepare = next(i for i, step in enumerate(steps) if step.get("uses") == "./.github/actions/release-uat-env")
+    build = next(i for i, step in enumerate(steps) if "tests.uat._cli build-images" in step.get("run", ""))
+    assert prepare < build
+
+
+def test_an_early_check_run_can_never_be_read_as_release_evidence():
+    early = WORKFLOWS / "uat-early-checks.yml"
+    assert early.name not in {trunk_uat.WORKFLOW_FILE, reuse.TRUNK_WORKFLOW_FILE}
+    assert set(_load(early)[True]) == {"workflow_dispatch"}
+    names = [step["with"]["name"] for job in _jobs(early).values() for step in _uploads(job)]
+    assert names
+    for name in names:
+        concrete = re.sub(r"\$\{\{.*?\}\}", "a" * 40, name)
+        assert reuse.TRUNK_EXECUTED_ARTIFACT.match(concrete) is None
+        assert trunk_uat.RECORD_NAME.fullmatch(concrete) is None
 
 
 def test_the_gate_job_checks_every_shard_and_requires_each_stage_to_succeed():
@@ -266,7 +292,7 @@ def test_cedardb_verifies_restored_archives_before_the_timed_sweep(workflow):
     assert cache_job["uses"] == "./.github/workflows/uat-bts-cache.yml"
     extra = {"run-scoped-key": True} if workflow == RELEASE else {}
     assert cache_job["with"] == {**prepare["with"], **extra}
-    assert cache_job["if"] == job["if"]
+    assert job["if"].startswith(cache_job["if"].removesuffix(" }}"))
     assert "bts-cache" in job["needs"]
     if workflow == RELEASE:
         assert verify["env"]["BENCHBOX_BTS_ZIP_CACHE_DIR"] == restore["with"]["path"]

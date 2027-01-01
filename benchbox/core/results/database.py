@@ -37,9 +37,10 @@ from benchbox.core.results.execution_variant import (
     read_table_mode,
 )
 from benchbox.core.results.fetch_mode import MIXED_FETCH_MODE, parse_fetch_mode
-from benchbox.core.results.models import BenchmarkResults
+from benchbox.core.results.models import BenchmarkResults, QueryExecution
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
+from benchbox.core.results.query_execution import iter_phase_query_executions
 from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_COUNT_METADATA_KEY,
     effective_results_query_revisions,
@@ -216,6 +217,11 @@ class PerformanceTrend:
     change_pct: float | None
     is_regression: bool
     variant: str | None = None
+
+
+def _timed_query_executions(result: BenchmarkResults) -> Iterator[QueryExecution]:
+    for _, _, executions in iter_phase_query_executions(result.execution_phases):
+        yield from (execution for execution in executions if execution.execution_time_ms is not None)
 
 
 def _result_variant(result: BenchmarkResults) -> ExecutionVariant:
@@ -581,27 +587,26 @@ class ResultDatabase:
             )
             result_id = cursor.lastrowid or 0
 
-            if result.execution_phases and result.execution_phases.power_test:
-                for execution in result.execution_phases.power_test.query_executions:
-                    cursor.execute(
-                        """
-                        INSERT INTO queries (
-                            result_id, query_id, stream_id, execution_order,
-                            execution_time_ms, status, rows_returned, cost, iteration
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                        (
-                            result_id,
-                            execution.query_id,
-                            execution.stream_id,
-                            execution.execution_order,
-                            execution.execution_time_ms,
-                            execution.status,
-                            execution.rows_returned,
-                            execution.cost if persist_per_query_costs else None,
-                            execution.iteration,
-                        ),
-                    )
+            for run_order, execution in enumerate(_timed_query_executions(result), start=1):
+                cursor.execute(
+                    """
+                    INSERT INTO queries (
+                        result_id, query_id, stream_id, execution_order,
+                        execution_time_ms, status, rows_returned, cost, iteration
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                    (
+                        result_id,
+                        execution.query_id,
+                        execution.stream_id,
+                        run_order,
+                        execution.execution_time_ms,
+                        execution.status,
+                        execution.rows_returned,
+                        execution.cost if persist_per_query_costs else None,
+                        execution.iteration,
+                    ),
+                )
 
             cursor.execute(
                 """
