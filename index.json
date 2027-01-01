@@ -54389,15 +54389,10 @@
       "title": "Show rows read beside the plan comparison verdict"
     },
     "plan-config-queries-ignored-on-sql-20261231": {
-      "claim": {
-        "expires_at": "2027-01-02T00:17:02Z",
-        "generation": "bd42c5ff8b434c61b04960ee7ee55d9f",
-        "renewals": 0,
-        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Make --plan-config queries:<ids> limit plan capture on every SQL platform"
     },
     "plan-config-query-scope-ignored-sql-run-20261220": {
