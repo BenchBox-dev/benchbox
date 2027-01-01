@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Without deltalake or pyiceberg, native Delta and Iceberg output fails with a message that names the package and the install command",
+    "The missing package is reported before any data is generated",
+    "A genuinely unreadable table still reports a validation failure",
+    "Tests cover both formats with the package absent"
+  ],
+  "context": "Found while correcting the v0.6.1 overview post, which said native Delta and Iceberg generation needs no extra packages. Related but separate: changelog.d/fix-iceberg-extra-sqlite-catalog.json adds pyiceberg[sql-sqlite] to the extra.",
+  "description": "Problem: without the table-formats extra, `benchbox datagen --format delta|iceberg` and `benchbox run --table-format delta` write the native tables, then stop with \"Failed to validate existing delta file <path> for region\". Neither the message nor the output names the missing package, so it reads as damaged data.\n\nCause: `_validate_existing_same_format_files` in benchbox/core/runner/conversion.py counts rows with deltalake or pyiceberg and wraps every exception, including the missing import, in the generic message. For Delta, `delta_row_count` in benchbox/utils/open_table_files.py imports deltalake with no install hint. The check also runs only after all data has been generated.\n\nEvidence: 2027-01-01, released benchbox 0.6.1 with the duckdb extra only, TPC-H scale 0.01, macOS arm64. Both formats exit 1 without table-formats and 0 with it. The wrapping code is unchanged on develop at f2be77c836. By contrast, tpcds_obt, which goes through the converter, names the package and the install command.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/pull/630"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T23:49:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cdf323a8a322c5d97825458a31f8029b",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

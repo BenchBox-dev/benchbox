@@ -51090,6 +51090,13 @@
       "status": "done",
       "title": "Remove unused Delta and Iceberg table folders safely"
     },
+    "native-open-tables-missing-package-error-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Name the missing package when native Delta or Iceberg output cannot be checked"
+    },
     "native-option-explicit-errors": {
       "claim": null,
       "needs": [],
