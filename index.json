@@ -77615,7 +77615,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "dropped",
       "title": "Measure seven days of real workspace costs and delayed disk reclamation"
     },
     "worktree-create-base-ref-20261101": {

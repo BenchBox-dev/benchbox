@@ -18,6 +18,7 @@
     }
   ],
   "description": "Use existing read-only records and the dated inventory in worktree-retention-triage-20261231. Seven representative days on current storage, including quiet and busy periods; historical data is acceptable if complete. No new monitoring service. No benchmark results exist yet. Determine whether source checkout, wrapper overhead, dependencies, abandonment, live output, swap or snapshots cause material delay or disk pressure. Retirement is a policy, not a fourth filesystem. Raw Git is a diagnostic only.",
+  "drop_reason": "Owner decision 2027-01-01, workspace delivery form. Existing creation and lifecycle evidence settles the architecture. Retain dated and reproducible observations in worktree-retention-triage-20261231 and heavy-admission-after-delivery-20261231, not an additional seven-day gate.",
   "links": [
     "worktree-retention-triage-20261231",
     "benchmark-run-output-retention-20261201",
@@ -48,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "77b4ce184959470fbec6589e57c381d1",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T00:51:30Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "7bb6cd88836342e9ab1a7b857ee0c8f3",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
