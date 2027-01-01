@@ -77859,10 +77859,15 @@
       "title": "Reconcile the historical worktree TypeScript fix after the site moved"
     },
     "worktrees-folder-loose-files-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T16:09:39Z",
+        "generation": "4c0c65ab931b49c1ad7f9410d93a1f9c",
+        "renewals": 0,
+        "worker": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Clear old loose files from the shared worktree folder"
     },
     "wrapper-update-verb-capability-declaration-handoff": {
