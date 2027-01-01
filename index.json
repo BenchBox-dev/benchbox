@@ -77723,7 +77723,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Worktree ownership check blocks the parent session after an in-process subagent wrote in its worktree"
     },
     "worktree-pool-01-artifact-cleanup": {
