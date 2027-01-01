@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import gzip
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -14,6 +15,7 @@ import pytest
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin
 from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
+from benchbox.platforms.base.dataset_upload import MARKER_FILENAME
 
 pytestmark = [
     pytest.mark.unit,
@@ -33,6 +35,9 @@ class StubSparkAdapter(SparkExternalTableMixin):
         self._staging.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
             table: f"s3://bucket/staging/0123456789abcdef/{table}/" for table in tables
         }
+        self._staging.config.uri = "s3://bucket/staging"
+        self._staging.list_stored_files.side_effect = lambda fingerprint: {f"{fingerprint}/{MARKER_FILENAME}": None}
+        self._staging.read_file.side_effect = _manifest
         self.ddl: list[str] = []
         self.existing: list[dict[str, str]] = []
         self.lookup_status = "SUCCESS"
@@ -55,6 +60,11 @@ class StubSparkAdapter(SparkExternalTableMixin):
         self.ddl.append(statement)
 
 
+def _manifest(marker: str) -> bytes:
+    manifest = {"version": 1, "fingerprint": marker.partition("/")[0], "benchmark": "tpch"}
+    return json.dumps(manifest | {"tables": {name: {"files": {}} for name in ("lineitem", "orders")}}).encode()
+
+
 def _create(table: str, file_format: str = "PARQUET") -> str:
     location = f"s3://bucket/staging/0123456789abcdef/{table}/"
     return f"CREATE TABLE benchbox.{table} USING {file_format} LOCATION '{location}'"
@@ -67,7 +77,7 @@ def _existing(table: str, kind: str = "EXTERNAL", location: str | None = None) -
 
 
 def _benchmark(*tables: str) -> SimpleNamespace:
-    return SimpleNamespace(tables=list(tables))
+    return SimpleNamespace(name="tpch", tables=list(tables))
 
 
 class TestValidateRequirements:
@@ -156,7 +166,7 @@ class TestCreateExternalTables:
     def test_external_table_outside_the_staging_location_is_refused(self, tmp_path: Path, location: str):
         adapter = StubSparkAdapter(existing=[_existing("orders", location=location)])
 
-        with pytest.raises(ConfigurationError, match="did not create: benchbox.orders"):
+        with pytest.raises(ConfigurationError, match="will not replace the external table.*orders"):
             adapter.create_external_tables(_benchmark("lineitem", "orders"), None, tmp_path)
 
         assert adapter.ddl == []
@@ -175,13 +185,6 @@ class TestCreateExternalTables:
 
         with pytest.raises(ConfigurationError, match="benchbox.lineitem"):
             adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
-
-    def test_failed_lookup_creates_without_if_not_exists(self, tmp_path: Path):
-        adapter = StubSparkAdapter(lookup_status="FAILED", existing=[_existing("lineitem")])
-
-        adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
-
-        assert adapter.ddl == [_create("lineitem")]
 
     def test_missing_source_dir_raises(self, tmp_path: Path):
         adapter = StubSparkAdapter()

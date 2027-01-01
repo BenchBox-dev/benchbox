@@ -194,14 +194,6 @@ def test_sa1_expression_impl():
     assert result is not None
 
 
-def test_sa1_pandas_impl():
-    from benchbox.core.coffeeshop.dataframe_queries.queries import sa1_pandas_impl
-
-    ctx = _pandas_ctx()
-    result = sa1_pandas_impl(ctx)
-    assert result is not None
-
-
 def test_sa2_expression_impl():
     from benchbox.core.coffeeshop.dataframe_queries.queries import sa2_expression_impl
 

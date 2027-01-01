@@ -253,6 +253,8 @@ pr-open: override REBUTTALS_FILE := $(value REBUTTALS_FILE)
 pr-open: export PR_OPEN_REBUTTALS := $(REBUTTALS_FILE)
 pr-open: override ADJUDICATE := $(value ADJUDICATE)
 pr-open: export PR_OPEN_ADJUDICATE := $(ADJUDICATE)
+pr-open: override CREATE_ONLY := $(value CREATE_ONLY)
+pr-open: export PR_OPEN_CREATE_ONLY := $(CREATE_ONLY)
 pr-open:
 	@$(call PR_LANDING_DRY_RUN_SKIP,pr-open) set -eu; \
 	ROLE=$$(git config --worktree --get benchbox.batch.role 2>/dev/null || true); \
@@ -266,6 +268,10 @@ pr-open:
 			echo "DRAFT=1 cannot be combined with READY=1 or EVIDENCE." >&2; exit 2; \
 		fi ;; \
 		*) echo "DRAFT must be 0 or 1." >&2; exit 2 ;; \
+	esac; \
+	case "$$PR_OPEN_CREATE_ONLY" in \
+		""|0|1) ;; \
+		*) echo "CREATE_ONLY must be 0 or 1." >&2; exit 2 ;; \
 	esac; \
 	if [ -n "$(PR_OPEN_TITLE_IGNORED)" ]; then \
 		echo "Refusing: PR_OPEN_TITLE is set in the environment but pr-open reads TITLE and would ignore it; pass TITLE=<title> instead." >&2; \
@@ -369,10 +375,16 @@ pr-open:
 		DRAFT_FLAG=--draft; \
 	fi; \
 	$(MAKE) -s pr-conflict-scan BRANCH="$$CURRENT" REPO="$$REPOSITORY" BASE="$$BASE_BRANCH" || true; \
+	CREATE_ONLY_FLAG=; \
+	if [ "$$PR_OPEN_CREATE_ONLY" = 1 ]; then \
+		CREATE_ONLY_FLAG=--create-only; \
+		uv run -- python scripts/pr_open_rest.py --repo "$$REPOSITORY" --head-owner "$$ORIGIN_OWNER" --branch "$$CURRENT" \
+			--head-spec "$$HEAD_SPEC" --check-create-only || { echo "Refusing to open PR: CREATE_ONLY=1 did not clear this branch. Nothing was pushed." >&2; exit 1; }; \
+	fi; \
 	git push origin "$$REVIEWED:refs/heads/$$CURRENT" || { echo "Push failed for $$CURRENT — aborting before opening a PR (remote branch may be stale)." >&2; exit 1; }; \
 	git branch --set-upstream-to="origin/$$CURRENT" "$$CURRENT" >/dev/null 2>&1 || true; \
 	PUBLISHED=$$(uv run -- python scripts/pr_open_rest.py --repo "$$REPOSITORY" --head-owner "$$ORIGIN_OWNER" \
-		--branch "$$CURRENT" --head-spec "$$HEAD_SPEC" --base "$$BASE_BRANCH" --title "$$PR_OPEN_TITLE" --body-file "$$PR_OPEN_BODY_FILE" --record-file "$$RECORD_FILE" $${UNAVAILABLE_CAUSE:+--local-review-unavailable "$$UNAVAILABLE_CAUSE"} $$DRAFT_FLAG $$PARENT_ARGS); \
+		--branch "$$CURRENT" --head-spec "$$HEAD_SPEC" --base "$$BASE_BRANCH" --title "$$PR_OPEN_TITLE" --body-file "$$PR_OPEN_BODY_FILE" --record-file "$$RECORD_FILE" $${UNAVAILABLE_CAUSE:+--local-review-unavailable "$$UNAVAILABLE_CAUSE"} $$DRAFT_FLAG $$CREATE_ONLY_FLAG $$PARENT_ARGS); \
 	PR_STATUS="$${PUBLISHED%% *}"; \
 	PR_NUMBER="$${PUBLISHED#* }"; \
 	URL="$${PR_NUMBER#* }"; \

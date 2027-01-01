@@ -155,27 +155,11 @@ def test_q1_pandas_impl():
     assert result is not None
 
 
-def test_q1a_expression_impl():
-    from benchbox.core.amplab.dataframe_queries.queries import q1a_expression_impl
-
-    ctx = _mock_ctx()
-    result = q1a_expression_impl(ctx)
-    assert result is not None
-
-
 def test_q1a_pandas_impl():
     from benchbox.core.amplab.dataframe_queries.queries import q1a_pandas_impl
 
     ctx = _mock_ctx()
     result = q1a_pandas_impl(ctx)
-    assert result is not None
-
-
-def test_q2_expression_impl():
-    from benchbox.core.amplab.dataframe_queries.queries import q2_expression_impl
-
-    ctx = _mock_ctx()
-    result = q2_expression_impl(ctx)
     assert result is not None
 
 

@@ -187,6 +187,7 @@ def render_prompt(repo: str, branch: str, sha: str, provider: str = "claude") ->
     return Template(PROMPT.read_text(encoding="utf-8")).substitute(
         PROMPT_PARTS[provider],
         repo=repo,
+        owner=repo.split("/", 1)[0],
         branch=branch,
         sha=sha,
         origin_check=origin_check,
