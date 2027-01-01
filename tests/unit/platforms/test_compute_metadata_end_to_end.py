@@ -58,6 +58,9 @@ class _SnowflakeCursor:
     def fetchone(self) -> tuple[Any, ...] | None:
         return self._row
 
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        return [self._row] if self._row else []
+
     def close(self) -> None:
         return None
 
