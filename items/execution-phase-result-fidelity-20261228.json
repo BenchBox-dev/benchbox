@@ -4,6 +4,11 @@
     "Inferred power phases (builder.py:905-918) and reconstructed throughput phases (result_capture.py:1386-1397) preserve fetch_mode, request_count, result_bytes, platform_timing, result_digest, execution_engine, resource_usage, and row_count_validation metadata without prematurely copying unresolved deferred timing records, while keeping query plans in the dedicated redacted companion-file contract (exporter.py:343-350) and rejecting arbitrary unapproved field publication.",
     "CSV and HTML result exporters read submillisecond durations via query_duration_ms_from_legacy() while preserving the existing legacy integer alias contract tested in test_query_execution_contract.py:401-418."
   ],
+  "acceptance_met": [
+    "Partition executions by phase, run, and stream before metadata conversion. A combined-run fixture with distinct nonzero scan charges across every populated first and second power, throughput, and maintenance phase proves every billable execution is counted exactly once, with correct per-phase and aggregate totals; neither duplicate nor missing charges are accepted.",
+    "Inferred power phases (builder.py:905-918) and reconstructed throughput phases (result_capture.py:1386-1397) preserve fetch_mode, request_count, result_bytes, platform_timing, result_digest, execution_engine, resource_usage, and row_count_validation metadata without prematurely copying unresolved deferred timing records, while keeping query plans in the dedicated redacted companion-file contract (exporter.py:343-350) and rejecting arbitrary unapproved field publication.",
+    "CSV and HTML result exporters read submillisecond durations via query_duration_ms_from_legacy() while preserving the existing legacy integer alias contract tested in test_query_execution_contract.py:401-418."
+  ],
   "context": "Parent umbrella: execution-architecture-20261228. Coordinate exporter.py edits with open held PR #5517 without lifting its hold. Verified at origin/develop e03d26d4c9e8: result_capture.py:1698-1727 can include throughput executions in run_one_executions while separately building throughput_test_phase, and cost/integration.py:704-710,746-781 charges both; builder.py:905-948 and result_capture.py:1386-1397 drop phase metadata and CSV/HTML exporters read the legacy int execution_time_ms alias (rounding 0.9 ms to 0.0 ms).",
   "description": "Partition combined-run phase executions to prevent duplicate cost accounting, preserve phase-level instrumentation metadata, and use precise submillisecond durations in CSV and HTML exporters.",
   "links": [
@@ -41,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b0e856c5087e49678c3a88cb5bd20577",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T22:29:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "53ef878f0d8f402491e4df8f8de039f6",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]

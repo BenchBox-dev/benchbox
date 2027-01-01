@@ -42983,9 +42983,7 @@
     },
     "execution-phase-result-fidelity-20261228": {
       "claim": null,
-      "needs": [
-        "execution-ready-delivery-20261231"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "Fix phase partitioning, cost deduplication, phase metadata retention, and CSV/HTML duration precision"
