@@ -245,18 +245,6 @@ databricks_dbu_prices_azure:
       product: 'Azure Databricks'
       meter: 'Standard SQL Analytics DBU'
       price: '0.22'
-    standard.sql_pro:
-      service: 'Azure Databricks'
-      product: 'Azure Databricks Regional'
-      meter: 'Premium SQL Compute Pro DBU'
-      price: '0.55'
-      note: 'tier-independent: no Standard SQL Pro meter exists; the Premium meter applies'
-    standard.sql_serverless:
-      service: 'Azure Databricks'
-      product: 'Azure Databricks Regional'
-      meter: 'Premium Serverless SQL DBU'
-      price: '0.70'
-      note: 'tier-independent: no Standard Serverless SQL meter exists; the Premium meter applies'
     standard.ml:
       service: 'Azure Databricks'
       product: 'Azure Databricks'

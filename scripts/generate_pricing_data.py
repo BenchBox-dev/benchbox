@@ -114,15 +114,16 @@ DATABRICKS_CELL_METER: dict[tuple[str, str], tuple[str, str, str]] = {
         "sql_pro": (
             _AZURE_DATABRICKS,
             _AZURE_DATABRICKS_REGIONAL,
-            "Premium SQL Compute Pro DBU",
+            f"{tier.title()} SQL Compute Pro DBU",
         ),
         "sql_serverless": (
             _AZURE_DATABRICKS,
             _AZURE_DATABRICKS_REGIONAL,
-            "Premium Serverless SQL DBU",
+            f"{tier.title()} Serverless SQL DBU",
         ),
         "ml": (_AZURE_DATABRICKS, _AZURE_DATABRICKS, f"{tier.title()} All-purpose Compute DBU"),
     }.items()
+    if (tier, workload) not in {("standard", "sql_pro"), ("standard", "sql_serverless")}
 }
 
 
@@ -248,7 +249,7 @@ def _render_tier_map(section_key: str, mapping: dict, *, price_places: tuple[int
 
 def _render_databricks_azure(section: dict) -> list[str]:
     cells = section.get("cells", {})
-    expected = {f"{tier}.{workload}" for tier in DATABRICKS_TIERS for workload in DATABRICKS_WORKLOADS}
+    expected = {f"{tier}.{workload}" for tier, workload in DATABRICKS_CELL_METER}
     if set(cells) != expected:
         raise PricingGeneratorError(
             f"databricks azure cells drift from the priced schema: {sorted(set(cells) ^ expected)}"
@@ -256,7 +257,7 @@ def _render_databricks_azure(section: dict) -> list[str]:
     lines: list[str] = []
     for tier in DATABRICKS_TIERS:
         lines.append(f"{tier}:")
-        for workload in DATABRICKS_WORKLOADS:
+        for workload in (workload for workload in DATABRICKS_WORKLOADS if (tier, workload) in DATABRICKS_CELL_METER):
             cell = cells[f"{tier}.{workload}"]
             bound = DATABRICKS_CELL_METER[(tier, workload)]
             observed = (cell.get("service"), cell.get("product"), cell.get("meter"))
@@ -833,9 +834,7 @@ def _refresh_databricks_azure(evidence: dict, updates: list[EvidenceUpdate], *, 
     region = section["region"]
     rows = fetch_azure_region_items(_AZURE_DATABRICKS, region)
     by_meter: dict[tuple[str, str, str], str] = {}
-    for triple in {
-        DATABRICKS_CELL_METER[(tier, workload)] for tier in DATABRICKS_TIERS for workload in DATABRICKS_WORKLOADS
-    }:
+    for triple in set(DATABRICKS_CELL_METER.values()):
         matches = [
             row for row in rows if (row.get("serviceName"), row.get("productName"), row.get("meterName")) == triple
         ]
@@ -850,21 +849,19 @@ def _refresh_databricks_azure(evidence: dict, updates: list[EvidenceUpdate], *, 
             raise PricingGeneratorError(f"databricks meter {triple!r} carries no numeric retailPrice")
         by_meter[triple] = str(row["retailPrice"])
     dirty = False
-    for tier in DATABRICKS_TIERS:
-        for workload in DATABRICKS_WORKLOADS:
-            cell = section["cells"][f"{tier}.{workload}"]
-            triple = DATABRICKS_CELL_METER[(tier, workload)]
-            replacement = plan_price_update(cell["price"], by_meter[triple], min_places=2, max_places=2)
-            if replacement is not None:
-                updates.append(
-                    EvidenceUpdate(
-                        ("databricks_dbu_prices_azure", "cells", f"{tier}.{workload}"),
-                        "price",
-                        cell["price"],
-                        replacement,
-                    )
+    for (tier, workload), triple in DATABRICKS_CELL_METER.items():
+        cell = section["cells"][f"{tier}.{workload}"]
+        replacement = plan_price_update(cell["price"], by_meter[triple], min_places=2, max_places=2)
+        if replacement is not None:
+            updates.append(
+                EvidenceUpdate(
+                    ("databricks_dbu_prices_azure", "cells", f"{tier}.{workload}"),
+                    "price",
+                    cell["price"],
+                    replacement,
                 )
-                dirty = True
+            )
+            dirty = True
     _stamp_retrieved(updates, evidence, "databricks_dbu_prices_azure", today=today, dirty=dirty or restamp)
 
 

@@ -14,7 +14,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Databricks normalized cost is available in US regions. The AWS and GCP Standard tier, Enterprise `sql_warehouse` (use `sql_classic`, `sql_pro` or `sql_serverless`), unknown keys and non-US regions now have no estimate instead of a guessed or US price."
+      "text": "Databricks normalized cost is available in US regions. The AWS and GCP Standard tier, Azure Standard `sql_pro` and `sql_serverless`, Enterprise `sql_warehouse` (use `sql_classic`, `sql_pro` or `sql_serverless`), unknown keys and non-US regions now have no estimate instead of a guessed or US price."
     }
   ]
 }

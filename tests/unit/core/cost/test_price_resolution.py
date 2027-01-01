@@ -209,6 +209,8 @@ def test_snowflake_unpublished_cell_has_no_price(edition, cloud, region):
 @pytest.mark.parametrize(
     ("cloud", "tier", "workload_type", "region"),
     [
+        ("azure", "standard", "sql_pro", "eastus"),
+        ("azure", "standard", "serverless_sql", "eastus"),
         ("aws", "standard", "all_purpose", "us-east-1"),
         ("gcp", "standard", "jobs", "us-central1"),
         ("aws", "enterprise", "sql_warehouse", "us-east-1"),

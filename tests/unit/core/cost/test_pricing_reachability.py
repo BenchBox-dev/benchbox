@@ -55,7 +55,11 @@ def test_every_emitted_databricks_workload_resolves_without_fallback():
         for tier, workloads in tiers.items():
             for emitted in _emitted_databricks_workload_types():
                 canonical = _canonical_databricks_workload(emitted)
-                if (tier, canonical) == ("enterprise", "sql_warehouse"):
+                unpublished_standard = (cloud, tier) == ("azure", "standard") and canonical in {
+                    "sql_pro",
+                    "sql_serverless",
+                }
+                if unpublished_standard or (tier, canonical) == ("enterprise", "sql_warehouse"):
                     continue
                 assert canonical in workloads, f"{emitted!r} (as {canonical!r}) missing for {cloud}/{tier}"
                 resolution = resolve_databricks_dbu_price(cloud, tier, emitted)

@@ -91,9 +91,11 @@ provenance:
       (databricks.com/en-pricing-assets/data/pricing/cards.json); Azure cells
       also against eastus meters of the Azure Retail Prices API
       (prices.azure.com/api/retail/prices). The ml cells apply the all-purpose
-      rate, sql_warehouse the SQL Classic rate, and Azure Standard sql_pro and
-      sql_serverless the Premium meters. Prices differ outside the verified
-      regions, so lookups for other regions return no price.
+      SKU (Azure: the tier's All-purpose Compute DBU meter) and sql_warehouse the
+      SQL Classic SKU (Azure: the tier's SQL Analytics DBU meter). Azure
+      publishes no Standard SQL Pro or Serverless SQL meter, so those cells are
+      absent. Prices differ outside the verified regions, so lookups for other
+      regions return no price.
     verified_regions: [us-east-1, us-east-2, us-west-1, us-west-2, eastus, eastus2, centralus,
       northcentralus, southcentralus, westus, westus2, westus3, westcentralus, us-central1,
       us-east1, us-east4, us-west1, us-west4]
@@ -513,8 +515,6 @@ databricks_dbu_prices:
       jobs: 0.15
       sql_warehouse: 0.22
       sql_classic: 0.22
-      sql_pro: 0.55
-      sql_serverless: 0.70
       ml: 0.40
     premium:
       all_purpose: 0.55
