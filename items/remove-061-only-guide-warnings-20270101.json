@@ -4,6 +4,7 @@
     "The guides are searched for other statements tied to 0.6.1, and each one is confirmed, updated or removed.",
     "The change goes live with the documentation of that release, and the live pages are read back."
   ],
+  "blocked_reason": "Waiting for the next BenchBox release. Start when its documentation pull request opens.",
   "description": "## Problem\nThe 0.6.1 guides on benchbox.dev carry warnings that are right for 0.6.1 and wrong for the next release, because the fixes are already on develop. Nothing makes the next documentation release remove them.\n\n## The warnings\n- Secrets typed into guided questions are visible on screen (guided run page and run command reference). Fixed by #5657.\n- Iceberg needs the extra pyiceberg[sql-sqlite] package (organized data guide). Fixed by #5650.\n- Sorted Delta Lake and Iceberg runs need text files first. Fixed by #5640.\n\n## Limits\nChange only the site branch next, and only with the release that contains the fixes. The live 0.6.1 pages must keep the warnings until then.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5657",
@@ -17,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "2637f293c3bced072614e3a24478daf0",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:21:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c4a5ac662a09be77d88f5b4a0b9e08e1",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]

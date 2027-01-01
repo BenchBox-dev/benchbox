@@ -59953,7 +59953,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Remove the 0.6.1-only warnings from the site guides when the next release is published"
     },
     "remove-alpha-backward-compatibility-surface": {
