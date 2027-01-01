@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -820,27 +821,58 @@ def test_idle_apply_removes_the_folder_and_keeps_unpublished_commits(
     assert _git(["show", f"{branch}:unpublished.txt"], repo) == "unpublished"
 
 
-def test_idle_mode_accepts_regenerated_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _with_generated_files(repo: Path, name: str) -> Path:
+    archive = repo / "benchbox" / "_vendor" / "benchbox_sqlglot-1-py3-none-any.whl.zip"
+    archive.parent.mkdir(parents=True)
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("benchbox/_vendor/sqlglot/time.py", "source\n")
+    _git(["add", "benchbox"], repo)
+    _git(["commit", "-q", "-m", "archive"], repo)
+    wt, _ = _idle_worktree(repo, name)
+    (repo / ".git" / "info" / "exclude").write_text(".venv/\n/quality/\n.import_linter_cache/\n", encoding="utf-8")
+    packages = ".venv/lib/python3.12/site-packages"
+    for path, text in {
+        f"{packages}/tool/core.py": "code\n",
+        f"{packages}/tool-1.dist-info/RECORD": "tool/core.py,,\ntool-1.dist-info/RECORD,,\n../../../bin/tool,,\n",
+        ".venv/bin/tool": "script\n",
+        ".venv/pyvenv.cfg": "home = x\n",
+        ".import_linter_cache/benchbox.meta.json": "{}",
+        "quality/sqlglot-typing/benchbox/_vendor/sqlglot/time.py": "source\n",
+    }.items():
+        (wt / path).parent.mkdir(parents=True, exist_ok=True)
+        (wt / path).write_text(text, encoding="utf-8")
+    return wt
+
+
+def test_idle_mode_removes_a_worktree_holding_only_reproducible_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo = _init_repo(tmp_path / "repo")
-    keep = repo / "quality" / "sqlglot-typing" / ".gitkeep"
-    keep.parent.mkdir(parents=True)
-    keep.touch()
-    _git(["add", str(keep)], repo)
-    _git(["commit", "-q", "-m", "typing root"], repo)
-    wt, _ = _idle_worktree(repo, "generated")
-    generated = [
-        ".venv/lib/x.py",
-        "quality/sqlglot-typing/benchbox/x.py",
-        ".import_linter_cache/x",
-        "benchbox.egg-info/x",
-    ]
-    (repo / ".git" / "info" / "exclude").write_text("\n".join(generated), encoding="utf-8")
-    for name in generated:
-        (wt / name).parent.mkdir(parents=True, exist_ok=True)
-        (wt / name).write_text("x", encoding="utf-8")
+    wt = _with_generated_files(repo, "generated")
 
     assert _run_idle(repo, monkeypatch, "--apply") == 0
     assert not wt.exists()
+
+
+@pytest.mark.parametrize(
+    "stray",
+    [
+        ".venv/notes.md",
+        ".venv/lib/python3.12/site-packages/tool/patch.py",
+        ".import_linter_cache/results.db",
+        "quality/sqlglot-typing/notes.md",
+        "quality/sqlglot-typing/benchbox/_vendor/sqlglot/time.py",
+    ],
+)
+def test_idle_mode_holds_a_file_added_or_edited_inside_a_generated_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stray: str
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt = _with_generated_files(repo, "stray")
+    (wt / stray).write_text("mine\n", encoding="utf-8")
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert (wt / stray).read_text(encoding="utf-8") == "mine\n"
 
 
 @pytest.mark.parametrize(

@@ -27,12 +27,12 @@ from scripts.worktree_finish import (
     FinishPreviewResult,
     PrLookup,
     TargetRefresher,
-    _has_foreign_ignored_files,
     _operation_in_progress,
     apply_finish_actions,
     evaluate_finish_preview,
     refresh_target_ref,
 )
+from scripts.worktree_ignored_files import unrecognised_ignored_file
 from scripts.worktree_lifecycle_metadata import _get_worktree_config, owner_blocks_removal, read_metadata
 
 REMOVE = "remove"
@@ -264,8 +264,9 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
     code, changes, _ = _run_git(["status", "--porcelain", "--untracked-files=all"], path)
     if code != 0 or changes:
         return "uncommitted changes or untracked files"
-    if _has_foreign_ignored_files(path):
-        return "ignored files that the tooling does not regenerate"
+    unrecognised = unrecognised_ignored_file(path)
+    if unrecognised:
+        return f"ignored file not known to be regenerable: {ascii(unrecognised)}"
     return None
 
 
