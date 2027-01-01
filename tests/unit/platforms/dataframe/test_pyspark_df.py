@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -522,6 +522,16 @@ class TestPySparkDataLoading:
         assert frame.count() == 3
         with pytest.raises(Exception, match="column was computed"):
             adapter.collect(frame)
+
+    def test_timestamps_keep_their_instant_in_the_session_time_zone(self, adapter):
+        zone = adapter.spark.conf.get("spark.sql.session.timeZone")
+        adapter.spark.conf.set("spark.sql.session.timeZone", "America/New_York")
+        try:
+            frame = adapter.spark.sql("SELECT timestamp '2026-07-01 12:00:00' AS at")
+            [at] = adapter._get_first_row(adapter.collect(frame))
+        finally:
+            adapter.spark.conf.set("spark.sql.session.timeZone", zone)
+        assert at.astimezone(timezone.utc) == datetime(2026, 7, 1, 16, tzinfo=timezone.utc)
 
     def test_a_query_runs_once_and_reports_its_first_sorted_row(self, adapter):
         spark = adapter.spark

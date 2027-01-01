@@ -42,6 +42,11 @@ else:
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
+from benchbox.platforms.base.spark_execution_mixin import (
+    SPARK_ARROW_PANDAS_CONF,
+    spark_arrow_source,
+    spark_dataframe_supports_arrow,
+)
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
@@ -168,6 +173,8 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 verbose=self.verbose,
             )
             self._session_claimed = True
+            if not spark_dataframe_supports_arrow():
+                self._spark.conf.set(SPARK_ARROW_PANDAS_CONF, "true")
             self.begin_task_attempt_count()
 
             if self.verbose and self._spark is not None:
@@ -321,7 +328,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return self.spark.read.parquet(_spark_path(path))
 
     def collect(self, df: PySparkLazyDF) -> pa.Table:
-        return self.native_to_arrow(df)
+        return spark_arrow_source(df, pandas_enabled=True)()
 
     def get_row_count(self, df: PySparkLazyDF | pa.Table) -> int:
         return df.count() if hasattr(df, "count") else df.num_rows

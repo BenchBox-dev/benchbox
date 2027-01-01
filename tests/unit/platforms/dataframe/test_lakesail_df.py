@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from unittest.mock import MagicMock, patch
 
+import pandas as pd
 import pyarrow as pa
 import pytest
 
@@ -529,6 +530,17 @@ class TestLakeSailMockedCoverage:
         assert adapter.get_row_count(result) == 5
         df.toArrow.assert_called_once_with()
         df.count.assert_not_called()
+
+    def test_collect_works_with_a_client_that_has_no_arrow_method(self, monkeypatch):
+        adapter, _, _, _ = _new_lakesail_adapter(monkeypatch)
+        field = MagicMock()
+        field.name = "a"
+        field.dataType.typeName.return_value = "long"
+        df = MagicMock(spec=["toPandas", "schema", "sparkSession"])
+        df.toPandas.return_value = pd.DataFrame({"a": [3, 1, 2]})
+        df.schema.fields = [field]
+        result = adapter.collect(df)
+        assert (adapter.get_row_count(result), adapter._get_first_row(result)) == (3, (3,))
 
     def test_scalar_paths(self, monkeypatch):
         adapter, _, _, _ = _new_lakesail_adapter(monkeypatch)
