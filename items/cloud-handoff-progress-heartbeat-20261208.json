@@ -5,6 +5,7 @@
     "Return promptly on explicit terminal errors even if the child keeps stdout open. Report a structured, redacted reason, elapsed time, last completed step and retry safety. Never assume a timeout, missing ID or disconnected stream proves no session exists; no second dispatch or stale reservation deletion. Preserve success verification, existing exit codes and report cleanup.",
     "Run focused Python, bare Git, CLI and caller tests plus normal CI and hosted review. Only approved subscription probes. No raw logs, credentials, bypasses or paid fallback."
   ],
+  "context": "Live Claude checkout, bootstrap, repeated leased heartbeats through preflight/publication and handled refusal verified at ed71d96a6a. Failure reported 438 s elapsed, preflight last completed, retry unsafe. Four review issues addressed in 9773c74bb1 with 142 focused tests. Codex review in progress.",
   "description": "A silent session can hold its caller for 90 minutes. Extend scripts/cloud_handoff.py and the handoff prompt, not a second publishing path. The approved five-minute heartbeat replaces the old 20-minute idle threshold. Bound the attached Codex client as well as ACTION=wait. Preserve both provider paths, leases, attribution and verification.",
   "links": [
     "scripts/cloud_handoff.py",
@@ -43,6 +44,14 @@
       "generation": "229766f3636d4066bda1c7ec8830599a",
       "op": "take",
       "op_id": "9e7b436b49ae7fcccd3a6169a5143aef",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-01T01:03:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6441156387ca3bcdd21b67d66fd88ffc",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
