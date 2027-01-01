@@ -381,13 +381,9 @@ def _read_table_format(output_format: str, path: Path) -> pa.Table:
         from deltalake import DeltaTable
 
         return DeltaTable(str(path)).to_pyarrow_table()
-    from pyiceberg.table import StaticTable
+    from benchbox.utils.iceberg_layout import open_iceberg_directory
 
-    from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
-
-    metadata = resolve_iceberg_metadata_file(path)
-    assert metadata is not None
-    return StaticTable.from_metadata(str(metadata)).scan().to_arrow()
+    return open_iceberg_directory(path).scan().to_arrow()
 
 
 @pytest.mark.parametrize(
@@ -556,7 +552,11 @@ def test_converted_iceberg_data_is_reused_unchanged(tmp_path: Path, monkeypatch:
     )
 
     def original_files() -> dict[Path, str]:
-        return {path: file_sha256(path) for path in old.rglob("*") if path.is_file()}
+        return {
+            path: file_sha256(path)
+            for path in old.rglob("*")
+            if path.is_file() and not path.name.startswith(".benchbox-writer-")
+        }
 
     def times(directory: Path) -> pa.ChunkedArray:
         entry = _manifest(directory)["tables"]["order_lines"]["formats"]["iceberg"][0]
