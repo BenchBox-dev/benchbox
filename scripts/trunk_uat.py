@@ -407,7 +407,7 @@ def verify_baseline_evidence(baseline: ExecutedRun, api: Api, fetch: Fetch) -> N
         and record.get("source_sha") == sha
         and record.get("outcome") == "executed"
         and record.get("partial_rerun") is False
-        and set(record.get("job_results") or ()) == {"admit", *_reuse.STAGE_JOBS, "gate"},
+        and set(record.get("job_results") or ()) == {"admit", "images", *_reuse.STAGE_JOBS, "gate"},
         "the run record is stale or incomplete",
     )
     gate = members(f"trunk-uat-gate-{sha}", "uat-gate-summary.json", "dist-digest.txt")

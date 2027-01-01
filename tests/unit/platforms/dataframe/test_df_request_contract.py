@@ -36,10 +36,12 @@ class TestFamilyContract:
         assert PandasFamilyAdapter.timing_method == TIMING_METHOD_QUERY_ONLY
         assert ExpressionFamilyAdapter.timing_method == TIMING_METHOD_QUERY_ONLY
 
-    def test_pyspark_stays_legacy(self):
+    def test_spark_adapters_time_only_the_query(self):
+        from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
         from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
 
-        assert PySparkDataFrameAdapter.timing_method == TIMING_METHOD_LEGACY
+        assert PySparkDataFrameAdapter.timing_method == TIMING_METHOD_QUERY_ONLY
+        assert LakeSailDataFrameAdapter.timing_method == TIMING_METHOD_QUERY_ONLY
 
 
 class TestPandasExecuteQuery:
