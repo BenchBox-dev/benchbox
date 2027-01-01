@@ -58,6 +58,15 @@
       "op": "decide",
       "op_id": "c3000000000000000000000000000005",
       "session_id": "a2fd62f1490c429bb48962bba7fe9888"
+    },
+    {
+      "actor": "pricing-snowflake-20261231",
+      "at": "2027-01-01T00:21:46Z",
+      "client": "omp-coding-agent",
+      "generation": "3177b305d4514eaa809e8a0b9c79f32b",
+      "op": "take",
+      "op_id": "043a3c6699fd4c78990cb21f7c5a7ec7",
+      "session_id": "ad6f8a3648634475b83300529d64951e"
     }
   ]
 }

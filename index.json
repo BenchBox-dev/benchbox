@@ -64957,10 +64957,15 @@
       "title": "Run the Snowflake connector-parameter tests in CI on the locked 4.8.1 connector, not only on 5.x"
     },
     "snowflake-non-us-credit-buckets": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-02T00:21:45Z",
+        "generation": "3177b305d4514eaa809e8a0b9c79f32b",
+        "renewals": 0,
+        "worker": "pricing-snowflake-20261231"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Re-derive Snowflake non-US credit price buckets from published regional prices"
     },
     "snowflake-session-query-acceleration-invalid-20261013": {
