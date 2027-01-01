@@ -4,9 +4,11 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.loaded_tables import loaded_row_total
 from benchbox.core.results.result_factory import total_ms_or_zero
 from benchbox.core.validation.expected_tables import expected_table_names
 from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -75,8 +77,14 @@ def reused_tables(per_table_timings: Any) -> set[str]:
     return {name for name, timing in per_table_timings.items() if isinstance(timing, dict) and timing.get("reused")}
 
 
+def staging_tables_that_may_be_empty(benchmark: Any) -> set[str]:
+    names = getattr(getattr(benchmark, "_impl", benchmark), "_STAGING_TABLE_NAMES", ())
+    return {name.lower() for name in names} if isinstance(names, tuple) else set()
+
+
 class PhaseTrackingMixin:
     logger: logging.Logger
+    case_sensitive_table_names = False
 
     def _create_enhanced_data_generation_phase(self, benchmark) -> DataGenerationPhase | None:
         if not hasattr(benchmark, "tables") and not hasattr(getattr(benchmark, "_impl", None), "tables"):
@@ -193,7 +201,7 @@ class PhaseTrackingMixin:
 
         timings = per_table_timings if isinstance(per_table_timings, dict) else {}
         reused = reused_tables(timings)
-        total_rows = sum(rows for name, rows in table_stats.items() if name not in reused)
+        total_rows = loaded_row_total(table_stats, reused)
         if timings:
             for table_name, row_count in table_stats.items():
                 actual_time_ms = total_ms_or_zero(timings.get(table_name, {}))
@@ -203,9 +211,9 @@ class PhaseTrackingMixin:
                     status="REUSED" if table_name in reused else "SUCCESS",
                 )
         else:
-            time_per_row = duration_ms / max(1, total_rows)
+            time_per_row = duration_ms / max(1, sum(rows or 0 for rows in table_stats.values()))
             for table_name, row_count in table_stats.items():
-                proportional_time = int(row_count * time_per_row)
+                proportional_time = int((row_count or 0) * time_per_row)
                 per_table_loading[table_name] = TableLoadingStats(
                     rows=row_count, load_time_ms=proportional_time, status="SUCCESS"
                 )
@@ -260,9 +268,14 @@ class PhaseTrackingMixin:
 
         failed_tables = []
         empty_tables = []
+        uncounted_tables = []
+        may_be_empty = staging_tables_that_may_be_empty(benchmark)
 
         for table_name, actual_rows in table_stats.items():
-            if actual_rows == 0:
+            if actual_rows is None:
+                uncounted_tables.append(table_name)
+                continue
+            if actual_rows == 0 and table_name.lower() not in may_be_empty:
                 empty_tables.append(table_name)
                 continue
 
@@ -281,9 +294,12 @@ class PhaseTrackingMixin:
                         }
                     )
 
-        if empty_tables:
+        if empty_tables or uncounted_tables:
             status = "FAILED"
-            validation_details["empty_tables"] = empty_tables
+            if empty_tables:
+                validation_details["empty_tables"] = empty_tables
+            if uncounted_tables:
+                validation_details["uncounted_tables"] = uncounted_tables
             validation_details["row_count_matches"] = False
         elif failed_tables:
             status = "PARTIAL"
@@ -294,7 +310,7 @@ class PhaseTrackingMixin:
             validation_details["row_count_matches"] = True
 
         validation_details["total_tables_validated"] = len(table_stats)
-        validation_details["tables_with_data"] = len([t for t in table_stats.values() if t > 0])
+        validation_details["tables_with_data"] = len([t for t in table_stats.values() if t])
 
         return status, validation_details
 
@@ -337,7 +353,7 @@ class PhaseTrackingMixin:
                 try:
                     cursor = connection.cursor()
                     try:
-                        cursor.execute(f"SELECT 1 FROM {table_name} LIMIT 1")
+                        self.execute_on_table(connection, cursor, "SELECT 1 FROM {table} LIMIT 1", table_name)
                         accessible_tables.append(table_name)
                     finally:
                         cursor.close()
@@ -363,14 +379,40 @@ class PhaseTrackingMixin:
             return benchmark.expected_row_counts
         return None
 
-    def get_table_row_count(self, connection: Any, table: str) -> int:
+    def listed_table_name(self, connection: Any, table: str) -> str:
+        if not self.case_sensitive_table_names:
+            return table
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
-            cursor.execute(f"SELECT COUNT(*) FROM {table}")
-            result = cursor.fetchone()
-            return result[0] if result else 0
+            cursor.execute("SHOW TABLES")
+            names = [str(row[0]) for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+        if table in names:
+            return f"`{table}`"
+        return next((f"`{name}`" for name in names if name.lower() == table.lower()), table)
+
+    def execute_on_table(self, connection: Any, cursor: Any, sql: str, table: str) -> None:
+        if not self.case_sensitive_table_names:
+            cursor.execute(sql.format(table=table))
+            return
+        exact = f"`{table}`"
+        try:
+            cursor.execute(sql.format(table=exact))
         except Exception:
-            return 0
+            listed = self.listed_table_name(connection, table)
+            if listed == exact:
+                raise
+            cursor.execute(sql.format(table=listed))
+
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        cursor = connection.cursor()
+        try:
+            self.execute_on_table(connection, cursor, "SELECT COUNT(*) FROM {table}", table)
+            result = cursor.fetchone()
+        finally:
+            cursor.close()
+        return require_count_result(result, table)[0]
 
     def _get_expected_tables(self, benchmark) -> list[str] | None:
         return expected_table_names(benchmark)
@@ -384,14 +426,14 @@ class PhaseTrackingMixin:
         """
         try:
             cursor = connection.cursor()
-            cursor.execute(query)
-            rows = cursor.fetchall()
-            cursor.close()
-            return [row[0].lower() for row in rows]
         except Exception:
-            pass
-        try:
-            result = connection.execute(query).fetchall()
-            return [row[0].lower() for row in result]
-        except Exception:
-            return []
+            if not hasattr(connection, "execute"):
+                raise
+            rows = connection.execute(query).fetchall()
+        else:
+            try:
+                cursor.execute(query)
+                rows = cursor.fetchall()
+            finally:
+                cursor.close()
+        return [row[0].lower() for row in rows]

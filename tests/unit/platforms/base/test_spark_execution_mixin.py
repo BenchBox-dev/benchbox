@@ -728,20 +728,22 @@ def test_get_table_row_count_returns_count() -> None:
     assert adapter.get_table_row_count(spark, "orders") == 42
 
 
-def test_get_table_row_count_empty_result() -> None:
+def test_get_table_row_count_empty_result_raises() -> None:
     adapter = _DummyQueryAdapter()
     spark = MagicMock()
     spark.sql.return_value.collect.return_value = []
 
-    assert adapter.get_table_row_count(spark, "orders") == 0
+    with pytest.raises(RuntimeError, match="returned no rows"):
+        adapter.get_table_row_count(spark, "orders")
 
 
-def test_get_table_row_count_exception_returns_zero() -> None:
+def test_get_table_row_count_propagates_query_failure() -> None:
     adapter = _DummyQueryAdapter()
     spark = MagicMock()
     spark.sql.side_effect = Exception("table not found")
 
-    assert adapter.get_table_row_count(spark, "missing_table") == 0
+    with pytest.raises(Exception, match="table not found"):
+        adapter.get_table_row_count(spark, "missing_table")
 
 
 def test_get_table_row_count_escapes_backticks() -> None:
