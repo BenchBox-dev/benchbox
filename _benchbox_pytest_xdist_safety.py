@@ -121,7 +121,10 @@ def _selects_only_live_tests(args: list[str]) -> bool:
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_load_initial_conftests(early_config, parser, args: list[str]):
     parallel = _wants_parallel_lock(args)
-    heavy = parallel and _expression_selects_heavy(_last_option_value(args, "--markers-expression", "-m"))
+    runs_tests = {"--collect-only", "--collectonly", "--co"}.isdisjoint(args)
+    heavy = (
+        parallel and runs_tests and _expression_selects_heavy(_last_option_value(args, "--markers-expression", "-m"))
+    )
     try:
         if not _selects_only_live_tests(args) and session_isolation.start(acquire_lock=parallel, precheck=heavy):
             early_config.add_cleanup(session_isolation.finish)
