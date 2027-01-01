@@ -252,11 +252,8 @@ def _process_folders(proc: Path = Path("/proc")) -> List[Path]:
         for process in proc.glob("[0-9]*"):
             try:
                 folders.append(Path(os.readlink(process / "cwd")))
-            except (FileNotFoundError, ProcessLookupError):
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
                 continue
-            except OSError:
-                if process.stat().st_uid == os.getuid():
-                    raise
         return folders
     listing = subprocess.run(["lsof", "-w", "-d", "cwd", "-Fn"], capture_output=True, text=True, check=False)
     folders = [Path(line[1:]) for line in listing.stdout.splitlines() if line.startswith("n")]

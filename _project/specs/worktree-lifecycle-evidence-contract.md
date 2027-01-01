@@ -394,7 +394,7 @@ the worktree ownership lock immediately before removal:
    controller and no batch, has a managed lifecycle record, and is neither the
    primary clone nor the invoking worktree.
 2. Its recorded owning session has ended, and no running process has its working
-   folder inside. A missing, unreadable or live owner holds.
+   folder inside. Processes the system refuses to show are not covered. A missing, unreadable or live owner holds.
 3. It has no uncommitted or untracked file, no tracked file hidden from
    `git status` and no Git operation in progress.
 4. Every commit in its HEAD reflog is kept by a branch, a tag, a
