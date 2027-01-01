@@ -350,6 +350,8 @@ def test_nested_def_assertion_counts_only_when_called_or_referenced(tmp_path: Pa
         "try:\n    assert run() == 1\nexcept ImportError:\n    raise\nexcept Exception as exc:\n    pytest.skip(str(exc))\n",
         "try:\n    pytest.fail('x')\nexcept BaseException:\n    pass\n",
         "try:\n    self.fail('x')\nexcept Exception:\n    pass\n",
+        "def confirm():\n    assert run() == 1\ntry:\n    confirm()\nexcept Exception:\n    pass\n",
+        "def inner():\n    assert run() == 1\ndef outer():\n    inner()\ntry:\n    outer()\nexcept Exception:\n    pass\n",
         "for item in run():\n    try:\n        mock.assert_called_once()\n    except Exception:\n        continue\n",
         "def boom():\n    raise ValueError\ntry:\n    assert run(boom) == 1\nexcept Exception:\n    pass\n",
     ],
@@ -372,6 +374,7 @@ def test_swallowed_assertions_are_flagged(tmp_path: Path, body: str) -> None:
         "try:\n    value = run()\nexcept Exception:\n    pass\nelse:\n    assert value == 1\n",
         "try:\n    assert run() == 1\nfinally:\n    close()\n",
         "try:\n    def confirm():\n        assert run() == 1\nexcept Exception:\n    pass\nconfirm()\n",
+        "def confirm():\n    assert run() == 1\ntry:\n    confirm()\nexcept Exception:\n    pass\nconfirm()\n",
         "errors = []\ntry:\n    assert run() == 1\nexcept Exception as exc:\n    errors.append(exc)\nif errors:\n    raise errors[0]\n",
     ],
 )
@@ -435,6 +438,12 @@ def test_helper_that_swallows_its_own_assertions_is_flagged(tmp_path: Path) -> N
         def through():
             quiet()
 
+        def check_quiet():
+            quiet()
+
+        def test_named_check():
+            check_quiet()
+
         def test_quiet():
             quiet()
 
@@ -445,7 +454,7 @@ def test_helper_that_swallows_its_own_assertions_is_flagged(tmp_path: Path) -> N
             quiet()
             assert run() == 2
     """
-    assert _violations(tmp_path, source) == {"test_quiet": "S3", "test_through": "S3"}
+    assert _violations(tmp_path, source) == {"test_named_check": "S3", "test_quiet": "S3", "test_through": "S3"}
 
 
 def test_helper_called_outside_the_try_keeps_the_test_useful(tmp_path: Path) -> None:

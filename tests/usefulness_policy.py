@@ -325,6 +325,8 @@ class UsefulnessAnalyzer:
                     swallowed_by_base_exception |= inside
         if _raises_outside(node, swallowed | handled):
             return False
+        for guarded in (swallowed, swallowed_by_base_exception):
+            _guard_local_helpers(node, nodes, guarded)
         asserting = [child for child in nodes if self._asserts_directly_or_by_helper(index, child, receiver)]
         return bool(asserting) and all(
             id(child)
@@ -334,7 +336,7 @@ class UsefulnessAnalyzer:
         )
 
     def _helper_swallows(self, index: _ModuleIndex, node: ast.AST, receiver: ClassRef | None, depth: int) -> bool:
-        if depth == 0 or not isinstance(node, ast.Call) or _is_asserting_call(node):
+        if depth == 0 or not isinstance(node, ast.Call):
             return False
         return any(
             self.swallows_every_assertion(target, helper, helper_receiver, depth - 1)
@@ -393,6 +395,27 @@ def _same_scope_nodes(body: list[ast.stmt]) -> Iterator[ast.AST]:
             continue
         yield node
         stack.extend(ast.iter_child_nodes(node))
+
+
+def _guard_local_helpers(node: FunctionNode, nodes: list[ast.AST], guarded: set[int]) -> None:
+    helpers = [
+        child
+        for child in ast.walk(node)
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and child is not node
+    ]
+    pending = True
+    while pending:
+        pending = False
+        for helper in helpers:
+            body = {id(child) for child in _same_scope_nodes(helper.body)}
+            uses = [
+                id(child)
+                for child in nodes
+                if isinstance(child, ast.Name) and child.id == helper.name and isinstance(child.ctx, ast.Load)
+            ]
+            if uses and not body <= guarded and guarded.issuperset(uses):
+                guarded |= body
+                pending = True
 
 
 def _raises_outside(node: FunctionNode, excluded: set[int]) -> bool:
