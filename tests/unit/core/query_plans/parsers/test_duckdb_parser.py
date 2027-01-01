@@ -207,9 +207,9 @@ class TestDuckDBQueryPlanParser:
         parser = DuckDBQueryPlanParser()
         plan = parser.parse_explain_output("q09", SIMPLE_SCAN)
 
-        if plan:
-            assert plan.logical_root.physical_operator is not None
-            assert plan.logical_root.physical_operator.operator_type == "SEQ_SCAN"
+        assert plan is not None
+        assert plan.logical_root.physical_operator is not None
+        assert plan.logical_root.physical_operator.operator_type == "SEQ_SCAN"
 
     def test_harmonize_scan_operators(self) -> None:
 

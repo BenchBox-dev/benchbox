@@ -75,12 +75,11 @@ class TestTPCHWrapper:
 
         tpch = TPCH(scale_factor=0.01, output_dir=temp_dir)
 
-        try:
-            query = tpch.get_query(1)
-            assert isinstance(query, str)
-            assert len(query) > 0
-        except Exception:
-            pass
+        query = tpch.get_query(1)
+
+        assert "l_returnflag" in query
+        assert "lineitem" in query
+        assert ":1" not in query
 
     @patch("benchbox.core.tpch.generator.TPCHDataGenerator.generate")
     def test_tpch_data_generation(self, mock_generate, temp_dir):

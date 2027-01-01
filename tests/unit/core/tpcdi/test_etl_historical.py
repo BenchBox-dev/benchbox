@@ -101,11 +101,20 @@ FINWIRE = [
     finwire("CMP", date(2005, 6, 1), company("Alpha", "0000000001", "ZZ")),
     finwire("CMP", date(2005, 6, 1), company("Alpha", "0000000001", "A"), "08:00:00"),
     finwire("CMP", date(2006, 1, 1), company("Beta", "0000000002", "BB")),
+    finwire("CMP", date(2007, 1, 1), company("1e3", "0000000003", "A")),
+    finwire("CMP", date(2007, 1, 1), company("+1000", "0000000004", "A")),
+    finwire("CMP", date(2007, 1, 1), company("Numbered", "0000001000", "A")),
     finwire("SEC", date(2001, 1, 1), security("SYM1", "0000000001")),
     finwire("SEC", date(2006, 2, 1), security("SYM2", "Beta")),
     finwire("SEC", date(2006, 2, 1), security("SYM2", "0000000001"), "08:00:00"),
+    finwire("SEC", date(2007, 2, 1), security("SYM3", "1e3")),
+    finwire("SEC", date(2007, 2, 1), security("SYM4", "+1000")),
+    finwire("SEC", date(2007, 2, 1), security("SYM5", "0000001000")),
     finwire("FIN", date(2002, 4, 1), financial("0000000001")),
     finwire("FIN", date(2006, 3, 1), financial("Beta")),
+    finwire("FIN", date(2007, 3, 1), financial("1e3")),
+    finwire("FIN", date(2007, 3, 1), financial("+1000")),
+    finwire("FIN", date(2007, 3, 1), financial("0000001000")),
 ]
 
 CUSTOMER_MGMT_COLUMNS = (
@@ -224,6 +233,9 @@ def test_company_history_and_rating(warehouse):
         (200001031, "Active", "AAA", False, False, date(2000, 1, 3), date(2005, 6, 1)),
         (200506011, "Active", None, None, True, date(2005, 6, 1), date(9999, 12, 31)),
         (200601012, "Active", "BB", True, True, date(2006, 1, 1), date(9999, 12, 31)),
+        (200701013, "Active", "A", False, True, date(2007, 1, 1), date(9999, 12, 31)),
+        (200701014, "Active", "A", False, True, date(2007, 1, 1), date(9999, 12, 31)),
+        (200701011000, "Active", "A", False, True, date(2007, 1, 1), date(9999, 12, 31)),
     ]
 
 
@@ -236,12 +248,18 @@ def test_securities_follow_their_company_by_identifier_or_name(warehouse):
         (1, "SYM1", 200001031, Decimal("1.25"), date(2001, 1, 1), date(2005, 6, 1)),
         (2, "SYM1", 200506011, Decimal("1.25"), date(2005, 6, 1), date(9999, 12, 31)),
         (3, "SYM2", 200601012, Decimal("1.25"), date(2006, 2, 1), date(9999, 12, 31)),
+        (4, "SYM3", 200701013, Decimal("1.25"), date(2007, 2, 1), date(9999, 12, 31)),
+        (5, "SYM4", 200701014, Decimal("1.25"), date(2007, 2, 1), date(9999, 12, 31)),
+        (6, "SYM5", 200701011000, Decimal("1.25"), date(2007, 2, 1), date(9999, 12, 31)),
     ]
     assert connection.execute(
         "SELECT SK_CompanyID, FI_REVENUE, FI_BASIC_EPS, typeof(FI_REVENUE) FROM Financial ORDER BY SK_CompanyID"
     ).fetchall() == [
         (200001031, Decimal("1000.00"), Decimal("0.10"), "DECIMAL(15,2)"),
         (200601012, Decimal("1000.00"), Decimal("0.10"), "DECIMAL(15,2)"),
+        (200701013, Decimal("1000.00"), Decimal("0.10"), "DECIMAL(15,2)"),
+        (200701014, Decimal("1000.00"), Decimal("0.10"), "DECIMAL(15,2)"),
+        (200701011000, Decimal("1000.00"), Decimal("0.10"), "DECIMAL(15,2)"),
     ]
 
 

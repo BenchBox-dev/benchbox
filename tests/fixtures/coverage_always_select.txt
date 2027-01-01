@@ -45,6 +45,7 @@ tests/unit/cli/commands/test_compare_query_times.py
 tests/unit/cli/test_cli_startup_imports.py
 tests/unit/cli/test_compute_settings_end_to_end.py
 tests/unit/cli/test_configuration_guidance.py
+tests/unit/cli/test_guided_platform_options.py
 tests/unit/cli/test_option_resolution.py
 tests/unit/cli/test_output_control_static.py
 tests/unit/cli/test_run_timeout_option.py
