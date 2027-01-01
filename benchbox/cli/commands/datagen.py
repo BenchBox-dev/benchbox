@@ -204,7 +204,7 @@ def datagen(
         if refused:
             raise click.UsageError(
                 f"TPC-DI datagen writes only the generator's text files and does not take {' or '.join(refused)}. "
-                "Pass it to 'benchbox run', whose load phase converts the files."
+                "To load converted inputs, use 'benchbox run' with --table-format parquet or --compression zstd."
             )
 
     table_format = TableFormatConfig(format=data_format) if data_format is not None else None

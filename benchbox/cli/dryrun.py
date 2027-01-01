@@ -214,6 +214,14 @@ def _platform_label(database_config: DatabaseConfig) -> str:
     return label
 
 
+def _option_text(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (list, tuple)):
+        return ",".join(_option_text(item) for item in value)
+    return str(value)
+
+
 def display_interactive_preview(
     database_config: DatabaseConfig,
     benchmark_config: BenchmarkConfig,
@@ -232,7 +240,7 @@ def display_interactive_preview(
     validation: str | None = None,
     verbose: int = 0,
     console_obj: Console | None = None,
-    platform_options: dict[str, str] | None = None,
+    platform_options: dict[str, Any] | None = None,
     plan_config: str | None = None,
     presort: str | None = None,
     sorted_ingestion_mode: str | None = None,
@@ -298,9 +306,9 @@ def display_interactive_preview(
         if value is not None:
             table.add_row(label, value)
 
-    if platform_options:
-        for key, val in sorted(platform_options.items()):
-            table.add_row(f"Platform ({key}):", val)
+    platform_text = {key: _option_text(val) for key, val in (platform_options or {}).items()}
+    for key, val in sorted(platform_text.items()):
+        table.add_row(f"Platform ({key}):", Text(val))
 
     time_range = options.get("estimated_time_range")
     if time_range:
@@ -349,7 +357,7 @@ def display_interactive_preview(
         stats_per_table_timing=stats_per_table_timing,
         validation=validation,
         verbose=verbose,
-        platform_options=platform_options,
+        platform_options=platform_text,
         plan_config=plan_config,
         data_layout=DataLayoutFlags(presort, options.get("file_layout")),
         sorted_ingestion_mode=sorted_ingestion_mode,

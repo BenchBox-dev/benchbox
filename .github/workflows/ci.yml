@@ -417,6 +417,21 @@ jobs:
           python -I "$trusted/scripts/changelog_fragments.py" --root "$PWD" check \
             --changelog "$PWD/CHANGELOG.md" \
             --require-empty-unreleased
+      - name: Check the default read model against the site deploy source
+        env:
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
+        run: |
+          set -euo pipefail
+          guard=scripts/check_read_model_default.py
+          if git cat-file -e "${EVENT_BASE_SHA}:${guard}" 2>/dev/null; then
+            git show "${EVENT_BASE_SHA}:${guard}" > "$RUNNER_TEMP/read_model_default_guard.py"
+            echo "Running the base copy of ${guard}"
+          else
+            cp "$guard" "$RUNNER_TEMP/read_model_default_guard.py"
+            echo "The base has no ${guard}; running the head copy that this pull request adds"
+          fi
+          python -I -S "$RUNNER_TEMP/read_model_default_guard.py" --root "$GITHUB_WORKSPACE" --base-ref "$EVENT_BASE_SHA"
+
 
       - name: Flag changed paths read by later jobs
         id: path-flags

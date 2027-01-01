@@ -1760,8 +1760,8 @@ head commit. The check prints the line (ending `result=releasable`: the suite
 passed on that host and every other platform's build hashed to the pin, though
 the report itself stays `partial`) only from a clean worktree, naming `HEAD`,
 so a later push invalidates the evidence and the owner reruns the check on the
-new head. The line must say `contract=3`; one printed by a Theseus release
-before 0.3.15 is refused. They also refuse one that
+new head. The line must say `contract=4`; one printed by a Theseus release
+before 0.3.16 is refused. They also refuse one that
 changes anything besides the pin section and the captured `*.jsonl` fixture
 streams. The same decision is enforced server-side: the required `review-gate`
 (run from `develop`'s copy, so the bump cannot weaken it) holds a pull request
