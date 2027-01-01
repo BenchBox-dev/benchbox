@@ -188,6 +188,8 @@ class Synapse(Platform):
         self.views: set[str] = set()
         self.format_type: object = "PARQUET"
         self.data_sources: dict[str, str] = {}
+        self.reject_value = 0.0
+        self.collation = "SQL_Latin1_General_CP1_CI_AS"
 
     def execute(self, sql, *_params):
         text = " ".join(sql.split())
@@ -197,14 +199,17 @@ class Synapse(Platform):
         elif text.startswith("SELECT t.name, s.location"):
             source = self.adapter._external_source_location()
             self.rows = [
-                (name, source, path, self.format_type, self.data_sources[name]) for name, path in self.tables.items()
+                (name, source, path, self.format_type, self.data_sources[name], self.reject_value)
+                for name, path in self.tables.items()
             ]
         elif text.startswith("SELECT t.name, c.name"):
             self.rows = [
-                (name, column, *kind)
+                (name, column, *kind, self.collation if "char" in kind[0] else None)
                 for name in self.tables
                 for (column, _), kind in zip(COLUMNS, SYNAPSE_TYPES, strict=True)
             ]
+        elif "DATABASEPROPERTYEX" in text:
+            self.rows = [("SQL_Latin1_General_CP1_CI_AS",)]
         elif text.startswith("DROP EXTERNAL TABLE"):
             self.writes.append(text)
             del self.tables[re.search(r"\.\[(\w+)\]", text)[1]]
@@ -237,6 +242,11 @@ class BigQuery(Platform):
         super().__init__(store, tmp_path)
         self.adapter = BigQueryAdapter(project_id="p", dataset_id="d", storage_bucket="stage", storage_prefix="bench")
         self.views: set[str] = set()
+        self.configuration: dict[str, object] = {
+            "source_format": "PARQUET",
+            "connection_id": None,
+            "decimal_target_types": None,
+        }
 
     def run(self, benchmark):
         def query(sql):
@@ -253,7 +263,7 @@ class BigQuery(Platform):
         ] + [SimpleNamespace(table_id=name, table_type="VIEW", reference=name) for name in self.views]
         connection.get_table.side_effect = lambda name: SimpleNamespace(
             external_data_configuration=SimpleNamespace(
-                source_uris=self.tables[name].split("\n"), source_format="PARQUET"
+                source_uris=self.tables[name].split("\n"), **self.configuration
             ),
             schema=[SimpleNamespace(name=column) for column, _ in COLUMNS],
         )
@@ -355,7 +365,7 @@ class _SparkAdapter(SparkExternalTableMixin):
         rows = [
             {
                 "tableName": name,
-                "information": f"Table: {name}\nType: EXTERNAL\nProvider: {self.platform.provider}\nLocation: {location}\n{SPARK_SCHEMA}",
+                "information": f"Table: {name}\nType: EXTERNAL\nProvider: {self.platform.provider}\nLocation: {location}\n{self.platform.extra.get(name, '')}{SPARK_SCHEMA}",
             }
             for name, location in self.platform.tables.items()
         ]
@@ -369,6 +379,7 @@ class _SparkAdapter(SparkExternalTableMixin):
             name, location = re.search(r"benchbox\.(\w+) .*?USING \w+ .*?LOCATION '([^']+)'", statement).groups()
             assert name not in self.platform.tables
             self.platform.tables[name] = location
+            self.platform.extra.pop(name, None)
 
 
 class Spark(Platform):
@@ -376,6 +387,7 @@ class Spark(Platform):
 
     def __init__(self, store, tmp_path):
         super().__init__(store, tmp_path)
+        self.extra: dict[str, str] = {}
         self.adapter = _SparkAdapter(self)
 
     def files(self, version, tables=("orders",)):
@@ -598,6 +610,7 @@ class Hive(Platform):
         self.rows: list[tuple] = []
         self.column_types = list(ENGINE_TYPES)
         self.file_format = "PARQUET"
+        self.table_options = ""
         self.views: set[str] = set()
 
     def execute(self, sql):
@@ -614,7 +627,9 @@ class Hive(Platform):
         elif text.startswith("SHOW CREATE TABLE"):
             location = self.tables[text.split(".")[-1]]
             self.rows = [
-                (f"CREATE TABLE t (id bigint) WITH (external_location = '{location}', format = '{self.file_format}')",)
+                (
+                    f"CREATE TABLE t (id bigint) WITH (external_location = '{location}', format = '{self.file_format}'{self.table_options})",
+                )
             ]
         elif created := re.search(r"CREATE TABLE hive\.bench\.(\w+) .*external_location = '([^']+)'", text):
             self.writes.append(text)
@@ -657,6 +672,7 @@ class Databricks(Platform):
         self.statements: list[str] = []
         self.described = list(zip([name for name, _ in COLUMNS], DESCRIBED_TYPES, strict=True))
         self.files_in_folder: list[tuple] = []
+        self.detail_rows: list[tuple] = []
 
     def execute(self, sql):
         self.statements.append(sql)
@@ -670,6 +686,7 @@ class Databricks(Platform):
                 ("# Detailed Table Information", ""),
                 ("Provider", "parquet"),
                 ("Location", location),
+                *self.detail_rows,
             ]
         elif "_metadata.file_path" in sql:
             self.rows = self.files_in_folder
@@ -1570,6 +1587,10 @@ def test_databricks_refuses_a_table_with_another_column_type(column, reported, t
 
 def test_databricks_keeps_a_partitioned_table(tmp_path) -> None:
     platform = Databricks(ObjectStore(), tmp_path)
+    path = tmp_path / "local" / "orders" / "region=eu" / "orders.parquet"
+    path.parent.mkdir(parents=True)
+    _write_parquet(path, "orders")
+    platform.files = lambda *_: {"orders": [path]}
     platform.load("first")
     platform.described += [
         ("region", "string"),
@@ -2142,3 +2163,158 @@ def test_clickhouse_does_not_keep_a_view_without_the_benchmark_columns(change, m
             platform.load("first")
         assert platform.writes == []
         assert _state(platform) == before
+
+
+def _athena_ddl(old: str, new: str) -> Callable[[Platform], None]:
+    return lambda platform: platform.tables.update(orders=platform.tables["orders"].replace(old, new))
+
+
+def _glue_storage(**values) -> Callable[[Platform], None]:
+    return lambda platform: platform.definitions["orders"]["StorageDescriptor"].update(values)
+
+
+READ_SETTINGS = {
+    "athena text format": (Athena, _athena_ddl("STORED AS PARQUET", "COMMENT 'not parquet' STORED AS TEXTFILE")),
+    "athena by position": (
+        Athena,
+        _athena_ddl("STORED AS PARQUET", "STORED AS PARQUET TBLPROPERTIES ('parquet.column.index.access'='true')"),
+    ),
+    "athena partitioned": (Athena, _athena_ddl("STORED AS", "PARTITIONED BY (`day` string) STORED AS")),
+    "synapse reject limit": (Synapse, lambda platform: setattr(platform, "reject_value", 5.0)),
+    "synapse collation": (Synapse, lambda platform: setattr(platform, "collation", "Latin1_General_BIN2")),
+    "bigquery connection": (
+        BigQuery,
+        lambda platform: platform.configuration.update(connection_id="projects/p/locations/us/connections/other"),
+    ),
+    "bigquery decimals as text": (
+        BigQuery,
+        lambda platform: platform.configuration.update(decimal_target_types=frozenset({"STRING"})),
+    ),
+    "spark modified before": (
+        Spark,
+        lambda platform: platform.extra.update(orders="Storage Properties: [modifiedBefore=2020-01-01]\n"),
+    ),
+    "spark partitioned": (Spark, lambda platform: platform.extra.update(orders="Partition Columns: [`day`]\n")),
+    "glue text format": (Glue, _glue_storage(InputFormat="org.apache.hadoop.mapred.TextInputFormat")),
+    "glue by position": (
+        Glue,
+        _glue_storage(
+            SerdeInfo={
+                "SerializationLibrary": "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe",
+                "Parameters": {"parquet.column.index.access": "true"},
+            }
+        ),
+    ),
+    "glue partitioned": (
+        Glue,
+        lambda platform: platform.definitions["orders"].update(PartitionKeys=[{"Name": "day", "Type": "string"}]),
+    ),
+}
+
+
+def _assert_refused_unchanged(platform: Platform) -> None:
+    before = _state(platform)
+
+    with pytest.raises(REFUSED, match="(?i)will not replace the .*orders"):
+        platform.load("first")
+
+    assert platform.writes == []
+    assert _state(platform) == before
+
+
+@pytest.mark.parametrize("setting", READ_SETTINGS)
+def test_a_table_that_differs_only_in_a_read_setting_is_replaced_only_with_proof(setting, tmp_path) -> None:
+    make, change = READ_SETTINGS[setting]
+    platform = make(ObjectStore(), tmp_path)
+    platform.load("first")
+    assert platform.load("first") == []
+
+    change(platform)
+    assert platform.load("first")
+
+    change(platform)
+    _delete_manifests(platform)
+    _assert_refused_unchanged(platform)
+
+
+def test_athena_keeps_its_table_as_athena_prints_it(tmp_path) -> None:
+    platform = Athena(ObjectStore(), tmp_path)
+    platform.load("first")
+    serde = "org.apache.hadoop.hive.ql.io.parquet"
+    _athena_ddl(
+        "STORED AS PARQUET",
+        f"\nROW FORMAT SERDE \n  '{serde}.serde.ParquetHiveSerDe' \nSTORED AS INPUTFORMAT \n"
+        f"  '{serde}.MapredParquetInputFormat' \nOUTPUTFORMAT \n  '{serde}.MapredParquetOutputFormat'\n",
+    )(platform)
+    platform.tables["orders"] += "\nTBLPROPERTIES (\n  'transient_lastDdlTime'='1700000000')"
+
+    assert platform.load("first") == []
+
+
+@pytest.mark.parametrize("connection", ["p.US.lake", "us.lake", "projects/p/locations/us/connections/lake"])
+def test_bigquery_compares_the_connection_of_a_delta_table(connection, tmp_path) -> None:
+    folder = _delta(tmp_path / "delta" / "orders", [column for column, _ in COLUMNS])
+    platform = BigQuery(ObjectStore(), tmp_path)
+    platform.files = lambda *_: {"orders": [folder]}
+    platform.adapter.biglake_connection = connection
+    platform.configuration.update(source_format="DELTA_LAKE", connection_id="projects/p/locations/us/connections/lake")
+    platform.load("first")
+
+    assert platform.load("first") == []
+
+    platform.adapter.biglake_connection = "p.US.Lake"
+    assert platform.load("first")
+
+    platform.adapter.biglake_connection = "p.US.other"
+    _delete_manifests(platform)
+    _assert_refused_unchanged(platform)
+
+
+@pytest.mark.parametrize(
+    ("file_format", "options"),
+    [
+        ("ORC", ", \"format = 'PARQUET'\" = 1"),
+        ("PARQUET", ", partitioned_by = ARRAY['day']"),
+    ],
+    ids=["quoted parquet", "partitioned"],
+)
+def test_trino_does_not_keep_a_table_read_another_way(file_format, options, tmp_path) -> None:
+    platform = Hive(ObjectStore(), tmp_path)
+    platform.load("first")
+    assert platform.load("first") == []
+
+    platform.file_format, platform.table_options = file_format, options
+
+    _assert_refused_unchanged(platform)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [("Storage Properties", "[pathGlobFilter=a*]")],
+        [("# Partition Information", ""), ("# col_name", "data_type"), ("day", "string"), ("", "")],
+    ],
+    ids=["path filter", "undeclared partition"],
+)
+def test_databricks_does_not_keep_a_table_read_another_way(rows, tmp_path) -> None:
+    platform = Databricks(ObjectStore(), tmp_path)
+    platform.load("first")
+    assert platform.load("first") == []
+    if rows[0][0].startswith("#"):
+        platform.described += [("day", "string"), *rows]
+    else:
+        platform.detail_rows = rows
+
+    _assert_refused_unchanged(platform)
+
+
+def test_clickhouse_does_not_keep_a_view_whose_keys_it_cannot_compare(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "KEY")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "SECRET")
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    platform.load("first")
+    assert platform.load("first")
+
+    _delete_manifests(platform)
+
+    _assert_refused_unchanged(platform)

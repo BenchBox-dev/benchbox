@@ -66,11 +66,13 @@ class CatalogCursor:
             raise AssertionError(f"unsupported statement: {text}")
         elif text.startswith("SELECT t.name, s.location"):
             self.rows = [
-                (name, SOURCE, f"/benchbox-data/datasets/0123456789abcdef/{name}/", "PARQUET", source)
+                (name, SOURCE, f"/benchbox-data/datasets/0123456789abcdef/{name}/", "PARQUET", source, 0.0)
                 for name, source in self.tables.items()
             ]
         elif text.startswith("SELECT t.name, c.name"):
-            self.rows = [(name, "o_orderkey", "bigint", 8, 19, 0) for name in self.tables]
+            self.rows = [(name, "o_orderkey", "bigint", 8, 19, 0, None) for name in self.tables]
+        elif "DATABASEPROPERTYEX" in text:
+            self.rows = [("SQL_Latin1_General_CP1_CI_AS",)]
         elif "LEFT JOIN sys.external_tables" in text:
             self.rows = [
                 (name, credential, sum(source == name for source in self.tables.values()))

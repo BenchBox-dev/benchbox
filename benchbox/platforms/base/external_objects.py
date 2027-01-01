@@ -127,6 +127,20 @@ def duckdb_relation_kinds(connection: Any, names: set[str]) -> dict[str, str]:
     return {name: VIEW if table_type == "VIEW" else TABLE for name, table_type in rows if name in names}
 
 
+_QUOTED = r"""'(?:[^'\\]|\\.|'')*'|"(?:[^"]|"")*"|`[^`]*`"""
+
+
+def ddl_clauses(pattern: str, ddl: str) -> dict[str, tuple[str, int]]:
+    found: dict[str, tuple[str, int]] = {}
+    for match in re.finditer(rf"(?P<clause>{pattern})|{_QUOTED}", ddl, re.IGNORECASE):
+        if match["clause"] is None:
+            continue
+        for name, value in match.groupdict().items():
+            if value is not None and name != "clause":
+                found.setdefault(name, (value, match.start()))
+    return found
+
+
 CREATE = "create"
 KEEP = "keep"
 REPLACE = "replace"

@@ -901,6 +901,7 @@ class BigQueryAdapter(PlatformAdapter):
                     "\n".join(sorted(uris)),
                     sources[name][0],
                     tuple((column["name"], "") for column in declared.get(name.lower(), [])),
+                    "" if sources[name][0] == "PARQUET" else self._connection_name(self.biglake_connection),
                 )
                 for name, uris in requested.items()
             },
@@ -943,12 +944,31 @@ class BigQueryAdapter(PlatformAdapter):
                 if name in names and table.table_type == "EXTERNAL":
                     details = connection.get_table(table.reference)
                     configuration = details.external_data_configuration
+                    settings = [self._connection_name(configuration.connection_id)]
+                    if "STRING" in (configuration.decimal_target_types or ()):
+                        settings.append("decimals-as-text")
                     found[name] = ExternalDefinition(
                         "\n".join(sorted(configuration.source_uris)),
                         str(configuration.source_format),
                         tuple((field.name, "") for field in details.schema),
+                        " ".join(filter(None, settings)),
                     )
         return found
+
+    def _connection_name(self, connection: str | None) -> str:
+        if not connection:
+            return ""
+        parts = connection.split("/")
+        if len(parts) == 6 and parts[::2] == ["projects", "locations", "connections"]:
+            parts = parts[1::2]
+        else:
+            parts = connection.rsplit(".", 2)
+            if len(parts) == 2:
+                parts = [self.project_id, *parts]
+        if len(parts) != 3:
+            return connection
+        project, location, name = parts
+        return f"{project}.{location.lower()}.{name}"
 
     def _external_upload_root(self) -> str:
         return posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"), "datasets")

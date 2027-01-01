@@ -828,7 +828,8 @@ class AzureSynapseAdapter(PlatformAdapter):
         escaped_schema = self.schema.replace("'", "''")
         with self.catalog_lookup(names):
             cursor.execute(
-                "SELECT t.name, s.location, t.location, f.format_type, s.name FROM sys.external_tables t "
+                "SELECT t.name, s.location, t.location, f.format_type, s.name, t.reject_value "
+                "FROM sys.external_tables t "
                 "JOIN sys.external_data_sources s ON s.data_source_id = t.data_source_id "
                 "JOIN sys.external_file_formats f ON f.file_format_id = t.file_format_id "
                 f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}')"
@@ -837,14 +838,20 @@ class AzureSynapseAdapter(PlatformAdapter):
             if not rows:
                 return {}
             cursor.execute(
-                "SELECT t.name, c.name, ty.name, c.max_length, c.precision, c.scale FROM sys.external_tables t "
+                "SELECT t.name, c.name, ty.name, c.max_length, c.precision, c.scale, c.collation_name "
+                "FROM sys.external_tables t "
                 "JOIN sys.columns c ON c.object_id = t.object_id "
                 "JOIN sys.types ty ON ty.user_type_id = c.user_type_id "
                 f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}') ORDER BY t.name, c.column_id"
             )
             column_rows = cursor.fetchall()
+            cursor.execute("SELECT CONVERT(nvarchar(128), DATABASEPROPERTYEX(DB_NAME(), 'Collation'))")
+            database_collation = cursor.fetchone()[0]
         columns: dict[str, list[tuple[str, str]]] = {}
-        for table, column, kind, length, precision, scale in column_rows:
+        settings: dict[str, list[str]] = {}
+        for table, column, kind, length, precision, scale, collation in column_rows:
+            if collation and collation != database_collation:
+                settings.setdefault(table.lower(), []).append(f"collation of {column}={collation}")
             if kind in ("varchar", "char"):
                 kind = f"{kind}({length})"
             elif kind in ("decimal", "numeric"):
@@ -855,9 +862,11 @@ class AzureSynapseAdapter(PlatformAdapter):
                 f"{source.rstrip('/')}/{path.lstrip('/')}",
                 str(file_format),
                 tuple(columns.get(table.lower(), ())),
-                source_name,
+                " ".join(
+                    [source_name, *([f"reject_value={reject}"] if reject else []), *settings.get(table.lower(), [])]
+                ),
             )
-            for table, source, path, file_format, source_name in rows
+            for table, source, path, file_format, source_name, reject in rows
         }
 
     def _plan_synapse_tables(

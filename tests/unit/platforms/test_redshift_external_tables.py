@@ -62,6 +62,7 @@ class FakeRedshift:
 
     def __init__(self, s3: FakeS3 | None = None):
         self.columns: dict = {}
+        self.part_keys = 0
         self.s3 = s3
         self.db = duckdb.connect()
         self.schemas: dict[str, str] = {}
@@ -112,7 +113,7 @@ class FakeRedshift:
             self.columns[schema, table] = re.findall(r'"?(\w+)"? ([A-Z ]+(?:\([\d, ]+\))?)', definitions)
         elif "svv_external_columns" in sql:
             self.rows = [
-                (table, column, column_type.lower())
+                (table, column, column_type.lower(), self.part_keys)
                 for (schema, table), columns in self.columns.items()
                 if (schema,) == args and (schema, table) in self.catalog
                 for column, column_type in columns
@@ -818,3 +819,37 @@ def test_an_external_run_keeps_a_matching_table_and_refuses_a_foreign_one(creati
     with pytest.raises(ValueError, match="(?i)orders"):
         _run_fresh_or_reused(creating, benchmark)
     assert (session.catalog, len(s3.uploaded)) == (foreign, uploads)
+
+
+@pytest.mark.parametrize("setting", ["row handling", "partitioned"])
+def test_a_redshift_table_read_another_way_is_replaced_only_with_proof(creating, tmp_path, setting):
+    session, s3 = creating.session, creating.s3
+    benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+
+    def change():
+        if setting == "partitioned":
+            session.part_keys = 1
+            return
+        location, input_format, parameters = session.catalog["lake", "orders"]
+        changed = json.dumps(json.loads(parameters) | {"invalid_char_handling": "DROP_ROW"})
+        session.catalog["lake", "orders"] = (location, input_format, changed)
+
+    executed = len(session.writes)
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+    assert not any("TABLE" in sql for sql in session.writes[executed:])
+
+    change()
+    executed = len(session.writes)
+    creating.adapter.create_external_tables(benchmark, session, tmp_path)
+    assert any(sql.startswith("DROP TABLE") for sql in session.writes[executed:])
+    session.part_keys = 0
+
+    change()
+    for path in (s3.root).rglob("_benchbox.json"):
+        path.unlink()
+    catalog, executed = dict(session.catalog), len(session.writes)
+    with pytest.raises(ValueError, match="(?i)orders"):
+        creating.adapter.create_external_tables(benchmark, session, tmp_path)
+    assert session.catalog == catalog
+    assert not any("TABLE" in sql for sql in session.writes[executed:])

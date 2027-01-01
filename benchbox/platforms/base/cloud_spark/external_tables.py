@@ -99,6 +99,8 @@ _READ_OPTION_DEFAULTS = {
     "escape": "\\",
     "header": "false",
     "multiline": "false",
+    "modifiedafter": "",
+    "modifiedbefore": "",
     "nullvalue": "",
     "pathglobfilter": "",
     "quote": '"',
@@ -151,6 +153,12 @@ def _read_options(properties: str) -> str:
             if key.lower() in _READ_OPTION_DEFAULTS and value.lower() != _READ_OPTION_DEFAULTS[key.lower()]
         )
     )
+
+
+def _spark_settings(details: Mapping[str, Any]) -> str:
+    options = _read_options(details.get("Storage Properties", ""))
+    declared = details.get("Partition Columns", "") if details.get("Provider", "").lower() == "parquet" else ""
+    return " ".join(filter(None, [options, declared and f"partitions={declared}"]))
 
 
 def _spark_columns(details: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
@@ -451,7 +459,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
                 _in_scheme_of(details.get("Location", ""), table_uris[table]),
                 details.get("Provider", ""),
                 _spark_columns(details),
-                _read_options(details.get("Storage Properties", "")),
+                _spark_settings(details),
             )
             for table, details in current.items()
         }

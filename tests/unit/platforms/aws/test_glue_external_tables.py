@@ -67,7 +67,12 @@ class TestRegisterSparkTables:
             if Name not in tables:
                 raise ClientError({"Error": {"Code": "EntityNotFoundException"}}, "GetTable")
             table_type, location = tables[Name]
-            storage = {"Location": location, "Columns": cls.COLUMNS if columns is None else columns}
+            storage = {
+                "Location": location,
+                "Columns": cls.COLUMNS if columns is None else columns,
+                "InputFormat": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
+                "SerdeInfo": {"SerializationLibrary": "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"},
+            }
             parameters = {"classification": "parquet"} | ({"benchbox_managed": "true"} if marked else {})
             return {"Table": {"TableType": table_type, "StorageDescriptor": storage, "Parameters": parameters}}
 

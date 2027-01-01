@@ -18,7 +18,7 @@ from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.core.tuning.metadata import read_rows
-from benchbox.platforms.base.cloud_spark.external_tables import parquet_source_columns
+from benchbox.platforms.base.cloud_spark.external_tables import _read_options, parquet_source_columns
 from benchbox.platforms.base.external_objects import (
     EXTERNAL_TABLE,
     KEEP,
@@ -28,6 +28,7 @@ from benchbox.platforms.base.external_objects import (
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import DatabricksVolumeAdapter
+from benchbox.utils.hive_paths import hive_partition_keys
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import (
@@ -2488,7 +2489,24 @@ class DatabricksAdapter(PlatformAdapter):
                 columns.pop(name, None)
         return list(columns.items())
 
-    def _existing_external_definitions(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
+    @staticmethod
+    def _recorded_partitions(description: list[Any]) -> list[str]:
+        names = [str(row[0]).strip() for row in description]
+        if "# partition information" not in [name.lower() for name in names]:
+            return []
+        section = names[[name.lower() for name in names].index("# partition information") + 1 :]
+        partitions = []
+        for name in section:
+            if name.lower() == "# col_name":
+                continue
+            if not name or name.startswith("#"):
+                break
+            partitions.append(name)
+        return partitions
+
+    def _existing_external_definitions(
+        self, connection: Any, names: set[str], files: Mapping[str, list[str]]
+    ) -> dict[str, ExternalDefinition]:
         kinds = self.relation_kinds(connection, names)
         found = {}
         cursor = connection.cursor()
@@ -2498,10 +2516,18 @@ class DatabricksAdapter(PlatformAdapter):
                 for name in external:
                     cursor.execute(f"DESCRIBE TABLE EXTENDED {self.catalog}.{self.schema}.{name.upper()}")
                     description = cursor.fetchall()
+                    keys = {key.lower() for path in files.get(name, []) for key in hive_partition_keys(Path(path))}
+                    undeclared = [
+                        f"partition={column}"
+                        for column in self._recorded_partitions(description)
+                        if column.lower() not in keys
+                    ]
+                    options = _read_options(self._recorded_detail(description, "storage properties"))
                     found[name] = ExternalDefinition(
                         self._comparable_uri(self._recorded_detail(description, "location")),
                         self._recorded_detail(description, "provider"),
                         tuple(self._recorded_columns(description)),
+                        " ".join(filter(None, [options, *undeclared])),
                     )
         finally:
             cursor.close()
@@ -2510,8 +2536,8 @@ class DatabricksAdapter(PlatformAdapter):
     def _plan_external_locations(
         self, connection: Any, benchmark: Any, locations: Mapping[str, str], tables: Mapping[str, Any]
     ) -> dict[str, str]:
-        existing = self._existing_external_definitions(connection, set(locations))
         files = {name.lower(): self._normalize_table_file_inputs(paths) for name, paths in tables.items()}
+        existing = self._existing_external_definitions(connection, set(locations), files)
         declared = get_benchmark_schema_columns(benchmark)
         requested = {
             name: ExternalDefinition(

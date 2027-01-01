@@ -118,12 +118,21 @@ def redshift_deployment_type(hostname: str | None) -> str:
 REDSHIFT_HISTORY_ATTEMPTS = 3
 REDSHIFT_HISTORY_RETRY_DELAY_SECONDS = 0.5
 _EXTERNAL_SCHEMA_RE = re.compile(r"[a-z_][a-z0-9_]*\Z")
+_ROW_PROPERTIES = (
+    "column_count_mismatch_handling",
+    "data_cleansing_enabled",
+    "invalid_char_handling",
+    "numeric_overflow_handling",
+    "surplus_bytes_handling",
+    "surplus_char_handling",
+)
 
 
 class ExternalTable(NamedTuple):
     location: str
     file_format: str
     metadata_location: str | None = None
+    settings: str = ""
 
     @classmethod
     def from_catalog(cls, location: str | None, input_format: str | None, parameters: str | None) -> ExternalTable:
@@ -134,7 +143,8 @@ class ExternalTable(NamedTuple):
         declared = (properties.get("table_type") or properties.get("spark.sql.sources.provider") or "").lower()
         if declared not in {"iceberg", "delta"}:
             declared = "parquet" if "parquet" in (input_format or "").lower() else "unknown"
-        return cls((location or "").strip(), declared, properties.get("metadata_location"))
+        settings = " ".join(f"{key}={properties[key]}" for key in _ROW_PROPERTIES if key in properties)
+        return cls((location or "").strip(), declared, properties.get("metadata_location"), settings)
 
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
@@ -1750,19 +1760,25 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self, cursor: Any, existing: Mapping[str, ExternalTable], *, from_glue: Mapping[str, Any] | None
     ) -> dict[str, ExternalDefinition]:
         columns: dict[str, list[tuple[str, str]]] = {}
+        partitions: dict[str, list[str]] = {}
         if existing and from_glue is None:
             cursor.execute(
-                "SELECT tablename, columnname, external_type FROM svv_external_columns "
+                "SELECT tablename, columnname, external_type, part_key FROM svv_external_columns "
                 "WHERE redshift_database_name = current_database() AND schemaname = %s ORDER BY tablename, columnnum",
                 (self.external_schema,),
             )
-            for table, column, column_type in cursor.fetchall():
+            for table, column, column_type, part_key in cursor.fetchall():
                 columns.setdefault(table.strip().lower(), []).append((column.strip(), column_type))
+                if part_key:
+                    partitions.setdefault(table.strip().lower(), []).append(f"partition={column.strip()}")
         else:
             columns = from_glue or {}
         return {
             table: ExternalDefinition(
-                entry.location, entry.file_format, tuple(columns.get(table, ())), entry.metadata_location or ""
+                entry.location,
+                entry.file_format,
+                tuple(columns.get(table, ())),
+                " ".join(filter(None, [entry.metadata_location, entry.settings, *partitions.get(table, [])])),
             )
             for table, entry in existing.items()
         }

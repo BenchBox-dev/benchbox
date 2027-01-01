@@ -121,6 +121,38 @@ class GlueJobStatus:
     WAITING = "WAITING"
 
 
+def _storage_classes(file_format: str) -> tuple[str, str, str]:
+    if file_format.lower() == "csv":
+        return (
+            "org.apache.hadoop.mapred.TextInputFormat",
+            "org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat",
+            "org.apache.hadoop.hive.serde2.OpenCSVSerde",
+        )
+    return (
+        "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
+        "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat",
+        "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe",
+    )
+
+
+def _catalog_definition(entry: Mapping[str, Any]) -> ExternalDefinition:
+    storage = entry.get("StorageDescriptor", {})
+    parameters = entry.get("Parameters", {})
+    serde = storage.get("SerdeInfo", {})
+    file_format = parameters.get("classification", "")
+    input_format, _, library = _storage_classes(file_format)
+    readable = storage.get("InputFormat") == input_format and serde.get("SerializationLibrary") == library
+    by_position = {**parameters, **serde.get("Parameters", {})}.get("parquet.column.index.access", "")
+    settings = ["column-index"] if by_position.lower() == "true" else []
+    settings += [f"partition={column['Name']}" for column in entry.get("PartitionKeys", [])]
+    return ExternalDefinition(
+        storage.get("Location", ""),
+        file_format if readable else "",
+        tuple((column["Name"], column.get("Type", "")) for column in storage.get("Columns", [])),
+        " ".join(settings),
+    )
+
+
 class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter):
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -383,18 +415,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
     ) -> None:
         client = self._get_glue_client()
 
-        if file_format.lower() == "parquet":
-            input_format = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat"
-            output_format = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat"
-            serde = "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"
-        elif file_format.lower() == "csv":
-            input_format = "org.apache.hadoop.mapred.TextInputFormat"
-            output_format = "org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat"
-            serde = "org.apache.hadoop.hive.serde2.OpenCSVSerde"
-        else:
-            input_format = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat"
-            output_format = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat"
-            serde = "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"
+        input_format, output_format, serde = _storage_classes(file_format)
 
         table_input = {
             "Name": table_name,
@@ -455,14 +476,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             )
             for table, uri in table_uris.items()
         }
-        current = {}
-        for table, found in existing.items():
-            storage = found.get("StorageDescriptor", {})
-            current[table] = ExternalDefinition(
-                storage.get("Location", ""),
-                found.get("Parameters", {}).get("classification", ""),
-                tuple((column["Name"], column.get("Type", "")) for column in storage.get("Columns", [])),
-            )
+        current = {table: _catalog_definition(found) for table, found in existing.items()}
         manifests = self._upload_manifests()
         if any(not current[table].matches(requested[table]) for table in current):
             benchmark = benchmark or self._requested_benchmark(manifests, table_uris)

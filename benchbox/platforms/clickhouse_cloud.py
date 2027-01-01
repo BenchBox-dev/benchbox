@@ -581,6 +581,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                     url,
                     sources[table][0],
                     tuple((column["name"], "") for column in declared.get(table.lower(), [])),
+                    "keys of this run" if key and secret and table in local else "",
                 )
                 for table, url in planned.items()
             },

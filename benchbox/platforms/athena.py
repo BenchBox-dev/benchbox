@@ -28,6 +28,7 @@ from benchbox.platforms.base.external_objects import (
     VIEW,
     ExternalDefinition,
     UploadManifests,
+    ddl_clauses,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
@@ -65,7 +66,16 @@ except ImportError:
 _BARE_FLOAT_ARRAY = re.compile(r"\bFLOAT\s*\[", re.IGNORECASE)
 _ICEBERG_PROPERTY = re.compile(r"'table_type'\s*=\s*'iceberg'", re.IGNORECASE)
 _ICEBERG_TABLE = "iceberg table"
-_LOCATION_CLAUSE = re.compile(r"\bLOCATION\s+'([^']*)'", re.IGNORECASE)
+_TABLE_CLAUSES = (
+    r"\bLOCATION\s+'(?P<location>[^']*)'"
+    r"|\bROW\s+FORMAT\s+SERDE\s+'(?P<serde>[^']*)'"
+    r"|\bSTORED\s+AS\s+INPUTFORMAT\s+'(?P<input>[^']*)'"
+    r"|\bSTORED\s+AS\s+(?P<stored>\w+)"
+    r"|(?P<partitioned>\bPARTITIONED\s+BY\b)"
+    r"|(?P<by_position>'parquet\.column\.index\.access'\s*=\s*'true')"
+)
+_PARQUET_SERDE = "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"
+_PARQUET_INPUT_FORMAT = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat"
 
 
 def _ddl_columns(ddl: str) -> tuple[tuple[str, str], ...]:
@@ -105,6 +115,20 @@ ATHENA_STATISTICS_FIELDS = (
     "ServiceProcessingTimeInMillis",
     "DataScannedInBytes",
 )
+
+
+def _table_definition(ddl: str) -> ExternalDefinition:
+    clauses = ddl_clauses(_TABLE_CLAUSES, ddl)
+    value = {name: text for name, (text, _) in clauses.items()}
+    parquet = (value.get("input") == _PARQUET_INPUT_FORMAT or value.get("stored", "").upper() == "PARQUET") and (
+        value.get("serde", _PARQUET_SERDE) == _PARQUET_SERDE
+    )
+    settings = ["column-index"] if "by_position" in value else []
+    if "partitioned" in clauses:
+        settings += [f"partition={name}" for name, _ in _ddl_columns(ddl[clauses["partitioned"][1] :])]
+    return ExternalDefinition(
+        value.get("location", ""), "parquet" if parquet else "", _ddl_columns(ddl), " ".join(settings)
+    )
 
 
 class AthenaAdapter(PlatformAdapter):
@@ -862,9 +886,9 @@ class AthenaAdapter(PlatformAdapter):
             kinds = {}
             for name, kind, ddl in self._athena_relations(cursor, names):
                 if kind == EXTERNAL_TABLE:
-                    location = _LOCATION_CLAUSE.search(ddl)
+                    location = _table_definition(ddl).location
                     native = f"s3://{self.s3_bucket}/{self._build_s3_table_path(name, False)}"
-                    if location and location[1].rstrip("/") == native.rstrip("/"):
+                    if location.rstrip("/") == native.rstrip("/"):
                         kind = TABLE
                 kinds[name] = kind
             return kinds
@@ -890,21 +914,14 @@ class AthenaAdapter(PlatformAdapter):
         relations = self._athena_relations(cursor, names)
         self.refuse_real_tables(name for name, kind, _ in relations if kind == _ICEBERG_TABLE)
         self.refuse_views(name for name, kind, _ in relations if kind == VIEW)
-        found = {}
-        for name, kind, ddl in relations:
-            if kind == EXTERNAL_TABLE:
-                location = _LOCATION_CLAUSE.search(ddl)
-                found[name] = ExternalDefinition(
-                    location[1] if location else "", "parquet" if "parquet" in ddl.lower() else "", _ddl_columns(ddl)
-                )
-        return found
+        return {name: _table_definition(ddl) for name, kind, ddl in relations if kind == EXTERNAL_TABLE}
 
     def _plan_athena_tables(
         self, benchmark: Any, existing: Mapping[str, ExternalDefinition], locations: Mapping[str, str]
     ) -> dict[str, str]:
         statements = self._build_external_table_statements(benchmark, locations) if existing else {}
         requested = {
-            table: ExternalDefinition(location, "parquet", _ddl_columns(statements.get(table, "")))
+            table: _table_definition(statements.get(table, ""))._replace(location=location, file_format="parquet")
             for table, location in locations.items()
         }
         return self.plan_external_tables(
@@ -923,8 +940,7 @@ class AthenaAdapter(PlatformAdapter):
         locations = {}
         for name, kind, ddl in relations:
             if kind == EXTERNAL_TABLE:
-                location = _LOCATION_CLAUSE.search(ddl)
-                locations[name] = location[1] if location else ""
+                locations[name] = _table_definition(ddl).location
         foreign = {
             name: location
             for name, location in locations.items()

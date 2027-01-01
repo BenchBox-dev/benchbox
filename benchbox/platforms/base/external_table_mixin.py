@@ -12,12 +12,16 @@ from benchbox.platforms.base.external_objects import (
     VIEW,
     ExternalDefinition,
     ExternalObjectGuardMixin,
+    ddl_clauses,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
-_EXTERNAL_LOCATION_RE = re.compile(r"\bexternal_location\s*=\s*'([^']*)'")
-_PARQUET_FORMAT_RE = re.compile(r"\bformat\s*=\s*'PARQUET'", re.IGNORECASE)
+_TABLE_CLAUSES = (
+    r"\bexternal_location\s*=\s*'(?P<location>[^']*)'"
+    r"|(?P<parquet>\bformat\s*=\s*'PARQUET')"
+    r"|(?P<partitioned>\bpartitioned_by\s*=)"
+)
 _UNMAPPABLE_TYPE_RE = re.compile(r"ARRAY|VARIANT|STRUCT|VECTOR|\bMAP\b|\[", re.IGNORECASE)
 
 
@@ -102,11 +106,11 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
         self.refuse_real_tables(name for name, (kind, _) in relations.items() if kind == TABLE)
         self.refuse_views(name for name, (kind, _) in relations.items() if kind == VIEW)
         external = {name: location for name, (kind, location) in relations.items() if kind == EXTERNAL_TABLE}
-        parquet: set[str] = set()
+        clauses: dict[str, dict[str, tuple[str, int]]] = {}
         columns: dict[str, list[tuple[str, str]]] = {}
         if external:
             with self.catalog_lookup(external):
-                parquet = self._parquet_tables(connection, external)
+                clauses = self._table_clauses(connection, external)
                 schema = getattr(self, "schema", "").replace("'", "''")
                 cursor = connection.cursor()
                 try:
@@ -120,20 +124,24 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
                 finally:
                     cursor.close()
         return {
-            name: ExternalDefinition(location, "parquet" if name in parquet else "", tuple(columns.get(name, ())))
+            name: ExternalDefinition(
+                location,
+                "parquet" if "parquet" in clauses[name] else "",
+                tuple(columns.get(name, ())),
+                "partitioned" if "partitioned" in clauses[name] else "",
+            )
             for name, location in external.items()
         }
 
-    def _parquet_tables(self, connection: Any, names: Iterable[str]) -> set[str]:
+    def _table_clauses(self, connection: Any, names: Iterable[str]) -> dict[str, dict[str, tuple[str, int]]]:
         catalog = getattr(self, "catalog", "")
         schema = getattr(self, "schema", "")
         cursor = connection.cursor()
         try:
-            found = set()
+            found = {}
             for name in names:
                 cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
-                if _PARQUET_FORMAT_RE.search("\n".join(str(row[0]) for row in cursor.fetchall())):
-                    found.add(name)
+                found[name] = ddl_clauses(_TABLE_CLAUSES, "\n".join(str(row[0]) for row in cursor.fetchall()))
             return found
         finally:
             cursor.close()
@@ -157,8 +165,8 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
                         continue
                     cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
                     ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
-                    location = _EXTERNAL_LOCATION_RE.search(ddl)
-                    relations[name.lower()] = (EXTERNAL_TABLE, location[1]) if location else (TABLE, "")
+                    location = ddl_clauses(_TABLE_CLAUSES, ddl).get("location")
+                    relations[name.lower()] = (EXTERNAL_TABLE, location[0]) if location else (TABLE, "")
                 return relations
             finally:
                 cursor.close()
