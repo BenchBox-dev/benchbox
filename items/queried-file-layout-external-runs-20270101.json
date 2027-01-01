@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "A list names every engine with an external mode and whether its result records queried_file_layout, or why it cannot.",
+    "An external DuckDB run on native Parquet and on text records a layout that matches the files scanned (test against the Parquet footers; fails before the change).",
+    "At least one cloud engine records the layout in an offline loader test without reading remote files.",
+    "Ranking keys, cohort keys and data_generation_hash are unchanged (test).",
+    "Merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Found on 2027-01-01 by comparing the agreed goal with the code on develop c575d7fbcb and feat/native-parquet-default 77fee80ff4. queried-file-layout-in-results-20261230 covers DataFusion SQL and DataFrame only.",
+  "description": "## Problem\nThe goal of the Parquet input work is that each result records the layout of the files its queries read. Only DataFusion SQL and the DataFrame engines do so, in config.queried_file_layout. Every other engine uses the default hook in benchbox/platforms/base/result_capture.py, collect_queried_file_layout, which returns nothing. Their external runs also scan generated files, for example DuckDB, Polars SQL, MotherDuck, Athena, Redshift, Snowflake, BigQuery, Synapse and managed Spark. A change to those files can change timings while the result shows no difference.\n\n## Change\nRecord the layout for external runs on the other engines, through the existing hook and the existing queried_file_layout helper in benchbox/core/loaded_data.py. Read footers from the local generated files before upload; do not download staged files to read them. Keep the one-file-per-table sampling rules agreed on loaded-storage-and-historical-money-labels-20261231.\n\n## Limits\nDo not add layout to ranking or cohort keys. Do not change data_generation_hash. No cloud spend: test cloud engines offline.",
+  "links": [
+    "benchbox/platforms/base/result_capture.py",
+    "benchbox/core/loaded_data.py",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5645"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-01T18:19:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "63dd8495afc04256a05e74b0a93b0664",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
