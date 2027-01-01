@@ -109,6 +109,15 @@
       "op": "update",
       "op_id": "dca3d8ad946443a1b00da571c696967c",
       "session_id": "b9e2c97a082a40da995e156d52733450"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-01T13:55:48Z",
+      "client": "omp-coding-agent",
+      "generation": "12c74215747b4379ae70d837f55c3d66",
+      "op": "release",
+      "op_id": "f21810bf4d204ba8b7e92365aaeb54a7",
+      "session_id": "b9e2c97a082a40da995e156d52733450"
     }
   ]
 }
