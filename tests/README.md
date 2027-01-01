@@ -451,7 +451,7 @@ command line or environment, only the program name, `phase`/`gate` labels and ru
 | --- | --- |
 | `lock_requested` | The run asked for the lock (`wait_limit_seconds`, `phase`, `gate`, `program`, `admit`, `guard`). |
 | `lock_acquired` | `duration_seconds` is the **queue wait**; `outcome` is `acquired` or `inherited` (an ancestor holds it). |
-| `admission_finished` | `duration_seconds` is the admission check; `outcome` is `admitted` or `admission_refused`. |
+| `admission_finished` | `duration_seconds` is the admission check; `outcome` is `admitted` or `admission_refused`. Refusals record comma-separated `details.reasons` (`memory`, `disk`, `load`, or `unknown`), minimum free disk in GiB and available pressure measurements, not the affected disk paths. |
 | `guard_started` | Watchdog start time (`started` or `unavailable`). |
 | `execution_started` | The lock is held, admitted and guarded; the held-work interval starts (one row per run, also for `acquire`/`hold`). |
 | `cleanup_finished` | Guard teardown and lock release time; `outcome` is `released`, or `error` with `details.error` when teardown raised. |

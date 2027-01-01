@@ -183,6 +183,16 @@ def test_preflight_reports_a_refused_admission_as_unverified_not_a_failure(tmp_p
 
 
 @darwin_arm64
+def test_explicit_linux_admission_wait_reports_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HEAVY_ADMIT_WAIT", "3")
+    result, record = _preflight(tmp_path, 76)
+
+    assert result.returncode == 76
+    assert "--admit-wait-minutes 3" in record.read_text(encoding="utf-8")
+    assert "Linux not verified" not in result.stderr
+
+
+@darwin_arm64
 def test_preflight_keeps_other_failures_failing(tmp_path: Path) -> None:
     result, _ = _preflight(tmp_path, 1)
 

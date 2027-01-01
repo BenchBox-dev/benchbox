@@ -103,7 +103,12 @@ command whose status was 0 after a breach.
 
 On `Error 76`, run the command again with `HEAVY_ADMIT_WAIT`; do not write a
 retry loop, and never set `BENCHBOX_HEAVY_ADMIT=force` to get past it. Time spent queued for the host
-lock counts against `HEAVY_ADMIT_WAIT`, and only `make heavy-run` reads it.
+lock counts against `HEAVY_ADMIT_WAIT`. Both `make heavy-run` and
+`make pr-preflight` accept it. Each preflight admission (native and Linux)
+gets its own retry window. The receipt records actual time asleep between
+attempts as `admission_wait_s` on the test step, separate from queueing
+and pressure sampling. Without a wait, a refused Linux check still reports
+unverified coverage. With an explicit wait, exhaustion fails the step with 76.
 
 ## Admission hold and breach attribution
 

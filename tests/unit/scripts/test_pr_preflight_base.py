@@ -188,6 +188,22 @@ def test_pr_preflight_refuses_to_run_inside_a_lock_holder(tmp_path: Path) -> Non
     assert not (tmp_path / "uv.log").exists()
 
 
+@pytest.mark.parametrize("status", [0, 76])
+def test_preflight_receipt_records_actual_retry_wait_even_on_refusal(tmp_path: Path, status: int) -> None:
+    leaf = (
+        'case "$*" in *"--admit-wait-minutes 2 "*) ;; *) exit 1;; esac; '
+        'echo "[host-lock] admission retry wait: 60.012500s"; '
+        'echo "[host-lock] admission retry wait: 12.100000s"; '
+        f"exit {status}"
+    )
+    _run_preflight(tmp_path, "HEAD", {"HEAVY_ADMIT_WAIT": "2"}, expect_code=2 if status else 0, pytest_leaf=leaf)
+    receipt = json.loads((tmp_path / "work" / ".benchbox-preflight-receipt").read_text(encoding="utf-8"))
+    step = next(step for step in receipt["steps"] if step["name"] == "pytest")
+    assert step["admission_wait_s"] == 72.1125
+    assert receipt["exit_status"] == status
+    assert receipt["status"] == ("failed" if status else "passed")
+
+
 def test_pr_preflight_light_steps_ignore_an_unrelated_lock_holder(tmp_path: Path) -> None:
     from benchbox.utils import host_lock
 
