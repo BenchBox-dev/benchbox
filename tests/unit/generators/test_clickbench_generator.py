@@ -2,6 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import csv
 import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -9,6 +10,8 @@ from unittest.mock import Mock, patch
 import pytest
 
 from benchbox.core.clickbench.generator import ClickBenchDataGenerator
+from benchbox.core.clickbench.schema import HITS_TABLE
+from benchbox.utils.data_validation import BenchmarkDataValidator
 
 pytestmark = [
     pytest.mark.unit,
@@ -185,26 +188,20 @@ class TestClickBenchDataGenerator:
 
     def test_data_validation(self, temp_dir):
 
-        generator = ClickBenchDataGenerator(output_dir=temp_dir)
+        generator = ClickBenchDataGenerator(scale_factor=0.0001, output_dir=temp_dir)
 
-        if hasattr(generator, "validate_data"):
-            data_file = temp_dir / "hits.tsv"
-            data_file.write_text("WatchID\tURL\tTitle\n1\thttp://test.com\tTest Page\n")
+        hits_file = Path(generator.generate_data()["hits"])
 
-            try:
-                is_valid = generator.validate_data(data_file)
-                assert isinstance(is_valid, bool)
-            except (NotImplementedError, AttributeError):
-                pass
+        with hits_file.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.reader(handle, delimiter="|"))
+        assert len(rows) == 100
+        assert {len(row) for row in rows} == {len(HITS_TABLE["columns"])}
 
-        if hasattr(generator, "validate_row_count"):
-            try:
-                count = generator.validate_row_count(temp_dir / "hits.tsv")
-                assert isinstance(count, int)
-            except (NotImplementedError, AttributeError):
-                pass
+        validator = BenchmarkDataValidator("clickbench", 0.0001)
+        assert validator.validate_data_directory(temp_dir).valid
 
-        assert generator is not None
+        hits_file.write_text("", encoding="utf-8")
+        assert not validator.validate_data_directory(temp_dir).valid
 
 
 @pytest.mark.unit

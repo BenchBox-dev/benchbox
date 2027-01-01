@@ -15,6 +15,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_READ_MODEL_VERSION,
     HARDWARE_RESULT_COLUMNS,
     MONEY_RESULT_COLUMNS,
+    TABLE_MODE_RESULT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS,
     WORKLOAD_COHORT_COLUMNS,
 )
@@ -78,7 +79,7 @@ def _design_results_columns(*, money: bool = True) -> list[str]:
     sql = DESIGN_SCHEMA.read_text(encoding="utf-8")
     block = sql.split("CREATE TABLE IF NOT EXISTS results (", 1)[1].split("\n);", 1)[0]
     columns = [line.split()[0] for line in block.splitlines() if line.strip()]
-    return columns if money else columns[: -len(MONEY_RESULT_COLUMNS)]
+    return columns if money else columns[: -len(MONEY_RESULT_COLUMNS + TABLE_MODE_RESULT_COLUMNS)]
 
 
 def test_default_build_emits_the_current_read_model_with_translator_columns(tmp_path: Path) -> None:
@@ -97,7 +98,7 @@ def test_selecting_24_explicitly_omits_money_columns(tmp_path: Path) -> None:
     default = _columns(_build(tmp_path, data))
     explicit = _columns(_build(tmp_path, data, read_model_version=24))
 
-    assert explicit == default[: -len(MONEY_RESULT_COLUMNS)]
+    assert explicit == default[: -len(MONEY_RESULT_COLUMNS + TABLE_MODE_RESULT_COLUMNS)]
 
 
 def test_read_model_17_omits_the_translator_and_hardware_columns(tmp_path: Path) -> None:

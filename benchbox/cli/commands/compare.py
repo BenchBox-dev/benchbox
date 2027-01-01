@@ -957,6 +957,7 @@ def _build_platform_runner(
     from benchbox.cli.system import SystemProfiler
     from benchbox.core.benchmark_registry import get_benchmark_metadata
     from benchbox.core.results.comparison_modes import IncomparableModesError, results_mode_differences
+    from benchbox.core.run_service import map_phases_to_execution_type
     from benchbox.core.schemas import BenchmarkConfig, ExecutionContext
 
     executed: list[Any] = []
@@ -968,6 +969,7 @@ def _build_platform_runner(
         scale_factor: float,
         query_ids: list[str] | None,
         iterations: int,
+        warmup_iterations: int,
         data_dir,
     ):
         try:
@@ -975,7 +977,8 @@ def _build_platform_runner(
         except Exception:
             info = {}
 
-        options: dict[str, Any] = {}
+        phases = ["data", "schema", "load", "power"]
+        options: dict[str, Any] = {"power_warmup_iterations": warmup_iterations}
         if iterations:
             options["power_iterations"] = iterations
 
@@ -984,6 +987,7 @@ def _build_platform_runner(
             display_name=info.get("display_name", benchmark.upper()),
             scale_factor=scale_factor,
             queries=query_ids,
+            test_execution_type=map_phases_to_execution_type(phases),
             options=options,
         )
 
@@ -1003,7 +1007,7 @@ def _build_platform_runner(
                 platform_options,
                 explicit_option_keys=platform_options.keys() if platform_options else None,
             ),
-            ["data", "schema", "load", "power"],
+            phases,
             execution_context=(
                 ExecutionContext(entry_point="cli", billable_platform_acknowledgement=record) if record else None
             ),
@@ -1117,12 +1121,12 @@ def _run_platform_comparison(
 
 
 def _exit_on_comparison_failure(results: list, summary: Any) -> None:
-    failed = [r for r in results if r.success_rate <= 0]
+    from benchbox.core.comparison.suite import unranked_reason
+
+    failed = [r for r in results if not r.completed_every_query]
 
     if not summary.is_comparable:
-        console.print(
-            "[red]Comparison failed: no platform produced a usable timing, so there is nothing to compare.[/red]"
-        )
+        console.print(f"[red]Comparison failed: {unranked_reason(results)}, so there is nothing to compare.[/red]")
         for result in failed:
             reason = next(
                 (q.error_message for q in result.query_results if q.error_message),
@@ -1132,8 +1136,8 @@ def _exit_on_comparison_failure(results: list, summary: Any) -> None:
         sys.exit(1)
 
     if failed:
-        names = ", ".join(r.platform for r in failed)
-        console.print(f"[yellow]Warning: no successful queries on {names}.[/yellow]")
+        names = ", ".join(f"{r.platform} ({r.success_rate:.1f}% succeeded)" for r in failed)
+        console.print(f"[yellow]Warning: failed queries on {names}.[/yellow]")
         sys.exit(1)
 
 
@@ -1673,6 +1677,18 @@ def _append_markdown_summary_table(lines: list[str], summary: dict[str, Any]) ->
     lines.append("")
 
 
+def _comparison_scale(comparison: dict[str, Any]) -> str:
+    scale = comparison.get("scale_compatibility", {})
+    baseline, current = scale.get("baseline"), scale.get("current")
+    if scale.get("status") == "same":
+        return str(baseline)
+    if baseline is None and current is None:
+        return "not recorded"
+    left = baseline if baseline is not None else "not recorded"
+    right = current if current is not None else "not recorded"
+    return f"baseline: {left}; current: {right}"
+
+
 def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, current: Any, show_all: bool) -> str:
     lines = [
         "# Benchmark Comparison Report",
@@ -1681,7 +1697,7 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
         f"- **Current:** {_markdown_cell(comparison['current_file'])}",
         f"- **Benchmark:** {_markdown_cell(baseline.benchmark_name)}",
         f"- **Platform:** {_markdown_cell(baseline.platform)}",
-        f"- **Scale:** {_markdown_cell(baseline.scale_factor)}",
+        f"- **Scale:** {_markdown_cell(_comparison_scale(comparison))}",
         "",
     ]
 
@@ -1847,7 +1863,7 @@ def _format_header_section(lines: list[str], comparison: dict[str, Any], baselin
     lines.append("")
     lines.append(f"Benchmark:  {baseline.benchmark_name}")
     lines.append(f"Platform:   {baseline.platform}")
-    lines.append(f"Scale:      {baseline.scale_factor}")
+    lines.append(f"Scale:      {_comparison_scale(comparison)}")
     lines.append("")
 
 
@@ -2184,7 +2200,7 @@ def _append_html_metadata(html: list[str], comparison: dict[str, Any], baseline:
     html.append(
         f"<p><strong>Benchmark:</strong> {_escape_html(baseline.benchmark_name)} | "
         f"<strong>Platform:</strong> {_escape_html(baseline.platform)} | "
-        f"<strong>Scale:</strong> {_escape_html(baseline.scale_factor)}</p>"
+        f"<strong>Scale:</strong> {_escape_html(_comparison_scale(comparison))}</p>"
     )
 
 

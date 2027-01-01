@@ -294,3 +294,11 @@ def test_statements_with_few_or_no_rows_succeed(connect, service, statement, col
 
     assert (result["status"], result["rows_returned"]) == ("SUCCESS", len(rows))
     assert result["columns"] == columns
+
+
+@BOTH_ADAPTERS
+def test_a_failed_csv_row_count_names_the_table(connect, service):
+    service.output = {"status": "error", "evalue": "Malformed records are detected in record parsing."}
+
+    with pytest.raises(RuntimeError, match="row count failed for 'lineitem'.*Malformed records"):
+        connect()._count_registered_tables(None, ["lineitem"])

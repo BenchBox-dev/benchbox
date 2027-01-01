@@ -23,11 +23,12 @@ WITH sec AS (
 sec_dated AS (
   SELECT
     *,
-    CASE WHEN TRY_CAST(conameorcik AS BIGINT) IS NULL THEN 'NAME' ELSE 'CIK' END AS company_key_kind,
-    CASE
-      WHEN TRY_CAST(conameorcik AS BIGINT) IS NULL THEN conameorcik
-      ELSE CAST(TRY_CAST(conameorcik AS BIGINT) AS VARCHAR)
-    END AS company_key,
+    CASE WHEN nullif(regexp_extract(conameorcik, '^([0-9]{1,18})$', 1), '') IS NULL THEN 'NAME' ELSE 'CIK' END
+      AS company_key_kind,
+    coalesce(
+      CAST(CAST(nullif(regexp_extract(conameorcik, '^([0-9]{1,18})$', 1), '') AS BIGINT) AS VARCHAR),
+      conameorcik
+    ) AS company_key,
     coalesce(
       lead(effectivedate) OVER (PARTITION BY symbol ORDER BY rects, record),
       DATE '9999-12-31'
