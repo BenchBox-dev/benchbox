@@ -1,11 +1,10 @@
 {
   "acceptance": [
     "The firebolt job runs test_firebolt_core_live.py against its container and passes, including test_execute_query_via_adapter",
-    "test_doris_live.py runs in a Docker or scheduled job, or the repository states that it is run by hand",
-    "A check fails when a workflow path filter lists a test file that the workflow does not run, or the other workflows are checked once and the result is recorded"
+    "The other path filters in docker-integration.yml are checked once for files that no job runs, and the result is recorded here"
   ],
-  "context": "Checked on develop on 2027-01-01 with the log of docker-integration run 53185066399, where the firebolt job reported 2 passed from the native load file. Whether another selection, such as a marker run, reaches these files on a release was not checked.",
-  "description": "docker-integration.yml starts when tests/integration/platforms/test_firebolt_core_live.py changes, but its firebolt job runs only test_firebolt_core_native_load_live.py. No workflow or make target names test_doris_live.py. A broken test or adapter in either area can go unnoticed. test_execute_query_via_adapter in the Firebolt file now asserts status SUCCESS and has never run with that assertion.",
+  "context": "Checked on develop on 2027-01-01 with the log of docker-integration run 53185066399, where the firebolt job reported 2 passed from the native load file. Whether another selection, such as a marker run, reaches these files on a release was not checked.\n\n2027-01-01: narrowed. The Doris part is dropped because test_doris_live.py is run by hand through make test-docker-doris (read, not run). The general check is reduced to one look at this workflow.",
+  "description": "docker-integration.yml starts when tests/integration/platforms/test_firebolt_core_live.py changes, but its firebolt job runs only test_firebolt_core_native_load_live.py. A broken test or adapter there can go unnoticed in CI. test_execute_query_via_adapter in that file now asserts status SUCCESS and has never run with that assertion. By hand, make test-docker-firebolt and make test-docker-doris select the live files by marker.",
   "sessions": [
     {
       "actor": "test-audit-session",
@@ -13,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8c89431d00bd4aedb599d663e6a2bb08",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T21:46:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6df5e9a33ce54c6689d60362961f5f61",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]

@@ -48680,7 +48680,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Run the live Firebolt Core and Doris test files in CI, or stop listing them as covered"
+      "title": "Run the live Firebolt Core test file in its Docker CI job"
     },
     "live-integration-tests-with-starburst-galaxy-w22-w24": {
       "claim": null,
