@@ -3,6 +3,10 @@
     "Option names and command registration stay covered",
     "The repaired help test covers every command"
   ],
+  "acceptance_met": [
+    "Option names and command registration stay covered",
+    "The repaired help test covers every command"
+  ],
   "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch test/relax-help-text-tests at a3c5a2d1f9, not pushed. All 47 rows done: 19 repaired, 28 deleted. Land after test/repair-hidden-failures, which makes the all-commands help test work. Per-row evidence is beside the proposal: test-help-text.csv. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. Option checks restored for six platforms subcommands. Opens after #5653. PR not open yet. Branch head b337ae4f41.\n\n2027-01-01: PR #5678, preflight passed. Its full CI run was cancelled to free runners and is to be rerun after 08:00 UTC.",
   "description": "Register rows with fix=D2-help (47 rows).",
   "sessions": [
@@ -45,6 +49,14 @@
       "generation": "dd8a5af4e6e740118d29a99b94225b0f",
       "op": "take",
       "op_id": "4cddbd58272440a9a681c609a4101dfc",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-01T15:34:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bd81da3b59c34a4bb1772c5c05923f58",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
