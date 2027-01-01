@@ -216,7 +216,11 @@ committed branch to a cloud session, which runs `make pr-preflight` and
 session, which is where `make pr-open` reads them.
 
 Hand off an update to an existing pull request the same way; never open a
-replacement. If the pull request already has a review from the review App and
+replacement. The session then passes no `TITLE` or `PR_BODY_FILE` to
+`make pr-open`, so the pull request keeps its title and body; only the lines that
+`make pr-open` and the cloud proxy manage can change. Edit the title or body
+yourself when the new commits make them wrong. The session writes a body only
+when the branch has no open pull request. If the pull request already has a review from the review App and
 the session lacks GitHub GraphQL access, the local reviewer cannot confirm
 that no review was edited after posting. `make pr-open`
 then reports the local review as unavailable, pushes the update to the same pull

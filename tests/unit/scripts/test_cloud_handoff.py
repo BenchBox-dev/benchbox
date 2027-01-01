@@ -243,6 +243,33 @@ def test_prompt_opens_the_pull_request_with_the_variables_pr_open_reads() -> Non
     assert "$CLAUDE_CODE_SESSION_ID" in prompt
 
 
+def _prompt_case(prompt: str, label: str) -> str:
+    (line,) = [line for line in prompt.splitlines() if line.startswith(f"{label}. ")]
+    return line
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_prompt_looks_for_an_open_pull_request_before_choosing_a_case(provider: str) -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA, provider)
+    lookup = _prompt_case(prompt, "5")
+    assert (
+        "gh api --method GET repos/BenchBox-dev/benchbox/pulls -f head=BenchBox-dev:ci/fast-gate-own-tests "
+        "-f base=develop -f state=open" in lookup
+    )
+    assert "If it prints nothing, follow 5a" in lookup
+    assert "If it prints a number, follow 5b" in lookup
+
+
+@pytest.mark.parametrize(("provider", "make"), [(name, parts["make"]) for name, parts in handoff.PROMPT_PARTS.items()])
+def test_prompt_keeps_the_title_and_body_of_an_open_pull_request(provider: str, make: str) -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA, provider)
+    existing = _prompt_case(prompt, "5b")
+    assert f"run {make} pr-open > /tmp/cloud-handoff-pr-open.log 2>&1 exactly" in existing
+    assert "TITLE=" not in existing and "PR_BODY_FILE=" not in existing
+    assert "--jq .body > /tmp/cloud-handoff-pr-body-before.md" in existing
+    assert "starts with the text of /tmp/cloud-handoff-pr-body-before.md" in _prompt_case(prompt, "5c")
+
+
 def test_cloud_command_puts_session_flags_after_the_prompt() -> None:
     assert handoff.cloud_command("publish", "sonnet", "low") == [
         "claude",
