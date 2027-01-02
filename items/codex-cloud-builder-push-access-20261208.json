@@ -4,7 +4,7 @@
     "Run make cloud-verify LEVEL=tests on final tree; capture coverage map, actual durations and costs or unknown. Observe entry point, self-review and independent local verdict. Publish draft via make pr-open only, with matching receipt and no attribution.",
     "Local closer independently verifies exact reviewed head, uses remote close-out through merge, records PR and SHA. Hand genuine findings back to builder and reverify. No native Create PR shortcut."
   ],
-  "context": "2026-12-08: blocked. The owner paused the Codex work after the 403 push result and has not chosen a publication option (a, b or c in the description). Also waits on cloud-builder-review-gateway-access-20261119 for the gateway step.\n\n2026-12-14: Owner resumed pilot via CLI. New access probe owns 403 resolution. This item owns separate real cloud-built PR.\n\nLive Codex check of make pr-open on green develop selected ready, not draft. Stopped before preflight and publication. Use explicit DRAFT=1 after the prerequisite lands. Do not repeat the denied-port probe; see accepted evidence on gateway smoke.",
+  "context": "2026-12-08: blocked. The owner paused the Codex work after the 403 push result and has not chosen a publication option (a, b or c in the description). Also waits on cloud-builder-review-gateway-access-20261119 for the gateway step.\n\n2026-12-14: Owner resumed pilot via CLI. New access probe owns 403 resolution. This item owns separate real cloud-built PR.\n\nLive Codex check of make pr-open on green develop selected ready, not draft. Stopped before preflight and publication. Use explicit DRAFT=1 after the prerequisite lands. Do not repeat the denied-port probe; see accepted evidence on gateway smoke.\n\nStarted authorized independent Codex cloud builder thread 6b387197-941c-83e9-8e16-ce75b9fc0183 using saved private environment. One test-only branch test/codex-gateway-stale-listener from develop after #5746, scope tests/unit/test_cloud_builder_scripts.py only. Require cloud-verify LEVEL=tests, exact matching passing preflight, independent review and explicit unarmed DRAFT=1 through pr-open. No rechecking denied ports, owner-approved prior evidence.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -163,6 +163,14 @@
       "generation": "db1278226255499e84aef3c7c62213db",
       "op": "take",
       "op_id": "dce629bf911eb133ee0bd9d9368a7139",
+      "session_id": "c5c4c3a4ec184b63b014a7f56527e71f"
+    },
+    {
+      "actor": "cloud-codex-builder-pilot-20270101",
+      "at": "2027-01-02T03:40:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5729c08859dd1fb3e232f1c01bf384ac",
       "session_id": "c5c4c3a4ec184b63b014a7f56527e71f"
     }
   ]
