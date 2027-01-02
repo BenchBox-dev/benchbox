@@ -63718,9 +63718,9 @@
     },
     "seed-intake-refuses-plans-after-version-change-20270101": {
       "claim": {
-        "expires_at": "2027-01-03T03:26:02Z",
-        "generation": "0fe782c3d06d4915b3588fe638a0a1a9",
-        "renewals": 0,
+        "expires_at": "2027-01-03T14:50:00Z",
+        "generation": "7688a84905a143a7951e5e105ed8110f",
+        "renewals": 1,
         "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-intake"
       },
       "needs": [],
