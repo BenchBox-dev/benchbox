@@ -121,11 +121,9 @@ class ClickHouseDeltaHandler(FileFormatHandler):
         from benchbox.utils.delta_export import export_delta_to_parquet
 
         with tempfile.TemporaryDirectory(prefix="benchbox_delta_snapshot_") as tmp_dir:
-            result = export_delta_to_parquet(file_path, tmp_dir)
+            result = export_delta_to_parquet(file_path, tmp_dir, preserve_partitioning=False)
             parquet_handler = ClickHouseNativeHandler(",", self.adapter, benchmark or self.benchmark)
-            return parquet_handler.load_table_bulk(
-                table_name, [Path(p) for p in result.parquet_files], connection, benchmark, logger
-            )
+            return parquet_handler.load_table_bulk(table_name, result.parquet_files, connection, benchmark, logger)
 
 
 _CHDB_DIRECTORY_ENTRIES = frozenset(

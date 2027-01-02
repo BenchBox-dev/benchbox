@@ -80,6 +80,7 @@ def export_delta_to_parquet(
     version: int | None = None,
     file_name: str = "data.parquet",
     max_rows_per_file: int = 1_000_000,
+    preserve_partitioning: bool = True,
 ) -> DeltaExportResult:
     table_dir = Path(table_path)
     if not (table_dir / "_delta_log").is_dir():
@@ -95,8 +96,7 @@ def export_delta_to_parquet(
     try:
         dataset = dt.to_pyarrow_dataset()
         resolved_version = dt.version()
-        metadata = dt.metadata()
-        partition_columns = list(getattr(metadata, "partition_columns", None) or [])
+        partition_columns = dt.metadata().partition_columns if preserve_partitioning else []
     except Exception as exc:
         raise DeltaExportError(f"Failed to read Delta table at '{table_dir}': {exc}") from exc
 
