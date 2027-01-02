@@ -23,6 +23,15 @@
       "session": "83b519c03c99400cb4aa3f911ee5b35b",
       "source": "Owner, TPC-DI lead choice dialog after the third unavailable day, 2026-12-27",
       "text": "Keep the M4 DuckDB SF3 comparison as a requirement and try on a later quiet day, without overriding admission or polling."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:11:15Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe, TPC-DI lead session, 2 January 2027",
+      "text": "Apache Doris 4.0.3-rc03 counts as a release, for that exact version only, because Apache published the build as the final 4.0.3. Databend patch builds are ranked, and the changelog states that Databend marks most of its GitHub releases as pre-releases. Databend nightly builds stay unranked."
     }
   ],
   "description": "At SF3, DataFusion, ClickHouse Local and Polars each have one Apple M4 and one hosted result; DuckDB has only a hosted one (2,017). M4 scores are much higher (DataFusion 4,229 against 2,913), so the pooled median understates DuckDB. The owner chose to keep the M4 results and add a DuckDB SF3 run from the M4. The ranking policy stays hardware-agnostic.\n\n## Decision gates\n- Run only when make heavy-status admits the run and no other heavy work holds the lock. A refused or contended run is not retried in a loop; try again on another day.\n- If it cannot run after three separate days, report to the owner with the refusals and ask whether to keep trying or close without the M4 result. If the owner says close, drop this item with that answer as the reason.\n- Never publish a run taken under load or with a memory-check override.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- One engine and mode per PR. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
@@ -147,6 +156,14 @@
       "op": "update",
       "op_id": "662aa87b5b143159d537f33c1bf8514c",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T15:11:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "999319f1c9aa43e399c7f8fa2c416968",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
