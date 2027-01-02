@@ -823,7 +823,9 @@ class Snowflake(Platform):
         self.statements.append(text)
         self.rows = [(1,)]
         external = [name for name in self.tables if name not in self.iceberg]
-        if "information_schema.external_tables" in text:
+        if "benchbox_tuning_metadata" in text.lower():
+            self.rows = []
+        elif "information_schema.external_tables" in text:
             self.rows = [(name, self.comments[name]) for name in external]
         elif "is_iceberg = 'YES'" in text:
             self.rows = [(name, self.comments[name]) for name in self.iceberg]
@@ -1719,7 +1721,8 @@ def _native_run(platform: str, catalog: list[tuple[str, str]]) -> tuple[object, 
 
         adapter = SnowflakeAdapter(account="a", username="u", password="p", database="db")
         types = {"view": "VIEW", "external table": "EXTERNAL TABLE", "table": "BASE TABLE"}
-        cursor.fetchall.return_value = [(name, types[kind], "NO", None) for name, kind in catalog]
+        relations = [(name, types[kind], "NO", None) for name, kind in catalog]
+        cursor.fetchall.side_effect = lambda: [] if "benchbox_tuning_metadata" in statements[-1].lower() else relations
     else:
         from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 
