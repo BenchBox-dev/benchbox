@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "TPC-H SF0.01 loads on PostgreSQL with --tuning tuned and full row counts",
+    "A live test covers a PostgreSQL load with foreign keys"
+  ],
+  "description": "Foreign keys are on by default: PostgreSQL has no tuning template, so --tuning tuned uses a fallback with primary and foreign keys, and a tuning YAML that omits foreign_keys also enables them. Tables load in manifest order (nation before region), so nation_n_regionkey_fkey and the other foreign keys are violated. Current develop exits 1 and leaves the tables empty. Released 0.6.1 prints Data loading completed: SUCCESS and exits 0 with nation, supplier, partsupp, customer, orders and lineitem empty. Evidence: https://github.com/BenchBox-dev/BenchBox/actions/runs/53240573964 (0.6.1 and develop with a foreign-key YAML, develop with --tuning tuned).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T03:35:52Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "20d5695947e345ba8168f8e5e2ba5779",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

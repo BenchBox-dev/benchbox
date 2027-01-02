@@ -55459,6 +55459,13 @@
       "status": "done",
       "title": "PostgreSQL Platform Documentation"
     },
+    "postgresql-tpch-foreign-keys-load-order-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-H cannot load on PostgreSQL with foreign keys enabled, including --tuning tuned"
+    },
     "power-at-size-refresh-inclusion-differs-within-a-lane-20261127": {
       "claim": null,
       "needs": [
