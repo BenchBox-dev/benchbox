@@ -124,9 +124,9 @@ version for every result.
   same reason: the recorded CPU is the client's.
 - **Surface.** The default ranking of a cohort (benchmark, scale, phase, tuning
   mode and the other existing keys) stays hardware-agnostic. The class is an
-  optional facet filter, offered only where the class has at least three
-  platforms in the cohort, so a filtered ranking never falls below the
-  three-identity minimum.
+  optional facet filter, offered only where the class has at least two
+  platforms in the cohort, so a filtered list still has enough platforms to
+  rank.
 
 ## Decided by the owner
 
