@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.exceptions import FileLayoutMismatchError
+from benchbox.core.exceptions import FileLayoutMismatchError, ReuseRefusedError, UnprovenTuningError
 from benchbox.core.loaded_tables import is_data_loading_skipped
 
 if TYPE_CHECKING:
@@ -96,6 +96,13 @@ class TuningConfigMixin:
                 effective_config = self.get_effective_tuning_configuration()
                 if effective_config and self.tuning_enabled:
                     result = metadata_manager.validate_unified_tunings(effective_config)
+                    external = getattr(self, "table_mode", "native") == "external"
+                    if result.is_valid and result.completion_unproven and not external:
+                        raise UnprovenTuningError(
+                            "Refusing to reuse the existing database: benchbox 0.6.0 recorded its tuning before "
+                            "loading, so nothing shows that the requested table sorting, clustering, partitioning "
+                            "or distribution finished. It was left unchanged. " + self._reload_remedy()
+                        )
                 else:
                     existing_tunings = metadata_manager.load_unified_tunings()
                     result = MetadataValidationResult()
@@ -120,6 +127,8 @@ class TuningConfigMixin:
                 self.close_connection(temp_connection)
                 self._validating_database = False
 
+        except ReuseRefusedError:
+            raise
         except Exception as e:
             from benchbox.core.tuning.metadata import MetadataValidationResult
 
@@ -244,18 +253,20 @@ class TuningConfigMixin:
             recorded == unrecorded and (allow_unrecorded or not self.load_layout_requested)
         ):
             return
-        if getattr(self, "skip_database_management", False):
-            remedy = "BenchBox does not drop managed databases; reset the benchmark tables yourself and re-run."
-        elif self.manual_drop_hint:
-            remedy = f"Remove this database yourself and re-run. {self.manual_drop_hint}."
-        else:
-            remedy = (
-                "Reload it explicitly with --platform-option force_recreate=true (keeps the generated files), "
-                "or --force datagen to regenerate them first."
-            )
         raise FileLayoutMismatchError(
             "Refusing to reuse the existing database: it was not recorded as loaded with the current file layout "
-            "(file count, sorting, partitioning, table format or compression). It was left unchanged. " + remedy
+            "(file count, sorting, partitioning, table format or compression). It was left unchanged. "
+            + self._reload_remedy()
+        )
+
+    def _reload_remedy(self) -> str:
+        if getattr(self, "skip_database_management", False):
+            return "BenchBox does not drop managed databases; reset the benchmark tables yourself and re-run."
+        if self.manual_drop_hint:
+            return f"Remove this database yourself and re-run. {self.manual_drop_hint}."
+        return (
+            "Reload it explicitly with --platform-option force_recreate=true (keeps the generated files), "
+            "or --force datagen to regenerate them first."
         )
 
     def record_refresh_applied(self, connection: Any) -> None:

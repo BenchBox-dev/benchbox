@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -15,12 +15,16 @@ from benchbox.core.tuning.applied_ledger import PHASE_DDL, AppliedTuningLedger, 
 from benchbox.platforms.athena import AthenaAdapter
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.firebolt import FireboltAdapter
+from benchbox.platforms.gizmosql import GizmoSQLAdapter
+from benchbox.platforms.hardcharger import HardchargerAdapter
 from benchbox.platforms.lakesail import LakeSailAdapter
+from benchbox.platforms.motherduck import MotherDuckAdapter
 from benchbox.platforms.pg_duckdb import PgDuckDBAdapter
 from benchbox.platforms.postgresql import PostgreSQLAdapter
 from benchbox.platforms.presto import PrestoAdapter
@@ -444,14 +448,28 @@ class _Catalogue(_Server):
 
 
 class _RecordingDuckDB:
-    def __init__(self) -> None:
-        self._connection = duckdb.connect()
-        self.reads: list[str] = []
+    def __init__(self, connection: Any = None, reads: list[str] | None = None) -> None:
+        self._connection = connection or duckdb.connect()
+        self.reads: list[str] = [] if reads is None else reads
+
+    def cursor(self) -> _RecordingDuckDB:
+        return _RecordingDuckDB(self._connection.cursor(), self.reads)
 
     def execute(self, sql: str, *args: Any) -> Any:
-        if sql.upper().startswith(("SELECT", "SHOW")):
-            self.reads.append(sql)
+        if sql.lstrip().upper().startswith(("SELECT", "SHOW")):
+            self.reads.append(" ".join(sql.split()))
         return self._connection.execute(sql, *args)
+
+    def adbc_ingest(self, table_name: str, data: Any, mode: str) -> int:
+        assert mode == "append"
+        self._connection.register("ingested", data)
+        return self._connection.execute(f'INSERT INTO "{table_name}" SELECT * FROM ingested').fetchone()[0]
+
+    def fetch_arrow_table(self) -> Any:
+        return self._connection.to_arrow_table()
+
+    def commit(self) -> None:
+        return None
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._connection, name)
@@ -460,8 +478,13 @@ class _RecordingDuckDB:
 _COUNTED = {
     "postgresql": (PostgreSQLAdapter, {"username": "u", "password": "p"}),
     "duckdb": (DuckDBAdapter, {}),
+    "motherduck": (MotherDuckAdapter, {"token": "t"}),
+    "gizmosql": (GizmoSQLAdapter, {"username": "u", "password": "p"}),
+    "hardcharger": (HardchargerAdapter, {}),
     **{name: _ADAPTERS[name] for name in ("redshift", "snowflake", "databricks")},
 }
+_ON_DUCKDB = {"duckdb", "motherduck", "gizmosql", "hardcharger"}
+_LOADED = _ON_DUCKDB | {"postgresql"}
 
 
 def _counted(name: str, monkeypatch: pytest.MonkeyPatch, tables: int) -> tuple[Any, Any, Any]:
@@ -477,7 +500,12 @@ def _counted(name: str, monkeypatch: pytest.MonkeyPatch, tables: int) -> tuple[A
     benchmark = SimpleNamespace(
         get_schema=lambda: {table: {"columns": [{"name": "c", "type": "INTEGER"}]} for table in [*names, "late"]}
     )
-    if name == "duckdb":
+    if name == "hardcharger":
+        monkeypatch.setattr("benchbox.platforms.hardcharger.translate_schema_with_tpcds_fk_strip", lambda *a: ddl)
+    if name == "gizmosql":
+        monkeypatch.setattr(adapter, "_schema_statements", lambda _: list(zip(ddl.split("; "), names)))
+    if name in _ON_DUCKDB:
+        benchmark.get_create_tables_sql = lambda **_: ddl
         connection = _RecordingDuckDB()
         connection.execute("CREATE TABLE someone_elses (c INTEGER)")
     else:
@@ -485,16 +513,45 @@ def _counted(name: str, monkeypatch: pytest.MonkeyPatch, tables: int) -> tuple[A
     return adapter, benchmark, connection
 
 
+_TABLE_READ = re.compile(r'SELECT (COUNT\(\*\) FROM ("public"\.)?"?t\d+"?|\* FROM "t\d+" LIMIT 0)', re.IGNORECASE)
+
+
+def _load(
+    name: str, adapter: Any, benchmark: Any, connection: Any, tables: int, path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if name not in _LOADED:
+        adapter.require_ownership_to_load(benchmark, connection)
+        return
+    names = [f"t{index}" for index in range(tables)]
+    data = path / f"{tables}.parquet"
+    duckdb.execute(f"COPY (SELECT 1 AS c) TO '{data}' (FORMAT parquet)")
+    source = DataSource(source_type="test", tables={table: [data] for table in names})
+    monkeypatch.setattr(DataSourceResolver, "resolve", lambda *_: source)
+    if name == "motherduck":
+        monkeypatch.setattr("benchbox.platforms.motherduck.parquet_loader_files", lambda *_: source.tables)
+    if name == "gizmosql":
+        monkeypatch.setattr(adapter, "require_writable", lambda *_: None)
+        monkeypatch.setattr(adapter, "_connect", lambda **_: connection.cursor())
+        monkeypatch.setattr(adapter, "_configure_session", lambda _: None)
+    if name == "postgresql":
+        connection.copy = lambda _: nullcontext(MagicMock())
+    adapter.load_data(benchmark, connection, path)
+
+
 @pytest.mark.parametrize("name", sorted(_COUNTED))
-def test_catalogue_reads_do_not_grow_with_the_number_of_tables(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_catalogue_reads_do_not_grow_with_the_number_of_tables(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     def reads(tables: int) -> tuple[int, int]:
         adapter, benchmark, connection = _counted(name, monkeypatch, tables)
         adapter.create_schema(benchmark, connection)
         created = len(connection.reads)
-        adapter.require_ownership_to_load(benchmark, connection)
-        return created, len(connection.reads) - created
+        _load(name, adapter, benchmark, connection, tables, tmp_path, monkeypatch)
+        loaded = [sql for sql in connection.reads[created:] if not _TABLE_READ.fullmatch(sql)]
+        assert loaded
+        return created, len(loaded)
 
-    assert reads(2) == reads(40)
+    assert reads(3) == reads(12)
 
 
 @pytest.mark.parametrize("name", ["databricks", "redshift", "snowflake"])
