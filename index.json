@@ -59280,9 +59280,9 @@
     },
     "redshift-missing-scan-figures-fail-20270102": {
       "claim": {
-        "expires_at": "2027-01-03T03:01:06Z",
-        "generation": "15ba654caac24bc38dd6b975e969121a",
-        "renewals": 0,
+        "expires_at": "2027-01-03T14:59:11Z",
+        "generation": "b5afbb31ac024841a97e09a6f18d6de3",
+        "renewals": 1,
         "worker": "external-tables-redshift"
       },
       "needs": [],

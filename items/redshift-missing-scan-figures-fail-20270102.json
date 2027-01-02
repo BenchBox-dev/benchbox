@@ -30,6 +30,15 @@
       "op": "take",
       "op_id": "8471f873e16a448eb39578b5fba0b67e",
       "session_id": "97ee7ee567f84c859b276340811af302"
+    },
+    {
+      "actor": "external-tables-redshift",
+      "at": "2027-01-02T14:59:11Z",
+      "client": "omp-coding-agent",
+      "generation": "b5afbb31ac024841a97e09a6f18d6de3",
+      "op": "take",
+      "op_id": "6e12affe166547259a700c62c6d800d3",
+      "session_id": "97ee7ee567f84c859b276340811af302"
     }
   ]
 }
