@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The live tuning guide carries the approved sentence, and the PostgreSQL guide points to it.",
+    "The change is in both main and next of benchbox-site.",
+    "remove-061-only-guide-warnings-20270101 lists this warning."
+  ],
+  "description": "In 0.6.0 and 0.6.1, tuned TPC-H and TPC-DS runs on PostgreSQL-type databases stop with a foreign-key error, because tables load before the tables they reference. Fixed after 0.6.1 in #5778. The live 0.6.1 guides should give the workaround. Evidence: runs 53244316471, 53248447604 and 53281121509.",
+  "sessions": [
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T14:51:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8eaf2a5c834475ad8e0e86e8b8cc6a56",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    }
+  ]
+}

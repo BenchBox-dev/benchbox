@@ -41117,6 +41117,13 @@
       "status": "done",
       "title": "Make docker-integration run the PostgreSQL stream-session tests and survive the registry pull limit"
     },
+    "docs-061-tuned-postgresql-foreign-key-warning-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Warn in the 0.6.1 docs that tuned runs stop with a foreign-key error on PostgreSQL-type databases"
+    },
     "docs-accuracy-benchmarks-reference": {
       "claim": null,
       "needs": [],
