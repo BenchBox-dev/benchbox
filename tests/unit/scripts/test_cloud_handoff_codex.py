@@ -180,7 +180,7 @@ def test_unrelated_first_command_does_not_start_checkout_budget(tmp_path, monkey
 
 
 @pytest.mark.parametrize("result", ["missing", "failure", "error", "success"])
-def test_stream_completion_needs_matching_success(tmp_path, monkeypatch, result):
+def test_stream_completion_needs_matching_success(tmp_path, monkeypatch, result, capsys):
     _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{COMPLETED}")
     _codex_repo(tmp_path, monkeypatch)
     state = handoff._initial("codex", SHA, "fix/example")
@@ -193,6 +193,10 @@ def test_stream_completion_needs_matching_success(tmp_path, monkeypatch, result)
     else:
         with pytest.raises(handoff.HandoffError, match=result):
             handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+        detail = json.loads(capsys.readouterr().err.split("failure_detail: ")[1])
+        assert detail["phase"] == "workspace"
+        assert detail["last_completed"] == "launch"
+        assert not detail["retry_safe"]
 
 
 @pytest.mark.parametrize("value", ["ccarenv_running", "BenchBox", f"{THREAD}~asenvcfg_bad"])

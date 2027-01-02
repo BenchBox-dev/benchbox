@@ -480,12 +480,16 @@ def run_codex(
             report = _poll_report(sha, monotonic() + REPORT_READ_SECONDS)
             kind = parse_report(report[1])[0] if report else "missing"
             current = progress.parse(report[1], sha) if report else None
-            if kind == "success" and current and _matches(current, monitor.state):
+            if current and not _matches(current, monitor.state):
+                current = None
+            if kind == "success" and current:
                 return
             reason = "unconfirmed success" if kind == "success" else kind
-            progress.failure(f"Codex turn ended with a {reason} report", 0, current or state)
+            article = "an" if reason.startswith(("e", "u")) else "a"
+            outcome = f"ended with {article} {reason} report"
+            progress.failure(f"Codex turn {outcome}", 0, current or monitor.state)
             raise HandoffError(
-                f"Codex session {thread} ended with a {reason} report. Check the same thread; "
+                f"Codex session {thread} {outcome}. Check the same thread; "
                 f"do not redispatch. Reconcile with make cloud-handoff ACTION=wait SHA={sha}."
             )
         errors.seek(0)
