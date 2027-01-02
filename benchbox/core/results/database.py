@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -279,6 +279,29 @@ def _ranking_lanes(
     if table_mode != NATIVE_TABLE_MODE:
         lanes = tuple(f"{lane}/{table_mode}" for lane in lanes)
     return lanes
+
+
+def _ranking_groups(
+    rows: Iterable[sqlite3.Row], benchmark: str, metric: str, include_unofficial: bool
+) -> tuple[list[tuple[int, str, str, str | None]], dict[str, str]]:
+    groups: list[tuple[int, str, str, str | None]] = []
+    money_by_variant: dict[str, str] = {}
+    for row in rows:
+        facts = facts_from_json(row["facts_json"])
+        if is_tpcdi_id(_stored_benchmark(benchmark, facts)):
+            continue
+        outcome = corpus_rule.derive_outcome(facts) if facts is not None else outcome_from_stored_facts(None)
+        if not admitted_for_ranking(outcome, include_unofficial, metric):
+            continue
+        metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
+        variant = _stored_variant(row, metadata, _stored_benchmark(benchmark, facts))
+        variant_id = json.dumps([row["platform"], *variant.comparison_key()])
+        money_by_variant[variant_id] = variant.money_arithmetic
+        version = metadata.get("comparison_version", row["platform_version"])
+        workload_tag = stored_query_workload_tag(benchmark, metadata, metric)
+        lanes = _ranking_lanes(outcome, metric, workload_tag, variant.table_mode)
+        groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
+    return groups, money_by_variant
 
 
 def _ranking_variant_label(variant_id: str) -> str:
@@ -841,21 +864,7 @@ class ResultDatabase:
                 (benchmark, scale_factor),
             )
             conn.execute("CREATE TEMP TABLE ranking_groups (result_id INTEGER, lane TEXT, variant TEXT, version TEXT)")
-            groups = []
-            for row in cursor.fetchall():
-                facts = facts_from_json(row["facts_json"])
-                if is_tpcdi_id(_stored_benchmark(benchmark, facts)):
-                    continue
-                outcome = corpus_rule.derive_outcome(facts) if facts is not None else outcome_from_stored_facts(None)
-                if not admitted_for_ranking(outcome, include_unofficial, config.metric):
-                    continue
-                metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
-                variant = _stored_variant(row, metadata, _stored_benchmark(benchmark, facts))
-                variant_id = json.dumps([row["platform"], *variant.comparison_key()])
-                version = metadata.get("comparison_version", row["platform_version"])
-                workload_tag = stored_query_workload_tag(benchmark, metadata, config.metric)
-                lanes = _ranking_lanes(outcome, config.metric, workload_tag, variant.table_mode)
-                groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
+            groups, money_by_variant = _ranking_groups(cursor.fetchall(), benchmark, config.metric, include_unofficial)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
             admission_filter = (
@@ -966,7 +975,7 @@ class ResultDatabase:
             rankings = []
             lane_ranks: dict[tuple[str, str], int] = {}
             for row in current_results:
-                money = json.loads(row["variant"])[-1]
+                money = money_by_variant[row["variant"]]
                 rank = lane_ranks[row["lane"], money] = lane_ranks.get((row["lane"], money), 0) + 1
                 current_score = row["avg_score"]
                 prev_score = previous_scores.get((row["lane"], row["variant"], row["version"]))

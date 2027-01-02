@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed the storage recorded with results: Iceberg table folders are no longer listed as Parquet in the queried file layout, and folders of `.tbl`, `.csv` and other delimited files are now described. The loaded compression is read from one Parquet file per table, so it no longer reports differences between files of one table."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Data Vault SQL results from BenchBox versions before 0.6.1 are now labelled as float money, because those versions built the vault tables with floating-point amounts. They are no longer compared or ranked with exact results.",
+      "benchmarks": ["datavault"]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Column money types can now be read over a database connection that has autocommit off and no open transaction, instead of being recorded as unknown."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox submit --released-build` no longer adds `released_build` to the manifest when the result already records its build, and a manifest `released_build` that is not true or false is now refused."
+    }
+  ]
+}

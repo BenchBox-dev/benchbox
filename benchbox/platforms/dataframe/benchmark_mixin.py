@@ -759,6 +759,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         self._finalize_engine_observation(platform_info)
 
     def _start_run_facts(self) -> dict[str, Any]:
+        self._loaded_storage = self._loaded_paths = MappingProxyType({})
         self.begin_task_attempt_count()
         return ResultCaptureMixin._collect_resource_utilization()
 

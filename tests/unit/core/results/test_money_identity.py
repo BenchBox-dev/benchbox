@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import sys
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -112,6 +113,9 @@ def test_a_datafusion_result_without_a_usable_version_is_labelled_by_its_run_dat
         ("Snowflake", "sql", "write_primitives", "0.4.1", "snowflake=unknown"),
         ("BigQuery", "sql", "transaction_primitives", "0.6.0", "bigquery=unknown"),
         ("SQLite", "sql", "write_primitives", "0.6.0", "sqlite=float"),
+        ("DuckDB", "sql", "datavault", "0.6.0", "duckdb=float"),
+        ("Snowflake", "sql", "datavault", None, "snowflake=float"),
+        ("DuckDB", "sql", "datavault", "0.6.1", "duckdb=unknown"),
     ],
 )
 def test_a_result_without_a_record_is_labelled_from_platform_version_and_benchmark(
@@ -196,16 +200,129 @@ def test_an_iceberg_folder_is_not_recorded_as_parquet(tmp_path: Path) -> None:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    from benchbox.core.loaded_data import loaded_storage
+    from benchbox.core.loaded_data import loaded_storage, queried_file_layout
 
     table = tmp_path / "lineitem"
     (table / "data").mkdir(parents=True)
     (table / "metadata").mkdir()
     (table / "metadata" / "v1.metadata.json").write_text("{}", encoding="utf-8")
-    for name, codec in (("a", "zstd"), ("b", "snappy")):
-        pq.write_table(pa.table({"x": [1]}), table / "data" / f"{name}.parquet", compression=codec)
+    pq.write_table(pa.table({"x": [1]}), table / "data" / "a.parquet", compression="zstd")
 
-    assert loaded_storage({"lineitem": table}) == {"table_format": "iceberg", "table_format_compression": "mixed"}
+    assert loaded_storage({"lineitem": table}) == {"table_format": "iceberg", "table_format_compression": "zstd"}
+    assert queried_file_layout({"lineitem": table})["lineitem"]["format"] == "iceberg"
+
+
+@pytest.mark.parametrize(
+    ("names", "data_format", "codec"),
+    [
+        (("lineitem.tbl.1", "lineitem.tbl.2"), "tbl", "none"),
+        (("part-0.csv.zst", "part-1.csv.zst"), "csv", "zstd"),
+    ],
+)
+def test_a_folder_of_delimited_files_is_described(
+    tmp_path: Path, names: tuple[str, ...], data_format: str, codec: str
+) -> None:
+    from benchbox.core.loaded_data import loaded_storage, queried_file_layout
+
+    table = tmp_path / "lineitem"
+    table.mkdir()
+    for name in (*names, "_SUCCESS", ".part-0.csv.crc"):
+        (table / name).write_bytes(b"1|\n")
+
+    assert loaded_storage({"lineitem": table}) == {"table_format": data_format, "table_format_compression": codec}
+    layout = queried_file_layout({"lineitem": table})["lineitem"]
+    assert (layout["format"], layout["codec"]) == (data_format, codec)
+
+
+@pytest.mark.parametrize(
+    ("codecs", "recorded", "reads"),
+    [(("zstd", "zstd", "zstd"), "zstd", 3), (("zstd", "snappy", "zstd"), "mixed", 2)],
+)
+def test_loaded_storage_reads_one_footer_per_table_until_codecs_differ(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codecs: tuple[str, ...], recorded: str, reads: int
+) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from benchbox.core import loaded_data
+
+    tables = {}
+    for name, codec in zip(("lineitem", "orders", "part"), codecs):
+        tables[name] = tmp_path / name
+        tables[name].mkdir()
+        for index in range(3):
+            pq.write_table(pa.table({"x": [1]}), tables[name] / f"{index}.parquet", compression=codec)
+    opened: list[Path] = []
+    read_codec = loaded_data._file_codec
+    monkeypatch.setattr(
+        loaded_data, "_file_codec", lambda path, data_format: opened.append(path) or read_codec(path, data_format)
+    )
+
+    assert loaded_data.loaded_storage(tables) == {"table_format": "parquet", "table_format_compression": recorded}
+    assert len(opened) == reads
+
+
+def test_every_nyc_taxi_trip_table_has_money_columns(tmp_path: Path) -> None:
+    from benchbox.core.loaded_data import money_columns
+    from benchbox.core.nyctaxi.benchmark import NYCTaxiBenchmark
+    from benchbox.core.nyctaxi.schema import TaxiType
+
+    benchmark = NYCTaxiBenchmark(scale_factor=1, output_dir=tmp_path, taxi_types=list(TaxiType))
+
+    found = money_columns(benchmark, "nyctaxi")
+
+    assert {"trips", "green_trips", "hvfhv_trips"} <= set(found)
+
+
+class _Psycopg2Connection:
+    autocommit = False
+
+    def __init__(self, status: int) -> None:
+        self.status = status
+        self.rollbacks = 0
+
+    def get_transaction_status(self) -> int:
+        return self.status
+
+    def rollback(self) -> None:
+        self.rollbacks += 1
+        self.status = 0
+
+
+@pytest.mark.parametrize(("status", "found", "rollbacks"), [(0, "decimal", 1), (2, "unknown", 0)])
+def test_an_idle_connection_without_autocommit_is_read_and_left_idle(status: int, found: str, rollbacks: int) -> None:
+    from benchbox.core.loaded_data import sql_money_type
+
+    connection = _Psycopg2Connection(status)
+
+    def column_types(connection: _Psycopg2Connection, table: str) -> list[tuple[str, str]]:
+        connection.status = 2
+        return [("price", "numeric(15,2)")]
+
+    assert sql_money_type(_Money(), "tpch", connection, ("sales",), column_types) == found
+    assert (connection.rollbacks, connection.status) == (rollbacks, status)
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="sqlite3 autocommit needs Python 3.12")
+@pytest.mark.parametrize(("statement", "found"), [("COMMIT", "float"), ("DELETE FROM sales", "unknown")])
+def test_sqlite_without_autocommit_is_read_only_outside_a_transaction(statement: str, found: str) -> None:
+    from benchbox.core.loaded_data import sql_money_type
+
+    options: dict[str, Any] = {"autocommit": False}
+    connection = sqlite3.connect(":memory:", **options)
+    connection.execute("CREATE TABLE sales (price DECIMAL(15,2))")
+    connection.execute("INSERT INTO sales VALUES (1.5)")
+    connection.commit()
+    connection.execute(statement)
+    before = connection.in_transaction
+
+    def column_types(connection: sqlite3.Connection, table: str) -> list[tuple[str, str]]:
+        return [(row[1], "double") for row in connection.execute(f"PRAGMA table_info({table})")]
+
+    assert sql_money_type(_Money(), "tpch", connection, ("sales",), column_types) == found
+    assert connection.in_transaction is before
+    assert connection.execute("SELECT count(*) FROM sales").fetchone() == (int(statement == "COMMIT"),)
+    connection.close()
 
 
 def test_compare_refuses_float_against_exact_and_says_why(tmp_path: Path) -> None:
