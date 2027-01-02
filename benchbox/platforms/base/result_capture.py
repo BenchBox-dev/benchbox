@@ -20,6 +20,7 @@ from benchbox.core.errors import PlanCaptureError, SerializationError
 from benchbox.core.execution_engine import statements_are_unmeasured
 from benchbox.core.execution_variant import resolve_variant_platform_id
 from benchbox.core.expected_results.models import row_count_validation_record
+from benchbox.core.loaded_data import queried_file_layout
 from benchbox.core.loaded_tables import loaded_row_total, require_loaded_tables
 from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
@@ -524,9 +525,10 @@ def _timed_out_streams(
 
 class ResultCaptureMixin:
     logger: logging.Logger
+    _queried_files: dict[str, Any]
 
     def collect_queried_file_layout(self) -> dict[str, dict[str, Any]]:
-        return {}
+        return queried_file_layout(self._queried_files)
 
     def _reset_plan_capture_stats(self) -> None:
         self.query_plans_captured = 0

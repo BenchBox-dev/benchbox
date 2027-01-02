@@ -11,7 +11,8 @@ from benchbox.core.execution_variant import FLOAT_MONEY, MONEY_TYPE_KEY, NO_MONE
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.execution_variant import MONEY_BENCHMARKS
 from benchbox.core.tuning.metadata import is_spark_session
-from benchbox.utils.file_format import detect_compression, detect_data_format
+from benchbox.utils.cloud_storage import is_cloud_path
+from benchbox.utils.file_format import detect_compression, detect_data_format, strip_compression_suffix
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ _UNDECLARED_MONEY_COLUMNS = {
     "ssb": {"lineorder": ("lo_extendedprice", "lo_ordtotalprice", "lo_revenue", "lo_supplycost")},
 }
 _MIXED_STORAGE = "mixed"
+_UNNAMED_TEXT_FORMATS = {"": "text", ".txt": "text", ".xml": "xml"}
 
 
 def money_columns(benchmark: Any, benchmark_id: str) -> dict[str, list[str]]:
@@ -224,7 +226,9 @@ def file_layout(files: Iterable[Path]) -> dict[str, Any]:
     decimal_types: set[str] = set()
     row_group_size: int | None = None
     for file in files:
-        data_format = detect_data_format(file)
+        data_format = _UNNAMED_TEXT_FORMATS.get(strip_compression_suffix(file).suffix.lower()) or detect_data_format(
+            file
+        )
         formats.add(data_format)
         if data_format != "parquet":
             codecs.add(detect_compression(file) or "none")
@@ -258,12 +262,14 @@ def queried_file_layout(data_paths: Mapping[str, Any]) -> dict[str, dict[str, An
         for table, entry in data_paths.items():
             files: list[Path] = []
             for source in entry if isinstance(entry, list) else [entry]:
-                path = Path(source)
+                if is_cloud_path(source) or not (path := Path(source)).exists():
+                    break
                 if path.is_dir() and (path / "_delta_log").is_dir():
                     break
                 files.extend(sorted(path.rglob("*.parquet")) if path.is_dir() else [path])
             else:
-                layouts[table.lower()] = file_layout(files)
+                if files:
+                    layouts[table.lower()] = file_layout(files)
     except (OSError, ValueError) as error:
         logger.warning("Could not read the layout of the queried files: %s", error)
         return {}

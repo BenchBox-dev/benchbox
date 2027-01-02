@@ -131,7 +131,7 @@ class SortedIngestionMixin:
         constraint_preserving = self._requires_constraint_preserving_ctas_sort
         if constraint_preserving:
             statements = self._build_fk_safe_ctas_sort_sql(validated_table, sorted_columns)
-        return self._execute_ctas_sort(
+        applied = self._execute_ctas_sort(
             table_name,
             validated_table,
             sorted_columns,
@@ -139,6 +139,9 @@ class SortedIngestionMixin:
             connection,
             atomic=constraint_preserving,
         )
+        if applied:
+            getattr(self, "_queried_files", {}).pop(table_name.lower(), None)
+        return applied
 
     @property
     def _requires_constraint_preserving_ctas_sort(self) -> bool:

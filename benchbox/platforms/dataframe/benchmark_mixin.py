@@ -329,6 +329,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     supports_dataframe_throughput: bool = False
     _loaded_storage: Mapping[str, str] = MappingProxyType({})
     _loaded_paths: Mapping[str, Any] = MappingProxyType({})
+    _queried_layout: Mapping[str, Any] = MappingProxyType({})
+
+    def record_queried_files(self, tables: Mapping[str, Any]) -> None:
+        self._queried_layout = {**self._queried_layout, **queried_file_layout(tables)}
 
     platform_name: str
     family: str
@@ -739,6 +743,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 "paired_diagnostics", {"version": 1, "status": "failed", "error_type": type(exc).__name__}
             )
         builder.set_loaded_data(money_record(dataframe_money_type(benchmark, config.name, ctx)))
+        if self._queried_layout:
+            builder.set_loaded_data({"queried_file_layout": dict(self._queried_layout)})
         result = builder.build()
         if benchmark_defines_dataframe_hook(benchmark, "finalize_dataframe_result"):
             benchmark.finalize_dataframe_result(result)
@@ -759,6 +765,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         self._finalize_engine_observation(platform_info)
 
     def _start_run_facts(self) -> dict[str, Any]:
+        self._loaded_paths = MappingProxyType({})
+        self._queried_layout = MappingProxyType({})
         self.begin_task_attempt_count()
         return ResultCaptureMixin._collect_resource_utilization()
 

@@ -327,6 +327,7 @@ class PlatformAdapter(
         self.table_mode: str = "native"
         self.external_format: str | None = None
         self.requested_table_format: str | None = None
+        self._queried_files: dict[str, Any] = {}
 
         self._initial_dry_run = bool(config.get("dry_run", False))
         self.dry_run = self._initial_dry_run
@@ -359,6 +360,7 @@ class PlatformAdapter(
         self._pending_tuning_generation = None
         self._existing_db_decided = False
         self._load_source = None
+        self._queried_files = {}
         self._last_power_test_result = None
         self._last_throughput_test_result = None
         self._last_maintenance_test_result = None
@@ -1324,6 +1326,8 @@ class PlatformAdapter(
         attaches = getattr(self, "attaches_external_tables", False) is True
         quiet_console.print("Attaching external tables..." if attaches else "Creating external tables...")
         options = {"namespace_ready": True} if schema_time is not None else {}
+        source = self._resolve_load_source(benchmark, data_dir)
+        self.record_queried_files({} if source is None else source.tables)
         table_stats, loading_time, per_table_timings = self.create_external_tables(
             benchmark, connection, data_dir, **options
         )

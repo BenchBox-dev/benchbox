@@ -260,6 +260,10 @@ class ExternalObjectGuardMixin:
     external_format: str | None
     external_refusal_error: type[Exception] = RuntimeError
     requested_table_format: str | None
+    _queried_files: dict[str, Any]
+
+    def record_queried_files(self, tables: Mapping[str, Any]) -> None:
+        self._queried_files = {table.lower(): files for table, files in tables.items()}
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return {}

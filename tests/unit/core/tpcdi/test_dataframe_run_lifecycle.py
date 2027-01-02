@@ -96,6 +96,6 @@ def test_the_input_layout_is_released_when_a_run_fails_to_start_or_close(monkeyp
         run.close.side_effect = RuntimeError("injected")
 
     with pytest.raises(RuntimeError, match="injected"):
-        power.execute_dataframe_power_test(benchmark, object(), None)
+        power.execute_dataframe_power_test(benchmark, Mock(), None)
 
     benchmark.release_input_layout.assert_called_once_with()

@@ -1549,6 +1549,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         cache_dir = output_dir / "_aggregate_state_sources" / source_table / cache_key
         if not (cache_dir / "data.parquet").is_file():
             self._write_aggregate_parquet(source_table, fmt, source_paths, cache_dir)
+        adapter.record_queried_files({source_table: cache_dir})
         return cache_dir
 
     def _aggregate_candidate_roots(self, output_dir: Path, scale_label: str) -> list[Path]:

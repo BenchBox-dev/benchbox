@@ -249,6 +249,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
         self._source_paths = lambda table: self._table_sources(source_dir, table, file_format, data_files)
 
         def plan_before_upload(uris: dict[str, str], _: dict[str, str]) -> None:
+            self.record_queried_files({table: self._source_paths(table) for table in tables})
             self._external_plan = (dict(uris), self._plan_spark_tables(connection, uris, table_format, benchmark_name))
 
         table_uris = self._require_staging().stage_dataset(

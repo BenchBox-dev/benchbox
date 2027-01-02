@@ -338,7 +338,7 @@ class TestAggregateStateSourceConversion:
         gz_file = datagen_root / "lineitem.tbl.1.gz"
         gz_file.write_bytes(gzip.compress(row.encode("utf-8")))
 
-        result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=output_dir, spark=None)
+        result = wp._resolve_aggregate_source_path("lineitem", adapter=MagicMock(), output_dir=output_dir, spark=None)
 
         assert result.parent == output_dir / "_aggregate_state_sources" / "lineitem"
         out_parquet = result / "data.parquet"
@@ -356,7 +356,7 @@ class TestAggregateSourceInDataDir:
         row = "7|2|3|4|5.00|6.00|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
         (tmp_path / "lineitem.tbl").write_text(row, encoding="utf-8")
 
-        result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=tmp_path, spark=None)
+        result = wp._resolve_aggregate_source_path("lineitem", adapter=MagicMock(), output_dir=tmp_path, spark=None)
 
         assert result.parent == tmp_path / "_aggregate_state_sources" / "lineitem"
         out_parquet = result / "data.parquet"

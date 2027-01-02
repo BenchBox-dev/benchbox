@@ -1296,6 +1296,11 @@ every supported platform:
   converter for legacy-backend data and `benchbox convert`.
 - Library-written Parquet has its own writer identity, so the first cutover of
   each benchmark is a Parquet corpus re-baseline for that benchmark.
+- Results record `config.queried_file_layout` wherever timed operations read
+  generated files: external table mode, DataFusion, Polars SQL, the DataFrame
+  loaders, managed Spark, Athena with `data_format=text`, TPC-DI, and Write
+  Primitives aggregate-state operations. Engines that import into their own
+  tables record nothing.
 - Until retirement, the C compile pipeline, its manual TPC-DS source copy and
   the Windows `dsqgen` retry workaround stay; afterwards BenchBox ships no
   native TPC binaries and no per-OS build.

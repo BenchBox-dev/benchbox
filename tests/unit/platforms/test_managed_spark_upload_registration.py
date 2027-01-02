@@ -227,6 +227,7 @@ def test_tables_are_created_where_the_data_was_uploaded(platform, mode, file_for
     benchmark = _source_benchmark(source, file_format)
     expected = {table: _files(path) if path.is_dir() else {path.name} for table, path in benchmark.tables.items()}
     load = adapter.load_data if mode == "native" else adapter.create_external_tables
+    pq = pytest.importorskip("pyarrow.parquet")
 
     for _ in range(2):
         created.clear()
@@ -237,6 +238,14 @@ def test_tables_are_created_where_the_data_was_uploaded(platform, mode, file_for
             TABLES, file_format.upper()
         )
         assert {table: _files(Path(folder)) for table, (_, folder) in created.items()} == expected
+        layout = adapter.collect_queried_file_layout()
+        if file_format == "parquet":
+            assert {table: (entry["format"], entry["writer"]) for table, entry in layout.items()} == {
+                table: ("parquet", pq.read_metadata(path).created_by) for table, path in benchmark.tables.items()
+            }
+            assert {table: entry["row_group_size"] for table, entry in layout.items()} == TABLES
+        else:
+            assert layout == {}
         if metadata and "table_uris" in metadata:
             assert metadata["table_uris"] == {table: f"file://{folder}" for table, (_, folder) in created.items()}
 

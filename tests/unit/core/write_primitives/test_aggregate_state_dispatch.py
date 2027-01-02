@@ -61,7 +61,7 @@ def _make_op(
 @pytest.fixture()
 def adapter_with_spark() -> SimpleNamespace:
     spark = SimpleNamespace(version="4.1.0")
-    return SimpleNamespace(platform_name="pyspark", spark=spark)
+    return SimpleNamespace(platform_name="pyspark", spark=spark, record_queried_files=lambda tables: None)
 
 
 @pytest.fixture()
@@ -237,7 +237,7 @@ def test_dispatch_skipped_on_spark_version_for_topk(
     op = _make_op(op_id="sketch_df_topk_persist_merge", sketch_type="topk")
     _stub_get_operation(monkeypatch, wp_benchmark, op)
     spark = SimpleNamespace(version="3.4.1")
-    adapter = SimpleNamespace(platform_name="pyspark", spark=spark)
+    adapter = SimpleNamespace(platform_name="pyspark", spark=spark, record_queried_files=lambda tables: None)
     manager = MockDataFrameWriteOperationsManager()
     _patch_dispatch_dependencies(monkeypatch, manager=manager, pyspark_topk_supported=False)
 
@@ -261,7 +261,7 @@ def test_resolve_aggregate_source_path_short_circuits_on_cached_dir(
 
     first = wp_benchmark._resolve_aggregate_source_path(
         source_table="lineitem",
-        adapter=SimpleNamespace(),
+        adapter=SimpleNamespace(record_queried_files=lambda tables: None),
         output_dir=tmp_path,
         spark=SimpleNamespace(),
     )
@@ -269,7 +269,7 @@ def test_resolve_aggregate_source_path_short_circuits_on_cached_dir(
 
     resolved = wp_benchmark._resolve_aggregate_source_path(
         source_table="lineitem",
-        adapter=SimpleNamespace(),
+        adapter=SimpleNamespace(record_queried_files=lambda tables: None),
         output_dir=tmp_path,
         spark=SimpleNamespace(),
     )

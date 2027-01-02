@@ -62,6 +62,9 @@ class Console:
 
 
 class DuckDBTarget:
+    def record_queried_files(self, tables):
+        pass
+
     declared_decimal_money_type = None
 
     loaded_column_types = DuckDBAdapter.loaded_column_types

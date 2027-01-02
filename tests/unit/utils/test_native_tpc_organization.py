@@ -5,6 +5,7 @@ from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -378,7 +379,7 @@ def test_aggregate_state_finds_native_source_under_a_relocated_output_root(tmp_p
     (source / "lineitem.tbl").write_text(row + "\n", encoding="utf-8")
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
-    cache = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+    cache = benchmark._resolve_aggregate_source_path("lineitem", Mock(), tmp_path, None)
     assert pq.read_table(cache / "data.parquet").column("l_orderkey").to_pylist() == [1]
 
 
@@ -391,7 +392,7 @@ def test_aggregate_state_finds_native_parquet_source_without_tbl(tmp_path):
     pq.write_table(pa.table({"l_orderkey": [1, 2], "l_quantity": [5.0, 6.0]}), source / "lineitem.parquet")
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
-    cache = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+    cache = benchmark._resolve_aggregate_source_path("lineitem", Mock(), tmp_path, None)
     assert pq.read_table(cache / "data.parquet").column("l_orderkey").to_pylist() == [1, 2]
 
 
@@ -473,7 +474,7 @@ def test_aggregate_state_handles_derived_write_primitives_manifest_pointing_to_s
     }
     (wp_dir / "_datagen_manifest.json").write_text(json.dumps(derived_manifest), encoding="utf-8")
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=wp_dir)
-    cache = benchmark._resolve_aggregate_source_path("lineitem", None, wp_dir, None)
+    cache = benchmark._resolve_aggregate_source_path("lineitem", Mock(), wp_dir, None)
     assert pq.read_table(cache / "data.parquet").column("l_orderkey").to_pylist() == [1, 2]
 
 
@@ -575,11 +576,11 @@ def test_aggregate_state_cache_invalidates_when_source_changes(tmp_path):
     source.mkdir()
     pq.write_table(pa.table({"l_orderkey": [2, 1], "l_quantity": [5.0, 6.0]}), source / "lineitem.parquet")
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
-    first_cache = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+    first_cache = benchmark._resolve_aggregate_source_path("lineitem", Mock(), tmp_path, None)
     assert pq.read_table(first_cache / "data.parquet").column("l_orderkey").to_pylist() == [2, 1]
 
     pq.write_table(pa.table({"l_orderkey": [1, 2, 3], "l_quantity": [6.0, 5.0, 7.0]}), source / "lineitem.parquet")
-    second_cache = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+    second_cache = benchmark._resolve_aggregate_source_path("lineitem", Mock(), tmp_path, None)
     assert second_cache != first_cache
     assert pq.read_table(second_cache / "data.parquet").column("l_orderkey").to_pylist() == [1, 2, 3]
 

@@ -340,6 +340,36 @@ def test_athena_never_reads_a_view_with_a_benchmark_table_name(tmp_path):
     assert not store.uploads
 
 
+def test_athena_external_run_records_the_local_footers_and_reads_nothing_back(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from benchbox.platforms.athena import AthenaAdapter
+
+    source = tmp_path / "orders.parquet"
+    pq.write_table(pa.table({"id": list(range(7))}), source, compression="zstd")
+    adapter = AthenaAdapter(s3_bucket="stage", s3_prefix="bench", database="db", table_mode="external")
+    adapter.table_mode = "external"
+    store = Mock()
+    cursor = AthenaCursor()
+    with (
+        patch.object(adapter, "_get_s3_client", return_value=store),
+        patch.object(adapter, "create_external_tables", return_value=({"orders": 7}, 0.0, None)),
+    ):
+        adapter._register_external_tables(
+            _benchmark({"orders": [source]}, 1), Mock(cursor=lambda: cursor), None, tmp_path
+        )
+
+    assert adapter.collect_queried_file_layout()["orders"] == {
+        "format": "parquet",
+        "codec": "zstd",
+        "row_group_size": 7,
+        "writer": pq.read_metadata(source).created_by,
+        "decimal_type": None,
+    }
+    assert not store.method_calls
+
+
 def _athena_external_ddl(location):
     return f"CREATE EXTERNAL TABLE db.orders (id bigint)\nLOCATION\n  '{location}'"
 

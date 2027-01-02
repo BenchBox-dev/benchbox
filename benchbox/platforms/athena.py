@@ -766,6 +766,8 @@ class AthenaAdapter(PlatformAdapter):
 
             tables_to_convert = []
             effective_tuning = self.get_effective_tuning_configuration()
+            if not is_parquet_mode:
+                self.record_queried_files(data_files)
 
             for table_name, file_paths in data_files.items():
                 table_name_lower = table_name.lower()

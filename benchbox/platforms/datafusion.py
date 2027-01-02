@@ -31,7 +31,6 @@ except ImportError:
 
 from benchbox.core.dataframe.schema_utils import extract_schema_columns
 from benchbox.core.errors import PlanCaptureError
-from benchbox.core.loaded_data import queried_file_layout
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
@@ -372,17 +371,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.repartition_joins = bool(config.get("repartition_joins", True))
 
         self._table_schemas = {}
-        self._queried_files: dict[str, list[Path]] = {}
         self.working_dir.mkdir(parents=True, exist_ok=True)
-
-    def collect_queried_file_layout(self) -> dict[str, dict[str, Any]]:
-        return queried_file_layout(self._queried_files)
-
-    def apply_ctas_sort(self, table_name: str, tuning_config: Any, connection: Any) -> bool:
-        applied = super().apply_ctas_sort(table_name, tuning_config, connection)
-        if applied:
-            self._queried_files.pop(table_name, None)
-        return applied
 
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info = {

@@ -29,6 +29,9 @@ from benchbox.core.results.status import (
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome, run_audit
 from benchbox.core.tpcdi.config import TPCDIConfig
+from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
+from benchbox.core.tpcdi.etl.ingest_spec import resolve_paths
+from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, batch_directory
 from benchbox.core.tpcdi.export import export_warehouse
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
@@ -147,6 +150,15 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def etl_source_dir(self) -> Path:
         return self._input_layout.directory if self._input_layout else self.source_staging_dir
 
+    def source_files(self) -> dict[str, list[str]]:
+        reads = [(step, downsample.HISTORICAL_BATCH) for step in INGEST_STEPS]
+        reads += [(step, batch) for batch in downsample.INCREMENTAL_BATCHES for step in INCREMENTAL_INGEST_STEPS]
+        files: dict[str, list[str]] = {}
+        for step, batch in reads:
+            source = batch_directory(self.etl_source_dir, batch) / step.source
+            files.setdefault(step.table, []).extend(resolve_paths(str(source)))
+        return files
+
     def _prepare_input_layout(self) -> None:
         assert self._staging_manifest is not None
         recorded = self._staging_manifest.get("source", {}).get("requested_parts")
@@ -176,6 +188,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._money_type = None
         self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
         self._prepare_input_layout()
+        adapter.record_queried_files(self.source_files())
         self._initialization = run_initialization(connection, runtime=runtime)
         return {}
 

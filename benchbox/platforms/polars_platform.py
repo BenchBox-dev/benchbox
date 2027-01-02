@@ -316,6 +316,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         table_stats = {}
         per_table_timings = {}
+        self._queried_files = {}
 
         for table_name, file_paths in data_source.tables.items():
             table_start = mono_time()
@@ -332,6 +333,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             if self.table_mode == "external":
                 self.record_external_format(format_hint or self._detect_file_format(valid_files)[0])
             row_count = self._load_table(connection, table_name_lower, valid_files, data_dir, format_hint=format_hint)
+            self._queried_files[table_name_lower] = valid_files
 
             table_duration = elapsed_seconds(table_start)
             table_stats[table_name_lower] = row_count

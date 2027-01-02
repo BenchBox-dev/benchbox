@@ -337,7 +337,7 @@ class TestAggregateStateOpStorageValidationPropagation:
         )
         monkeypatch.setattr(df_ops, "make_pyspark_hll_persist_builder", lambda **kwargs: object())
 
-        adapter = SimpleNamespace(platform_name="pyspark-df", spark=object())
+        adapter = SimpleNamespace(platform_name="pyspark-df", spark=object(), record_queried_files=lambda tables: None)
         result = benchmark._execute_aggregate_state_op("agg_drift", adapter=adapter)
 
         assert result["status"] == "VALIDATION_FAILED"

@@ -107,6 +107,7 @@ def execute_dataframe_power_test(benchmark: Any, adapter: Any, ctx: FamilyContex
     runtime = tpcdi_runtime(adapter)
     try:
         benchmark.begin_dataframe_run(runtime.profile)
+        adapter.record_queried_files(benchmark.source_files())
         staging_dir = benchmark.etl_source_dir
         run = PowerRun(
             ctx, staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY, runtime.hooks.harness_settings()
