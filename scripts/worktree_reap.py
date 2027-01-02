@@ -23,6 +23,7 @@ from _project.scripts.worktree_audit import (
     resolve_github_token,
     resolve_repository_identity,
 )
+from scripts.pr_landing import LandingError, read_batch_lifecycle
 from scripts.worktree_finish import (
     FinishPreviewResult,
     PrLookup,
@@ -266,6 +267,20 @@ def _hides_changes(path: Path) -> bool:
     return code != 0 or any(line[:1].islower() or line.startswith("S ") for line in listing.splitlines())
 
 
+def _batch_hold(path: Path) -> Optional[str]:
+    code, _, _ = _run_git(["config", "--worktree", "--get-regexp", r"^benchbox\.batch\."], path)
+    if code == 1:
+        return None
+    _, batch_id, _ = _run_git(["config", "--worktree", "--get", "benchbox.batch.id"], path)
+    try:
+        lifecycle = read_batch_lifecycle(batch_id.strip())
+    except LandingError as err:
+        return f"belongs to a batch whose state cannot be read: {err}"
+    if lifecycle != "aborted":
+        return f"belongs to batch {batch_id.strip()} ({lifecycle or 'state unknown'}); the batch leader retires it"
+    return None
+
+
 def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_worktree: Optional[Path]) -> Optional[str]:
     path = Path(entry["worktree"]).resolve()
     if path == primary_clone:
@@ -285,9 +300,6 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
         return f"bound to external controller '{metadata.controller_kind or metadata.controller_id}'"
     if metadata.provenance_state != "managed":
         return f"lifecycle record is {metadata.provenance_state}"
-    batch_code, _, _ = _run_git(["config", "--worktree", "--get-regexp", r"^benchbox\.batch\."], path)
-    if batch_code != 1:
-        return "belongs to a batch or its batch record is unreadable; the batch leader retires it"
     code, changes, _ = _run_git(["status", "--porcelain", "--untracked-files=all"], path)
     if code != 0 or changes:
         return "uncommitted changes or untracked files"
@@ -298,7 +310,7 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
             return "a running process is working in it"
     except OSError as err:
         return f"cannot verify that it is unused: {err}"
-    return None
+    return _batch_hold(path)
 
 
 def classify_idle_worktree(

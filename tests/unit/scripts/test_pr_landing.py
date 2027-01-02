@@ -2246,6 +2246,24 @@ def test_read_batch_tracker_refuses_a_section_read_after_the_revision_moved(tmp_
         landing.read_batch_tracker("b", moving)
 
 
+def test_batch_lifecycle_is_readable_while_the_tracker_keeps_moving(tmp_path: Path) -> None:
+    show = fx.FakeBatchShow({**_batch(tmp_path).tracker(), "lifecycle": "aborted"})
+
+    def moving(cmd: list[str]) -> tuple[int, str]:
+        result = show(cmd)
+        show.rev += "x"
+        return result
+
+    assert landing.read_batch_lifecycle("b", moving) == "aborted"
+
+
+def test_batch_lifecycle_refuses_a_stale_cached_read(tmp_path: Path) -> None:
+    show = fx.FakeBatchShow({**_batch(tmp_path).tracker(), "lifecycle": "aborted"}, stale=True)
+
+    with pytest.raises(landing.LandingError, match="stale or unrevisioned"):
+        landing.read_batch_lifecycle("b", show)
+
+
 def test_read_batch_tracker_refuses_a_stale_cached_read(tmp_path: Path) -> None:
     show = fx.FakeBatchShow(_batch(tmp_path).tracker(), stale=True)
 

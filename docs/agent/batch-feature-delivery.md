@@ -398,7 +398,11 @@ landed members only.
   recorded is not recoverable this way; report it rather than recreating it.
 - **Aborted batch.** After `abort_batch`, `make pr-arm` and the landing readiness check
   follow the tracker: a worktree still carrying `benchbox.batch.role=integration`
-  for an `aborted` batch is armed as an ordinary PR.
+  for an `aborted` batch is armed as an ordinary PR. Once the owning sessions have
+  ended, the routine `make worktree-reap IDLE=1 APPLY=1` removes the clean
+  integration and member worktrees and keeps every branch. `make batch-finish`
+  still requires a completed batch. Deleting leftover local or remote branches
+  needs owner approval.
 - **Abort fallback.** If recovery is impossible (the generation is lost and
   nobody has access to the state branch) or the batch should be redone, the owner
   releases every member claim and calls `abort_batch`. Abort invalidates

@@ -240,7 +240,7 @@ make worktree-reap IDLE=1 APPLY=1
 ```
 
 It keeps a worktree that is locked, detached, dirty, in the middle of a Git
-operation, part of a batch or bound to an external controller, one whose owning session is still
+operation, part of a batch that was not aborted, or bound to an external controller, one whose owning session is still
 running or was never recorded, and one with ignored files outside the known
 generated set. The rest of this section describes the default mode.
 

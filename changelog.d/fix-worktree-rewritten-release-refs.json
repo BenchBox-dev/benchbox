@@ -5,6 +5,11 @@
       "category": "fixed",
       "breaking": false,
       "text": "Worktree cleanup now recognizes work merged into a release branch that was rewritten on the remote. Commits found only in the old version of that branch still block removal."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`make worktree-reap IDLE=1` now also removes clean worktrees left by an aborted batch and keeps their branches."
     }
   ]
 }

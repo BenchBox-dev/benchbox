@@ -463,7 +463,8 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   `todo-state` branch): run it at close-out without asking. It removes a worktree only when its owning session has ended, no
   process is working in it, it is unlocked, on a branch and clean, and its
   ignored files are all ones the tooling regenerates. Batch worktrees are left
-  to their leader. Never work around a hold. To continue from a kept branch, run
+  to their leader unless the tracker says the batch was aborted. Never work
+  around a hold. To continue from a kept branch, run
   `make worktree-create BRANCH=<new branch> BASE=<kept branch>`, which gives a
   managed worktree.
 - `make worktree-reap` without `IDLE=1` and `make branch-prune-merged` delete

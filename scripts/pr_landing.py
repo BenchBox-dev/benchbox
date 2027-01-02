@@ -952,14 +952,23 @@ def _tracker_section(run: Runner, batch_id: str, name: str, rev: str) -> object:
     raise LandingError(f"tracker batch {batch_id} section {name} exceeds the read bound")
 
 
-def read_batch_tracker(batch_id: str, run: Runner = _tracker_stdout) -> dict:
+def _batch_summary(run: Runner, batch_id: str) -> tuple[dict, str]:
     if len(batch_id) > MAX_TODO_ID_LEN or not TODO_ID_RE.fullmatch(batch_id):
         raise LandingError(f"batch id {batch_id!r} is not a tracker batch id")
     summary = _tracker_call(run, batch_id)
-    sections = summary.get("sections")
     rev = summary.get("rev")
     if summary.get("stale") or not isinstance(rev, str) or not rev:
         raise LandingError(f"tracker batch {batch_id} read is stale or unrevisioned; refusing")
+    return summary, rev
+
+
+def read_batch_lifecycle(batch_id: str, run: Runner = _tracker_stdout) -> object:
+    return _batch_summary(run, batch_id)[0].get("lifecycle")
+
+
+def read_batch_tracker(batch_id: str, run: Runner = _tracker_stdout) -> dict:
+    summary, rev = _batch_summary(run, batch_id)
+    sections = summary.get("sections")
     if not isinstance(sections, dict):
         raise LandingError(f"tracker batch {batch_id} read has no sections")
     tracker = {key: value for key, value in summary.items() if key != "sections"}

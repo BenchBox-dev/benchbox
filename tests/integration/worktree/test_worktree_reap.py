@@ -1105,6 +1105,88 @@ def test_idle_mode_holds_anything_that_could_lose_work(
     assert wt.is_dir()
 
 
+def _batch_worktree(repo: Path, role: str) -> tuple[Path, str]:
+    wt, branch = _idle_worktree(repo, f"batch-{role}")
+    _git(["config", "--worktree", "benchbox.batch.id", "stopped-batch"], wt)
+    _git(["config", "--worktree", "benchbox.batch.role", role], wt)
+    return wt, branch
+
+
+@pytest.mark.parametrize("role", ["integration", "member"])
+def test_idle_apply_retires_an_aborted_batch_worktree_and_keeps_its_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _batch_worktree(repo, role)
+    tip = _git(["rev-parse", branch], repo)
+    monkeypatch.setattr(
+        reap, "read_batch_lifecycle", lambda batch_id: "aborted" if batch_id == "stopped-batch" else "active"
+    )
+
+    assert _run_idle(repo, monkeypatch) == 0
+    assert wt.is_dir()
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert not wt.exists()
+    assert _git(["rev-parse", branch], repo) == tip
+
+
+@pytest.mark.parametrize("state", ["active", "completed", None, "unreadable"])
+def test_idle_mode_leaves_other_batch_worktrees_to_the_leader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str | None
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _batch_worktree(repo, "member")
+
+    def read(_batch_id: str) -> str | None:
+        if state == "unreadable":
+            raise reap.LandingError("tracker is offline")
+        return state
+
+    monkeypatch.setattr(reap, "read_batch_lifecycle", read)
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.is_dir()
+
+
+@pytest.mark.parametrize("loss", ["dirty", "locked", "detached", "live", "ignored"])
+def test_an_aborted_batch_does_not_bypass_the_other_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, loss: str
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _batch_worktree(repo, "member")
+    monkeypatch.setattr(reap, "read_batch_lifecycle", lambda _: "aborted")
+    if loss == "dirty":
+        (wt / "notes.txt").write_text("unsaved\n", encoding="utf-8")
+    elif loss == "locked":
+        _git(["worktree", "lock", str(wt)], repo)
+    elif loss == "detached":
+        _git(["checkout", "-q", "--detach"], wt)
+    elif loss == "live":
+        start = lifecycle.process_start(os.getpid())
+        lifecycle._write_owner(wt, {"session": "working", "pid": os.getpid(), "start": start})
+    else:
+        (repo / ".git" / "info" / "exclude").write_text("*.db\n", encoding="utf-8")
+        (wt / "batch.db").write_text("precious\n", encoding="utf-8")
+
+    _run_idle(repo, monkeypatch, "--apply")
+    assert wt.is_dir()
+
+
+def test_idle_removal_rereads_the_batch_state_after_the_preview(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _batch_worktree(repo, "member")
+    entry = next(e for e in list_worktree_entries(repo) if Path(e["worktree"]).resolve() == wt.resolve())
+    monkeypatch.setattr(reap, "read_batch_lifecycle", lambda _: "aborted")
+    preview = reap.classify_idle_worktree(entry, repo.resolve(), None)
+    assert preview.verdict == REMOVE
+    monkeypatch.setattr(reap, "read_batch_lifecycle", lambda _: "active")
+
+    assert reap.remove_idle_worktree(preview, repo, None).status == "failed"
+    assert wt.is_dir()
+
+
 @pytest.mark.parametrize("change", ["ignored", "commit"])
 def test_idle_removal_rechecks_after_the_preview(tmp_path: Path, change: str) -> None:
     repo = _init_repo(tmp_path / "repo")
