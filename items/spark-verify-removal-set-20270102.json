@@ -4,6 +4,12 @@
     "Never use an uncommitted catalog metadata file to justify deletion. Refuse if commitment is unknown. Check Delta, Hadoop Iceberg and catalog Iceberg on compatible Spark and restart controls on 3.5.7 and 4.2.0.",
     "Ordinary .DS_Store is ignored, not links, unknown or corrupt data. Explain recovery without changing force policy."
   ],
+  "acceptance_met": [
+    "A corrupt current or legacy manifest during fresh Transaction or Write Primitives setup leaves every data, marker and bookkeeping folder intact. Healthy restarts still work.",
+    "Never use an uncommitted catalog metadata file to justify deletion. Refuse if commitment is unknown. Check Delta, Hadoop Iceberg and catalog Iceberg on compatible Spark and restart controls on 3.5.7 and 4.2.0.",
+    "Ordinary .DS_Store is ignored, not links, unknown or corrupt data. Explain recovery without changing force policy."
+  ],
+  "context": "PR #5803. Hosted https://github.com/BenchBox-dev/benchbox/actions/runs/53319050308: 51 passes each on Spark 3.5.7 and 4.2.0, plus Delta, Hadoop and catalog Iceberg on 4.1.4. Newer uncommitted Iceberg metadata cannot authorize deletion. Local docs, lint, type, policy and complexity checks passed.",
   "decisions": [
     {
       "actor": "stored-safety-delivery-20270102",
@@ -44,6 +50,14 @@
       "generation": "7c9860abb73e47c6af83cdeefb2a6688",
       "op": "take",
       "op_id": "d410beff55d54d568ada41dc6b784f12",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
+    },
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:52:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "162fb053e5e54a9a981d84a37dfa7763",
       "session_id": "69a62e1faeba4481967414a7019a4f23"
     }
   ]
