@@ -62078,7 +62078,8 @@
       "needs": [
         "results-policy-site-opening-group-20270102",
         "results-policy-definition-changes-20270102",
-        "results-policy-two-platforms-20270102"
+        "results-policy-two-platforms-20270102",
+        "results-policy-row-facts-20270102"
       ],
       "priority": "medium",
       "status": "open",
