@@ -38,4 +38,4 @@ variants:
 - id: 10
   description: 'CASE expressions: Use CASE for conditional logic'
   sql: |
-    select sum(case when l_quantity < (select 0.2 * avg(l_quantity) from lineitem where l_partkey = p_partkey) then l_extendedprice else 0 end) / 7.0 as avg_yearly from lineitem, part where p_partkey = l_partkey and case when p_brand = 'Brand#23' then 1 else 0 end = 1 and case when p_container = 'MED BOX' then 1 else 0 end = 1
+    select sum(case when l_quantity < (select 0.2 * avg(l_quantity) from lineitem where l_partkey = p_partkey) then l_extendedprice end) / 7.0 as avg_yearly from lineitem, part where p_partkey = l_partkey and case when p_brand = 'Brand#23' then 1 else 0 end = 1 and case when p_container = 'MED BOX' then 1 else 0 end = 1

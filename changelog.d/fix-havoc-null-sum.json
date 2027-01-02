@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-Havoc Q17 variants 2 to 10 now return a null result instead of zero when no rows qualify on pandas, Dask and Polars.",
+      "platforms": ["pandas-df", "dask-df", "polars-df"],
+      "benchmarks": ["tpchavoc"]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-Havoc Q17 SQL variant 10 now returns a null result, like the base query, when matching parts have no qualifying rows. It returned zero before.",
+      "benchmarks": ["tpchavoc"]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Read Primitives map_construction, map_access and map_keys_values now return suppliers in supplier order, with map entries in part order, when Dask splits partsupp into several partitions. map_access could return the wrong ten suppliers.",
+      "platforms": ["dask-df"]
+    }
+  ]
+}
