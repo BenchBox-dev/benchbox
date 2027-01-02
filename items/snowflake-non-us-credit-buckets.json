@@ -4,7 +4,7 @@
     "Non-US Standard, Enterprise and Business Critical values match the published prices for the mapped regions on AWS, Azure and GCP, recorded with the retrieval date and the regions checked in provenance.",
     "Normalized cost tests cover at least one non-US region per cloud, and a changelog fragment states the changed estimates."
   ],
-  "context": "Found while re-verifying manual pricing tables for 0.6.0 (PR #5129); out of scope for the 0.6.0 final. snowflake_credit_prices stays at retrieved unknown, so normalized Snowflake cost is unavailable until this lands.\n\nDecision gate (owner): price per published region or per bucket, and what an unmapped region returns.\n\nGuardrails: public pricing pages only; retrieved moves only when every cell the lookup uses is verified; VPS stays out unless a public price appears; no live Snowflake spend.\n\n2026-12-31: implemented on branch fix/pricing-regions-and-families; PR not open yet. All 50 commercial regions were checked against the vendor price list.\n\n2027-01-01: PR #5703 covers the Databricks, Firebolt and Snowflake items. It waits for #5700, which changes firebolt.py too; then merge develop, run CI again and arm after review. ",
+  "context": "Found while re-verifying manual pricing tables for 0.6.0 (PR #5129); out of scope for the 0.6.0 final. snowflake_credit_prices stays at retrieved unknown, so normalized Snowflake cost is unavailable until this lands.\n\nDecision gate (owner): price per published region or per bucket, and what an unmapped region returns.\n\nGuardrails: public pricing pages only; retrieved moves only when every cell the lookup uses is verified; VPS stays out unless a public price appears; no live Snowflake spend.\n\n2026-12-31: implemented on branch fix/pricing-regions-and-families; PR not open yet. All 50 commercial regions were checked against the vendor price list.\n\n2027-01-01: PR #5703 covers the Databricks, Firebolt and Snowflake items. It goes before #5700 and waits for #5691, which changes three of the same adapter files; then merge develop, run CI and review once more, and arm. \n\n2027-01-02: a CI round failed only because the new tests added 5.9 s to the fast tier (limit 5.0 s). They are merged into fewer tests (4f6beb1fb3). #5696 and #5734 are merged in.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -112,6 +112,14 @@
       "op": "renew",
       "op_id": "a50873eded564ff5b872ef0ead55f89e",
       "session_id": "77ac73a17932486b8285c61556e8eef8"
+    },
+    {
+      "actor": "reconcile-20270102",
+      "at": "2027-01-02T02:53:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b3f1e0cde7d3442da45d6d34acb934be",
+      "session_id": "8bb6b4095fed4a0c9b05e7e6b3fa449d"
     }
   ]
 }
