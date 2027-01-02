@@ -6,6 +6,7 @@ from typing import Any
 
 from benchbox.core.execution_engine import MIXED
 from benchbox.core.tpcdi.database_hooks import HookSession, unwrap
+from benchbox.core.tpcdi.etl.staging import SOURCE_RELATION_PREFIX
 from benchbox.platforms.pg_duckdb import classify_explain_plan
 from benchbox.platforms.postgresql_tpcdi import PostgreSQLTPCDIHooks
 
@@ -29,6 +30,7 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
         self._statements = dict.fromkeys(_PHASES, 0)
         self._duckdb_statements = dict.fromkeys(_PHASES, 0)
         self._audit_statements: list[tuple[str, Mapping[str, Any] | None]] = []
+        self._audit_error: str | None = None
 
     def prepare_session(self, connection: Any) -> None:
         super().prepare_session(connection)
@@ -47,7 +49,7 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
 
     def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
         if self._phase and raw is not self._reader_connection and _PLANNED_STATEMENT.match(sql):
-            if self._phase == "audit":
+            if self._phase == "audit" and SOURCE_RELATION_PREFIX not in sql:
                 self._audit_statements.append((sql, parameters))
             else:
                 self._observe(raw, self._phase, sql, parameters)
@@ -60,16 +62,15 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
         self._duckdb_statements[phase] += engine in ("duckdb", MIXED)
 
     def observed_engine(self, engine: Mapping[str, Any], connection: Any) -> dict[str, Any]:
-        print(f"DEBUG observe conn={connection!r} phase={self._phase} deferred={len(self._audit_statements)} statements={self._statements}", flush=True)
         if connection is not None and self._phase is None:
             deferred, self._audit_statements = self._audit_statements, []
             try:
                 for sql, parameters in deferred:
                     self._observe(unwrap(connection), "audit", sql, parameters)
             except Exception as error:
-                print(f"DEBUG explain failed after {self._statements}: {error!r} sql={sql[:600]}", flush=True)
-                self._statements["audit"] = 0
-                return {**engine, "observed_reason": f"EXPLAIN of the audit failed: {error}"}
+                self._audit_error = f"EXPLAIN of the audit failed: {error}"
+        if self._audit_error:
+            return {**engine, "observed_reason": self._audit_error}
         if not all(self._statements.values()):
             return dict(engine)
         shares: dict[str, Any] = {}
