@@ -205,37 +205,33 @@ class TestReadPrimitivesBenchmarkExtended:
     def test_run_benchmark_timing_and_results(self, primitives_benchmark: ReadPrimitivesBenchmark):
 
         mock_connection = Mock()
+        mock_connection.execute.return_value.fetchall.return_value = [("result1",), ("result2",), ("result3",)]
 
-        with patch.object(primitives_benchmark, "execute_query") as mock_execute:
-            mock_execute.return_value = [("result1",), ("result2",), ("result3",)]
-            with patch("time.perf_counter") as mock_time:
-                mock_time.side_effect = [0.0, 0.5, 1.0, 1.3]
+        with (
+            patch("benchbox.core.read_primitives.benchmark.mono_time", side_effect=[0.0, 1.0]),
+            patch("benchbox.core.read_primitives.benchmark.elapsed_seconds", side_effect=[0.5, 0.3]),
+        ):
+            result = primitives_benchmark.run_benchmark(mock_connection, queries=["aggregation_simple"], iterations=2)
 
-                result = primitives_benchmark.run_benchmark(
-                    mock_connection, queries=["aggregation_simple"], iterations=2
-                )
-
-                query_result = result["queries"]["aggregation_simple"]
-                assert query_result["category"] == "aggregation"
-                assert abs(query_result["avg_time"] - 0.4) < 0.01
-                assert abs(query_result["min_time"] - 0.3) < 0.01
-                assert abs(query_result["max_time"] - 0.5) < 0.01
-                assert query_result["iterations"][0]["rows"] == 3
-                assert query_result["iterations"][1]["rows"] == 3
+        query_result = result["queries"]["aggregation_simple"]
+        assert query_result["category"] == "aggregation"
+        assert abs(query_result["avg_time"] - 0.4) < 0.01
+        assert abs(query_result["min_time"] - 0.3) < 0.01
+        assert abs(query_result["max_time"] - 0.5) < 0.01
+        assert query_result["iterations"][0]["rows"] == 3
+        assert query_result["iterations"][1]["rows"] == 3
 
     def test_run_benchmark_with_errors(self, primitives_benchmark: ReadPrimitivesBenchmark):
 
         mock_connection = Mock()
+        mock_connection.execute.side_effect = Exception("Database connection error")
 
-        with patch.object(primitives_benchmark, "execute_query") as mock_execute:
-            mock_execute.side_effect = Exception("Database connection error")
+        result = primitives_benchmark.run_benchmark(mock_connection, queries=["aggregation_simple"], iterations=1)
 
-            result = primitives_benchmark.run_benchmark(mock_connection, queries=["aggregation_simple"], iterations=1)
-
-            query_result = result["queries"]["aggregation_simple"]
-            assert query_result["iterations"][0]["success"] is False
-            assert query_result["iterations"][0]["error"] == "Database connection error"
-            assert query_result["avg_time"] == 0
+        query_result = result["queries"]["aggregation_simple"]
+        assert query_result["iterations"][0]["success"] is False
+        assert query_result["iterations"][0]["error"] == "Database connection error"
+        assert query_result["avg_time"] == 0
 
     def test_run_category_benchmark(self, primitives_benchmark: ReadPrimitivesBenchmark):
 
@@ -327,26 +323,22 @@ class TestReadPrimitivesBenchmarkExtended:
     def test_run_benchmark_query_category_extraction(self, primitives_benchmark: ReadPrimitivesBenchmark):
 
         mock_connection = Mock()
+        mock_connection.execute.return_value.fetchall.return_value = [("result1",)]
 
-        with patch.object(primitives_benchmark, "execute_query") as mock_execute:
-            mock_execute.return_value = [("result1",)]
+        result = primitives_benchmark.run_benchmark(mock_connection, queries=["window_growing_frame"], iterations=1)
 
-            result = primitives_benchmark.run_benchmark(mock_connection, queries=["window_growing_frame"], iterations=1)
-
-            query_result = result["queries"]["window_growing_frame"]
-            assert query_result["category"] == "window"
+        query_result = result["queries"]["window_growing_frame"]
+        assert query_result["category"] == "window"
 
     def test_run_benchmark_unknown_category(self, primitives_benchmark: ReadPrimitivesBenchmark):
 
         mock_connection = Mock()
+        mock_connection.execute.return_value.fetchall.return_value = [("result1",)]
 
-        with patch.object(primitives_benchmark, "execute_query") as mock_execute:
-            mock_execute.return_value = [("result1",)]
+        result = primitives_benchmark.run_benchmark(mock_connection, queries=["unknown_query"], iterations=1)
 
-            result = primitives_benchmark.run_benchmark(mock_connection, queries=["unknown_query"], iterations=1)
-
-            query_result = result["queries"]["unknown_query"]
-            assert query_result["category"] == "unknown"
+        query_result = result["queries"]["unknown_query"]
+        assert query_result["category"] == "unknown"
 
     def test_run_benchmark_inf_min_time_handling(self, primitives_benchmark: ReadPrimitivesBenchmark):
 

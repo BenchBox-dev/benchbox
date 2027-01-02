@@ -327,7 +327,15 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         self.tables = dv_files
         return dv_files
 
-    def get_query(self, query_id: Union[int, str], dialect: Optional[str] = None) -> str:
+    def get_query(
+        self,
+        query_id: Union[int, str],
+        dialect: Optional[str] = None,
+        *,
+        params: Optional[dict[str, Any]] = None,
+    ) -> str:
+        if params is not None:
+            raise ValueError("Data Vault queries are static and don't accept parameters")
         return self.translate_for_dialect(self.query_manager.get_query(query_id), dialect)
 
     def get_all_queries(self) -> dict[str, str]:

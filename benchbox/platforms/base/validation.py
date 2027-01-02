@@ -12,7 +12,7 @@ from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DAT
 from benchbox.platforms.base.external_objects import TABLE
 from benchbox.platforms.base.models import DatabaseValidationResult
 from benchbox.platforms.base.phase_tracking import staging_tables_that_may_be_empty
-from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, TPCDS_ROW_COUNTS, tpcds_spec_row_count
+from benchbox.utils.tpcds_row_counts import tpcds_expected_row_range
 
 
 @dataclass
@@ -38,9 +38,10 @@ class ValidationResult:
 
 
 class BaseValidator(ABC):
-    def __init__(self, adapter: Any, connection_config: dict[str, Any]):
+    def __init__(self, adapter: Any, connection_config: dict[str, Any], open_connection: Any = None):
         self.adapter = adapter
         self.connection_config = connection_config
+        self.open_connection = open_connection
 
     @abstractmethod
     def validate(self) -> ValidationResult:
@@ -53,6 +54,9 @@ class BaseValidator(ABC):
 class ConnectionValidator(BaseValidator):
     @contextmanager
     def create_temporary_connection(self):
+        if self.open_connection is not None:
+            yield self.open_connection
+            return
         self.adapter.get_database_path(**self.connection_config)
 
         if hasattr(self.adapter, "_create_direct_connection"):
@@ -83,7 +87,10 @@ class TuningValidator(BaseValidator):
     def validate(self) -> ValidationResult:
         result = ValidationResult(is_valid=True)
 
-        tuning_result = self.adapter._validate_database_tunings(**self.connection_config)
+        if self.open_connection is not None:
+            tuning_result = self.adapter._validate_tunings_on(self.open_connection, self.connection_config)
+        else:
+            tuning_result = self.adapter._validate_database_tunings(**self.connection_config)
         for warning in tuning_result.warnings:
             result.add_warning(warning)
         if not tuning_result.is_valid:
@@ -294,24 +301,12 @@ class TPCHRowCountStrategy(RowCountStrategy):
         return None
 
 
-_TPCDS_FRACTIONAL_LINEAR_TABLES = TPCDS_LINEAR_TABLES | {"customer"}
-
-
 class TPCDSRowCountStrategy(RowCountStrategy):
     def get_sample_tables(self, available_tables: set[str]) -> list[str]:
         return list(available_tables)
 
     def get_expected_range(self, table: str) -> tuple[float, float] | None:
-        name = table.lower()
-        scale = float(self.scale_factor)
-        spec_rows = tpcds_spec_row_count(name, scale)
-        if spec_rows is not None:
-            expected = float(spec_rows)
-        elif name in TPCDS_LINEAR_TABLES or (scale < 1 and name in _TPCDS_FRACTIONAL_LINEAR_TABLES):
-            expected = TPCDS_ROW_COUNTS[name][0] * scale
-        else:
-            return None
-        return (expected * 0.8, expected * 1.2)
+        return tpcds_expected_row_range(table, self.scale_factor)
 
 
 class SSBRowCountStrategy(RowCountStrategy):
@@ -458,12 +453,12 @@ UNREADABLE_REFRESH_STATE_ISSUE = (
 
 
 class DatabaseValidator:
-    def __init__(self, adapter: Any, connection_config: dict[str, Any]):
+    def __init__(self, adapter: Any, connection_config: dict[str, Any], open_connection: Any = None):
         self.adapter = adapter
         self.connection_config = connection_config
 
-        self.connection_validator = ConnectionValidator(adapter, connection_config)
-        self.tuning_validator = TuningValidator(adapter, connection_config)
+        self.connection_validator = ConnectionValidator(adapter, connection_config, open_connection)
+        self.tuning_validator = TuningValidator(adapter, connection_config, open_connection)
         self.schema_validator = SchemaValidator(adapter, connection_config)
         self.row_count_validator = RowCountValidator(adapter, connection_config)
 

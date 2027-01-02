@@ -64,65 +64,17 @@ class TuningConfigMixin:
 
     def _validate_database_tunings(self, **connection_config):
         try:
-            from benchbox.core.tuning.metadata import (
-                MetadataValidationResult,
-                TuningMetadataManager,
-            )
-
-            unsupported = self.tuning_metadata_unsupported_reason()
-            if unsupported is not None:
-                result = MetadataValidationResult()
-                unknown = f"{unsupported} BenchBox cannot tell whether this database was tuned"
-                external = getattr(self, "table_mode", "native") == "external"
-                if external or (self.tuning_enabled and self.get_effective_tuning_configuration()):
-                    result.add_error(f"{unknown}, so a tuned or external run cannot reuse it.")
-                else:
-                    result.add_warning(f"{unknown}.")
-                self._drift_validation_result = result
-                return result
+            if self.tuning_metadata_unsupported_reason() is not None:
+                return self._validate_tunings_on(None, connection_config)
 
             self._validating_database = True
-            temp_connection = None
             if hasattr(self, "_create_direct_connection"):
                 temp_connection = self._create_direct_connection(**connection_config)
             else:
                 temp_connection = self.create_connection(**connection_config)
 
             try:
-                metadata_manager = TuningMetadataManager(
-                    self, connection_config=connection_config, connection=temp_connection
-                )
-
-                effective_config = self.get_effective_tuning_configuration()
-                if effective_config and self.tuning_enabled:
-                    result = metadata_manager.validate_unified_tunings(effective_config)
-                    external = getattr(self, "table_mode", "native") == "external"
-                    if result.is_valid and result.completion_unproven and not external:
-                        raise UnprovenTuningError(
-                            "Refusing to reuse the existing database: benchbox 0.6.0 recorded its tuning before "
-                            "loading, so nothing shows that the requested table sorting, clustering, partitioning "
-                            "or distribution finished. It was left unchanged. " + self._reload_remedy()
-                        )
-                else:
-                    existing_tunings = metadata_manager.load_unified_tunings()
-                    result = MetadataValidationResult()
-                    if metadata_manager.last_load_error:
-                        result.add_error(f"Failed to load tuning metadata: {metadata_manager.last_load_error}")
-                        if not metadata_manager.last_load_records_invalid:
-                            result.check_error = metadata_manager.last_load_error
-                    if (
-                        existing_tunings is not None or self._has_tuned_run_marker(metadata_manager)
-                    ) and metadata_manager.tuned_records_apply_to_this_benchmark():
-                        result.add_warning("Database contains tuning metadata but no tunings expected")
-                        if not self.tuning_enabled:
-                            result.add_error(
-                                "Refusing to reuse a tuned database for a notuning run; recreate the database first"
-                            )
-                if not self.has_tuning_metadata_store:
-                    result.check_error = None
-                self._drift_validation_result = result
-                return result
-
+                return self._validate_tunings_on(temp_connection, connection_config)
             finally:
                 self.close_connection(temp_connection)
                 self._validating_database = False
@@ -139,6 +91,56 @@ class TuningConfigMixin:
                 result.check_error = str(e) or type(e).__name__
             self._drift_validation_result = result
             return result
+
+    def _validate_tunings_on(self, connection: Any, connection_config: dict[str, Any]):
+        from benchbox.core.tuning.metadata import (
+            MetadataValidationResult,
+            TuningMetadataManager,
+        )
+
+        unsupported = self.tuning_metadata_unsupported_reason()
+        if unsupported is not None:
+            result = MetadataValidationResult()
+            unknown = f"{unsupported} BenchBox cannot tell whether this database was tuned"
+            external = getattr(self, "table_mode", "native") == "external"
+            if external or (self.tuning_enabled and self.get_effective_tuning_configuration()):
+                result.add_error(f"{unknown}, so a tuned or external run cannot reuse it.")
+            else:
+                result.add_warning(f"{unknown}.")
+            self._drift_validation_result = result
+            return result
+
+        metadata_manager = TuningMetadataManager(self, connection_config=connection_config, connection=connection)
+
+        effective_config = self.get_effective_tuning_configuration()
+        if effective_config and self.tuning_enabled:
+            result = metadata_manager.validate_unified_tunings(effective_config)
+            external = getattr(self, "table_mode", "native") == "external"
+            if result.is_valid and result.completion_unproven and not external:
+                raise UnprovenTuningError(
+                    "Refusing to reuse the existing database: benchbox 0.6.0 recorded its tuning before "
+                    "loading, so nothing shows that the requested table sorting, clustering, partitioning "
+                    "or distribution finished. It was left unchanged. " + self._reload_remedy()
+                )
+        else:
+            existing_tunings = metadata_manager.load_unified_tunings()
+            result = MetadataValidationResult()
+            if metadata_manager.last_load_error:
+                result.add_error(f"Failed to load tuning metadata: {metadata_manager.last_load_error}")
+                if not metadata_manager.last_load_records_invalid:
+                    result.check_error = metadata_manager.last_load_error
+            if (
+                existing_tunings is not None or self._has_tuned_run_marker(metadata_manager)
+            ) and metadata_manager.tuned_records_apply_to_this_benchmark():
+                result.add_warning("Database contains tuning metadata but no tunings expected")
+                if not self.tuning_enabled:
+                    result.add_error(
+                        "Refusing to reuse a tuned database for a notuning run; recreate the database first"
+                    )
+        if not self.has_tuning_metadata_store:
+            result.check_error = None
+        self._drift_validation_result = result
+        return result
 
     def tuning_metadata_unsupported_reason(self) -> str | None:
         from benchbox.core.tuning.metadata import metadata_store_unsupported_reason

@@ -29,6 +29,7 @@ from benchbox.core.results.builder import benchmark_family, normalize_benchmark_
 from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT, QUERY_RUN_TYPE_WARMUP
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_POWER
 from benchbox.core.results.platform_timing import platform_timing_collections
+from benchbox.core.results.power_stream_policy import current_power_stream_policy
 from benchbox.core.results.query_status import maintenance_row_count_validation
 from benchbox.core.throughput.containment import await_quiescence, check_phase_boundary
 from benchbox.core.throughput.entrypoints import (
@@ -38,6 +39,7 @@ from benchbox.core.throughput.entrypoints import (
 )
 from benchbox.core.throughput.result import throughput_round_stream_ids, timed_out_query_rows
 from benchbox.core.tpch.platform_power import _power_query_result, _power_test_error_result
+from benchbox.core.validation.query_validation import get_validation_mode_context, set_validation_mode_context
 from benchbox.platforms.base.connection_wrappers import (
     PlatformAdapterConnection,
     _make_stream_cursor,
@@ -148,6 +150,23 @@ def _legacy_throughput_run_config(benchmark: Any, benchmark_id: str, options: di
     return run_config
 
 
+def _public_power_run_config(benchmark_id: str, fixed: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+    run_config = dict(options)
+    fixed = {**fixed, "benchmark_name": benchmark_id, "test_execution_type": "power"}
+    for name, value in fixed.items():
+        if run_config.get(name, value) != value:
+            raise ValueError(f"run_power_test uses {name}={value!r}; got {run_config[name]!r}")
+    if run_config.get("official"):
+        raise ValueError("run_power_test does not make official runs; use `benchbox run --official`")
+    if run_config.pop("warm_up", True) is False:
+        run_config.setdefault("warm_up_iterations", 0)
+    if run_config.pop("validation", True) is False:
+        run_config.setdefault("validation_mode", "disabled")
+    run_config.update(fixed)
+    del run_config["dialect"]
+    return run_config
+
+
 def _row_count_validation_requested(run_config: dict) -> bool:
     from benchbox.core.expected_results.models import ValidationMode
     from benchbox.core.expected_results.tpcds_results import parse_validation_mode
@@ -224,6 +243,12 @@ class TestDriversMixin:
         connection_adapter = PlatformAdapterConnection(_make_stream_cursor(connection), self)
         connection_adapter.benchmark_type = benchmark_id
         connection_adapter.scale_factor = scale_factor
+        return connection_adapter
+
+    def _make_borrowed_power_connection_adapter(self, connection: Any, benchmark_id: str, scale_factor: float):
+        connection_adapter = self._make_power_connection_adapter(connection, benchmark_id, scale_factor)
+        if connection_adapter.connection is connection:
+            connection_adapter.close = lambda: None
         return connection_adapter
 
     def _make_direct_power_connection_adapter(self, connection: Any, benchmark_id: str, scale_factor: float):
@@ -331,7 +356,7 @@ class TestDriversMixin:
             benchmark,
             connection,
             run_config,
-            make_connection_adapter=self._make_power_connection_adapter,
+            make_connection_adapter=self._make_borrowed_power_connection_adapter,
             console=quiet_console,
         )
 
@@ -1654,17 +1679,20 @@ class TestDriversMixin:
     def run_power_test(self, benchmark, **kwargs) -> dict[str, Any]:
         self.log_operation_start("Power test execution", f"benchmark: {benchmark.__class__.__name__}")
 
-        if hasattr(benchmark, "run_power_test") and callable(benchmark.run_power_test):
-            connection = kwargs.pop("connection", None)
-            if connection is None:
-                raise ValueError("TPC benchmarks require a connection object for power tests")
-
-            if "dialect" not in kwargs:
-                kwargs["dialect"] = self._query_target(_throughput_benchmark_id(benchmark))
-
-            return benchmark.run_power_test(connection, **kwargs)
-        else:
-            return self.run_benchmark(benchmark, **kwargs).__dict__
+        benchmark_id = _throughput_benchmark_id(benchmark)
+        if benchmark_id in ("tpch", "tpcds"):
+            if "connection" in kwargs and kwargs["connection"] is None:
+                raise ValueError("run_power_test got connection=None; pass an open connection or leave it out")
+            fixed = {"scale_factor": benchmark.scale_factor, "dialect": self._query_target(benchmark_id)}
+            kwargs = _public_power_run_config(benchmark_id, fixed, kwargs)
+        previous_validation_mode = get_validation_mode_context()
+        try:
+            result = self.run_benchmark(benchmark, **kwargs).__dict__
+        finally:
+            set_validation_mode_context(previous_validation_mode)
+        if policy := current_power_stream_policy(benchmark_id):
+            result["power_stream_policy"] = policy
+        return result
 
     def run_throughput_test(self, benchmark, **kwargs) -> dict[str, Any]:
         benchmark_id = _throughput_benchmark_id(benchmark)

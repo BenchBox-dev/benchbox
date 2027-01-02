@@ -42,6 +42,15 @@ def tpcds_spec_row_count(table: str, scale_factor: float) -> int | None:
     return rows[TPCDS_SPEC_SCALES.index(int(scale))]
 
 
+def tpcds_expected_row_range(table: str, scale_factor: float) -> tuple[float, float] | None:
+    name = table.lower()
+    scale = float(scale_factor)
+    expected = tpcds_spec_row_count(name, scale)
+    if expected is None and (name in TPCDS_LINEAR_TABLES or (scale < 1 and name == "customer")):
+        expected = TPCDS_ROW_COUNTS[name][0] * scale
+    return None if expected is None else (expected * 0.8, expected * 1.2)
+
+
 TPCDS_SUBSCALE_FIXED_TABLES: frozenset[str] = frozenset(
     {"catalog_page", "date_dim", "household_demographics", "income_band", "ship_mode", "time_dim"}
 )

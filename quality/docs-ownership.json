@@ -370,6 +370,7 @@
     "docs/reference/cli/utilities.md": "site-owned",
     "docs/reference/cli/visualize.md": "site-owned",
     "docs/reference/cli/workflows.md": "site-owned",
+    "docs/reference/direct-execution-dialects.md": "core-only",
     "docs/reference/hosted-results-contract.md": "site-owned",
     "docs/reference/index.md": "site-owned",
     "docs/reference/mcp.md": "site-owned",

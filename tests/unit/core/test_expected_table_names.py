@@ -3,11 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+import duckdb
 import pytest
 
 from benchbox.core.benchmark_loader import get_core_benchmark_class
 from benchbox.core.dataframe.load_validation import validate_dataframe_loaded_tables
 from benchbox.core.validation.expected_tables import created_table_names, expected_table_names
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_manifest import DataGenerationManifest
 
@@ -30,6 +32,23 @@ def test_native_tpcds_does_not_expect_the_dbgen_version_table() -> None:
 @pytest.mark.parametrize("backend", ["legacy", None])
 def test_legacy_tpcds_still_expects_the_dbgen_version_table(backend: str | None) -> None:
     assert expected_table_names(_benchmark(backend)) == ["item", "store", "dbgen_version"]
+
+
+@pytest.mark.parametrize(("backend", "status"), [("native", "PASSED"), ("legacy", "FAILED")])
+def test_a_reused_database_may_hold_an_empty_dbgen_version_only_for_native_data(backend: str, status: str) -> None:
+    benchmark = _benchmark(backend)
+    benchmark.get_schema = lambda: {table["name"]: table for table in TABLES}
+    with duckdb.connect() as connection:
+        for table in TABLES:
+            connection.execute(f"CREATE TABLE {table['name']} (value INTEGER)")
+        connection.execute("INSERT INTO item VALUES (1)")
+        connection.execute("INSERT INTO store VALUES (1)")
+        adapter = DuckDBAdapter()
+
+        table_stats = adapter._setup_reused_database_phases(benchmark, connection)[3]
+
+    assert adapter._validate_table_row_counts(benchmark, table_stats)[0] == status
+    assert adapter._validate_table_row_counts(benchmark, {**table_stats, "store": 0})[0] == "FAILED"
 
 
 def test_loaded_table_validation_passes_a_native_run_without_dbgen_version() -> None:

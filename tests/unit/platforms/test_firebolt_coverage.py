@@ -1131,6 +1131,16 @@ class TestQuoteIdentifier:
 
 
 class TestConfigureForBenchmark:
+    @pytest.mark.parametrize("disable_result_cache", [True, False])
+    def test_cloud_sets_the_result_cache_on_the_connection_of_the_run(self, disable_result_cache: bool):
+        adapter = _make_cloud_adapter(disable_result_cache=disable_result_cache)
+        connection = Mock()
+
+        adapter.configure_for_benchmark(connection, "tpch")
+
+        statements = [call.args[0] for call in connection.cursor.return_value.execute.call_args_list]
+        assert ("SET enable_result_cache = false" in statements) is disable_result_cache
+
     def test_tpch_is_accepted(self):
         adapter = _make_core_adapter()
         adapter.configure_for_benchmark(Mock(), "tpch")
@@ -1142,3 +1152,15 @@ class TestConfigureForBenchmark:
     def test_generic_type_accepted(self):
         adapter = _make_core_adapter()
         adapter.configure_for_benchmark(Mock(), "custom_benchmark")
+
+
+class TestRecordedResultCacheState:
+    @pytest.mark.parametrize("failure", [None, Exception("not supported")])
+    def test_the_recorded_state_follows_the_outcome(self, failure):
+        adapter = _make_cloud_adapter(strict_validation=False, disable_result_cache=True)
+        connection = Mock()
+        connection.cursor.return_value.execute.side_effect = failure
+
+        adapter.configure_for_benchmark(connection, "tpcds")
+
+        assert adapter.get_platform_info()["configuration"]["result_cache_enabled"] is (failure is not None)

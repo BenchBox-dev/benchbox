@@ -123,6 +123,13 @@ def exclude_probe_wall_time(total_seconds: float, probe_seconds: float) -> float
     return max(0.0, total_seconds - probe_seconds)
 
 
+def _take_caller_connection(run_config: dict[str, Any]) -> Any:
+    requested = run_config.get("connection")
+    if requested is None or isinstance(requested, Mapping):
+        return None
+    return run_config.pop("connection")
+
+
 def _rejecting_removed_keywords(from_config: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(from_config)
     def checked(cls: type, config: Mapping[str, Any], *args: Any, **kwargs: Any) -> Any:
@@ -187,6 +194,7 @@ class PlatformAdapter(
     stream_connection_capability = _ManifestStreamCapability()
     default_service_port: int | None = None
     supports_external_tables: bool = False
+    _uses_caller_connection: bool = False
     previews_external_views: bool = False
     supports_refresh_functions: bool = False
     supports_refresh_transactions: bool = True
@@ -883,6 +891,7 @@ class PlatformAdapter(
         self._reset_run_scoped_state()
         plan_capture_config = self._apply_run_plan_flags(run_config)
         resource_start_snapshot = self._collect_resource_utilization()
+        previous_connection, caller_connection = self.connection, _take_caller_connection(run_config)
 
         try:
             paired = self._prepare_pairing(benchmark, run_config)
@@ -896,8 +905,7 @@ class PlatformAdapter(
             self.log_very_verbose(f"database_was_reused flag BEFORE connection: {self.database_was_reused}")
             self.benchmark = self.benchmark_instance = benchmark
             self._drift_validation_result = None
-            connection = self.create_connection(**run_config.get("connection", {}))
-            self._adopt_run_connection(connection)
+            connection = self._open_run_connection(caller_connection, benchmark, run_config)
             self.log_very_verbose(f"database_was_reused flag AFTER connection: {self.database_was_reused}")
 
             self._start_applied_tuning_ledger()
@@ -1100,8 +1108,7 @@ class PlatformAdapter(
             self._restore_strict_and_scope(plan_capture_config)
             self.normalize_plan_literals = plan_capture_config["normalize_plan_literals"]
             self.plan_capture_timeout_seconds = plan_capture_config["plan_capture_timeout_seconds"]
-            if hasattr(self, "connection") and self.connection:
-                self._close_run_connection()
+            self._close_run_connection(caller_connection, previous_connection)
 
     def _defer_connection_close_until_quiescent(self, connection: Any, throughput_result: Any) -> None:
         if throughput_result is None:
@@ -1143,8 +1150,63 @@ class PlatformAdapter(
         self._collect_client_link_metadata(connection, run_config)
         return elapsed_seconds(probe_start)
 
-    def _close_run_connection(self) -> None:
+    def _open_run_connection(self, caller_connection: Any, benchmark: Any, run_config: Mapping[str, Any]) -> Any:
+        if caller_connection is None:
+            connection = self.create_connection(**(run_config.get("connection") or {}))
+            self._adopt_run_connection(connection)
+            return connection
+        self._require_single_session_run(caller_connection, benchmark, run_config)
+        self._uses_caller_connection = True
+        self._adopt_run_connection(caller_connection)
+        self._require_matching_database(caller_connection)
+        self.database_was_reused = True
+        return caller_connection
+
+    def _require_single_session_run(self, connection: Any, benchmark: Any, run_config: Mapping[str, Any]) -> None:
+        execution_type = run_config.get("test_execution_type", "standard")
+        if execution_type not in ("power", "standard"):
+            raise ValueError(f"A {execution_type} run opens its own connections; leave out the connection argument")
+        if run_config.get("tpch_refresh_functions", getattr(benchmark, "tpch_refresh_functions", False)) is True:
+            raise ValueError("TPC-H refresh functions open their own connection; leave out the connection argument")
+        if self._has_open_transaction(connection):
+            raise RuntimeError("The connection passed in has an open transaction; commit it or roll it back first")
+
+    def _has_open_transaction(self, connection: Any) -> bool:
+        driver_state = getattr(connection, "in_transaction", None)
+        if isinstance(driver_state, bool):
+            return driver_state
+        status = getattr(getattr(connection, "info", None), "transaction_status", None)
+        if isinstance(status, int):
+            return status != 0
+        return self._connection_has_active_transaction(connection)
+
+    def _end_run_transaction(self, connection: Any) -> None:
+        try:
+            if self._has_open_transaction(connection):
+                connection.rollback()
+        except Exception as exc:
+            self.logger.warning("The transaction of the run could not be ended: %r", exc)
+
+    def _require_matching_database(self, connection: Any) -> None:
+        from benchbox.platforms.base.validation import DatabaseValidator
+
+        result = DatabaseValidator(self, {}, connection).validate()
+        for warning in result.warnings:
+            self.logger.warning(warning)
+        if result.check_error or not result.is_valid:
+            problems = "; ".join(result.issues) or result.check_error
+            raise RuntimeError(f"The database of the connection passed in does not fit this run: {problems}")
+
+    def _close_run_connection(self, caller_connection: Any = None, previous_connection: Any = None) -> None:
+        if caller_connection is not None:
+            if self._uses_caller_connection:
+                self._end_run_transaction(caller_connection)
+            self.connection = previous_connection
+            self._uses_caller_connection = False
+            return
         connection = self.connection
+        if not connection:
+            return
         if self._post_measurement_contained:
             self._defer_connection_close_until_quiescent(connection, self._contained_throughput_result)
         else:

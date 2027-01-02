@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import pytest
 
 from benchbox.platforms.presto import PrestoAdapter
@@ -54,3 +56,23 @@ def test_power_connection_adapter_executes_queries_on_a_real_connection(adapter_
     assert result["status"] == "SUCCESS"
     assert result.get("error") is None
     assert [cursor.executed for cursor in connection.cursors][0] == ["SELECT 1"]
+
+
+@pytest.mark.parametrize("adapter_class", [TrinoAdapter, PrestoAdapter])
+def test_the_tpcds_power_phase_does_not_close_the_run_connection(
+    adapter_class: type, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connection = Mock()
+    wrapped = []
+
+    def run_one_stream(_adapter, _benchmark, run_connection, _config, *, make_connection_adapter, console):
+        wrapped.append(make_connection_adapter(run_connection, "tpcds", 0.01))
+        wrapped[-1].close()
+        return []
+
+    monkeypatch.setattr("benchbox.core.tpcds.platform_power.execute_tpcds_power_test", run_one_stream)
+
+    _adapter(adapter_class)._execute_tpcds_power_test(Mock(), connection, {})
+
+    assert wrapped[0].connection is connection
+    connection.close.assert_not_called()

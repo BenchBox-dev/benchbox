@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`PlatformAdapter.run_power_test()` runs TPC-H and TPC-DS on a connection that the caller opened, leaves that connection open, refuses an open transaction and a database whose tables or row counts do not fit the scale factor, and returns the same timing and Power@Size as `benchbox run --phases power`. `TPCDSBenchmark.run_power_test()` no longer counts query generation as query time uses the geometric-mean Power@Size, and reports none when the data does not fit the scale factor or a query is missing."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Read Primitives `execute_query()` and `run_benchmark()` translate each query to the dialect of the connection, so `ILIKE` queries run on SQLite. `DataVaultBenchmark.run_query()` and `run_benchmark()` no longer fail on an unexpected `params` argument."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A TPC-DS power run on an already loaded database no longer stops because the `dbgen_version` table is empty when the default data generator does not write it."
+    },
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "TPC-DS power-test results have a new shape",
+      "text": "`PlatformAdapter.run_power_test()` returns the fields of a benchmark result for TPC-DS, with `query_results` as a list, in place of the `TPCDSBenchmark.run_power_test()` dictionary. That dictionary now lists both parts of queries 14, 23, 24 and 39 under keys such as `\"14a\"`, and `total_time` covers the measured queries only."
+    }
+  ]
+}
