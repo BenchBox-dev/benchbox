@@ -3,7 +3,7 @@
     "Both options reach every adapter that offers them, shown by the option test without its plan-capture exceptions.",
     "Measured query time does not include plan capture."
   ],
-  "context": "PR #5793 (fb66d618b2) checks advertised options across the manifest, including the adapters called out in review. The merge gate refused the prior CI base: 5feda32f30 also changes results/schema.py. Refresh against develop, preserving machine load on re-export, and rerun the checks on that head. Same delivery as rerun-command-omits-plan-query-scope-20270101.",
+  "context": "PR #5793 (fb66d618b2) checks advertised options across the manifest, including the adapters called out in review. The merge gate refused the prior CI base: 5feda32f30 also changes results/schema.py. Refresh against develop, preserving machine load on re-export, and rerun the checks on that head. Same delivery as rerun-command-omits-plan-query-scope-20270101.\n\nPR #5793 refreshed after #5703 at 9ba25b6713. The schema overlap has been incorporated. The focused run passed 1,018 tests and Ruff passed. CI and review must pass on this head before closing either item.",
   "description": "## Problem\nplan_max_depth and plan_capture_timeout_seconds are registered as platform options, but from_config drops them on 22 SQL platforms, in guided and direct runs. The run accepts the value and uses the default. Found on 2026-12-30 by a test that gives every registered option a non-default value (tests/unit/cli/test_guided_platform_options.py on PR 5620, which lists the platforms).\n\n## Change\nForward both options in one shared place, not in 22 copies. Where an adapter cannot use one, do not offer it there.\n\n## Decision gates\n- A longer capture time or deeper plan must not enter measured query time. If it does on a platform, stop and ask.\n\n## Verification rubric\nPass: the platforms are removed from the exception list in that test, and it passes.\nFail: an option is accepted and ignored, or the exception list grows.\n\n## Guardrails\nLinked worktree; named files; human commit identity; no live cloud call.",
   "sessions": [
     {
@@ -30,6 +30,14 @@
       "op": "update",
       "op_id": "cbc48879b05a44c4aeb04df96aae284d",
       "session_id": "b4a034a3b97f4c3c86a29d5fcf4dfa0b"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-options",
+      "at": "2027-01-02T17:40:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "aa10cb0870b94b208ec4b1455cba7410",
+      "session_id": "309e3a7a83204028979c4b1b2d04db3d"
     }
   ]
 }
