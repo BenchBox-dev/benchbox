@@ -1210,21 +1210,8 @@ jobs:
 
       - name: Pre-build the assertion-rewrite cache
         run: |
-          find tests \( -name 'test_*.py' -o -name '*_test.py' \) -not -path '*/__pycache__/*' | sort \
-            | awk -v n="$(nproc)" -v dir="$RUNNER_TEMP" '{ print > (dir "/rewrite-chunk." (NR % n)) }'
-          pids=()
-          for chunk in "$RUNNER_TEMP"/rewrite-chunk.*; do
-            xargs uv run -- python -m pytest --collect-only -q -n 0 -p no:cacheprovider < "$chunk" > "$chunk.log" 2>&1 &
-            pids+=("$!:$chunk")
-          done
-          for entry in "${pids[@]}"; do
-            status=0
-            wait "${entry%%:*}" || status=$?
-            if [ "$status" -ne 0 ] && [ "$status" -ne 5 ]; then
-              echo "::warning::Assertion-rewrite warm-up chunk ${entry#*:} exited $status"
-              tail -n 20 "${entry#*:}.log"
-            fi
-          done
+          uv run -- python scripts/prebuild_rewrite_cache.py \
+            || echo "::warning::The assertion-rewrite cache was not fully built; the fast tests will build the rest"
 
       - name: Run fast tests
         env:
