@@ -77422,6 +77422,13 @@
       "status": "done",
       "title": "Verify seed-corpus workflow actually recovers after PR #1320"
     },
+    "verify-stored-loads-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Stop unsafe loads, reuse and rebuilds at the actual storage target"
+    },
     "verify-tpcds-sf1-scheduled-seed-20261207": {
       "claim": null,
       "needs": [
