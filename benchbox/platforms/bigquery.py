@@ -116,6 +116,7 @@ class BigQueryAdapter(PlatformAdapter):
     marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    external_name_mapped_formats = frozenset({"parquet", "iceberg", "delta_lake"})
     physical_identifier_case = "upper"
     _DELIMITED_FORMATS = frozenset({"tbl", "csv"})
     plan_capture_phase_eligible = False

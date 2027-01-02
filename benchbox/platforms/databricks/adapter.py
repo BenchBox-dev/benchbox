@@ -312,6 +312,7 @@ class DatabricksAdapter(PlatformAdapter):
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    external_name_mapped_formats = frozenset({"parquet", "iceberg", "delta"})
     physical_identifier_case = "lower"
     post_load_connection_recording = False
     column_types_sql = "DESCRIBE TABLE {table}"

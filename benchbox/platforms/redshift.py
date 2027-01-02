@@ -154,6 +154,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    external_name_mapped_formats = frozenset({"iceberg"})
     plan_capture_phase_eligible = True
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
