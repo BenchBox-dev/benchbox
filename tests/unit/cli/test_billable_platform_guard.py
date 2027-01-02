@@ -116,6 +116,26 @@ class TestRunRefusesBeforeAnyConnection:
         assert result.exit_code == 6, result.output
         assert tripwires == []
 
+    @pytest.mark.parametrize("name", ["firebolt", "firebolt:cloud"])
+    def test_compare_refuses_firebolt_unless_core_is_named(self, name: str, tripwires):
+        result = CliRunner().invoke(cli, ["compare", "-p", "duckdb", "-p", name, "--non-interactive"])
+
+        assert result.exit_code == 6, result.output
+        assert tripwires == []
+
+    def test_compare_of_firebolt_core_is_not_refused(self, monkeypatch):
+        called = []
+        monkeypatch.setattr(
+            importlib.import_module("benchbox.cli.commands.compare"),
+            "_build_platform_runner",
+            lambda *args, **kwargs: called.append(args) or MagicMock(side_effect=RuntimeError("stop")),
+        )
+
+        result = CliRunner().invoke(cli, ["compare", "-p", "duckdb", "-p", "firebolt:core", "--non-interactive"])
+
+        assert result.exit_code != 6, result.output
+        assert called
+
     def test_compare_of_local_platforms_is_not_refused(self, monkeypatch):
         called = []
         monkeypatch.setattr(
@@ -182,6 +202,12 @@ class TestAcknowledgement:
         assert result.exit_code == 0, result.output
         assert direct["acknowledgement"] is None
 
+    def test_firebolt_core_proceeds_without_acknowledgement(self, direct):
+        result = self._run("firebolt:core")
+
+        assert result.exit_code == 0, result.output
+        assert direct["acknowledgement"] is None
+
     def test_dry_run_is_exempt(self, monkeypatch):
         reached = []
         monkeypatch.setattr(run_module, "_run_dry_run", lambda s: reached.append(s.platform))
@@ -240,6 +266,17 @@ class TestUatMatrixStillRuns:
             billable = assess_platform(docker_assets.platform_cli_selector(platform)).billable
             argv = matrix.benchbox_run_argv(platform, "tpch", 0.01)
             assert ("--acknowledge-billable-platform" in argv) == billable, platform
+
+
+def test_only_an_explicitly_named_local_deployment_is_exempt_in_a_cloud_platform():
+    assert not assess_platform("firebolt:core").billable
+    assert not assess_platform("Firebolt:Core").billable
+    assert not assess_platform("firebolt", deployment="core").billable
+    assert assess_platform("firebolt").billable
+    assert assess_platform("firebolt:cloud").billable
+    assert assess_platform("firebolt:core", deployment="cloud").billable
+    assert assess_platform("databend:self-hosted").billable
+    assert {name for name in CLOUD_CATEGORY if not assess_platform(name).billable} == set()
 
 
 def test_legacy_clickhouse_cloud_selector_is_billable():
@@ -310,6 +347,22 @@ class TestRunOfficialAcknowledgement:
 
         assert result.exit_code == 0, result.output
         assert seen["acknowledgement"] == {"acknowledged": True, "source": "cli_flag"}
+
+    def test_firebolt_core_needs_no_acknowledgement(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(
+            run_module, "_run_direct", lambda s: seen.update(acknowledgement=s.billable_acknowledgement)
+        )
+        monkeypatch.setattr(
+            run_module,
+            "_resolve_platform_mode",
+            lambda s: (setattr(s, "resolved_mode", "sql"), setattr(s, "resolved_execution_engine", "default")),
+        )
+
+        result = self._official("firebolt:core")
+
+        assert result.exit_code == 0, result.output
+        assert seen["acknowledgement"] is None
 
     def test_help_lists_the_flag(self):
         result = CliRunner().invoke(cli, ["run-official", "--help"])

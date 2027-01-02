@@ -15,6 +15,7 @@ SOURCE_MCP_SERVER_ENVIRONMENT = "mcp_server_environment"
 
 BILLABLE_CATEGORY = "cloud"
 MANAGED_DEPLOYMENT_CLASS = "managed"
+LOCAL_DEPLOYMENT_CLASS = "local"
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
 
@@ -68,10 +69,13 @@ def assess_platform(
     metadata = PlatformRegistry.get_all_platform_metadata().get(name)
     capabilities = PlatformRegistry.get_platform_capabilities(name)
     reasons: list[str] = []
-    if metadata is not None and metadata.get("category") == BILLABLE_CATEGORY:
-        reasons.append(f"registry category '{BILLABLE_CATEGORY}'")
     known_modes = capabilities.deployment_modes if capabilities is not None else {}
     requested = [value for value in (deployment, selector_mode) if value]
+    names_local_only = bool(requested) and all(
+        value in known_modes and known_modes[value].mode == LOCAL_DEPLOYMENT_CLASS for value in requested
+    )
+    if metadata is not None and metadata.get("category") == BILLABLE_CATEGORY and not names_local_only:
+        reasons.append(f"registry category '{BILLABLE_CATEGORY}'")
     resolved: list[str] = [value for value in dict.fromkeys(requested) if value in known_modes]
     if not resolved and capabilities is not None and capabilities.deployment_modes:
         resolved = [capabilities.default_deployment]

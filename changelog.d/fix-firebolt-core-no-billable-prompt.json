@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Naming firebolt:core in a run, run-official, compare or local MCP run_benchmark call no longer needs the billable-platform acknowledgement. Plain firebolt and firebolt:cloud still do."
+    }
+  ]
+}

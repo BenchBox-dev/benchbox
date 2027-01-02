@@ -105,3 +105,20 @@ def test_environment_at_server_start_grants_and_is_recorded(tmp_path: Path, exec
 
     assert response.get("status") == "completed"
     assert executed[0]["billable_acknowledgement"] == {"acknowledged": True, "source": "mcp_server_environment"}
+
+
+def test_named_firebolt_core_runs_without_operator_opt_in(tmp_path: Path, executed):
+    response = call_tool(
+        _server(tmp_path), "run_benchmark", platform="firebolt:core", benchmark="tpch", scale_factor=0.01
+    )
+
+    assert response.get("status") == "completed"
+    assert executed[0]["billable_acknowledgement"] is None
+
+
+@pytest.mark.parametrize("platform", ["firebolt", "firebolt:cloud"])
+def test_firebolt_without_named_core_is_refused(tmp_path: Path, executed, platform: str):
+    response = call_tool(_server(tmp_path), "run_benchmark", platform=platform, benchmark="tpch", scale_factor=0.01)
+
+    assert response["error"] is True
+    assert executed == []

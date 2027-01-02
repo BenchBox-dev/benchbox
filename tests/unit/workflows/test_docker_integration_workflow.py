@@ -415,3 +415,11 @@ def test_live_platform_jobs_run_their_marker_and_fail_when_tests_skip(
     assert outcome("11 passed, 1 skipped in 3.1s", 0) == 1
     assert outcome("12 skipped in 0.2s", 0) == 1
     assert outcome("1 failed, 11 passed in 3.1s", 1) == 1
+
+
+def test_firebolt_core_job_runs_without_billable_acknowledgement() -> None:
+    job = _load_workflow()["jobs"]["firebolt"]
+    environments = [job.get("env", {}), *(step.get("env", {}) for step in job["steps"])]
+
+    assert any("--platform firebolt:core" in str(step.get("run", "")) for step in job["steps"])
+    assert all("BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM" not in env for env in environments)
