@@ -3,6 +3,7 @@
     "A run with --analyze-plans --plan-config queries:1 prints both in show-cli (test from the command line; fails before the change).",
     "Results saved without the new fields still load and print as before."
   ],
+  "context": "2027-01-02: in progress in the query-plan session, on branch fix/plan-options-and-rerun-command.",
   "description": "## Problem\n`benchbox results show-cli` prints a command to repeat a run. It includes strict and scope from --plan-config, but not queries:, and not --analyze-plans. Since #5668 the query scope works on SQL platforms, so the repeated run captures a different set of plans.\n\n## Evidence\nExecutionContext in benchbox/core/schemas.py has strict_plan_capture and plan_capture_scope but no field for the query scope or for plan analysis, and to_cli_args() prints only those two (develop 2027-01-01). Found by reading the code; not run.\n\n## Change\nCarry both values from the command line into ExecutionContext and print them in to_cli_args(), the way the scope is handled.\n\n## Decision gate\nExecutionContext is saved in result files. Check the result schema and the public bundle allowlist before adding a field; old results without it must still load.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5668"
@@ -14,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "6af75002d5dc45d787511a03b2ddb793",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T03:26:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "17b62ad395eb4c32bc000904ce46c962",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
