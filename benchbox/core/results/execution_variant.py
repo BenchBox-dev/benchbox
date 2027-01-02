@@ -29,6 +29,11 @@ from benchbox.core.platform_manifest import (
     get_platform_manifest_entry,
 )
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
+from benchbox.core.results.query_workload_policy import (
+    READ_PRIMITIVES_UNIT_PRICE_QUERY_ID,
+    READ_PRIMITIVES_UNIT_PRICE_REVISION_PLAIN,
+    effective_query_revisions,
+)
 from benchbox.core.results.release_history import resolve_benchbox_version
 from benchbox.utils.environment import EXECUTION_CLASSES
 
@@ -379,8 +384,12 @@ def money_float_exceptions(bundle: Mapping[str, Any]) -> str | None:
         names += _CLICKHOUSE_FLOAT_EXCEPTIONS.get(benchmark, ())
     elif platform == "questdb" and benchmark == "read_primitives":
         names += ("list_transform",)
-    elif benchmark == "read_primitives" and _divides_decimals_as_float(bundle, platform):
-        names += ("decimal_arithmetic",)
+    elif benchmark == "read_primitives" and (
+        _divides_decimals_as_float(bundle, platform)
+        or effective_query_revisions(bundle)[0].get(READ_PRIMITIVES_UNIT_PRICE_QUERY_ID)
+        == READ_PRIMITIVES_UNIT_PRICE_REVISION_PLAIN
+    ):
+        names += (READ_PRIMITIVES_UNIT_PRICE_QUERY_ID,)
     return ", ".join(names) or None
 
 

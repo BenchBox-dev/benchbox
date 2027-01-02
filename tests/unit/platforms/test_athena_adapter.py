@@ -1018,6 +1018,25 @@ class TestAthenaAdapterExecution:
         assert result["status"] == "SUCCESS"
         assert result["rows_returned"] == 2
 
+    def test_query_result_passes_strict_normalization(self, mock_boto3, mock_pyathena, mock_aws_credentials):
+        from benchbox.platforms.athena import AthenaAdapter
+
+        _, mock_cursor = mock_pyathena
+        mock_cursor.fetchall.return_value = [(1,)]
+        mock_cursor.data_scanned_in_bytes = 2 * 10**12
+        mock_cursor.query_id = "statement-1"
+        mock_connection = MagicMock()
+        mock_connection.cursor.return_value = mock_cursor
+
+        adapter = AthenaAdapter(s3_bucket="test-bucket")
+        result = adapter.execute_query(mock_connection, "SELECT 1", "q1")
+
+        (execution,) = adapter._create_standard_execution_phase([result])
+        assert execution.status == "SUCCESS"
+        assert execution.resource_usage == {"data_scanned_bytes": 2 * 10**12, "cost_usd": pytest.approx(10.0)}
+        assert execution.cost == pytest.approx(10.0)
+        assert [request["id"] for request in execution.platform_timing["requests"]] == ["statement-1"]
+
     def test_execute_query_failure(self, mock_boto3, mock_pyathena, mock_aws_credentials):
 
         from benchbox.platforms.athena import AthenaAdapter

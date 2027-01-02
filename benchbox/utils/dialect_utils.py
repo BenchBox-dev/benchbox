@@ -509,6 +509,29 @@ def split_sql_statements(sql: str, source_dialect: str) -> list[str]:
     return non_empty or [sql]
 
 
+def mask_literals_and_comments(sql: str, dialect: str) -> str:
+    from benchbox._vendor import sqlglot
+
+    masked = [" "] * len(sql)
+    try:
+        parser_dialect = sqlglot.Dialect.get_or_raise(resolve_sql_dialect(dialect))
+        tokens = parser_dialect.tokenize(sql)
+    except sqlglot.errors.TokenError:
+        return "".join(masked)
+    command_end: int | None = None
+    for token in tokens:
+        if command_end is not None and token.token_type == sqlglot.TokenType.STRING:
+            arguments = slice(command_end, token.end + 1)
+            masked[arguments] = mask_literals_and_comments(sql[arguments], dialect)
+        else:
+            span = slice(token.start, token.end + 1)
+            text = sql[span]
+            is_literal = token.token_type.name.endswith("STRING") or text.startswith('"')
+            masked[span] = "'" * len(text) if is_literal else text
+        command_end = token.end + 1 if token.token_type in parser_dialect.tokenizer_class.COMMANDS else None
+    return "".join(masked)
+
+
 @dataclass(frozen=True)
 class UnionProjection:
     sql: str
@@ -983,11 +1006,13 @@ def apply_rewrites_or_original(
     dialect: str,
     rewrites: Sequence[tuple[str, dict]],
     on_unparseable: Callable[[Exception], None],
+    *,
+    keep_unchanged: bool = True,
 ) -> str:
     from benchbox._vendor.sqlglot.errors import SqlglotError
 
     try:
-        return apply_rewrites(sql, dialect, rewrites)
+        return apply_rewrites(sql, dialect, rewrites, keep_unchanged=keep_unchanged)
     except SqlglotError as error:
         if current_sql_translation_strict_mode():
             raise

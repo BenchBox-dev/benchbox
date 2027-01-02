@@ -10,6 +10,7 @@ import yaml
 from benchbox.core.benchmark_registry import get_benchmark_class, list_benchmark_ids
 from benchbox.core.dataframe.data_loader import SchemaMapper
 from benchbox.core.dataframe.schema_utils import extract_schema_columns
+from benchbox.core.execution_variant import ENGINE_MONEY_MODES, REFUSED_MONEY, engine_money_mode
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
 from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
@@ -129,13 +130,18 @@ def _decimals_mapped_to_float(node):
             yield from _decimals_mapped_to_float(value)
 
 
-def test_every_dataframe_engine_is_exact_or_a_named_exception():
-    engines = {path.stem for path in (_ROOT / "platforms" / "dataframe").glob("*_df.py")}
-    floating_point = {"pandas_df", "dask_df"}
-    exact = {module for module, _ in _ADAPTERS.values()} - floating_point
-    shares_pyspark_loading = {"lakesail_df"}
-    refuses_decimals = {"cudf_df"}
-    assert engines == exact | floating_point | shares_pyspark_loading | refuses_decimals
+def test_every_dataframe_engine_declares_a_money_mode():
+    engines = {path.stem.removesuffix("_df") for path in (_ROOT / "platforms" / "dataframe").glob("*_df.py")}
+    assert engines == set(ENGINE_MONEY_MODES) - {"sqlite"}
+    shares_pyspark_loading = {"lakesail"}
+    refused = {engine for engine in engines if engine_money_mode(engine) == REFUSED_MONEY}
+    assert engines - refused == set(_ADAPTERS) | shares_pyspark_loading
+
+
+def test_declaring_an_engine_refused_refuses_its_run(monkeypatch):
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "polars", REFUSED_MONEY)
+    with pytest.raises(RunRefusedError, match="DECIMAL"):
+        refuse_unsupported_run("tpch", platform="polars-df")
 
 
 def test_lakesail_replaces_only_session_settings_of_the_tested_pyspark_adapter():

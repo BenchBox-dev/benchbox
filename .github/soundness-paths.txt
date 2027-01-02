@@ -112,6 +112,9 @@ file	scripts/tpcdi/select_evidence_engines.py
 file	scripts/tpcdi/evidence_rules.py
 file	scripts/tpcdi/local_server.py
 file	benchbox/core/tpcdi/sources/recount.py
+file	benchbox/platforms/spark.py
+file	benchbox/platforms/_spark_helpers.py
+file	tests/integration/platforms/test_spark_rerun_processes_live.py
 file	scripts/generate_corpus_rule_data.py
 file	scripts/corpus_compliance_snapshot.py
 file	results-data/compliance-classes.json
