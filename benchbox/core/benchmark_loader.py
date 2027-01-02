@@ -120,6 +120,13 @@ def get_benchmark_instance(
         from benchbox.utils.native_datagen import bind_native_output
 
         bind_native_output(benchmark, *native_output)
+    if output_dir is None and getattr(benchmark, "output_dir", None) is not None:
+        from benchbox.core.data_organization.dataset_format import dataset_table_format
+        from benchbox.utils.path_utils import dataset_format_path
+
+        benchmark.output_dir = dataset_format_path(
+            benchmark.output_dir, dataset_table_format(benchmark, opts_for_output)
+        )
     return benchmark
 
 

@@ -260,6 +260,9 @@
   "docs/internal/adr/adr-published-results-slim-corpus-branch.md": [
     "tests/unit/scripts/test_soundness_manifest.py"
   ],
+  "docs/internal/adr/adr-results-policy.md": [
+    "tests/unit/scripts/test_review_policy_pin.py"
+  ],
   "docs/internal/dev-loop-property-ledger.md": [
     "tests/integration/worktree/test_batch_loop_e2e.py",
     "tests/unit/scripts/test_batch_integration.py",

@@ -3,6 +3,10 @@
   "bundle_hash": "8389a6060747fa8f37aac945f9a102006ebf0b39fa3a89ff0e018405eaaf8ceb",
   "companion_hashes": {},
   "funding": "unspecified",
+  "known_defect_reason": "Measured with an XML reader BenchBox no longer uses, so it is not ranked against current results.",
+  "known_defects": [
+    "superseded-measurement-method"
+  ],
   "manifest_version": "1.0",
   "producer": "ci",
   "result_source": "internal",

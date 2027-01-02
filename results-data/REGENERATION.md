@@ -109,8 +109,8 @@ variants both landed under `tuning_mode=tuned`).
 2. Re-run: `benchbox run --platform <platform> --benchmark <benchmark> --scale <sf> --tuning tuned --phases generate,load,power`
 3. Package and add the bundle under `results-data/bundles/`.
 4. Regenerate the inventory: `uv run -- python scripts/generate_corpus_inventory.py --write`
-5. Re-run `uv run -- python results-data/validate_corpus.py` to confirm the
-   cohort still meets the >=3-platform depth gate.
+5. Re-run `uv run -- python results-data/validate_corpus.py` to confirm that the
+   corpus is valid and the cohort lists the platform.
 
 ---
 
@@ -183,8 +183,7 @@ does not require ClickHouse Cloud credentials.
    `maintainer-run` trust in `scripts/generate_corpus_inventory.py`.
 4. Prefer existing local platforms (DuckDB, DataFusion, SQLite, Polars,
    ClickHouse Local) at the smallest supported scale.
-5. Each admitted cohort must meet the >=3-platform floor in
-   `results-data/validate_corpus.py`.
+5. A cohort of any size is admitted. It shows ranks once it holds two platforms.
 
 ## Recorded coverage outcome
 

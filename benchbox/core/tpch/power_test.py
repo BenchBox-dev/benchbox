@@ -429,10 +429,11 @@ class TPCHPowerTest:
                     if hasattr(self.connection, "commit"):
                         self.connection.commit()
                 finally:
+                    conversion_clock.stop()
                     clear_data_refreshed_context()
                     self.captured_items.append((label, query_text))
 
-                execution_time = max(0.0, elapsed_seconds(query_start) - conversion_clock.finish())
+                execution_time = max(0.0, elapsed_seconds(query_start) - conversion_clock.seconds)
 
                 query_result.update(
                     {

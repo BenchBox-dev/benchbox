@@ -381,6 +381,20 @@ def test_a_log_write_failure_cannot_change_the_command_status(
     assert "event log write failed" in capsys.readouterr().err
 
 
+def test_a_passing_first_check_counts_as_admission_time_and_not_as_waiting(
+    lock_dir: Path, runs_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def admit(**_: Any) -> str:
+        clock.now += 4.0
+        return ""
+
+    monkeypatch.setattr(hl, "check_admission", admit)
+    hl.acquire(lock_dir / hl.LOCK_NAME, wait_seconds=0, phase="p", admit=True).release()
+    details = by_event(read_events(runs_file))["run_finished"]["details"]
+    assert details["wait_seconds"] == 0
+    assert details["admission_seconds"] == 8.0
+
+
 def test_a_log_write_failure_cannot_change_an_admission_refusal(
     lock_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

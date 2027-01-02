@@ -898,7 +898,7 @@ def _run_heavy(args: argparse.Namespace, handler: Handler, raw_argv: list[str]) 
         _log_refusal(f"BLOCKED: {exc}")
         return host_lock.EXIT_REFUSED
     except host_lock.AdmissionRefused as exc:
-        _log_refusal(f"REFUSED: host is not ready for heavy work; lock released\n{exc.report}")
+        _log_refusal(f"REFUSED: host is not ready for heavy work; lock not held\n{exc.report}")
         return host_lock.EXIT_ADMISSION
     except KeyboardInterrupt:
         return 130

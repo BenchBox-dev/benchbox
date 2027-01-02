@@ -26,7 +26,7 @@ from benchbox.core.benchmark_registry import (
     get_presort_table_configs,
     presort_capable_benchmarks,
 )
-from benchbox.core.constants import NO_COMPRESSION_ENV_VAR
+from benchbox.core.constants import NO_COMPRESSION_ENV_VAR, SQL_ONLY_PLATFORM_OPTIONS
 from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.execution_engine import UnsupportedExecutionEngineError, resolve_requested
 from benchbox.core.platform_config import adapter_capability
@@ -102,9 +102,6 @@ def _tuning_arg_is_tuning_bearing(tuning_arg: str | None) -> bool:
     if not tuning_arg:
         return False
     return tuning_arg.strip().lower() != "notuning"
-
-
-SQL_ONLY_PLATFORM_OPTIONS = {"pyspark": frozenset({"table_format"})}
 
 
 def _apply_dataframe_suffix_mode(s: types.SimpleNamespace) -> None:

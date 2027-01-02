@@ -116,7 +116,9 @@ def test_converting_a_parquet_only_dataset_equals_converting_the_delimited_one(
         directory = tmp_path / source
         _generate(_config(name, requested), directory)
         converted = CliRunner().invoke(
-            cli, ["convert", "--input", str(directory), "--format", table_format, "--benchmark", name]
+            cli,
+            ["convert", "--input", str(directory), "--output", str(directory), "--format", table_format]
+            + ["--benchmark", name],
         )
         assert converted.exit_code == 0, converted.output
         results[source] = _tables(directory, table_format)

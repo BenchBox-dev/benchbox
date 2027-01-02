@@ -29,6 +29,7 @@ from benchbox.core.run_service import (
 from benchbox.core.schemas import ExecutionContext
 from benchbox.platforms import get_adapter, get_platform_adapter
 from benchbox.utils.cloud_storage import is_databricks_path
+from benchbox.utils.path_utils import DATASET_FORMAT_MARKER
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbositySettings
@@ -131,9 +132,10 @@ class BenchmarkOrchestrator:
             return output_dir
         scale = format_scale_factor(config.scale_factor)
         path = Path(output_dir)
-        if path.name.lower() != f"{config.name.lower()}_{scale}":
+        base, marker, table_format = path.name.partition(DATASET_FORMAT_MARKER)
+        if base.lower() != f"{config.name.lower()}_{scale}":
             return output_dir
-        return str(path.with_name(f"{folder_name}_{scale}"))
+        return str(path.with_name(f"{folder_name}_{scale}{marker}{table_format}"))
 
     def _get_platform_config(
         self,

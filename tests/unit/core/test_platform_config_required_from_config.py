@@ -57,6 +57,15 @@ def test_get_platform_config_preserves_explicit_memory_limit(memory_limit: objec
     assert "thread_limit" not in produced
 
 
+@pytest.mark.parametrize(("mode", "expected"), [("sql", "12GB"), ("dataframe", None)])
+def test_only_the_sql_adapter_gets_its_default_memory_limit(mode: str, expected: str | None) -> None:
+    config = DatabaseConfig(type="datafusion", name="DataFusion", execution_mode=mode)
+
+    produced = get_platform_config(config, SimpleNamespace(memory_total_gb=16.0, cpu_cores_logical=10))
+
+    assert produced.get("memory_limit") == expected
+
+
 def test_get_platform_config_top_level_memory_limit_wins_over_nested_option() -> None:
     config = DatabaseConfig(
         type="datafusion",
