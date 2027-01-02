@@ -5,9 +5,10 @@
     "The test PR passes required CI and review and merges."
   ],
   "acceptance_met": [
-    "For standard and OBT DataFusion Q49 the fraction oracle covers each populated channel, including ties and boundary coverage; overflow still refuses."
+    "For standard and OBT DataFusion Q49 the fraction oracle covers each populated channel, including ties and boundary coverage; overflow still refuses.",
+    "Check Q75 includes 897/1000 but excludes 900/1000 and the Q49 currency ranks against exact arithmetic on supported probe targets. Record inaccessible targets honestly; track confirmed defects separately."
   ],
-  "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.\n\nDataFusion: eight focused tests passed, both standard and OBT, including all three channels, exact ties, boundary and overflow. Hosted preflight started for 83e6ed4e51. SQL fragment probe run 53244367282.",
+  "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.\n\nDataFusion: eight focused tests passed, both standard and OBT, including all three channels, exact ties, boundary and overflow. Hosted preflight started for 83e6ed4e51. SQL fragment probe run 53244367282.\n\nRun 53244367282: Trino included 897 and excluded 900, Presto excluded both. All four engines gave a false tie on the adjacent Q49 pair. See q75-presto-filter-rounding-20270102 and q49-close-currency-ranks-20270102. No Snowflake or other live cloud run. No arithmetic change. Test PR #5767.",
   "decisions": [
     {
       "actor": "load-safety-20261229",
@@ -65,6 +66,14 @@
       "generation": "a041e0245a08496eae5f888a4ddd588b",
       "op": "release",
       "op_id": "b2cb812be2fb42aebc001403935e2089",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T04:11:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "02be134d37364c7f99fe651556d36f21",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
