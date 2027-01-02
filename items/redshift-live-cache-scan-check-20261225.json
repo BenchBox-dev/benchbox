@@ -5,7 +5,7 @@
     "The verdict for all six steps is recorded with build, deployment type, driver version and actual cost.",
     "Each mismatch is filed as its own item, and certification stays blocked until it is resolved."
   ],
-  "blocked_reason": "Needs the owner's choice of SF1000 endpoint type, then approval of a setup plan and spending limit. Code changes still needed first: redshift-missing-scan-figures-fail-20270102.",
+  "blocked_reason": "Choose the SF1000 endpoint type (RG, RA3 or Serverless), then approve the setup plan and spending limit for the combined live check and SF1 certification. SF1000 requires separate approval.",
   "context": "Where it stands: written, tested offline and never run live. No run or spending is approved.\n\nCode to use: one develop commit for the check, certification and SF1000. It must contain PRs 5326, 5392, 5413, 5581, 5615 and the change from redshift-missing-scan-figures-fail-20270102. Rerun the offline Redshift tests on it first.\n\nSetup plan, to be redone for the chosen endpoint (AWS list prices, us-east-2, read 2026-12-26, before tax):\n- rg.large $0.3801 an hour; ra3.large $0.543 an hour plus $5 per TB scanned; Serverless 8 RPU $2.88 per active hour.\n- Create, all tagged benchbox-live-check: endpoint, security group open only to the test machine, private bucket, Glue database, IAM role limited to those two, and the Iceberg tables.\n- Order: read-only look at identity, permissions, network and quota; create the endpoint; SELECT version() must be 1.0.613398 or later (patch 208), otherwise delete and stop; create tables; run once; stop on any mismatch; delete everything and confirm it is gone; record verdict and cost. Use a temporary home folder, not the saved login.\n- A pass on a small or different endpoint does not certify the SF1000 one.\n\nNot known: whether the saved AWS key works or may create these resources; whether the region has RG quota.\n\nBefore the run: check the clock difference. History rows that ended more than 0.25 seconds before BenchBox submitted the statement are rejected, so a fast client clock makes short queries look unavailable. Confirm how SYS history writes line breaks and quotes. An unavailable figure is a finding to explain, not a pass.\n\nLimits of a pass: one endpoint. Planning time has no second AWS source, so a match proves only that the figure reaches the result.",
   "decisions": [
     {
@@ -164,6 +164,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e0afc76c3c754a93a3697e6729750b7b",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T16:23:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4ff420a30ba54788b3ebf94784041149",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
