@@ -15,6 +15,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_READ_MODEL_VERSION,
     HARDWARE_RESULT_COLUMNS,
     MONEY_RESULT_COLUMNS,
+    SELECTABLE_READ_MODEL_VERSIONS,
     TABLE_MODE_RESULT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS,
     WORKLOAD_COHORT_COLUMNS,
@@ -186,8 +187,10 @@ def test_read_model_21_leaves_every_other_column_unchanged(tmp_path: Path) -> No
 
 
 def test_an_unsupported_read_model_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="unsupported read model version 28"):
-        ExplorerPipeline().run(_corpus(tmp_path), tmp_path / "out", read_model_version=28)
+    unsupported = max(SELECTABLE_READ_MODEL_VERSIONS) + 1
+
+    with pytest.raises(ValueError, match=f"unsupported read model version {unsupported}"):
+        ExplorerPipeline().run(_corpus(tmp_path), tmp_path / "out", read_model_version=unsupported)
 
 
 def test_the_build_command_selects_the_read_model(tmp_path: Path) -> None:
