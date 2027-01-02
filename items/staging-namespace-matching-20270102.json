@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Transaction and Write Primitives preserve staging history with case-variant catalog and schema names.",
+    "Refuse unowned objects before mutation. Preserve temporary shadow protection and non-DuckDB behavior."
+  ],
+  "description": "Extend the existing DuckDB ASCII identifier rules to primitives staging detection; do not change unrelated dialects or ownership requirements.",
+  "links": [
+    "benchbox/core/primitives_benchmark_utils.py",
+    "benchbox/core/transactional/benchmark_base.py"
+  ],
+  "sessions": [
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:30:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cefa0eecc27d459dace4652d67df1e2b",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
+    }
+  ]
+}
