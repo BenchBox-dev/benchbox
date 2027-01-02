@@ -6,7 +6,7 @@
     "Before-and-after query-only timing on one direct-text TPC-H or TPC-DS SF 0.1 run is recorded in context.",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
-  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60) and #5501 (1f13878688) on 2026-12-30 (finding R1). Coordinate with PR #5645 (datafusion-parquet-input-fixes-20261230) on DataFusion file scanning.\n\n2027-01-02: built on local branch perf/direct-text-validate-once (954e4f4f69), in independent review. TPC-H SF 0.1 on a Mac, direct text, one run per engine, total of 22 queries, before (25d4bc61f9) and after: Polars 0.848 to 0.670 s, DataFusion 0.838 to 0.876 s (no measurable change), PySpark 16.475 to 14.440 s. Load: 0.26 to 0.12 s, 0.26 to 0.11 s, 5.87 to 4.84 s. Result digests are identical. Also fixed: the DataFusion DataFrame adapter ignored its memory limit and spill folder.\n\n2027-01-02: the independent review says ship after fixes (73c6af1f85). Default DataFusion DataFrame runs also stop recording a memory limit that they never had. The pull request merges only after #5748, because it changes platforms/dataframe/. Before that, send the TPC-DI session the result of \"datafusion-df at scale 3 against DuckDB\" on the final head.",
+  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60) and #5501 (1f13878688) on 2026-12-30 (finding R1). Coordinate with PR #5645 (datafusion-parquet-input-fixes-20261230) on DataFusion file scanning.\n\n2027-01-02: built on local branch perf/direct-text-validate-once (954e4f4f69), in independent review. TPC-H SF 0.1 on a Mac, direct text, one run per engine, total of 22 queries, before (25d4bc61f9) and after: Polars 0.848 to 0.670 s, DataFusion 0.838 to 0.876 s (no measurable change), PySpark 16.475 to 14.440 s. Load: 0.26 to 0.12 s, 0.26 to 0.11 s, 5.87 to 4.84 s. Result digests are identical. Also fixed: the DataFusion DataFrame adapter ignored its memory limit and spill folder.\n\n2027-01-02: the independent review says ship after fixes (73c6af1f85). Default DataFusion DataFrame runs also stop recording a memory limit that they never had. The pull request merges only after #5748, because it changes platforms/dataframe/. Before that, send the TPC-DI session the result of \"datafusion-df at scale 3 against DuckDB\" on the final head.\n\n2027-01-02: open as #5754. A local review of 73c6af1f85 raised two findings. One was wrong: DataFusion 55 takes the runtime builder itself, it has no build() method, and the limit was shown to apply. The other was right: an empty or zero memory limit was ignored. Fixed in 1c2db23835. fix/polars-tbl-trailing-delimiter is based on this branch and merges after it.",
   "decisions": [
     {
       "actor": "direct-text-20270101",
@@ -21,7 +21,8 @@
   "description": "## Problem\nDirect-text CSV/TBL DataFrame loaders in `benchbox/platforms/dataframe/polars_df.py`, `datafusion_df.py`, and `pyspark_df.py` embed per-cell regex validation (`decimal_text_pattern`) inside the lazy table plan. After `_count_loaded_text_rows` validates the file at load time, every measured query re-scans and re-evaluates `str.contains` / `regexp_like` / `rlike` on every decimal cell, distorting query-only timings. Additionally, `DataFusionDataFrameAdapter.read_csv` opens each CSV twice (`sampled` and `source`), and `_count_loaded_text_rows` constructs a fresh `SessionContext(SessionConfig().with_batch_size(2048))` that drops the adapter's configured `RuntimeEnv` (memory limit, spill directory, `target_partitions`).\n\n## Outcome\nDecimal text validation runs once during load-time counting, measured queries execute against plain cast scans without regex predicates, DataFusion opens each CSV once, and load-time counting reuses the adapter's `RuntimeEnv`.\n\n## Prior art\nExtends existing load-time validation in `benchbox/platforms/dataframe/polars_df.py`, `benchbox/platforms/dataframe/datafusion_df.py`, and `benchbox/platforms/dataframe/pyspark_df.py`.\n\n## Decision gates\n- Check whether PR #5645 (`datafusion-parquet-input-fixes-20261230`) already modified `datafusion_df.py` or `loaded_data.py`; rebase onto it if merged first.\n- If any engine's plain cast silently coerces malformed decimals (rather than failing or producing NULLs caught during load), keep the validation strictly in the load-time wrapper and fail on any row mismatch before registering the plain scan.\n- Do not change query results or weaken decimal precision/scale rejection.\n\n## Verification rubric\n- Pass: Plan inspection confirms zero regex validation predicates in query plans on Polars, DataFusion, and PySpark; malformed/extra-scale decimal text still fails at load time; DataFusion `RuntimeEnv` settings are preserved during counting; query timings improve or stay equal with identical results against DuckDB.\n- Fail: Any malformed decimal text silently loads as NULL/truncated, or regex validation remains inside the measured query plan.\n\n## Guardrails\n- Linked worktree from `make worktree-create` on current `origin/develop`, pinned human identity, named paths only, no agent attribution.\n- Write failing plan-inspection and `RuntimeEnv` tests before editing production code; follow the comment policy (`make comment-policy-check`).\n- Run heavy benchmarks/tests only through `make heavy-run` or lock-taking targets; never bypass the heavy-work lock or weaken test tolerances.\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5506",
-    "https://github.com/BenchBox-dev/BenchBox/pull/5501"
+    "https://github.com/BenchBox-dev/BenchBox/pull/5501",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5754"
   ],
   "sessions": [
     {
@@ -80,6 +81,14 @@
       "op": "update",
       "op_id": "9b3e9e3a216f44788367dfd2ac01a263",
       "session_id": "8bb6b4095fed4a0c9b05e7e6b3fa449d"
+    },
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T03:39:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f57c6bd2b3a8c5532cc7e7beacbe23bb",
+      "session_id": "3e8044f0b3e14c18ae39d12423de66bf"
     }
   ]
 }
