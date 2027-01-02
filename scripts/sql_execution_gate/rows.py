@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import datetime
 import math
 import re
@@ -8,8 +9,9 @@ from collections.abc import Sequence
 from decimal import Decimal
 from fractions import Fraction
 
-_MIDNIGHT = re.compile(r"^(\d{4}-\d\d-\d\d)[ T]00:00:00(?:\.0+)?$")
+_TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d:\d\d(?:\.\d{1,6})?)?")
 _NUMBER = (int, float, Decimal)
+_LAST_EXACT_FLOAT_INTEGER = 2**53
 LOOSE = {"rel_tol": 1e-12, "abs_tol": 1e-6}
 STRICT = {"rel_tol": 1e-12, "abs_tol": 1e-9}
 
@@ -24,12 +26,9 @@ def _cell(value, strict: bool, untyped: bool):
     if untyped:
         if isinstance(value, bool):
             return int(value)
-        if isinstance(value, datetime.datetime):
-            value = value.isoformat(sep=" ")
-        elif isinstance(value, datetime.date):
-            value = value.isoformat()
-        if isinstance(value, str) and (match := _MIDNIGHT.match(value)):
-            return match.group(1)
+        if isinstance(value, str) and _TIMESTAMP.fullmatch(value):
+            with contextlib.suppress(ValueError):
+                value = datetime.datetime.fromisoformat(value)
     if isinstance(value, datetime.datetime) and value.tzinfo is None and value.time() == datetime.time():
         return value.date()
     return value.rstrip(" ") if isinstance(value, str) else value
@@ -60,7 +59,10 @@ def _same_cell(left, right, tolerance: dict[str, float]) -> bool:
     if not (isinstance(left, _NUMBER) and isinstance(right, _NUMBER)):
         return left == right
     if isinstance(left, float) or isinstance(right, float):
+        inexact = any(isinstance(cell, int) and abs(cell) > _LAST_EXACT_FLOAT_INTEGER for cell in (left, right))
         left, right = float(left), float(right)
+        if inexact:
+            return left == right
         return (math.isnan(left) and math.isnan(right)) or math.isclose(left, right, **tolerance)
     return left == right or abs(Fraction(left) - Fraction(right)) <= tolerance["abs_tol"]
 

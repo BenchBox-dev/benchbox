@@ -165,6 +165,16 @@ def test_integers_above_two_to_the_53_compare_exactly(strict):
     assert first_difference([(2**53 + 1,)], [(Decimal(2**53 + 1),)], strict=strict) is None
     assert first_difference([(10_000_000,)], [(10_000_001,)], strict=strict)
     assert first_difference([(2**53,), (2**53 + 1,)], [(2**53 + 1,), (2**53,)], strict=strict) is None
+    assert first_difference([(10**16 + 5000,)], [(1e16,)], strict=strict)
+    assert first_difference([(1e16,)], [(10**16,)], strict=strict) is None
+
+
+@pytest.mark.parametrize("text", ["1995-01-01T03:04:05.1", "1995-01-01 03:04:05.100000"])
+def test_timestamp_text_compares_by_value_for_an_engine_without_a_timestamp_type(text):
+    moment = datetime.datetime(1995, 1, 1, 3, 4, 5, 100_000)
+    assert first_difference([(moment,)], [(text,)], untyped=True) is None
+    assert first_difference([(moment.replace(second=6),)], [(text,)], untyped=True)
+    assert first_difference([("1995-13-01",)], [("1995-13-02",)], untyped=True)
 
 
 @pytest.mark.parametrize("strict", [False, True])
@@ -224,9 +234,42 @@ def test_gate_catches_a_translation_that_drops_the_order(tiny, tmp_path):
     queries = {"sorted": (UNSORTED, f"{UNSORTED} ORDER BY l_shipdate DESC")}
     [finding] = _evaluate(tiny, tmp_path, _side("dropped", queries)).unexplained
     assert (finding.engine, finding.check) == ("sqlite", "reference")
-    assert "ordered row 0: ORDER BY key ('1998-08-12',) != ('1998-10-11',)" in finding.detail
+    assert (
+        "ordered row 0: ORDER BY key (datetime.date(1998, 8, 12),) != (datetime.date(1998, 10, 11),)" in finding.detail
+    )
     kept = {"sorted": (f"{UNSORTED} ORDER BY l_shipdate DESC", queries["sorted"][1])}
     assert _evaluate(tiny, tmp_path, _side("kept", kept)).passed
+
+
+def test_gate_checks_the_order_of_a_star_projection(tiny, tmp_path):
+    star = "SELECT * FROM lineitem WHERE l_orderkey < 4"
+    report = _evaluate(tiny, tmp_path, _side("star", {"sorted": (star, f"{star} ORDER BY l_shipdate DESC")}))
+    [finding] = report.unexplained
+    assert "ORDER BY key" in finding.detail
+    assert report.unchecked_order == []
+
+
+@pytest.mark.parametrize(
+    ("sql", "columns", "key"),
+    [
+        ("SELECT a FROM t", (), []),
+        ("SELECT a, b FROM t ORDER BY b, a", (), [1, 0]),
+        ("SELECT * FROM t ORDER BY b, a", ("a", "b"), [1, 0]),
+        ("SELECT * FROM t ORDER BY b, a", (), None),
+        ("SELECT a, b FROM t ORDER BY a, CASE WHEN a = 0 THEN b END, b", (), [0]),
+        ("SELECT a, b FROM t ORDER BY a - b, a", (), None),
+        ("SELECT a, b FROM t ORDER BY a, +b", (), None),
+    ],
+)
+def test_the_order_key_is_the_leading_terms_that_are_output_columns(sql, columns, key):
+    assert gate.order_key(sql, columns) == key
+
+
+def test_gate_reports_a_query_whose_order_it_cannot_check(tiny, tmp_path):
+    sql = f"{UNSORTED} ORDER BY l_orderkey + 1"
+    report = _evaluate(tiny, tmp_path, _side("hidden", {"hidden": (sql, sql)}))
+    assert report.passed
+    assert report.unchecked_order == ["tiny qhidden"]
 
 
 @pytest.mark.parametrize(("engine", "reported"), [("sqlite", False), ("datafusion", True)])

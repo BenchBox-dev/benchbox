@@ -357,6 +357,9 @@ def _parity_selection(tmp_path: Path, changed: str) -> str:
         "benchbox/platforms/base/data_loading.py",
         "benchbox/platforms/base/duckdb_dialect.py",
         "benchbox/platforms/base/result_capture.py",
+        "benchbox/core/results/fetch_mode.py",
+        "benchbox/utils/dialect_utils.py",
+        "benchbox/utils/duckdb_extensions.py",
         "benchbox/utils/duckdb_lambda.py",
     ],
 )

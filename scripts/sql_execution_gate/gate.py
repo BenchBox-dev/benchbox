@@ -9,13 +9,15 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 
-from benchbox.core.equivalence.cross_surface import _order_by_result_key
+from benchbox._vendor.sqlglot import exp
+from benchbox.core.equivalence.cross_surface import _order_by_result_key, _outer_query
+from benchbox.utils.dialect_utils import order_by_has_unary_plus
 from scripts.sql_execution_gate import augmentation
 from scripts.sql_execution_gate.engines import ENGINE_CLASSES, Dataset, QueryTimeout, available_engines
 from scripts.sql_execution_gate.obt import OBT_AUGMENTED, OBT_BENCHMARK, build_obt_dataset
@@ -48,6 +50,7 @@ class Outcome:
     rows: list[tuple] | None = None
     error: str | None = None
     seconds: float = 0.0
+    columns: tuple[str, ...] = ()
 
 
 @dataclass
@@ -75,6 +78,7 @@ class Report:
     proven: list[Finding] = field(default_factory=list)
     evidence: dict[str, str] = field(default_factory=dict)
     reasons: dict[tuple[str, str, str, str], str] = field(default_factory=dict)
+    unchecked_order: list[str] = field(default_factory=list)
 
     @property
     def passed(self) -> bool:
@@ -215,7 +219,8 @@ def _execute(engine, sql: str) -> Outcome:
         return Outcome(error=f"translation failed {sql}")
     started = time.monotonic()
     try:
-        return Outcome(rows=engine.execute(sql), seconds=time.monotonic() - started)
+        rows = engine.execute(sql)
+        return Outcome(rows=rows, seconds=time.monotonic() - started, columns=getattr(engine, "columns", ()))
     except QueryTimeout as error:
         return Outcome(error=f"timeout: {error}", seconds=time.monotonic() - started)
     except Exception as error:
@@ -307,6 +312,24 @@ def _engine_order(engine_classes):
     return order.__getitem__
 
 
+def order_key(sql: str, columns: Sequence[str] = ()) -> list[int] | None:
+    tree = _outer_query(sql)
+    order = tree.args.get("order") if tree is not None else None
+    if order is None:
+        return []
+    if (key := _order_by_result_key(sql)) is not None:
+        return key
+    if order_by_has_unary_plus(sql, REFERENCE_ENGINE):
+        return None
+    if columns and [type(projection) for projection in tree.expressions] == [exp.Star]:
+        tree.set("expressions", [exp.column(name, quoted=True) for name in columns])
+    while order.expressions:
+        if (key := _order_by_result_key(tree.sql(REFERENCE_ENGINE))) is not None:
+            return key
+        order.set("expressions", order.expressions[:-1])
+    return None
+
+
 def evaluate(
     results: dict,
     sides: dict[str, dict],
@@ -318,9 +341,11 @@ def evaluate(
     for benchmark, queries in sides["candidate"]["queries"].items():
         for query in queries:
             reference = results.get((REFERENCE_ENGINE, benchmark, query, "candidate"))
-            order_by = _order_by_result_key(queries[query][REFERENCE_ENGINE]) or ()
+            order_by = order_key(queries[query][REFERENCE_ENGINE], reference.columns if reference else ())
+            if order_by is None:
+                report.unchecked_order.append(f"{benchmark} q{query}")
             for engine in engines:
-                _evaluate_cell(report, results, benchmark, query, engine, reference, counts, order_by)
+                _evaluate_cell(report, results, benchmark, query, engine, reference, counts, order_by or ())
     for base, augmented in _augmentation_pairs():
         _apply_augmented_proof(report, sides["candidate"]["queries"], engines, base, augmented)
         for query in sides["candidate"]["queries"].get(augmented, {}):
@@ -498,6 +523,8 @@ def render(
         f"{row['expected_differences']} expected differences, {row['unexplained']} unexplained"
         for name, row in coverage(report).items()
     )
+    lines.append(f"ORDER BY NOT CHECKED, no leading term is an output column: {len(report.unchecked_order)}")
+    lines.extend(f"  {query}" for query in report.unchecked_order)
     unproven = [f for f in (*report.explained, *report.unexplained) if f.check == "vacuous"]
     lines.append(f"vacuous comparisons proven by gate-only augmented data: {len(report.proven)}")
     lines.extend(
