@@ -50,6 +50,7 @@ from benchbox.utils.iceberg_layout import (
     open_static_iceberg_table,
     resolve_iceberg_metadata_file,
 )
+from benchbox.utils.native_datagen import DELIMITED_FORMATS
 from benchbox.utils.open_table_files import delta_row_count
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.source_files import refuse_repeated_sources
@@ -378,6 +379,12 @@ class ManifestFileSource:
             available = list((table_formats_obj.formats or {}).keys()) if table_formats_obj else []
             if self._requested_format in available:
                 return self._requested_format
+        elif not (self._table_mode == "external" and normalize_platform_key(self._platform_name or "") == "athena"):
+            table_formats_obj = manifest.tables.get(table_name)
+            available = list(table_formats_obj.formats or {}) if table_formats_obj else []
+            delimited = [name for name in available if name in DELIMITED_FORMATS]
+            if delimited and len(delimited) < len(available):
+                return delimited[0]
         return get_preferred_format(
             manifest,
             table_name,
@@ -711,6 +718,16 @@ def manifest_parquet_files(platform: str, data_dir: Path) -> dict[str, list[Path
     return files
 
 
+def _manifest_delimited_files(data_dir: Path, table: str) -> list[Path]:
+    listed = json.loads((data_dir / MANIFEST_FILENAME).read_bytes())["tables"][table]
+    if isinstance(listed, list):
+        entries = listed
+    else:
+        formats = listed.get("formats") or {}
+        entries = next((files for name, files in formats.items() if files and name in DELIMITED_FORMATS), [])
+    return [data_dir / entry["path"] for entry in entries]
+
+
 def _parquet_loader_key(platform: Any) -> str | None:
     if not isinstance(platform, str):
         return None
@@ -725,8 +742,11 @@ def parquet_loader_files(platform: str, data_dir: Path, tables: Iterable[str]) -
     recorded = manifest_parquet_files(platform, data_dir)
     if key == "motherduck":
         return recorded if recorded is not None else {path.stem: [path] for path in sorted(data_dir.glob("*.parquet"))}
+    listed = recorded or {}
     return {
-        table: (recorded or {}).get(table) or [*data_dir.glob(f"{table}.*"), *data_dir.glob(f"{table}/*.parquet")]
+        table: listed[table] or _manifest_delimited_files(data_dir, table)
+        if table in listed
+        else [*data_dir.glob(f"{table}.*"), *data_dir.glob(f"{table}/*.parquet")]
         for table in tables
     }
 
