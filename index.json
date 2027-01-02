@@ -66458,15 +66458,10 @@
       "title": "Apply tuning spark map to the Spark session once, with ledger evidence"
     },
     "spark-session-lock-self-deadlock-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T16:47:09Z",
-        "generation": "f0ba799fe9424f7b84078fe87fe72028",
-        "renewals": 1,
-        "worker": "sparklock-20270102"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Stop an unclosed PySpark adapter from deadlocking the session manager"
     },
     "spark-sql-tpchavoc-scalar-subquery-and-dual-rewrites": {

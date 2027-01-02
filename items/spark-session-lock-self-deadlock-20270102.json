@@ -4,6 +4,7 @@
     "The reference count and the session are correct after a nested release.",
     "The PySpark adapter test files pass."
   ],
+  "closing_note": "Merged as #5759 (4cf0da73d9). When Python cleans up an unclosed PySpark adapter while the session manager holds its lock, the release is now queued and carried out by the code that holds the lock, so the process no longer hangs. Waiting releases run in a loop, so several hundred of them do not reach the recursion limit. Six tests cover clean-up during reuse, a rejected start, stopping and session creation; all six fail on the previous code.",
   "context": "Source: independent review on 2027-01-02 of the direct-text validation change. The hazard is older than that change.\n\n2027-01-02: open as #5759. RLock alone was not enough: a nested release could stop the session that the caller was about to receive. Releases that arrive during an update are now applied after it. All five new tests fail on the old code.",
   "description": "## Problem\n`SparkSessionManager._lock` in `benchbox/platforms/pyspark/session.py` (line 206) is a plain `threading.Lock`. `PySparkDataFrameAdapter.__del__` calls `close()`, which takes the same lock. If Python collects an unclosed adapter while the lock is held by the same thread, that thread waits for itself and the process hangs.\n\n## Evidence\nAn independent reviewer reproduced the hang with a stubbed session and a forced collection. Closing the adapter first prevented it. A combined run of Spark test files also hung once in `test_family_ordered_operations.py`; whether this was the cause is not proven.\n\n## Likely fix\nUse `threading.RLock`, and check that a nested release cannot leave the reference count or the session half updated.",
   "links": [
@@ -43,6 +44,15 @@
       "op": "take",
       "op_id": "1a69eaec0596481c9b38f45e1d83a094",
       "session_id": "a97a0a1e2d624436aada7a5a6830c1bb"
+    },
+    {
+      "actor": "sparklock-20270102",
+      "at": "2027-01-02T16:47:13Z",
+      "client": "omp-coding-agent",
+      "generation": "f0ba799fe9424f7b84078fe87fe72028",
+      "op": "finish",
+      "op_id": "0000f311f61f49bf9403b43e98ff43cc",
+      "session_id": "b196cc7bc76a4e2696a2e0e419a684ef"
     }
   ]
 }
