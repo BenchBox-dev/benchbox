@@ -197,7 +197,7 @@
      "inner"
     ],
     "join_condition": [
-     "orders#2.o_total > avg(o_total)"
+     "orders#2.o_total > avg(orders.o_total)"
     ],
     "filter": [
      "isnotnull",

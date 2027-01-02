@@ -548,22 +548,72 @@ def test_null_order_changes_the_fingerprint_and_passes_seed_intake(engine, tmp_p
     assert [direction for _, direction in _fields(plans[1])["sort_keys"]][0] == "DESC"
 
 
+def _with_other_generated_names(text: str) -> str:
+    def rename(value):
+        if isinstance(value, list):
+            return [rename(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        return {
+            key: f"renamed_{item}"
+            if key in ("iu", "originalIU", "tid", "tableoid", "rowstate") and isinstance(item, str)
+            else rename(item)
+            for key, item in value.items()
+        }
+
+    return json.dumps(rename(json.loads(text)))
+
+
+def _assert_cedardb_change_is_reported(recorded: str, changed: str) -> None:
+    assert changed != recorded
+    parser = get_parser_for_platform("cedardb")
+    before, after, renamed, renamed_after = (
+        parser.parse_explain_output("q", text)
+        for text in (recorded, changed, _with_other_generated_names(recorded), _with_other_generated_names(changed))
+    )
+
+    assert before.plan_fingerprint != after.plan_fingerprint
+    assert before.normalized_fingerprint != after.normalized_fingerprint
+    assert before.plan_fingerprint == renamed.plan_fingerprint
+    assert after.plan_fingerprint == renamed_after.plan_fingerprint
+    assert not compare_query_plans(before, after).plans_identical
+
+
 def test_cedardb_union_column_change_derived_from_recorded_plan_is_reported():
     recorded = (CASE_ROOT / "cedardb" / "union.txt").read_text(encoding="utf-8")
-    other_column = recorded.replace(
+    changed = recorded.replace(
         '"columns":[{"expression":"iuref", "iu":"c_id"}]', '"columns":[{"expression":"iuref", "iu":"c_region"}]'
     )
-    renamed = recorded
-    for generated in ("o_id15", "tid12", "c_id"):
-        renamed = re.sub(rf'("(?:iu|tid)":\s*"){generated}"', rf'\g<1>{generated}_99"', renamed)
-    assert recorded not in (other_column, renamed)
-    parser = get_parser_for_platform("cedardb")
-    before, changed, same = (parser.parse_explain_output("q", text) for text in (recorded, other_column, renamed))
 
-    assert before.plan_fingerprint != changed.plan_fingerprint
-    assert before.normalized_fingerprint != changed.normalized_fingerprint
-    assert before.plan_fingerprint == same.plan_fingerprint
-    assert not compare_query_plans(before, changed).plans_identical
+    _assert_cedardb_change_is_reported(recorded, changed)
+
+
+def test_cedardb_swapped_union_outputs_with_one_first_input_derived_from_recorded_plan_are_reported():
+    plan = json.loads((CASE_ROOT / "cedardb" / "union.txt").read_text(encoding="utf-8"))
+    union = plan["plan"]["input"]
+    first, second = union["arguments"]
+    first["columns"] *= 2
+    second["columns"].append({"expression": "iuref", "iu": "c_region"})
+    union["columns"].append({"iu": "second_output", "collate": ""})
+    plan["plan"]["output"].append({"name": "other", "value": {"expression": "iuref", "iu": "second_output"}})
+    recorded = json.dumps(plan)
+    plan["plan"]["output"].reverse()
+
+    _assert_cedardb_change_is_reported(recorded, json.dumps(plan))
+
+
+@pytest.mark.parametrize(
+    ("capture", "used", "other_read"),
+    [
+        ("tpch11", "ps_supplycost31", "ps_supplycost27"),
+        ("tpcds41", "i_manufact27", "i_manufact26"),
+    ],
+)
+def test_cedardb_use_of_another_shared_read_derived_from_recorded_plan_is_reported(capture, used, other_read):
+    recorded = (CAPTURED / f"cedardb_captured_{capture}.txt").read_text(encoding="utf-8")
+    changed = re.sub(rf'("expression":\s*"iuref",\s*"iu":\s*)"{used}"', rf'\1"{other_read}"', recorded)
+
+    _assert_cedardb_change_is_reported(recorded, changed)
 
 
 def test_cedardb_string_literals_are_normalized_in_filters_and_lists():
