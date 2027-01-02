@@ -277,6 +277,11 @@ def test_partial_query_set_exclusion_reaches_every_read_model_consumer(tmp_path:
     bundles_dir.mkdir(parents=True)
     for name in ("complete-a", "complete-b", "partial"):
         shutil.copy2(source, bundles_dir / f"{name}.json")
+    peer = json.loads(source.read_text(encoding="utf-8"))
+    peer["platform"]["name"] = "datafusion"
+    peer["config"]["money_type"] = "decimal"
+    peer["export"] = {**peer.get("export", {}), "benchbox_version": "0.6.1"}
+    (bundles_dir / "peer.json").write_text(json.dumps(peer), encoding="utf-8")
 
     output = tmp_path / "output"
     ExplorerPipeline(transformer=CohortFixtureTransformer()).run(tmp_path / "input", output)

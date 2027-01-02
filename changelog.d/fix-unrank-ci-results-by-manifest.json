@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Allow a pull request to take a CI-produced result out of the rankings through its manifest"
+}

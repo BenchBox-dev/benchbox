@@ -1,69 +1,120 @@
 from __future__ import annotations
 
+import contextlib
 import datetime
 import math
 import re
+from collections import deque
+from collections.abc import Sequence
 from decimal import Decimal
+from fractions import Fraction
 
-_MIDNIGHT = re.compile(r"^(\d{4}-\d\d-\d\d)[ T]00:00:00(?:\.0+)?$")
-LOOSE = {"rel_tol": 1e-6, "abs_tol": 0.0101}
-STRICT = {"rel_tol": 1e-9, "abs_tol": 1e-9}
+_TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d:\d\d(?:\.\d{1,6})?)?")
+_NUMBER = (int, float, Decimal)
+_LAST_EXACT_FLOAT_INTEGER = 2**53
+LOOSE = {"rel_tol": 1e-12, "abs_tol": 1e-6}
+STRICT = {"rel_tol": 1e-12, "abs_tol": 1e-9}
 
 
-def _cell(value, strict: bool):
-    if value is None:
-        return None
-    if isinstance(value, bool):
+def _cell(value, strict: bool, untyped: bool):
+    if isinstance(value, Decimal) and not value.is_finite():
         return float(value)
-    if isinstance(value, (int, float, Decimal)):
-        return float(value)
-    if isinstance(value, datetime.datetime):
-        text = value.isoformat(sep=" ")
-    elif isinstance(value, datetime.date):
-        text = value.isoformat()
-    elif isinstance(value, (bytes, bytearray)):
-        text = bytes(value).decode("utf-8", "replace")
-    else:
-        text = str(value)
+    if isinstance(value, (bytes, bytearray)):
+        value = bytes(value).decode("utf-8", "replace")
     if strict:
-        return text
-    text = text.rstrip(" ")
-    match = _MIDNIGHT.match(text)
-    return match.group(1) if match else text
+        return value
+    if untyped:
+        if isinstance(value, bool):
+            return int(value)
+        if isinstance(value, str) and _TIMESTAMP.fullmatch(value):
+            with contextlib.suppress(ValueError):
+                value = datetime.datetime.fromisoformat(value)
+    if isinstance(value, datetime.datetime) and value.tzinfo is None and value.time() == datetime.time():
+        return value.date()
+    return value.rstrip(" ") if isinstance(value, str) else value
+
+
+def _cell_sort_key(cell) -> tuple:
+    if cell is None:
+        return (0,)
+    if isinstance(cell, bool):
+        return (1, cell)
+    if isinstance(cell, _NUMBER):
+        number = float(cell)
+        return (2, 1, 0.0) if math.isnan(number) else (2, 0, number)
+    return (3, type(cell).__name__, str(cell))
 
 
 def _sort_key(row: tuple) -> tuple:
-    key = []
-    for cell in row:
-        if cell is None:
-            key.append(("0", ""))
-        elif isinstance(cell, float):
-            key.append(("1", round(cell, 2) if math.isfinite(cell) else str(cell)))
-        else:
-            key.append(("2", cell))
-    return tuple(key)
+    return tuple(map(_cell_sort_key, row))
 
 
-def _normalised(rows, strict: bool) -> list[tuple]:
-    return sorted((tuple(_cell(cell, strict) for cell in row) for row in rows), key=_sort_key)
+def _normalised(rows, strict: bool, untyped: bool) -> list[tuple]:
+    return [tuple(_cell(cell, strict, untyped) for cell in row) for row in rows]
 
 
 def _same_cell(left, right, tolerance: dict[str, float]) -> bool:
-    if isinstance(left, float) and isinstance(right, float):
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left is right
+    if not (isinstance(left, _NUMBER) and isinstance(right, _NUMBER)):
+        return left == right
+    if isinstance(left, float) or isinstance(right, float):
+        inexact = any(isinstance(cell, int) and abs(cell) > _LAST_EXACT_FLOAT_INTEGER for cell in (left, right))
+        left, right = float(left), float(right)
+        if inexact:
+            return left == right
         return (math.isnan(left) and math.isnan(right)) or math.isclose(left, right, **tolerance)
-    return left == right
+    return left == right or abs(Fraction(left) - Fraction(right)) <= tolerance["abs_tol"]
 
 
-def first_difference(left, right, strict: bool = False) -> str | None:
+def _same_row(left: tuple, right: tuple, tolerance: dict[str, float]) -> bool:
+    return len(left) == len(right) and all(_same_cell(a, b, tolerance) for a, b in zip(left, right, strict=True))
+
+
+def _first_unpaired(left: list[tuple], right: list[tuple], tolerance: dict[str, float]) -> tuple[int, int] | None:
+    owners = {index: index for index, pair in enumerate(zip(left, right, strict=True)) if _same_row(*pair, tolerance)}
+    partners = dict(owners)
+    for start in range(len(left)):
+        if start in partners:
+            continue
+        reached: dict[int, int] = {}
+        queue = deque([start])
+        free = None
+        while queue and free is None:
+            row = queue.popleft()
+            for candidate in range(len(right)):
+                if candidate in reached or not _same_row(left[row], right[candidate], tolerance):
+                    continue
+                reached[candidate] = row
+                if candidate not in owners:
+                    free = candidate
+                    break
+                queue.append(owners[candidate])
+        if free is None:
+            return start, start if start not in owners else next(i for i in range(len(right)) if i not in owners)
+        while free is not None:
+            row = reached[free]
+            previous = partners.get(row)
+            owners[free], partners[row] = row, free
+            free = previous
+    return None
+
+
+def first_difference(
+    left, right, strict: bool = False, *, order_by: Sequence[int] = (), untyped: bool = False
+) -> str | None:
     tolerance = STRICT if strict else LOOSE
-    left_rows, right_rows = _normalised(left, strict), _normalised(right, strict)
+    left_rows, right_rows = _normalised(left, strict, untyped), _normalised(right, strict, untyped)
     if len(left_rows) != len(right_rows):
         return f"row count {len(left_rows)} != {len(right_rows)}"
-    for index, (left_row, right_row) in enumerate(zip(left_rows, right_rows, strict=True)):
-        if len(left_row) != len(right_row) or not all(
-            _same_cell(a, b, tolerance) for a, b in zip(left_row, right_row, strict=True)
-        ):
-            return f"sorted row {index}: {left_row!r} != {right_row!r}"
+    left_sorted, right_sorted = sorted(left_rows, key=_sort_key), sorted(right_rows, key=_sort_key)
+    unpaired = _first_unpaired(left_sorted, right_sorted, tolerance)
+    if unpaired is not None:
+        return f"sorted row {unpaired[0]}: {left_sorted[unpaired[0]]!r} != {right_sorted[unpaired[1]]!r}"
+    for index, pair in enumerate(zip(left_rows, right_rows, strict=True)):
+        left_key, right_key = (tuple(row[column] for column in order_by) for row in pair)
+        if not _same_row(left_key, right_key, tolerance):
+            return f"ordered row {index}: ORDER BY key {left_key!r} != {right_key!r}"
     return None
 
 

@@ -307,7 +307,10 @@ Gates, in order:
         the version: `Version:` in `METADATA` and `PKG-INFO`, the `__version__`
         assignment in `benchbox/__init__.py`, the `Current release:` line in
         `README.md`, `VERSION_MANAGEMENT.md` and the long description, and the
-        `version` line of the sdist `pyproject.toml`. The `dist-info` directory
+        `version` line of the sdist `pyproject.toml`. The row for the tag's
+        version in `RELEASE_DATES` (`benchbox/core/results/release_history.py`)
+        may be missing on one side, because `release-prep` adds it only for a
+        final release; any other change to that file counts. The `dist-info` directory
         name and the sdist root directory are compared with the version
         normalized. The sdist `CHANGELOG.md` is not compared; it is
         documentation outside the wheel.

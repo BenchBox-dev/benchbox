@@ -13,7 +13,7 @@ Apply instructions in this order:
 4. loaded skills and mechanical tool output;
 5. recommendations, examples, and historical notes.
 
-Personal defaults apply only where this guide is silent; where behavior conflicts, this guide and the active protocol win.
+Personal defaults apply only where this guide and the active protocol are silent.
 
 `[AUTH-PROVENANCE-001]` Classify a requirement before acting: task authority, repository policy, mechanical constraint, or recommendation. State the source when it changes scope, identity, publication, or destructive behavior. Never turn a recommendation or earlier task instruction into a standing requirement.
 
@@ -25,7 +25,7 @@ Personal defaults apply only where this guide is silent; where behavior conflict
 
 `[MERGE-AUTHORITY-001]` A hold is the `no-auto-merge` label, applied in the turn the owner asks. Lift one or post a stand-in only when the owner names that PR now; never bypass a check (`docs/agent/merge-authority.md`).
 
-`[OWNER-DECISION-001]` Ask for an owner decision through the blocking question tool, one question per decision, and record the answer on the tracker item it governs. "Proceed" continues approved work; it never answers an open question. An open decision blocks the work it governs: set those items `blocked` (`docs/agent/owner-decisions.md`).
+`[OWNER-DECISION-001]` Apply a recorded rule without asking; results: `docs/internal/adr/adr-results-policy.md`. Else ask through the blocking question tool, one question per decision, and record the answer on the tracker item it governs. "Proceed" never answers an open question. An open decision blocks the work it governs: set those items `blocked` (`docs/agent/owner-decisions.md`).
 
 ## Code Review Rules
 

@@ -17,7 +17,7 @@ from _project.scripts.explorer_pipeline.models import (
     get_ranking_config,
     primary_metric_value,
 )
-from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_scores
+from _project.scripts.explorer_pipeline.ranking import BELOW_COHORT_MINIMUM, enough_platforms, rank_scores
 from benchbox.core.execution_variant import NATIVE_TABLE_MODE
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.comparison_identity import NOT_RECORDED
@@ -269,7 +269,7 @@ def _exclusion_reason(median: IdentityMedian) -> str:
         return "no_median_score"
     if not median.is_leaderboard_version:
         return "not_leaderboard_version"
-    return "below_cohort_minimum"
+    return BELOW_COHORT_MINIMUM
 
 
 def rank_leaderboard_versions(medians: list[IdentityMedian], *, higher_is_better: bool) -> list[IdentityMedian]:
@@ -279,7 +279,7 @@ def rank_leaderboard_versions(medians: list[IdentityMedian], *, higher_is_better
             standing_by_lane[median.lane].append(median)
     ranks: dict[tuple[str, str, str, str], int] = {}
     for standing in standing_by_lane.values():
-        if len(standing) < MINIMUM_RANKED_COHORT:
+        if not enough_platforms(median.platform_id for median in standing):
             continue
         scores = [median.median_score for median in standing if median.median_score is not None]
         for median, rank in zip(standing, rank_scores(scores, higher_is_better=higher_is_better), strict=True):

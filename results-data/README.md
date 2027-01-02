@@ -63,11 +63,9 @@ document already described in prose.
 
 After the 2026-08-28 trust boundary, the checked-in
 corpus holds **399** maintainer-run bundles across **20** benchmarks and **62**
-cohorts. All 61 power cohorts meet the >=3-identity validator floor. The
-throughput cohort (`tpch@sf1.0#throughput#3streams`, DuckDB only) has one
-identity and does not meet that floor. Covered families include the
-local set (amplab, clickbench, coffeeshop, h2odb, joinorder, read_primitives,
-ssb, tpcds, tpch, tpch_skew), the admitted datavault, flightdata, nyctaxi,
+cohorts. Covered families include the local set (amplab, clickbench, coffeeshop,
+h2odb, joinorder, read_primitives, ssb, tpcds, tpch, tpch_skew), the admitted
+datavault, flightdata, nyctaxi,
 tpcds_obt, and tpchavoc cohorts, and 150 live cloud bundles (BigQuery,
 Snowflake, Databricks; added 2026-10-02 and 2026-10-03) that also add
 metadata_primitives, write_primitives, transaction_primitives and tsbs_devops.
@@ -190,8 +188,10 @@ the validator answers `only compliance_class=official may be submitted`.
 The staged bundle carries `export.anonymized: true`, redacted paths and tuning
 statements, and a `<run>.manifest.json` with `result_source: internal`. Bundles
 destined for the corpus must use the maintainer salt (see "Pseudonym salt"
-below) so pseudonyms stay stable across runs. Copying staged files into
-`results-data/bundles/` needs the owner's approval.
+below) so pseudonyms stay stable across runs. Publish staged files through a
+pull request that copies them into `results-data/bundles/`. The
+[results policy](../docs/internal/adr/adr-results-policy.md) asks for no separate
+approval, and decides how the new results rank with the old ones.
 
 ### Pseudonym salt
 

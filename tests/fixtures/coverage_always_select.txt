@@ -84,6 +84,7 @@ tests/unit/core/tpcds/test_qualification_limit_boundary.py
 tests/unit/core/tpcds/test_qualification_parameter_choices.py
 tests/unit/core/tpcds/test_qualification_runner.py
 tests/unit/core/tpcds/test_qualification_values.py
+tests/unit/core/tuning/test_released_tuning_records.py
 tests/unit/core/tuning/test_tpc_tuning_template_parity.py
 tests/unit/examples/test_examples_unified_runner.py
 tests/unit/mcp/test_mcp_stdout_isolation.py

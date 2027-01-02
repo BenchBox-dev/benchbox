@@ -246,6 +246,7 @@ class StreamRunner:
         config: _RunnerConfig,
         start_time: float,
         queries_per_stream: int | None = None,
+        start_boundary: tuple[float, str] | None = None,
     ) -> bool:
         result.end_time = datetime.now().isoformat()
 
@@ -267,8 +268,10 @@ class StreamRunner:
         if intervals:
             first_interval = min(intervals, key=lambda interval: interval[0])
             last_interval = max(intervals, key=lambda interval: interval[1])
-            total_time = last_interval[1] - first_interval[0]
-            result.start_time = first_interval[2] or result.start_time
+            started, started_wall = start_boundary or (first_interval[0], first_interval[2])
+            total_time = last_interval[1] - started
+            result.start_time = started_wall or result.start_time
+            result.started_at_maintenance_end = start_boundary is not None
             result.end_time = last_interval[3] or result.end_time
         else:
             total_time = elapsed_seconds(start_time)

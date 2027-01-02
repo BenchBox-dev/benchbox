@@ -14,7 +14,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 VALIDATOR = REPO_ROOT / "results-data" / "validate_corpus.py"
 BUNDLES = REPO_ROOT / "results-data" / "bundles"
 NOT_RECORDED = "version not recorded"
-MINIMUM_PLATFORMS = 3
 
 
 @pytest.fixture(scope="module")
@@ -73,12 +72,11 @@ def test_unrecorded_versions_are_one_identity_per_variant(identities) -> None:
     assert all(label.endswith(f"({NOT_RECORDED})") for label in unrecorded)
 
 
-def test_versions_of_one_platform_do_not_count_toward_the_cohort_minimum(validator) -> None:
+def test_versions_of_one_platform_are_one_cohort_identity(validator) -> None:
     cohorts = validator.cohort_platforms(validator.discover_bundles(BUNDLES))
 
     assert {"bigquery", "databricks", "duckdb", "snowflake"} <= cohorts[("tpcds", "10.0")]
     assert all(not re.search(r" v\d", member) for members in cohorts.values() for member in members)
-    assert len(cohorts[("tpcds", "10.0")]) >= MINIMUM_PLATFORMS
 
 
 def test_no_code_path_reads_a_folder_name_to_decide_identity() -> None:

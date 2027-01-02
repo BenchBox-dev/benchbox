@@ -167,14 +167,23 @@ class World:
         base_after_advance: bool = False,
         precut_ledger: bool = False,
         reference_bundles: tuple[str, ...] = REFERENCE_BUNDLES,
+        references_anonymized: bool = True,
+        plan_models: str | None = f"FINGERPRINT_VERSION = {FINGERPRINT_VERSION}\n",
     ) -> None:
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
         workflow = Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW
         write(self.repo, verifier.SEED_WORKFLOW, workflow.read_bytes())
+        if plan_models is not None:
+            write(self.repo, verifier.PLAN_MODELS_PATH, plan_models.encode())
         for rel in reference_bundles:
             path = verifier.BUNDLES_PREFIX + rel
-            write(self.repo, path, (workflow.parents[2] / path).read_bytes())
+            reference = (workflow.parents[2] / path).read_bytes()
+            if not references_anonymized:
+                payload = json.loads(reference)
+                payload["export"]["anonymized"] = False
+                reference = canon(payload)
+            write(self.repo, path, reference)
         write(self.repo, LEGACY_MANIFEST, canon({"result_source": "internal", "funding": "personal"}))
         seed_commit = commit_all(self.repo, "legacy")
         git(self.repo, "branch", "pub", seed_commit)
@@ -278,7 +287,7 @@ def test_clean_candidate_passes_with_bounded_report(tmp_path: Path, monkeypatch:
     }
     assert sorted((rank["cohort"], rank["total"]) for rank in ranks.values()) == [
         *[("tpch/sf0.01/power", 3)] * 3,
-        ("tpch/sf0.01/power/float-money", 1),
+        ("tpch/sf0.01/power/float-money", 0),
     ]
     assert report["compliance"]["results_reranked"] == 2
     assert len(report["compliance"]["results_reranked_sha256"]) == 64
@@ -488,6 +497,33 @@ def test_losing_a_rank_is_refused(tmp_path: Path) -> None:
     failing(world, "gains or loses a rank")
 
 
+def test_a_second_platform_gives_a_waiting_list_its_first_ranks(tmp_path: Path) -> None:
+    waiting = REFERENCE_BUNDLES[1]
+    world = World(tmp_path)
+    world.build(reference_bundles=(waiting,))
+    git_reader = verifier.Git(world.repo)
+    before, after = (
+        json.loads(git_reader.blob(commit, verifier.COMPLIANCE_PATH))["results"][waiting]["today"]["ranks"]["subscale"]
+        for commit in (world.base, world.head)
+    )
+
+    assert (before["rank"], before["exclusion_reason"]) == (None, "below_cohort_minimum")
+    assert (after["total"], after["exclusion_reason"]) == (2, None)
+    code, report = world.run()
+    assert code == 0, report["errors"]
+    assert report["compliance"]["results_reranked"] == 1
+
+
+def test_a_waiting_list_without_a_new_result_gains_no_rank(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(
+        docs_tweak=lambda docs: docs["compliance"]["results"][REFERENCE_BUNDLES[2]]["today"]["ranks"][
+            "subscale"
+        ].update(rank=1, total=1, exclusion_reason=None)
+    )
+    failing(world, "gains or loses a rank")
+
+
 def test_compliance_result_removal_is_refused(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build(docs_tweak=lambda docs: docs["compliance"]["results"].pop(CELL_REL + LEGACY))
@@ -568,7 +604,7 @@ def test_candidate_can_leave_an_existing_ordinal_rank_unchanged(tmp_path: Path) 
 
 def test_matching_metadata_does_not_bypass_corpus_validation(tmp_path: Path) -> None:
     world = World(tmp_path)
-    world.build(reference_bundles=REFERENCE_BUNDLES[:2])
+    world.build(references_anonymized=False)
     assert "roles" not in failing(world, "candidate bundle data fails corpus validation")
 
 
@@ -908,14 +944,14 @@ def test_official_power_capture_cell_requires_plans_even_without_result_flag(tmp
     )
     errors: list[str] = []
     assert json.loads(cell.files[path.name])["execution"].get("capture_plans") is not True
-    verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
+    verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main", FINGERPRINT_VERSION)
     assert any("no plans companion" in reason for reason in errors)
 
 
 def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build()
-    path = FIXTURE.parents[3] / "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json"
+    path = FIXTURE.parents[3] / "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20270101_162422_231e91ce.json"
     manifest_name = path.name.replace(".json", ".manifest.json")
     source = json.loads(path.read_bytes())
 
@@ -944,11 +980,11 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
         )
 
     errors: list[str] = []
-    verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main")
+    verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main", FINGERPRINT_VERSION)
     assert errors == []
     for refused in (cell_with(True), cell_with(False, PUBLIC_PLAN_ERROR)):
         errors.clear()
-        verifier.collect_new_files([refused], errors, verifier.Git(world.repo), "main")
+        verifier.collect_new_files([refused], errors, verifier.Git(world.repo), "main", FINGERPRINT_VERSION)
         assert any("no plans companion" in reason for reason in errors)
 
 
@@ -1161,3 +1197,68 @@ def test_regeneration_does_not_certify_an_explorer_duplicate(tmp_path: Path) -> 
     world = World(tmp_path)
     world.build(reference_bundles=(*REFERENCE_BUNDLES, CELL_REL + FIXTURE.name), files_tweak=replay)
     assert "roles" not in failing(world, "Explorer skipped new primary")
+
+
+OLDER_VERSION = FINGERPRINT_VERSION - 1
+OLDER_MODELS = f"FINGERPRINT_VERSION = {OLDER_VERSION}\n"
+Q1 = "Q1#0:power"
+
+
+def older_plans(files: dict[str, bytes], **q1_over: str) -> None:
+    plans = json.loads(files[NEW_PLANS])
+    for entry in plans["queries"].values():
+        entry["fingerprint_version"] = entry["plan"]["fingerprint_version"] = OLDER_VERSION
+    entry = plans["queries"][Q1]
+    entry["fingerprint"] = entry["plan"]["plan_fingerprint"] = sha(b"constructed older signature")
+    entry.update(q1_over)
+    files[NEW_PLANS] = canon(plans)
+
+
+def test_plans_are_judged_by_the_producer_fingerprint_version(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(files_tweak=older_plans, plan_models=OLDER_MODELS)
+    code, report = world.run()
+    assert report["errors"] == []
+    assert code == 0
+
+    head_plans = json.loads((world.repo / CELL_PREFIX / NEW_PLANS).read_bytes())
+    head_plans["queries"][Q1]["plan"]["logical_root"]["operator_type"] = "Limit"
+    write(world.repo, CELL_PREFIX + NEW_PLANS, canon(head_plans))
+    world.head = commit_all(world.repo, "tamper")
+    code, report = world.run()
+    assert code == 1
+    assert report["errors"] == [f"{CELL_PREFIX + NEW_PLANS}: head bytes differ from the trusted artifact"]
+
+
+@pytest.mark.parametrize(
+    ("tweak", "plan_models", "expected"),
+    [
+        (lambda files: None, OLDER_MODELS, f"(the producer commit uses {OLDER_VERSION})"),
+        (lambda files: older_plans(files, fingerprint="0" * 64), OLDER_MODELS, "has a mismatching fingerprint"),
+        (lambda files: None, None, "cannot read the producer fingerprint version"),
+    ],
+    ids=["other-version", "tampered-older-fingerprint", "unreadable-version"],
+)
+def test_producer_fingerprint_version_refusals(
+    tmp_path: Path, tweak: Callable[[dict[str, bytes]], None], plan_models: str | None, expected: str
+) -> None:
+    world = World(tmp_path)
+    world.build(files_tweak=tweak, plan_models=plan_models)
+    code, report = world.run()
+    assert code == 1
+    assert any(error.endswith(expected) or f"{expected} from " in error for error in report["errors"]), report
+
+
+def test_producer_fingerprint_version_is_only_read_from_one_integer_literal(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    for source in (
+        "def (",
+        "OTHER = 4\n",
+        "FINGERPRINT_VERSION = int('4')\n",
+        "FINGERPRINT_VERSION = True\n",
+        "FINGERPRINT_VERSION = 3\nFINGERPRINT_VERSION = 4\n",
+    ):
+        write(tmp_path, verifier.PLAN_MODELS_PATH, source.encode())
+        commit = commit_all(tmp_path, "models")
+        with pytest.raises(verifier.Refusal, match="cannot read the producer fingerprint version"):
+            verifier.producer_fingerprint_version(verifier.Git(tmp_path), commit)

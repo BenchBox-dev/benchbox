@@ -77,6 +77,7 @@ code-ci:
   - "docs/internal/adr/adr-develop-corpus-archive.md"
   - "docs/internal/adr/adr-independent-publication-authorities.md"
   - "docs/internal/adr/adr-published-results-slim-corpus-branch.md"
+  - "docs/internal/adr/adr-results-policy.md"
   - "docs/internal/dev-loop-property-ledger.md"
   - "docs/internal/hosted-results-planning.md"
   - "docs/internal/independent-publication-contract.md"

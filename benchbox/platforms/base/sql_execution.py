@@ -7,6 +7,7 @@ from typing import Any
 
 from benchbox.core.results.fetch_mode import FETCH_MODE_ROWS
 from benchbox.core.results.models import QueryExecution
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.query_execution import query_execution_to_legacy_dict
 from benchbox.core.results.timer_scope import RequestLedger, outside_query_timer
 from benchbox.platforms.base.arrow_result import fetch_result
@@ -90,6 +91,7 @@ def execute_sql_query(
     timing_fields_for: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     ledger = RequestLedger()
+    is_throughput = is_throughput_stream_active()
     log_verbose(f"Executing query {query_id}")
 
     _owns_cursor = callable(getattr(connection, "cursor", None))
@@ -127,12 +129,12 @@ def execute_sql_query(
 
             from benchbox.core.results.result_digest import compute_emitted_result_digest, result_digest_enabled
 
-            if result_digest_enabled() and stream_id in (None, 0):
+            if result_digest_enabled() and not is_throughput:
                 result_digest = compute_emitted_result_digest(fetched.rows)
 
         timing_fields = (
             timing_fields_for(
-                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, stream_id=stream_id
+                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, is_throughput=is_throughput
             )
             if timing_fields_for is not None
             else None
