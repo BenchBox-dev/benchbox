@@ -135,6 +135,15 @@
       "op": "update",
       "op_id": "42da476846c6482c9ec0020477b32169",
       "session_id": "64727406c4274503b7125ffff14a3983"
+    },
+    {
+      "actor": "external-tables-synapse",
+      "at": "2027-01-02T14:58:40Z",
+      "client": "omp-coding-agent",
+      "generation": "3361c72baaff4d76b3fada58fb248f9e",
+      "op": "take",
+      "op_id": "43595056a7424a5d8f8f2d0cd6e9c5ec",
+      "session_id": "b68fd34d490b423987950b442007b384"
     }
   ]
 }
