@@ -12,7 +12,7 @@ PLATFORM = os.environ["PROBE_PLATFORM"]
 RELEASES = os.environ["PROBE_RELEASES"].split(",")
 MODE = os.environ["PROBE_MODE"]
 PASSWORD = "Benchbox1!" if PLATFORM == "cedardb" else "benchbox"
-LOCAL = PLATFORM in ("duckdb", "sqlite")
+LOCAL = PLATFORM in ("duckdb", "sqlite", "gizmosql")
 ROOT = Path(tempfile.mkdtemp())
 DATAGEN = ROOT / "datagen"
 
@@ -78,8 +78,49 @@ def result_summary(results):
 def cli(release, output):
     if release == "dev":
         return ["uv", "run", "--project", os.environ["GITHUB_WORKSPACE"], "--", "benchbox"]
-    extra = "duckdb" if LOCAL else "postgresql,duckdb"
+    extra = "gizmosql,duckdb" if PLATFORM == "gizmosql" else "duckdb" if LOCAL else "postgresql,duckdb"
     return ["uvx", "--from", f"benchbox[{extra}]=={release}", "benchbox"]
+
+
+def start_gizmosql(work, command):
+    import gizmosql
+
+    log = (work / "server.log").open("wb")
+    server = gizmosql.Server(
+        username="benchbox",
+        password=PASSWORD,
+        version="1.42.5",
+        database_filename=work / "server.duckdb",
+        startup_timeout=120,
+        stdout=log,
+        stderr=log,
+    )
+    server.start()
+    options = {"host": server.host, "port": server.port, "username": "benchbox", "password": PASSWORD}
+    options.update({"tls": "false", "allow_insecure_connection": "true"})
+    for name, value in options.items():
+        command += ["--platform-option", f"{name}={value}"]
+    return server
+
+
+def report(code, output):
+    wanted = (
+        "❌",
+        "✅ Data loading",
+        "violates",
+        "SUCCESS",
+        "FAILED",
+        "Failed to load",
+        "Error",
+        "Queries",
+        "total rows",
+    )
+    lines = [line for line in output.splitlines() if any(word in line for word in wanted)]
+    for line in lines[:14] + (["..."] + lines[-8:] if len(lines) > 22 else lines[14:22]):
+        say(f"    | {line.strip()[:220]}")
+    if code != 0:
+        for line in output.splitlines()[-8:]:
+            say(f"    tail| {line.strip()[:220]}")
 
 
 def run(release, label, benchmark, scale, phases, tuning, submit=False, database=None, keep=False):
@@ -92,6 +133,7 @@ def run(release, label, benchmark, scale, phases, tuning, submit=False, database
     command += ["--phases", phases, "--non-interactive", "--output", str(DATAGEN / f"{benchmark}_{release}")]
     if tuning:
         command += ["--tuning", str(ROOT / tuning) if tuning.endswith(".yaml") else tuning]
+    server = start_gizmosql(work, command) if PLATFORM == "gizmosql" else None
     if not LOCAL:
         if not reused:
             with connect(admin_database()) as admin:
@@ -112,26 +154,13 @@ def run(release, label, benchmark, scale, phases, tuning, submit=False, database
         code, output = done.returncode, done.stdout + done.stderr
     except subprocess.TimeoutExpired:
         code, output = "timeout", ""
+    finally:
+        if server:
+            server.stop()
     say(
         f"== {PLATFORM} {release} {benchmark} sf={scale} phases={phases} tuning={label}: exit={code} ({time.monotonic() - started:.0f}s)"
     )
-    wanted = (
-        "❌",
-        "✅ Data loading",
-        "violates",
-        "SUCCESS",
-        "FAILED",
-        "Failed to load",
-        "Error",
-        "Queries",
-        "total rows",
-    )
-    lines = [line for line in output.splitlines() if any(word in line for word in wanted)]
-    for line in lines[:14] + (["..."] + lines[-8:] if len(lines) > 22 else lines[14:22]):
-        say(f"    | {line.strip()[:220]}")
-    if code != 0:
-        for line in output.splitlines()[-8:]:
-            say(f"    tail| {line.strip()[:220]}")
+    report(code, output)
     if not LOCAL:
         try:
             rows, keys = state(database)
@@ -180,7 +209,12 @@ def run(release, label, benchmark, scale, phases, tuning, submit=False, database
 
 def main():
     for release in RELEASES:
-        if MODE == "split":
+        if MODE == "complete":
+            for name in os.environ["PROBE_BENCHMARKS"].split(","):
+                scale = "1" if name == "metadata_primitives" else "0.01"
+                for label, tuning in (("fk-on yaml", "fk_on.yaml"), ("tuned", "tuned")):
+                    run(release, label, name, scale, "generate,load,power", tuning, submit=True)
+        elif MODE == "split":
             for tuning in ("tuned", "fk_on.yaml"):
                 database = f"probe_{uuid.uuid4().hex[:8]}"
                 with connect(admin_database()) as admin:

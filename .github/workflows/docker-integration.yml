@@ -20,9 +20,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: postgresql, mode: split, releases: "0.6.1", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: split, releases: "0.6.0", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: benchmarks, releases: "0.6.1", group: e, benchmarks: "datavault,metadata_primitives", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: complete, releases: "0.6.1", group: f, benchmarks: "read_primitives,write_primitives,transaction_primitives", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: complete, releases: "0.6.1", group: g, benchmarks: "ai_primitives,tpchavoc,tpch_skew", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: complete, releases: "0.6.0", group: f, benchmarks: "read_primitives,write_primitives,transaction_primitives", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: complete, releases: "0.6.0", group: g, benchmarks: "ai_primitives,tpchavoc,tpch_skew", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: duckdb, mode: complete, releases: "0.6.1", group: f, benchmarks: "read_primitives,write_primitives,transaction_primitives" }
+          - { platform: duckdb, mode: complete, releases: "0.6.1", group: g, benchmarks: "ai_primitives,metadata_primitives" }
+          - { platform: duckdb, mode: complete, releases: "0.6.1", group: h, benchmarks: "tpchavoc,tpch_skew" }
+          - { platform: gizmosql, mode: complete, releases: "0.6.1", group: f, benchmarks: "read_primitives,write_primitives,transaction_primitives" }
+          - { platform: gizmosql, mode: complete, releases: "0.6.1", group: g, benchmarks: "ai_primitives,metadata_primitives" }
+          - { platform: gizmosql, mode: complete, releases: "0.6.1", group: h, benchmarks: "tpchavoc,tpch_skew" }
+          - { platform: gizmosql, mode: tpch, releases: "0.6.1" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -56,4 +64,4 @@ jobs:
           PROBE_RELEASES: ${{ matrix.releases }}
           PROBE_MODE: ${{ matrix.mode }}
           PROBE_BENCHMARKS: ${{ matrix.benchmarks }}
-        run: uv run --no-project --with 'psycopg[binary]' python _probe/probe.py
+        run: uv run --no-project --with 'psycopg[binary]' --with gizmosql==1.42.5 python _probe/probe.py
