@@ -169,3 +169,5 @@ adds one removes its line here:
   The result file records them.
 - `corpus_rule.py` names platforms and runs to hold 13 TPC-DI results.
 - Nothing refuses a run that started on a busy host.
+- Nothing stops auto-merge on a pull request that changes a rule here. The
+  person or agent who merges it must wait for every check and merge it directly.
