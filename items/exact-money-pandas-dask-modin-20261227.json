@@ -14,7 +14,7 @@
     "TPC-H time at SF 0.1 before and after is recorded here.",
     "After BenchBox runs with its Dask decimal support loaded, a workload without decimals gives the same results and types as before, in the same process and on a scheduler the user supplied (tests). Any process-wide effect that remains is documented."
   ],
-  "context": "pandas and Dask use float money outside TPC-DI (decision 6, #5635). Decision 7 replaces 4 and 5, not 3.\n\nOrder: #5752, fix/pandas-dask-money-ops, then feat/exact-money-pandas-dask (#5685 included).\n\nRun 53170705841 on 4b15b0eb52, before 8d52d8efdd. Seconds exact/float:\n- pandas SF 1: tpcds 838/724, 875/581, 848/565, up to 12.1 GiB; tpchavoc 1092/892, 976/773, 889/696.\n- Dask SF 0.1: tpcds 781/713, 641/588, 1066/967; tpchavoc 529/587, 613/740, 654/688.\nAll passed, but no pandas job ran on the slowest CPU (EPYC 7763).\n\nFixed locally: totals above 10^13 (37 digits now), OBT label. Retest limits and TPC-DI after integration.\nOwner question, open: on which machine must 1200 s and 13 GiB hold?\n\n3: Dask refuses Vector Search by design; Modin was removed (#2116).\n",
+  "context": "pandas and Dask use float money outside TPC-DI (decision 6, #5635). Decision 7 replaces 4 and 5, not 3.\n\n#5752, #5800, feat/exact-money-integration (includes #5685).\n\nRun 53170705841 on 4b15b0eb52, before 8d52d8efdd. Seconds exact/float:\n- pandas SF 1: tpcds 838/724, 875/581, 848/565, up to 12.1 GiB; tpchavoc 1092/892, 976/773, 889/696.\n- Dask SF 0.1: tpcds 781/713, 641/588, 1066/967; tpchavoc 529/587, 613/740, 654/688.\nPassed; no pandas on EPYC 7763.\n\n37-digit totals, OBT label fixed. Retest limits and TPC-DI.\nOwner question, open: on which machine must 1200 s and 13 GiB hold?\n\nDask refuses Vector Search; Modin removed (#2116).\neddb5a8028: BIGINT >2^53 + NULL, all three inputs fail on 7a0e10aa59 and pass here. Timing pending.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -399,6 +399,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0470276a57c34aa681d970e972819f91",
+      "session_id": "0256963e42c146f4b86fc7d67be020cd"
+    },
+    {
+      "actor": "exact-money-pandas-20270101",
+      "at": "2027-01-02T16:10:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "de46fe11bb834335b131cfa18e1436d1",
       "session_id": "0256963e42c146f4b86fc7d67be020cd"
     }
   ]
