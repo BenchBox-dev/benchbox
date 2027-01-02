@@ -80,6 +80,12 @@ def plan_history(
         if not entries:
             scope = f" for platform '{platform}'" if platform else ""
             console.print(f"[yellow]No history found for query '{query_id}'{scope}[/yellow]")
+            if platform:
+                available = sorted({e.platform_id for e in history.query_plan_history(query_id)})
+                if available:
+                    console.print(
+                        f"Platforms with history for this query: {', '.join(available)}", markup=False, soft_wrap=True
+                    )
             ctx.exit(1)
 
         display_entries = entries[-limit:]
@@ -88,7 +94,7 @@ def plan_history(
         console.print(f"[bold]Plan History for {query_id}{title_scope}[/bold]")
         console.print(f"Total runs: {len(entries)}, showing last {len(display_entries)}")
         if platform is None:
-            mixed = sorted({e.platform for e in entries})
+            mixed = sorted({e.platform_id for e in entries})
             if len(mixed) > 1:
                 console.print(
                     f"[yellow]Note: {len(mixed)} platforms in this lineage "

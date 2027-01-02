@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -9,6 +10,9 @@ from benchbox.core.platform_manifest import (
     get_all_platform_aliases,
     get_platform_manifest_entry,
 )
+
+_PLATFORM_QUALIFIER = re.compile(r"(?P<name>.+?)(?: \((?P<label>[^()]+)\)|:(?P<selector>[\w-]+))")
+_MODE_SUFFIXES = {"sql": "-sql", "dataframe": "-df"}
 
 VARIANT_SEPARATORS = ("~", "+", "@", "!", "^", "=")
 NO_GATEWAY = "native"
@@ -141,6 +145,57 @@ def without_sql_mode_suffix(token: str) -> str:
 def platform_name_without_sql_mode(name: str) -> str:
     slug = name.lower().replace(" ", "-")
     return name[: -len(" SQL")] if without_sql_mode_suffix(slug) != slug else name
+
+
+def _adapter_class_entry(token: str) -> Any:
+    wanted = re.sub(r"[^a-z0-9]", "", token).removesuffix("adapter")
+    return next(
+        (
+            item
+            for item in PLATFORM_MANIFEST
+            if item.adapter and item.adapter.class_name.removesuffix("Adapter").lower() == wanted
+        ),
+        None,
+    )
+
+
+def _named_platform(token: str) -> tuple[Any, str | None]:
+    slug = token.replace(" ", "-")
+    entry = _manifest_entry(slug)
+    if entry is not None:
+        implied = next((alias.implied_mode for alias in entry.aliases if alias.name == slug), None)
+        return entry, implied
+    for mode, suffix in _MODE_SUFFIXES.items():
+        base = _manifest_entry(slug.removesuffix(suffix)) if slug.endswith(suffix) else None
+        if base is not None:
+            return base, mode
+    return _adapter_class_entry(slug), None
+
+
+def selectable_platform_id(name: str, execution_mode: str | None = None) -> str:
+    token = name.strip().lower()
+    deployment = None
+    entry, named_mode = _named_platform(token)
+    if entry is None and (match := _PLATFORM_QUALIFIER.fullmatch(token)):
+        qualifier = match["label"] or match["selector"]
+        if qualifier in _MODE_SUFFIXES:
+            execution_mode = qualifier
+        else:
+            deployment = qualifier
+        entry, named_mode = _named_platform(match["name"])
+    if entry is None:
+        return token
+    default_deployment = manifest_default_deployment(entry.key)
+    dedicated = get_platform_manifest_entry(f"{entry.key}-{deployment or default_deployment}")
+    if dedicated is not None:
+        entry, deployment = dedicated, None
+    selected = entry.key
+    mode = named_mode or execution_mode
+    if mode in _MODE_SUFFIXES and mode != entry.capabilities.get("default_mode"):
+        selected += _MODE_SUFFIXES[mode]
+    if deployment and deployment != default_deployment:
+        selected += f":{deployment}"
+    return selected
 
 
 def resolve_variant_platform_id(candidates: Iterable[str | None], execution_mode: str | None = None) -> str | None:

@@ -11,8 +11,10 @@ from rich.markup import escape
 from rich.table import Table
 
 from benchbox.cli.shared import console
+from benchbox.core.execution_variant import selectable_platform_id
 from benchbox.core.results.comparison_modes import IncomparableModesError
 from benchbox.core.results.database import (
+    PerformanceTrend,
     RankingConfig,
     ResultDatabase,
 )
@@ -231,12 +233,21 @@ def trends(
     db_path: Path | None,
 ) -> None:
     db = ResultDatabase(db_path)
-    trends_list = db.get_performance_trends(platform, benchmark, scale_factor, periods, period_days)
+    wanted = selectable_platform_id(platform)
+    found = False
+    for stored_name in db.get_platforms():
+        if selectable_platform_id(stored_name) != wanted:
+            continue
+        trends_list = db.get_performance_trends(stored_name, benchmark, scale_factor, periods, period_days)
+        if trends_list:
+            found = True
+            _print_trends(trends_list, stored_name, benchmark, scale_factor)
 
-    if not trends_list:
+    if not found:
         console.print(f"[yellow]No trend data found for {platform}/{benchmark} SF={scale_factor}[/yellow]")
-        return
 
+
+def _print_trends(trends_list: list[PerformanceTrend], platform: str, benchmark: str, scale_factor: float) -> None:
     table = Table(
         title=f"Performance Trends: {platform} / {benchmark} (SF={scale_factor})",
         caption=escape(f"Variant: {trends_list[0].variant}") if trends_list[0].variant else None,

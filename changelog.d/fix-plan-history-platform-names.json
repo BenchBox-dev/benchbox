@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox plan-history --platform` and `benchbox report trends --platform` now accept the platform id used on the command line, in any letter case, as well as the display name. SQL and DataFrame runs and different deployments stay separate in plan history, and `plan-history` lists the available platforms when nothing matches."
+    }
+  ]
+}

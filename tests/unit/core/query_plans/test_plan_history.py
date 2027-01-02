@@ -50,6 +50,102 @@ def _create_plan_with_fingerprint(query_id: str, fingerprint: str) -> QueryPlanD
     )
 
 
+_STORED_PLATFORMS = [
+    ("DuckDB", "sql"),
+    ("ClickHouse Local", "sql"),
+    ("ClickHouse Server", "sql"),
+    ("ClickHouse Cloud", "sql"),
+    ("ClickHouse (Local)", None),
+    ("pg_duckdb", "sql"),
+    ("Polars", "dataframe"),
+    ("DataFusion", "sql"),
+    ("DataFusion", "dataframe"),
+    ("LakeSail", "sql"),
+    ("LakeSail", "dataframe"),
+    ("PySpark SQL", None),
+    ("PySpark", None),
+    ("Firebolt (Core)", None),
+    ("Firebolt (Cloud)", None),
+    ("Fabric Warehouse", "sql"),
+    ("AWSGlueAdapter", "sql"),
+]
+
+
+@pytest.mark.medium
+def test_platform_filter_selects_one_platform_in_every_history_method(tmp_path: Path) -> None:
+    for index, (name, mode) in enumerate(_STORED_PLATFORMS):
+        for run in range(3):
+            stored = {
+                "run_id": f"run-{index:02d}-{run}",
+                "timestamp": f"2026-01-01T00:00:{run:02d}+00:00",
+                "platform": name,
+                "plan_fingerprints": {
+                    "q1": {"fingerprint": f"{index}-{run}", "execution_time_ms": 1.0, "fingerprint_version": 4}
+                },
+            }
+            if mode:
+                stored["execution_mode"] = mode
+            (tmp_path / f"{stored['run_id']}.json").write_text(json.dumps(stored), encoding="utf-8")
+    history = PlanHistory(tmp_path)
+    cases = {
+        "duckdb": {0},
+        "DuckDB": {0},
+        "DUCKDB": {0},
+        "clickhouse-local": {1, 4},
+        "clickhouse": {1, 4},
+        "clickhouse:server": {2},
+        "ClickHouse Cloud": {3},
+        "pg-duckdb": {5},
+        "polars-df": {6},
+        "Polars": {6},
+        "datafusion": {7},
+        "datafusion-df": {8},
+        "lakesail": {9},
+        "lakesail-df": {10},
+        "pyspark-sql": {11},
+        "pyspark-df": {12},
+        "firebolt": {13},
+        "firebolt:cloud": {14},
+        "fabric_dw": {15},
+        "glue": {16},
+    }
+
+    for selector, expected in cases.items():
+        entries = history.query_plan_history("q1", platform=selector)
+        assert {int(e.run_id.split("-")[1]) for e in entries} == expected, selector
+        assert len(history.get_plan_version_history("q1", platform=selector)) == 3 * len(expected), selector
+        assert history.count_unique_plans("q1", platform=selector) == 3 * len(expected), selector
+        assert history.detect_plan_flapping("q1", platform=selector), selector
+
+    for entry in history.query_plan_history("q1"):
+        selected = history.query_plan_history("q1", platform=entry.platform_id)
+        assert entry.run_id in {e.run_id for e in selected}, entry.platform_id
+
+
+@pytest.mark.medium
+def test_cli_platform_filter_accepts_id_and_lists_platforms_when_nothing_matches(tmp_path: Path) -> None:
+    history = PlanHistory(tmp_path)
+    for run_id, platform, mode in (("a", "DuckDB", "sql"), ("b", "DataFusion", "dataframe")):
+        results = make_benchmark_results(
+            execution_id=run_id,
+            platform=platform,
+            platform_info={"execution_mode": mode},
+            query_results=[_qr("q1", query_plan=_create_plan_with_fingerprint("q1", run_id * 64))],
+        )
+        history.add_run(results)
+    runner = CliRunner()
+    args = ["--query-id", "q1", "--history-dir", str(tmp_path), "--platform"]
+
+    for selector in ("duckdb", "DuckDB", "DUCKDB", "datafusion-df"):
+        result = runner.invoke(plan_history, [*args, selector])
+        assert result.exit_code == 0, result.output
+        assert "Total runs: 1" in result.output
+
+    result = runner.invoke(plan_history, [*args, "datafusion"])
+    assert result.exit_code == 1
+    assert "Platforms with history for this query: datafusion-df, duckdb" in result.output
+
+
 class TestParseHistoryTimestamp:
     def test_z_suffix_parses_as_utc(self) -> None:
         parsed = _parse_history_timestamp("2024-03-10T02:30:00Z")
