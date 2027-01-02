@@ -24,15 +24,15 @@ if str(CHECKOUT_ROOT) not in sys.path:
     sys.path.insert(0, str(CHECKOUT_ROOT))
 
 from _project.scripts.explorer_pipeline import pipeline as explorer_pipeline, transformer as explorer_transformer
-from _project.scripts.explorer_pipeline.medians import build_identity_medians
+from _project.scripts.explorer_pipeline.medians import build_identity_medians, cohort_key_text
 from _project.scripts.explorer_pipeline.models import (
+    CohortKey,
     ManifestEntry,
     canonical_benchmark_slug,
     canonical_phase,
     ranking_exclusion_reason,
 )
 from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms
-from benchbox.core.execution_variant import NATIVE_TABLE_MODE
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
 from benchbox.core.results.execution_variant import money_cohort, read_table_mode
@@ -61,21 +61,10 @@ UNTUNED = "notuning"
 Outcome = dict[str, Any]
 Snapshot = dict[str, Outcome]
 IdentityMedians = dict[str, list[dict[str, Any]]]
-CohortKey = tuple[str, float, str, int | None, str | None, str | None, str | None, str]
 
 
 def _round(value: float | None) -> float | None:
     return None if value is None else round(float(value), SCORE_DECIMALS)
-
-
-def cohort_label(key: CohortKey) -> str:
-    benchmark, scale_factor, phase, streams, power_sequence, workload_revision, money, table_mode = key
-    label = f"{benchmark}/sf{scale_factor:g}/{phase}"
-    label = label if streams is None else f"{label}/streams={streams}"
-    label = label if power_sequence is None else f"{label}/{power_sequence}"
-    label = label if workload_revision is None else f"{label}/{workload_revision}"
-    label = label if money is None else f"{label}/{money}-money"
-    return label if table_mode == NATIVE_TABLE_MODE else f"{label}/{table_mode}"
 
 
 class _Loaded:
@@ -122,7 +111,7 @@ def _rank_cohorts(summaries: list[tuple[CohortKey, Any]]) -> dict[tuple[CohortKe
         ranked = rank_platforms(summary)
         for row in ranked.rows:
             ranks[(key, row.row.result_id)] = {
-                "cohort": cohort_label(key),
+                "cohort": cohort_key_text(key),
                 "rank": row.rank,
                 "total": row.total_ranked,
                 "score": _round(row.metric_value),
@@ -146,7 +135,7 @@ def _rule_lane_score(item: _Loaded, lane: str) -> float | None:
 def _rule_lane_key(item: _Loaded, lane: str) -> CohortKey:
     phase = RULE_LANE_PHASES[lane]
     streams = corpus_rule.throughput_stream_count(item.data) if lane == corpus_rule.LANE_THROUGHPUT else None
-    return (
+    return CohortKey(
         item.slug,
         item.entry.scale_factor,
         phase,
@@ -213,7 +202,7 @@ def _rule_ranks(
         for result_id, score, reason, _ in members:
             ranked = reason is None and score is not None
             ranks[(key, result_id)] = {
-                "cohort": cohort_label(key),
+                "cohort": cohort_key_text(key),
                 "rank": _competition_rank(score, scored, lower_is_better[key])
                 if ranked and score is not None
                 else None,
@@ -517,10 +506,10 @@ def _rule_medians(
     lower_is_better: dict[tuple[str, str], bool] = {}
     for (key, lane, platform_id, variant_id, tuning_mode, version, is_release), members in groups.items():
         eligible = [item for item, ranked in members if ranked]
-        lower_is_better[cohort_label(key), lane] = lane == corpus_rule.LANE_OWN and key[0] != "tpcdi"
+        lower_is_better[cohort_key_text(key), lane] = lane == corpus_rule.LANE_OWN and key.benchmark != "tpcdi"
         rows.append(
             {
-                "cohort_key": cohort_label(key),
+                "cohort_key": cohort_key_text(key),
                 "lane": lane,
                 "platform_id": platform_id,
                 "variant_id": variant_id,
