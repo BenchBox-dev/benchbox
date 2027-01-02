@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import copy
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -14,7 +16,8 @@ from benchbox.core.results.corpus_rule import (
     replaced_tpcdi_methods,
     tpcdi_evidence_problems,
 )
-from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
+from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.result_outcome import facts_from_json, facts_to_json, outcome_for_result
 from benchbox.core.tpcdi.platform_profile import profile_for
 from tests.fixtures.tpcdi_result import as_polars_dataframe, complete_payload
 
@@ -300,6 +303,17 @@ def test_a_method_counts_as_replaced_only_where_the_platform_no_longer_uses_it(
     labels = {**profile_for(platform).strategy_labels(), strategy: recorded}
 
     assert replaced_tpcdi_methods(_payload(name=platform, platform=platform, strategies=labels)) == replaced
+
+
+@pytest.mark.parametrize("known_defects", [["superseded-measurement-method"], None])
+def test_a_loaded_result_keeps_the_defect_its_manifest_records(tmp_path: Path, known_defects: list[str] | None) -> None:
+    bundle = tmp_path / "result.json"
+    bundle.write_text(json.dumps(complete_payload()), encoding="utf-8")
+    bundle.with_suffix(".manifest.json").write_text(json.dumps({"known_defects": known_defects}), encoding="utf-8")
+
+    result, _ = load_result_file(bundle)
+
+    assert outcome_for_result(result).held_reason == ("known_defect" if known_defects else None)
 
 
 def test_the_last_accepted_strategies_are_the_ones_each_platform_ships() -> None:

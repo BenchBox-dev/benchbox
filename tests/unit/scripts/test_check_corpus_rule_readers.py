@@ -109,11 +109,14 @@ def test_phase_words_presence_checks_and_allowed_locations_pass(tmp_path: Path, 
     ("source", "expected"),
     [
         ('HELD = (("apply", "shadow_swap", "StarRocks"),)\n', "names a platform"),
+        ('held = row.platform_id == "apache-doris"\n', "names a platform"),
+        ('held = row.platform == "ClickHouse Local"\n', "names a platform"),
+        ('held = row.platform == "clickhouse_local"\n', "names a platform"),
         ('RUNS = {"5484ad8d"}\n', "names a run"),
         ('RUN = "2026-12-20T05:41:57.761620"\n', "names a run"),
         ("class CohortKey(NamedTuple):\n    benchmark: str\n    file_format: str\n", "new field splits rankings"),
     ],
-    ids=["platform", "run-id", "run-timestamp", "ranking-field"],
+    ids=["platform", "platform-id", "display-name", "underscores", "run-id", "run-timestamp", "ranking-field"],
 )
 def test_ranking_code_may_not_single_out_results(tmp_path: Path, path: str, source: str, expected: str) -> None:
     problems = _check(tmp_path, path, source)

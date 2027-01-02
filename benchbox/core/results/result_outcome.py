@@ -15,6 +15,11 @@ from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 
 
 def facts_for_result(result: Any) -> corpus_rule.Facts:
+    facts = _facts_from_run(result)
+    return replace(facts, known_defect=True) if getattr(result, "_known_defects", None) else facts
+
+
+def _facts_from_run(result: Any) -> corpus_rule.Facts:
     source_facts = getattr(result, "_tpcdi_source_facts", None)
     if source_facts is not None:
         if source_facts.validation_failed or source_facts.tpcdi_problems != ():

@@ -62,7 +62,23 @@ RANKING_FIELDS = (
     "money_arithmetic",
     "table_mode",
 )
-PLATFORM_NAMES = frozenset(PlatformRegistry.get_all_platform_metadata())
+
+
+def _name_key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+PLATFORM_NAMES = frozenset(
+    _name_key(name)
+    for name in (
+        *PlatformRegistry.get_all_aliases(),
+        *(
+            spelling
+            for key, row in PlatformRegistry.get_all_platform_metadata().items()
+            for spelling in (key, row["display_name"])
+        ),
+    )
+)
 RUN_ID_RE = re.compile(r"[0-9a-f]{8}")
 RUN_TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:")
 SCRIPT_SUFFIXES = frozenset({".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"})
@@ -318,7 +334,7 @@ def scan_source(path: str, source: str) -> list[Finding]:
 
 def _ranking_kinds(node: ast.AST) -> Iterator[tuple[int, str]]:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        if node.value.lower() in PLATFORM_NAMES:
+        if _name_key(node.value) in PLATFORM_NAMES:
             yield node.lineno, "ranking code names a platform; record known_defects in the result's manifest instead"
         elif RUN_ID_RE.fullmatch(node.value) or RUN_TIMESTAMP_RE.match(node.value):
             yield node.lineno, "ranking code names a run; record known_defects in the result's manifest instead"
