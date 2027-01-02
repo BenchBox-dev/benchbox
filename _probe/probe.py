@@ -214,7 +214,7 @@ def main():
         else:
             names = os.environ["PROBE_BENCHMARKS"].split(",")
             for name in names:
-                scale = "1" if name.startswith("tpcds") or name == "tpcdi" else "0.01"
+                scale = "1" if name.startswith("tpcds") or name in ("tpcdi", "metadata_primitives") else "0.01"
                 run(release, "fk-on yaml", name, scale, "generate,load", "fk_on.yaml")
 
 
