@@ -47617,6 +47617,13 @@
       "status": "done",
       "title": "Include TPC Metrics (Power@Size, Throughput@Size, QphH/QphDS@Size) in All Result Outputs"
     },
+    "incomplete-refresh-preservation-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Preserve overfull incomplete refreshed databases in the output directory"
+    },
     "incremental-analytics-streaming-and-warehouse-mvs": {
       "claim": null,
       "needs": [],
