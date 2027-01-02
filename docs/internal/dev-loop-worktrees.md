@@ -308,7 +308,7 @@ preserved.
 Use native Git and the read-only audit tool for inspection:
 
 ```bash
-make worktree-list
+git worktree list --porcelain
 make worktree-audit
 make worktree-audit FORMAT=json
 make branch-prune-merged DRY_RUN=1

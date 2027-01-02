@@ -10,7 +10,7 @@
       "category": "before-you-upgrade",
       "breaking": true,
       "lead": "Worktree retirement requires an explicit branch choice",
-      "text": "Use `DELETE_BRANCH=1` with `APPLY=1` for branch-deleting worktree finish and merged reap. Unique local history is retained under `refs/benchbox/recovery/`. Use `WORKTREE_PATH` to run batch finish from outside the integration checkout."
+      "text": "Use `DELETE_BRANCH=1` with `APPLY=1` for branch-deleting worktree finish and merged reap. Unique local history is retained under `refs/benchbox/recovery/`. Use `WORKTREE_PATH` to run batch finish from outside the integration checkout. Replace `make worktree-list` with its underlying command, `git worktree list --porcelain`."
     }
   ]
 }

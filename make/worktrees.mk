@@ -44,7 +44,3 @@ worktree-finish:
 .PHONY: worktree-reap worktree-reap-idle
 worktree-reap worktree-reap-idle:
 	@uv run --no-project -- python $(BENCHBOX_MAKEFILE_ROOT)scripts/worktree_reap.py $(if $(filter worktree-reap-idle,$@),--idle,) $(if $(filter 1,$(value APPLY)),--apply,) $(if $(filter 1,$(value DELETE_BRANCH)),--delete-branch,)
-
-.PHONY: worktree-list
-worktree-list:
-	@git worktree list --porcelain

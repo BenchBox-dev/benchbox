@@ -124,7 +124,7 @@ help:
 	@echo "  make worktree-finish WORKTREE_PATH=path EXPECTED_HEAD_OID=oid [FORMAT=json] [PR=n] [UNPUBLISHED=1]  Preview removal; APPLY=1 requires KEEP_BRANCH=1 or DELETE_BRANCH=1 on a branch"
 	@echo "  make worktree-reap [APPLY=1 DELETE_BRANCH=1]          Preview merged worktrees and local branches for authorized deletion"
 	@echo "  make worktree-reap-idle [APPLY=1]                     Find clean worktrees of ended sessions and keep every branch"
-	@echo "  make worktree-list                                   List registered worktrees"
+	@echo "  git worktree list --porcelain                        List registered worktrees"
 	@echo "  make worktree-audit [FORMAT=json]                    Read-only inventory and lifecycle audit of worktrees and branches"
 	@echo "  make branch-prune-merged [DRY_RUN=1]                 Delete worktree-less branches proven merged into origin/develop (gh for the rest)"
 	@echo "Batch integration loop (leader runs these in the role=integration worktree; members only run batch-member-check):"
