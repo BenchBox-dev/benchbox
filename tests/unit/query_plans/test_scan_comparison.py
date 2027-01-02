@@ -3,17 +3,21 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import duckdb
 import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.commands.compare import compare
 from benchbox.cli.commands.compare_plans import compare_plans
+from benchbox.core.analysis.sampling import plan_work
 from benchbox.core.query_plans.comparison import (
     compare_query_plans,
     generate_plan_comparison_summary,
     scan_information,
 )
 from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
+from benchbox.core.read_primitives.pair_plans import plan_evidence
+from benchbox.core.read_primitives.sampling_sql import SAMPLING_QUERIES
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
@@ -206,6 +210,40 @@ def test_index_names_are_noted_without_changing_the_verdict() -> None:
         assert comparison.plans_identical, (before, after)
         [note] = scan_information(comparison)["access_path_differences"]
         assert note["baseline"].endswith(before) and note["current"].endswith(after), note
+
+
+def test_rows_read_is_zero_only_when_the_plan_proves_no_table_was_read() -> None:
+    connection = duckdb.connect()
+    connection.execute("create table orders as select range as o_orderkey from range(10)")
+
+    def explain(query: str, options: str) -> str:
+        return connection.execute(f"explain ({options}format json) {query}").fetchall()[0][1]
+
+    one_time_false = {"Node Type": "Result", "Actual Rows": 0, "Actual Loops": 1, "One-Time Filter": "false"}
+    never_executed = _pg_scan(**{"Actual Rows": 0, "Actual Loops": 0})
+    undecoded = {"Node Type": "Gather", "Actual Rows": 0, "Actual Loops": 1}
+    empty = "select * from orders where 1 = 0"
+    cases = (
+        ("duckdb", explain(empty, "analyze, "), 0),
+        ("duckdb", explain("select count(*) from orders where false", "analyze, "), 0),
+        ("duckdb", explain(empty, ""), None),
+        ("duckdb", json.dumps({"children": [{"operator_name": "HASH_JOIN", "cardinality": 0}]}), None),
+        ("postgresql", json.dumps([{"Plan": one_time_false}]), 0),
+        ("postgresql", json.dumps([{"Plan": {"Node Type": "Append", "Plans": [never_executed]}}]), 0),
+        ("postgresql", json.dumps([{"Plan": {"Node Type": "Result", "One-Time Filter": "false"}}]), None),
+        ("postgresql", json.dumps([{"Plan": undecoded}]), None),
+    )
+    query_id = next(iter(SAMPLING_QUERIES))
+    for platform, output, expected in cases:
+        plan = _plan(platform, output)
+        rows = scan_information(compare_query_plans(plan, plan)).get("rows_read")
+        assert (None if rows is None else rows["baseline"]) == expected, output
+        assert plan_work([{"query_id": query_id, "query_plan": plan}])[query_id].rows_read == expected, output
+        assert plan_evidence(platform.removesuffix("ql"), None, output)["work"]["rows_scanned"] == expected, output
+
+    truncated = _plan("duckdb", explain(empty, "analyze, "))
+    truncated.truncated_at_depth = 1
+    assert scan_information(compare_query_plans(truncated, truncated)) == {}
 
 
 def test_saved_results_show_the_same_information_in_text_and_json(tmp_path: Path) -> None:

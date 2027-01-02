@@ -5,6 +5,7 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
+from benchbox.core.results.query_plan_models import TABLELESS_OPERATORS
 from benchbox.utils.dialect_utils import predicate_conjuncts
 
 _ENGINES = ("duckdb", "postgres")
@@ -202,6 +203,10 @@ def _sum(values: list[float | int | None]) -> float | int | None:
     return round(total) if isinstance(total, float) and total.is_integer() else total
 
 
+def _rows_scanned(totals: list[float | int | None], proven_tableless: bool) -> float | int | None:
+    return 0 if not totals and proven_tableless else _sum(totals)
+
+
 def _nodes(roots: list[Any], child_key: str) -> Iterator[dict[str, Any] | None]:
     stack: list[Any] = list(reversed(roots))
     while stack:
@@ -264,6 +269,7 @@ def _duckdb_units(raw: object, *, analyzed: bool) -> dict[str, Any]:
     view = _empty_view("complete")
     complete = True
     saw_metric = False
+    every_leaf_tableless = True
     row_totals: list[float | int | None] = []
     if analyzed:
         data = _duckdb_profile(data, view["work"])
@@ -281,6 +287,8 @@ def _duckdb_units(raw: object, *, analyzed: bool) -> dict[str, Any]:
             continue
         if analyzed and any(k in node for k in (*_DUCKDB_METRIC_KEYS, "latency")):
             saw_metric = True
+        if not node.get("children") and TABLELESS_OPERATORS.isdisjoint(names):
+            every_leaf_tableless = False
         extra = node.get("extra_info")
         is_scan = any("SCAN" in n or n.startswith("READ_") for n in names)
         is_filter = "FILTER" in names
@@ -307,7 +315,7 @@ def _duckdb_units(raw: object, *, analyzed: bool) -> dict[str, Any]:
     if not complete:
         view["status"] = "incomplete"
     if analyzed:
-        view["work"]["rows_scanned"] = _sum(row_totals)
+        view["work"]["rows_scanned"] = _rows_scanned(row_totals, complete and every_leaf_tableless)
     return view
 
 
@@ -329,6 +337,7 @@ def _postgres_units(raw: object, *, analyzed: bool) -> dict[str, Any]:
 
     view = _empty_view("complete")
     complete = True
+    every_leaf_tableless = True
     removed_totals: list[float | int | None] = []
     scanned_totals: list[float | int | None] = []
     loop_totals: list[float | int | None] = []
@@ -339,6 +348,8 @@ def _postgres_units(raw: object, *, analyzed: bool) -> dict[str, Any]:
             continue
         node_type = node["Node Type"]
         loops = _number(node.get("Actual Loops"))
+        if not node.get("Plans") and (node_type not in TABLELESS_OPERATORS or loops is None):
+            every_leaf_tableless = False
         for key, kind in _PG_PREDICATE_KEYS:
             value = node.get(key)
             if isinstance(value, str) and value.strip():
@@ -387,7 +398,7 @@ def _postgres_units(raw: object, *, analyzed: bool) -> dict[str, Any]:
 
     if analyzed and view["status"] == "complete":
         work = view["work"]
-        work["rows_scanned"] = _sum(scanned_totals)
+        work["rows_scanned"] = _rows_scanned(scanned_totals, every_leaf_tableless)
         work["rows_removed"] = _sum(removed_totals)
         work["loops"] = _sum(loop_totals)
         work["row_counts_approximate"] = any(loops is not None and loops > 1 for loops in loop_totals)

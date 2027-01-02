@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Analyzed DuckDB and PostgreSQL plans that prove a query empty without reading any table now report 0 rows read instead of showing the value as unavailable."
+    }
+  ]
+}

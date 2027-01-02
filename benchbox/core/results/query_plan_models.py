@@ -319,6 +319,26 @@ def scan_rows(properties: Mapping[str, Any]) -> int | None:
     return None if rounded_average else round((rows + sum(removed)) * loops)
 
 
+TABLELESS_OPERATORS = frozenset({"EMPTY_RESULT", "DUMMY_SCAN", "COLUMN_DATA_SCAN", "Result"})
+
+
+def reads_no_table(plan: QueryPlanDAG) -> bool:
+    if getattr(plan, "truncated_at_depth", None) is not None:
+        return False
+    pending = [plan.logical_root]
+    while pending:
+        node = pending.pop()
+        if node.children:
+            pending.extend(node.children)
+            continue
+        physical = node.physical_operator
+        if not physical or physical.operator_type not in TABLELESS_OPERATORS:
+            return False
+        if physical.properties.get("cardinality") is None and physical.properties.get("actual_loops") is None:
+            return False
+    return True
+
+
 FINGERPRINT_VERSION = 4
 LEGACY_FINGERPRINT_VERSION = 1
 
