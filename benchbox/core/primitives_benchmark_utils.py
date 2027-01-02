@@ -5,6 +5,7 @@ from typing import Any, Callable
 
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.tpch.schema import get_create_all_tables_sql as get_tpch_ddl, get_table as get_tpch_table
+from benchbox.utils.sql_identifier import duckdb_identifier_matches
 
 
 def summarize_validation_failures(validation_results: list[dict[str, Any]]) -> str:
@@ -105,10 +106,12 @@ def probe_table(connection: DatabaseConnection, table_name: str, dialect: str | 
         )
     elif (dialect or "").lower() in {"duckdb", "ducklake"}:
         by_catalog = True
+        literal = f"'{table_name}'"
         probe = (
             "SELECT EXISTS (SELECT 1 FROM information_schema.tables "
-            "WHERE (table_catalog = 'temp' OR (table_catalog = current_database() AND table_schema = current_schema())) "
-            f"AND lower(table_name) = '{table_name.lower()}')"
+            f"WHERE (table_catalog = 'temp' OR ({duckdb_identifier_matches('table_catalog', 'current_database()')} "
+            f"AND {duckdb_identifier_matches('table_schema', 'current_schema()')})) "
+            f"AND {duckdb_identifier_matches('table_name', literal)})"
         )
     else:
         no_rows = "WHERE 1 = 0" if (dialect or "").lower() == "tsql" else "LIMIT 0"

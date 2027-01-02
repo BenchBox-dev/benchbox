@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 import duckdb
 import pytest
 
+from benchbox.core.primitives_benchmark_utils import probe_table
 from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
@@ -790,3 +791,70 @@ def test_direct_create_schema_does_not_claim_a_users_empty_table(
         assert not benchmark_class(scale_factor=0.01)._owned_staging_tables(connection)
     finally:
         adapter.close_connection(connection)
+
+
+def _use_mixed_case_namespace(conn: duckdb.DuckDBPyConnection) -> None:
+    sources = [row[0] for row in conn.execute("SELECT table_name FROM duckdb_tables()").fetchall()]
+    conn.execute("""ATTACH ':memory:' AS "Bench-Lake" """)
+    conn.execute('CREATE SCHEMA "Bench-Lake"."Stage.Area"')
+    for source in sources:
+        conn.execute(f'CREATE TABLE "Bench-Lake"."Stage.Area".{source} AS SELECT * FROM memory.main.{source}')
+    conn.execute('USE "Bench-Lake"."Stage.Area"')
+
+
+_ALIASES = [
+    pytest.param('USE "bench-lake"."stage.area"', id="lower"),
+    pytest.param('USE "BENCH-LAKE"."STAGE.AREA"', id="upper"),
+]
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+@pytest.mark.parametrize("alias", _ALIASES)
+def test_ownership_holds_under_another_spelling_of_the_namespace(
+    conn: Any, benchmark_class: type, table: str, alias: str
+) -> None:
+    _use_mixed_case_namespace(conn)
+    benchmark = benchmark_class(scale_factor=0.01)
+    benchmark.setup(conn)
+    conn.execute(alias)
+
+    assert benchmark.is_setup(conn)
+    benchmark.setup(conn)
+    benchmark.reset(conn)
+    benchmark.teardown(conn)
+
+    assert not probe_table(conn, table, "duckdb")
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+@pytest.mark.parametrize("alias", _ALIASES)
+@pytest.mark.parametrize("create", ["CREATE TABLE", "CREATE TEMP TABLE"])
+def test_a_users_table_is_protected_under_another_spelling_of_the_namespace(
+    conn: Any, benchmark_class: type, table: str, alias: str, create: str
+) -> None:
+    _use_mixed_case_namespace(conn)
+    conn.execute(f"{create} {table.upper()} AS SELECT 'mine' AS note")
+    conn.execute(alias)
+    benchmark = benchmark_class(scale_factor=0.01)
+
+    with pytest.raises(RuntimeError, match=rf"refusing to replace.*{table}"):
+        benchmark.setup(conn)
+    assert not benchmark.record_staging_ownership(conn, "duckdb")
+    assert not probe_table(conn, benchmark._STAGING_MANIFEST_TABLE, "duckdb")
+    benchmark.teardown(conn)
+
+    assert conn.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "ducklake"])
+def test_only_ascii_case_is_folded_when_probing_for_a_table(conn: Any, dialect: str) -> None:
+    conn.execute('CREATE SCHEMA "Éspace"')
+    conn.execute('CREATE SCHEMA "éspace"')
+    conn.execute('CREATE TABLE "Éspace".stock (note VARCHAR)')
+    conn.execute('CREATE TABLE "éspace"."stoc\u212a" (note VARCHAR)')
+
+    conn.execute("""USE memory."éSPACE" """)
+
+    assert not probe_table(conn, "stock", dialect)
+    conn.execute("""USE memory."ÉSPACE" """)
+    assert probe_table(conn, "STOCK", dialect)
