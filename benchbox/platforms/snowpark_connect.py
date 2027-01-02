@@ -496,7 +496,6 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> SnowparkConnectAdapter:
-        from benchbox.platforms.base.config_utils import forward_plan_options
 
         params = {
             "account": config.get("account"),
@@ -521,8 +520,6 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
         ]:
             if key in config:
                 params[key] = config[key]
-
-        forward_plan_options(config, params)
 
         if "force_recreate" in config:
             params["force_recreate"] = config["force_recreate"]

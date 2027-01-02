@@ -527,7 +527,6 @@ class DataprocAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkTableRegistr
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> DataprocAdapter:
-        from benchbox.platforms.base.config_utils import forward_plan_options
 
         params = {
             "project_id": config.get("project_id"),
@@ -557,8 +556,6 @@ class DataprocAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkTableRegistr
         ]:
             if key in config:
                 params[key] = config[key]
-
-        forward_plan_options(config, params)
 
         return cls(**params)
 

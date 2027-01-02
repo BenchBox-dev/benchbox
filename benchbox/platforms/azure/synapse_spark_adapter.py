@@ -499,7 +499,6 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> SynapseSparkAdapter:
-        from benchbox.platforms.base.config_utils import forward_plan_options
 
         params: dict[str, Any] = {
             "workspace_name": config.get("workspace_name"),
@@ -524,7 +523,5 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
         ]:
             if key in config:
                 params[key] = config[key]
-
-        forward_plan_options(config, params)
 
         return cls(**params)

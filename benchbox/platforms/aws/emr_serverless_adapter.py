@@ -568,7 +568,6 @@ if __name__ == "__main__":
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> EMRServerlessAdapter:
-        from benchbox.platforms.base.config_utils import forward_plan_options
 
         params = {
             "compute_resource": config.get("compute_resource"),
@@ -590,8 +589,6 @@ if __name__ == "__main__":
         ]:
             if key in config:
                 params[key] = config[key]
-
-        forward_plan_options(config, params)
 
         return cls(**params)
 

@@ -107,8 +107,9 @@ OPTION_CASES: dict[str, dict[str, tuple[str, str, Any]]] = {
     },
 }
 
-for _cases in OPTION_CASES.values():
-    _cases.update(PLAN_OPTION_CASES)
+for _platform, _cases in OPTION_CASES.items():
+    _registered = PlatformHookRegistry.list_option_specs(_platform)
+    _cases.update({name: case for name, case in PLAN_OPTION_CASES.items() if name in _registered})
 
 PARITY_CASES = [
     pytest.param(platform, option, *case, id=f"{platform}-{option}")
@@ -231,9 +232,7 @@ def test_timescaledb_service_url_reaches_the_adapter_constructor(
 @pytest.mark.parametrize("platform", sorted(OPTION_CASES))
 def test_every_registered_option_has_a_parity_case(platform: str) -> None:
     registered = set(PlatformHookRegistry.list_option_specs(platform))
-    expected = (registered - CROSS_CUTTING_OPTIONS) | set(PLAN_OPTION_CASES)
-
-    assert set(OPTION_CASES[platform]) == expected
+    assert set(OPTION_CASES[platform]) == registered - CROSS_CUTTING_OPTIONS
 
 
 @pytest.mark.parametrize("platform", sorted(OPTION_CASES))

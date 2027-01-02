@@ -525,7 +525,6 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistr
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> FabricSparkAdapter:
-        from benchbox.platforms.base.config_utils import forward_plan_options
 
         params: dict[str, Any] = {
             "workspace_id": config.get("workspace_id"),
@@ -549,7 +548,5 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistr
         ]:
             if key in config:
                 params[key] = config[key]
-
-        forward_plan_options(config, params)
 
         return cls(**params)

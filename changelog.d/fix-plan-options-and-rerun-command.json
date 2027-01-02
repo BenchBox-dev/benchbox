@@ -9,7 +9,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Platforms that cannot use a plan capture option no longer accept it: athena-spark, quanton and starrocks reject both options, and bigquery rejects plan_capture_timeout_seconds."
+      "text": "Platforms that cannot use a plan capture option no longer accept it: athena-spark, cudf, dask, dataproc, dataproc-serverless, emr-serverless, fabric-lakehouse, fabric-spark, glue, influxdb, pandas, quanton, snowpark-connect, starrocks and synapse-spark reject both options, and bigquery and polars reject plan_capture_timeout_seconds."
     },
     {
       "category": "fixed",

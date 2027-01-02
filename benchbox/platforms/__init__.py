@@ -861,12 +861,28 @@ drop_unrelated_tables|Allow recreating a database to delete tables that do not b
 
     from benchbox.core.platform_manifest import PLATFORM_MANIFEST
 
-    _no_plan_capture = frozenset({"plan_max_depth", "plan_capture_timeout_seconds"})
+    _no_plan_capture = frozenset(
+        [
+            "athena-spark",
+            "cudf",
+            "dask",
+            "dataproc",
+            "dataproc-serverless",
+            "emr-serverless",
+            "fabric-lakehouse",
+            "fabric-spark",
+            "glue",
+            "influxdb",
+            "pandas",
+            "quanton",
+            "snowpark-connect",
+            "starrocks",
+            "synapse-spark",
+        ]
+    )
     _unused_specs = {
-        "athena-spark": _no_plan_capture,
-        "bigquery": frozenset({"plan_capture_timeout_seconds"}),
-        "quanton": _no_plan_capture,
-        "starrocks": _no_plan_capture,
+        "plan_max_depth": _no_plan_capture,
+        "plan_capture_timeout_seconds": _no_plan_capture | {"bigquery", "polars"},
     }
 
     for _entry in PLATFORM_MANIFEST:
@@ -874,7 +890,7 @@ drop_unrelated_tables|Allow recreating a database to delete tables that do not b
             "\n".join(
                 f"{_entry.key}|{row}"
                 for row in _WELL_KNOWN_SPEC_ROWS.splitlines()
-                if row.partition("|")[0] not in _unused_specs.get(_entry.key, frozenset())
+                if _entry.key not in _unused_specs.get(row.partition("|")[0], frozenset())
             )
         )
 
