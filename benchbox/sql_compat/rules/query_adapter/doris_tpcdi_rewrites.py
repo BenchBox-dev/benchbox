@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
-from benchbox.core.tpcdi.profile_columns import staged_columns, table_column_types
+from benchbox.core.tpcdi.profile_columns import MARKET_DATE_COLUMNS, staged_columns, table_column_types
 from benchbox.sql_compat.rules.query_adapter.starrocks_tpcdi_rewrites import (
     APPENDIX_MODIFICATIONS,
     COMPANION_PACKAGES,
@@ -21,7 +21,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     companion_packages=COMPANION_PACKAGES,
     strategies=STRATEGIES,
     etl_rewrites=(
-        ("range_windows_to_self_join", {}),
+        ("year_window_extremes_to_month_joins", {"columns": MARKET_DATE_COLUMNS}),
         ("ignore_nulls_to_running_group_max", {"dialect": "doris"}),
         ("filtered_aggregates_to_conditional", {"dialect": "doris"}),
         ("cast_time_to_text", {}),
