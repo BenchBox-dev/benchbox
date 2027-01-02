@@ -1,4 +1,5 @@
 {
+  "context": "2027-01-02: PR #5740 (4920583a27) removed the Citus warning. The cause was Citus's create_schema calling super().create_schema, so BenchBox claimed the same database twice; the Citus extension's objects were not the cause. Live run 53207845758 prints the warning on no engine. Not proven: that a Citus load interrupted during staging setup leaves a marker and is then replaced by the next run. Test that first; if it holds, this item can be closed.",
   "description": "Promoted from deferral 2 on staging-setup-fails-doris-pg-duckdb-20261230: New since ownership recording was added; TPC-H does not warn. Benchmarks pass and the marker exists afterwards, so only an interrupted load is affected. The check before marking declines; objects added by the Citus extension are the likely reason, not confirmed. Run 52674634611.",
   "sessions": [
     {
@@ -8,6 +9,14 @@
       "op": "promote",
       "op_id": "fb992ac1af9f411f8ae8f07911251c71",
       "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T02:07:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2845d747a6b14b87abe0beae1efedf4d",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
 }
