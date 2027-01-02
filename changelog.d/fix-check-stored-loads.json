@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Check the stored database before reloading it",
+      "text": "A load can now stop rather than replace or reuse a table with more rows than expected, even when another table is missing. Use a different database or schema to keep the data.",
+      "details": [
+        "This includes runs from Python, QuestDB, Fabric Warehouse, Snowpark Connect, TigerData and local DuckLake. As before, the check cannot detect extra rows in tables without a known range or within the permitted tolerance.",
+        "Local Spark checks stored files before removing them after a restart. If it cannot read the row counts, use another warehouse or back up the files before an explicit rebuild with --force datagen.",
+        "DuckDB and related engines check ownership in the target catalog and schema even when a name uses different capitalization or contains punctuation."
+      ]
+    }
+  ]
+}

@@ -250,6 +250,7 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
             with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
                 present = expected & {name.lower() for name in self._get_existing_tables(connection)}
                 self._managed_load_retains_tables = bool(present) and not self.force_recreate
+                self._check_stored_rows(connection, present)
                 if present != expected:
                     return False
                 with connection.cursor() as cursor:

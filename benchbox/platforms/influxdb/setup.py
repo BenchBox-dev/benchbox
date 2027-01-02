@@ -131,6 +131,17 @@ class InfluxDBSetupMixin:
             )
             connection.connect()
             existing_tables = {str(table).lower() for table in self.get_tables(connection)}
+            present = existing_tables.intersection(expected_tables)
+            if benchmark.__class__.__name__ in {"TSBSDevOps", "TSBSDevOpsBenchmark"}:
+                from benchbox.platforms.base.validation import excess_rows
+
+                limits = benchmark.get_generation_stats()["rows"]
+                for table in sorted(present & limits.keys()):
+                    count = self.get_table_row_count(connection, table)
+                    if count > limits[table]:
+                        raise RuntimeError(f"Unexpected extra rows in {excess_rows(table, count, limits[table])}")
+            else:
+                self._check_stored_rows(connection, present)
         except Exception as e:
             raise RuntimeError(f"Could not check existing InfluxDB tables: {str(e) or type(e).__name__}") from e
         finally:

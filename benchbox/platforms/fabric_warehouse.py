@@ -46,6 +46,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.NOT_FEASIBLE
 
     marks_server_database = True
+    checks_rows_before_replacement = True
 
     SUPPORTED_ITEM_TYPE = "Warehouse"
     UNSUPPORTED_ITEM_TYPES = ["Lakehouse", "KQL Database", "Mirrored Database"]

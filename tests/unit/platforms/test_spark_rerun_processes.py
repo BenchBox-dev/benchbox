@@ -4,8 +4,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
+from benchbox import TPCH
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER, TUNING_METADATA_TABLE
 from benchbox.platforms.spark import SparkAdapter
 
@@ -16,7 +19,7 @@ def _leftover_warehouse(root: Path, *, marked: bool) -> Path:
     database = root / "bench.db"
     for name in ("orders", *([DATABASE_MARKER] if marked else [])):
         (database / name).mkdir(parents=True)
-        (database / name / "part-0.parquet").write_text(name, encoding="utf-8")
+        pq.write_table(pa.table({"id": [1]}), database / name / "part-0.parquet")
     return database
 
 
@@ -44,6 +47,31 @@ def test_leftover_folders_are_cleared_before_any_table_is_created(
     _adapter(monkeypatch, force=force)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
 
     assert not (database / "orders").exists()
+
+
+@pytest.mark.parametrize("stored", ["excess", "corrupt", "unknown", "link"])
+def test_check_all_stored_tables_before_removing_any(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored: str
+) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+    table = database / "orders"
+    marker = database / TUNING_METADATA_TABLE
+    marker.mkdir()
+    (marker / "metadata").write_text("keep", encoding="utf-8")
+    if stored == "excess":
+        pq.write_table(pa.table({"id": range(15_000)}), table / "part-1.parquet")
+    elif stored == "link":
+        (table / "link.parquet").symlink_to(table / "part-0.parquet")
+    else:
+        (table / ("part-1.parquet" if stored == "corrupt" else "other.txt")).write_bytes(b"invalid")
+    adapter = _adapter(monkeypatch)
+    adapter.benchmark_instance = TPCH(scale_factor=0.01, output_dir=tmp_path / "source")
+    with pytest.raises(
+        RuntimeError, match=r"orders \(15,001 rows|Cannot check stored Spark table orders|remove a link"
+    ):
+        adapter._drop_leftover_records(_session(tmp_path, set()))
+    assert (table / "part-0.parquet").is_file()
+    assert (marker / "metadata").read_text(encoding="utf-8") == "keep"
 
 
 def test_a_table_spark_knows_keeps_its_folder_even_beside_a_marker(

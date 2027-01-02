@@ -21,6 +21,7 @@ from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import SparkTuningMixin
 from benchbox.platforms.base.data_loading import manifest_parquet_files, parquet_loader_files
 from benchbox.platforms.base.dataset_upload import require_native_sources
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -47,6 +48,7 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
 
     marks_server_database = True
+    checks_rows_before_replacement = True
 
     def __init__(
         self,
@@ -217,6 +219,10 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
 
     def _replacement_advice(self, action: str) -> str:
         return " or an empty schema. --force datagen is refused on Snowpark Connect, so it cannot replace them."
+
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        rows = connection.sql(f"SELECT COUNT(*) FROM {table}").collect()
+        return require_count_result(rows, table)[0][0]
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         rows = connection.sql(
