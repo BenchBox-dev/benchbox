@@ -66459,9 +66459,9 @@
     },
     "spark-session-lock-self-deadlock-20270102": {
       "claim": {
-        "expires_at": "2027-01-03T02:57:32Z",
-        "generation": "0c7498f429634689a9513a1af3aa96cd",
-        "renewals": 0,
+        "expires_at": "2027-01-03T16:47:09Z",
+        "generation": "f0ba799fe9424f7b84078fe87fe72028",
+        "renewals": 1,
         "worker": "sparklock-20270102"
       },
       "needs": [],
