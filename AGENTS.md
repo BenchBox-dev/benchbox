@@ -70,7 +70,7 @@ cd <the WORKTREE_PATH it prints>
 make agent-write-preflight
 ```
 
-`worktree-create` pins identity per worktree and creates it under `/Users/joe/Developer/worktrees/` (not backed up); keep all there. `BASE=<ref>` (default `origin/develop`) sets the start ref. Integration worktrees are leader-only (`make batch-start`). At close-out run `make worktree-reap IDLE=1 APPLY=1`; it keeps every branch, no approval needed.
+Keep worktrees under `~/Developer/worktrees/` (not backed up). Creation pins identity; `BASE` defaults to `origin/develop`. Leaders alone run `make batch-start`. At close-out finish, retain or report a hold, then `make worktree-reap-idle` (apply with `APPLY=1`, keeps branches). Never substitute `IDLE=1`.
 
 Stop if `git rev-parse --show-toplevel` is the primary clone; emergency writes there need explicit authorization plus `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1`. Preserve unrelated dirty work; never use destructive Git/filesystem commands without approval. Stage only authorized paths; never `git add -A`.
 

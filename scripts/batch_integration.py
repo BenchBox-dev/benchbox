@@ -1971,6 +1971,15 @@ def _plan_member_cleanup(repo: Path, batch_id: str, pull_head: str, member: str,
     if not _is_ancestor(repo, str(accepted), pull_head):
         entry["reason"] = f"accepted head {accepted} is not an ancestor of the final PR head {pull_head}"
         return entry
+    _checkout_root_modules()
+    from scripts.branch_prune_merged import PruneError, branch_retention_reason
+
+    try:
+        entry["reason"] = branch_retention_reason(repo, branch, accepted)
+    except PruneError as exc:
+        entry["reason"] = str(exc)
+    if entry["reason"]:
+        return entry
     worktree, problem = _member_worktree_problem(repo, batch_id, member, branch)
     entry["worktree"] = str(worktree) if worktree else None
     if problem:
@@ -2006,10 +2015,15 @@ def _execute_member_cleanup(repo: Path, entry: dict) -> None:
     branch, accepted = entry["branch"], entry["accepted_head"]
     lease = f"--force-with-lease=refs/heads/{branch}:{accepted}"
     _checkout_root_modules()
+    from scripts.branch_prune_merged import PruneError, branch_retention_reason, delete_local_branch
     from scripts.worktree_lifecycle_metadata import MetadataError, worktree_lock
 
     try:
         with worktree_lock(Path(entry["worktree"])) if entry["worktree"] else contextlib.nullcontext():
+            if entry["delete_local"]:
+                reason = branch_retention_reason(repo, branch, accepted)
+                if reason:
+                    raise BatchError(reason)
             problem = _recheck_before_removal(repo, entry)
             if problem:
                 raise BatchError(problem)
@@ -2017,10 +2031,10 @@ def _execute_member_cleanup(repo: Path, entry: dict) -> None:
                 _git(repo, "worktree", "remove", entry["worktree"])
                 entry["worktree_removed"] = True
         if entry["delete_local"]:
-            _git(repo, "update-ref", "-d", f"refs/heads/{branch}", accepted)
+            delete_local_branch(repo, branch, accepted)
         if entry["delete_remote"]:
             _git(repo, "push", "--no-verify", lease, "origin", f":refs/heads/{branch}")
-    except (BatchError, MetadataError) as exc:
+    except (BatchError, MetadataError, PruneError) as exc:
         entry["status"] = "refused"
         entry["reason"] = str(exc)
         return
@@ -2037,9 +2051,10 @@ def _integration_finish_preview(
     if primary is None:
         raise BatchError("cannot resolve the primary clone for integration cleanup")
     try:
-        preview = worktree_finish.evaluate_finish_preview(
-            target_path=repo, expected_head_oid=pull_head, repo_root=primary, repo_slug=repository
-        )
+        with contextlib.chdir(primary):
+            preview = worktree_finish.evaluate_finish_preview(
+                target_path=repo, expected_head_oid=pull_head, repo_root=primary, repo_slug=repository
+            )
     except worktree_finish.FinishError as exc:
         raise BatchError(str(exc)) from exc
     if preview.status == "actionable" and (preview.pr_number != number or preview.merged_head != pull_head):

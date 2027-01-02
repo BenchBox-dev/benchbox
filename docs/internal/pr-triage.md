@@ -280,5 +280,5 @@ lookup by branch name finds nothing, because the branch belongs to the fork:
 ```bash
 gh pr view <n> --json headRefOid --jq .headRefOid
 make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> PR=<n>
-make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> PR=<n> APPLY=1
+make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> PR=<n> APPLY=1 DELETE_BRANCH=1
 ```

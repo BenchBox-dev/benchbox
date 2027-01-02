@@ -111,7 +111,7 @@ Rules that hold for the whole batch:
 | `make batch-status` | Leader | Reconciles the ledger with the tracker and Git (rebuilding a missing ledger) and names the next step |
 | `make batch-verify` | Leader | Checks first-parent history, recorded heads, and member ancestry |
 | `make batch-evidence` | Leader | Executes every member's receipt command afresh on the clean final head, writes `.todo-batch/<batch>/final-evidence.json` only after all pass, and prints the `finish` payloads with suite `member-reruns`; a test path a receipt names that a recorded `develop-merge` deleted is dropped from that rerun and listed under `dropped_receipt_paths` in the evidence (a path a member itself deleted still fails, and a receipt left with no verification path is refused). Overlap reruns, fix reruns and the evidence rows keep `command` as recorded and add `ran_command` and `dropped_paths`; a rerun whose recorded test paths are all gone fails without running pytest |
-| `make batch-finish [EXECUTE=1]` | Leader, integration worktree | After the batch is completed and final PR merged: dry run by default; execute removes qualifying member worktrees/branches, then finishes the integration worktree and local branch last |
+| `make batch-finish WORKTREE_PATH=<integration> [EXECUTE=1]` | Leader, outside the batch | After the batch is completed and final PR merged: dry run by default; execute removes qualifying member worktrees/branches, then finishes the integration worktree and local branch last |
 
 The scripts only read the tracker. Every tracker write is printed as a payload
 and submitted by the leader through the tractable MCP tools.
@@ -180,9 +180,13 @@ A member:
 - runs no review. The leader reviews the exact patch at landing, where a change
   that touches only exempt paths is recorded `not-reviewed`, the same bar as a
   standalone PR (`docs/internal/review-v2.md`);
+- after its last write and successful checks, gives up its own **worktree
+  session** with `make worktree-session-release WORKTREE_PATH=<member-path>`
+  and leaves the directory. This does not release a tracker claim. Report
+  any refusal; never force the release;
 - stops with a landing report: branch, accepted head, base, changed files,
-  and tests. It does not push for publication, open a PR, or
-  touch the tracker.
+  tests and worktree ownership status. It does not push for publication,
+  open a PR or touch the tracker.
 
 A leader that dispatches a member as a subagent pastes this prompt into the
 task, followed by the item text:
@@ -193,9 +197,11 @@ You are a member of batch <batch>. Your worktree is <absolute path>.
 - Pass an absolute path under your worktree to every file tool.
 - Change only paths in your frozen scope: <patterns>.
 - Commit, then run `make batch-member-check TESTS=<tests>`.
-- Do not push and open no pull request.
+- Do not push and open no pull request. After the final check and any fixes,
+  run make worktree-session-release WORKTREE_PATH=<absolute path> as the
+  owning session, then leave that directory. Do not force a release.
 - Stop with a landing report: branch, accepted head, base, changed files,
-  tests.
+  tests and worktree ownership status.
 ```
 
 ### 3. Land (leader), one member at a time
@@ -337,8 +343,14 @@ edit `changed_files` to make an older server accept it. Finish follows the
 PR's merge decision; an open or green PR is not proof of merge.
 
 After every member is `done`, the batch is completed, and the final PR has
-merged, run `make batch-finish` from the integration worktree. It is a dry run
-unless `EXECUTE=1`. It removes a clean member worktree and deletes a member
+merged, leave the batch worktrees and run `make batch-finish WORKTREE_PATH=<integration>`
+from a current checkout. Use an absolute path. If a member is still held,
+ask the owning session to release its worktree and leave the directory.
+A stopped subagent may share the leader's live process; follow the
+[worktree takeover rules](handoffs.md#taking-over-a-worktree) only after
+confirming it has stopped. Run a fresh preview from outside the batch.
+Never pass a takeover flag to the cleanup command.
+It is a dry run unless `EXECUTE=1`. It removes a clean member worktree and deletes a member
 branch (and its remote branch if it matches) only when the branch tip equals the
 accepted head in the member's receipt and that head is an ancestor of the merged
 final PR's `refs/pull/<N>/head`, fetched in the same run; otherwise the branch is

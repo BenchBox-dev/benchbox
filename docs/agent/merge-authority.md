@@ -118,6 +118,13 @@ stale, run `gh workflow run review-gate.yml --ref develop -f pr=<number>` (or
 wait for the hourly sweep) and merge only after `review-gate` passes on the
 current head.
 
+If `review-first` failed on a blocked review and the same head now passes
+`review-gate`, check the PR head and base again. For an unchanged `develop`
+PR use `make pr-rerun PR=<n>` and verify the skipped jobs run and `core`
+passes. A new head or a retargeted PR needs fresh CI, not a replay of the
+old run. The helper does not cover release bases; verify the current head,
+base and run independently before rerunning failed jobs there.
+
 To refresh the gate, dispatch it; `make pr-rerun` re-runs CI and does not
 refresh `review-gate`. Withhold readiness before withdrawing accepted review
 evidence, such as deleting a stand-in comment: leave the PR unarmed, withdraw
@@ -419,7 +426,7 @@ session that removes its own working folder can run no further shell command:
 ```bash
 gh pr view <n> --json headRefOid --jq .headRefOid
 make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid>
-make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY=1
+make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY=1 DELETE_BRANCH=1
 ```
 
 - `EXPECTED_HEAD_OID` is the full 40-character commit OID the worktree's branch
@@ -434,7 +441,7 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   clean tree, every commit on origin and an unlocked worktree.
 - Without `APPLY=1` the target only reports (`FORMAT=json` for JSON) and
   changes nothing. Read the report; a held target lists its hold reason.
-- `APPLY=1` re-checks the evidence, runs `git worktree remove`, then deletes
+- `APPLY=1 DELETE_BRANCH=1` re-checks the evidence, runs `git worktree remove`, then deletes
   the local branch only if it is still at `EXPECTED_HEAD_OID`. If the branch
   moved, nothing is changed. It never touches the remote branch.
 - It deletes only a clean, attached, unlocked, registered worktree that
@@ -446,9 +453,14 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   (or whose later commits are all integrated) and whose merge commit is in the
   base branch. Anything else is refused with a hold reason, and `APPLY=1` then
   exits without changing anything.
-- A worktree owned by another live agent session is held. Set
-  `BENCHBOX_WORKTREE_TAKEOVER=1` only once that session has stopped working
-  there (`docs/agent/handoffs.md`).
+- A live sibling session holds the worktree even in the same process.
+  Hand off ownership through preflight, not a retirement command
+  (`docs/agent/handoffs.md`). Releasing a claim does not establish idleness.
+- Before deleting a local branch, preserve history not already protected by
+  a stable branch, tag or recovery ref under `refs/benchbox/recovery/<oid>`.
+  To recover, inspect `git for-each-ref refs/benchbox/recovery` and create a
+  new branch at the desired commit. These refs are local, not an off-disk backup.
+  WIP tips and `rescue/` branches stay in place.
 - Finish, reap, explicit removal and batch cleanup hold a checkout with an
   active Git operation, unreadable ownership, commits that no branch or tag
   keeps, or unknown ignored data. A cache directory name alone is not enough:
@@ -463,7 +475,13 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   (`batch-feature-delivery.md`).
 - Never delete a branch with `git branch -D`, and never run `git worktree
   prune` or `git gc`, to get around a hold. Fix the cause or stop and report.
-- `make worktree-reap IDLE=1 APPLY=1` removes idle worktrees, merged or not, and
+- First report your own worktree as finished, retained for a stated use, or
+  held with the reason. Move the shell and any other processes outside it
+  before finishing. Use a separate checkout supporting `make worktree-reap-idle`.
+  Older Makefiles can ignore `IDLE=1` and delete branches instead. Stop if
+  the target is absent, including in a session started before the change.
+- Preview with `make worktree-reap-idle`. `make worktree-reap-idle APPLY=1`
+  removes idle worktrees, merged or not, and
   keeps every branch. The owner approved this as routine on 2027-01-01 (decision
   6 in `items/worktree-retention-triage-20261231.json` on the public
   `todo-state` branch): run it at close-out without asking. It removes a worktree only when its owning session has ended, no
@@ -472,6 +490,6 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   to their leader. Never work around a hold. To continue from a kept branch, run
   `make worktree-create BRANCH=<new branch> BASE=<kept branch>`, which gives a
   managed worktree.
-- `make worktree-reap` without `IDLE=1` and `make branch-prune-merged` delete
+- `make worktree-reap APPLY=1 DELETE_BRANCH=1` and `make branch-prune-merged` delete
   branches as well. Run them with effect only when the owner approved bulk
   cleanup in the task that does it.

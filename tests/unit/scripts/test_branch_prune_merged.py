@@ -119,6 +119,19 @@ def test_exact_branch_name_survives_tag_collision(repo: Path) -> None:
     assert "heads/v0.4.0" not in branches
 
 
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_merged_wip_is_reported_retained(repo: Path, monkeypatch: pytest.MonkeyPatch, dry_run: bool) -> None:
+    _git(repo, "commit", "--allow-empty", "-m", "WIP: retain this work")
+    tip = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "fix/saved", tip)
+    _stub_evidence(monkeypatch, {}, {})
+    output = io.StringIO()
+    result = mod.prune_merged_branches(repo, dry_run=dry_run, out=output)
+    assert result == mod.PruneResult(deleted=0, would_delete=0, kept=1, failed=0)
+    assert "keep fix/saved: saved work in progress" in output.getvalue()
+    assert _git(repo, "rev-parse", "fix/saved") == tip
+
+
 def test_dry_run_reports_candidate_without_deleting(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     branch = "fix/candidate"
     head, merge_commit = _add_merged_candidate(repo, branch)
@@ -273,9 +286,9 @@ def test_restore_collision_with_different_oid_fails_closed(
     replacement_oid = _git(repo, "rev-parse", "develop")
     original_run = mod._run
 
-    def delete_then_recreate(args: list[str], repo_root: Path, *, check: bool = False):
-        proc = original_run(args, repo_root, check=check)
-        if args[:3] == ["git", "update-ref", "-d"] and proc.returncode == 0:
+    def delete_then_recreate(args: list[str], repo_root: Path, **kwargs):
+        proc = original_run(args, repo_root, **kwargs)
+        if args[:3] == ["git", "update-ref", "--no-deref"] and proc.returncode == 0:
             original_run(["git", "update-ref", f"refs/heads/{branch}", replacement_oid], repo_root, check=True)
         return proc
 
@@ -285,6 +298,55 @@ def test_restore_collision_with_different_oid_fails_closed(
         mod._delete_branch(candidate, repo)
 
     assert _git(repo, "rev-parse", f"refs/heads/{branch}") == replacement_oid
+
+
+def test_deletion_retains_only_history_not_in_the_base(repo: Path) -> None:
+    base = _git(repo, "rev-parse", "develop")
+    _git(repo, "checkout", "-b", "fix/amend")
+    _git(repo, "commit", "--allow-empty", "-m", "first draft")
+    draft = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "commit", "--amend", "--allow-empty", "-m", "replacement")
+    replacement = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "reset", "--hard", base)
+    _git(repo, "checkout", "develop")
+    mod.delete_local_branch(repo, "fix/amend", base)
+    assert "fix/amend" not in mod.get_local_branches(repo)
+    recovery = _git(repo, "for-each-ref", "--format=%(objectname)", "refs/benchbox/recovery")
+    assert set(recovery.splitlines()) == {draft, replacement}
+
+
+def test_release_children_do_not_count_as_permanent_refs(repo: Path) -> None:
+    _git(repo, "checkout", "-b", "release/0.6.x")
+    _git(repo, "commit", "--allow-empty", "-m", "unpublished release work")
+    tip = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "release/another", tip)
+    _git(repo, "checkout", "develop")
+    mod.delete_local_branch(repo, "release/0.6.x", tip)
+    assert _git(repo, "rev-parse", f"refs/benchbox/recovery/{tip}") == tip
+    mod.delete_local_branch(repo, "release/another", tip)
+    assert _git(repo, "for-each-ref", "--format=%(objectname)", "refs/benchbox/recovery") == tip
+
+
+def test_failed_recovery_ref_creation_keeps_the_branch(repo: Path) -> None:
+    _git(repo, "checkout", "-b", "fix/unique")
+    _git(repo, "commit", "--allow-empty", "-m", "only copy")
+    tip = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "develop")
+    _git(repo, "update-ref", "refs/benchbox/recovery", "develop")
+    with pytest.raises(mod.PruneError):
+        mod.delete_local_branch(repo, "fix/unique", tip)
+    assert _git(repo, "rev-parse", "fix/unique") == tip
+
+
+@pytest.mark.parametrize(("branch", "subject"), [("rescue/local", "saved"), ("fix/local", "wip: work in progress")])
+def test_saved_work_remains_on_its_branch(repo: Path, branch: str, subject: str) -> None:
+    _git(repo, "checkout", "-b", branch)
+    _git(repo, "commit", "--allow-empty", "-m", subject)
+    tip = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "develop")
+    with pytest.raises(mod.PruneError):
+        mod.delete_local_branch(repo, branch, tip)
+    assert _git(repo, "rev-parse", branch) == tip
 
 
 def test_merge_base_collection_error_fails_closed(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

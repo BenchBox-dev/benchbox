@@ -215,7 +215,8 @@ independently to each member.
 
    For a feature batch, ordinary worktree cleanup is not a substitute for finishing the
    active batch. Only after every member is `done`, the batch is completed, and the final
-   PR has actually merged, the leader runs `make batch-finish` from the integration worktree.
+   PR has actually merged, the leader runs `make batch-finish WORKTREE_PATH=<integration>`
+   from outside the batch, using the integration worktree's absolute path.
    It defaults to a dry run; `EXECUTE=1` removes eligible member worktrees and branches,
    then the integration worktree and local branch last, after fresh proof. See
    [Finish (leader)](docs/agent/batch-feature-delivery.md#6-finish-leader) for the exact gates.

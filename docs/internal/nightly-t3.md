@@ -238,8 +238,8 @@ pull request also closes the earlier ones. For each pull request:
 2. From that worktree, run `make pr-arm PR=<n> WAIT=50`, then
    `make pr-status FOR=merged PR=<n>`. If the review marks the pull request too
    large, ask the owner for a stand-in review.
-3. Remove the worktree with
-   `make worktree-finish WORKTREE_PATH=<path> EXPECTED_HEAD_OID=<head> PR=<n> APPLY=1`.
+3. Leave the worktree, then remove it from a current checkout with
+   `make worktree-finish WORKTREE_PATH=<path> EXPECTED_HEAD_OID=<head> PR=<n> APPLY=1 DELETE_BRANCH=1`.
    `PR=<n>` is needed because the local branch name differs from the pull request's.
 
 If the "Fast-tier duration is over its ceiling" issue is open, close it by hand

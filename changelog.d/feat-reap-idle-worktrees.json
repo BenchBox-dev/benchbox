@@ -4,7 +4,13 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "`make worktree-reap IDLE=1` finds clean contributor worktrees whose session has ended. With `APPLY=1` it removes them and keeps every branch."
+      "text": "`make worktree-reap-idle` finds clean contributor worktrees whose session has ended. With `APPLY=1` it removes them and keeps every branch."
+    },
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Worktree retirement requires an explicit branch choice",
+      "text": "Use `DELETE_BRANCH=1` with `APPLY=1` for branch-deleting worktree finish and merged reap. Unique local history is retained under `refs/benchbox/recovery/`. Use `WORKTREE_PATH` to run batch finish from outside the integration checkout. Replace `make worktree-list` with its underlying command, `git worktree list --porcelain`."
     }
   ]
 }

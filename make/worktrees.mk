@@ -32,8 +32,8 @@ worktree-session-release:
 worktree-finish: export WORKTREE_PATH := $(WORKTREE_PATH)
 worktree-finish: export EXPECTED_HEAD_OID := $(EXPECTED_HEAD_OID)
 worktree-finish: export FORMAT := $(FORMAT)
-worktree-finish: export UNPUBLISHED := $(UNPUBLISHED)
-worktree-finish: export KEEP_BRANCH := $(KEEP_BRANCH)
+worktree-finish: export UNPUBLISHED := $(or $(UNPUBLISHED),0)
+worktree-finish: export KEEP_BRANCH := $(or $(KEEP_BRANCH),0)
 ifneq ($(filter worktree-finish,$(MAKECMDGOALS)),)
 override PR := $(value PR)
 worktree-finish: export PR := $(PR)
@@ -41,10 +41,6 @@ endif
 worktree-finish:
 	@$(BENCHBOX_MAKEFILE_ROOT)scripts/worktree_lifecycle.sh finish
 
-.PHONY: worktree-reap
-worktree-reap:
-	@uv run --no-project -- python $(BENCHBOX_MAKEFILE_ROOT)scripts/worktree_reap.py $(if $(filter 1,$(value IDLE)),--idle,) $(if $(filter 1,$(value APPLY)),--apply,)
-
-.PHONY: worktree-list
-worktree-list:
-	@git worktree list --porcelain
+.PHONY: worktree-reap worktree-reap-idle
+worktree-reap worktree-reap-idle:
+	@uv run --no-project -- python $(BENCHBOX_MAKEFILE_ROOT)scripts/worktree_reap.py $(if $(filter worktree-reap-idle,$@),--idle,) $(if $(filter 1,$(value APPLY)),--apply,) $(if $(filter 1,$(value DELETE_BRANCH)),--delete-branch,)

@@ -394,12 +394,33 @@ def test_cli_dry_run_leaves_the_candidate_in_place(
     assert wt.exists() and _branch_exists(repo, branch)
 
 
+@pytest.mark.parametrize(
+    ("args", "flags"),
+    [
+        (["--apply"], {}),
+        (["--idle", "--apply", "--delete-branch"], {}),
+        (["--apply", "--delete-branch"], {"IDLE": "yes"}),
+        (["--apply", "--delete-branch"], {"BENCHBOX_WORKTREE_TAKEOVER": "1"}),
+        (["--apply", "--delete-branch"], {"KEEP_BRANCH": "true"}),
+    ],
+)
+def test_ambiguous_bulk_apply_never_mutates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], flags: dict[str, str]
+) -> None:
+    repo, wt, branch, _ = _cli_repo(tmp_path, monkeypatch, live_prs=True)
+    for key, value in flags.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(SystemExit, match="2"):
+        reap.main(args)
+    assert wt.exists() and _branch_exists(repo, branch)
+
+
 def test_cli_apply_removes_the_candidate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     repo, wt, branch, _ = _cli_repo(tmp_path, monkeypatch, live_prs=True)
 
-    assert reap.main(["--apply", "--repo", SLUG]) == 0
+    assert reap.main(["--apply", "--delete-branch", "--repo", SLUG]) == 0
 
     out = capsys.readouterr().out
     assert f"removed   {wt.resolve()}  {branch}" in out
@@ -412,7 +433,7 @@ def test_cli_apply_returns_nonzero_when_reevaluation_holds(
 ) -> None:
     repo, wt, branch, _ = _cli_repo(tmp_path, monkeypatch, live_prs=False)
 
-    assert reap.main(["--apply", "--repo", SLUG]) == 1
+    assert reap.main(["--apply", "--delete-branch", "--repo", SLUG]) == 1
 
     out = capsys.readouterr().out
     assert f"failed    {wt.resolve()}  {branch}  re-evaluation held: No PRs found" in out
@@ -427,7 +448,7 @@ def test_cli_lookup_error_is_ambiguous_and_never_removed(
         reap, "build_batch_pr_lookup", lambda root, slug, branches: lambda b: ([], "GitHub PR listing failed: 502")
     )
 
-    assert reap.main(["--apply", "--repo", SLUG]) == 0
+    assert reap.main(["--apply", "--delete-branch", "--repo", SLUG]) == 0
 
     out = capsys.readouterr().out
     assert f"ambiguous {wt.resolve()}  {branch}  GitHub PR listing failed: 502" in out
@@ -1161,6 +1182,23 @@ def test_idle_mode_holds_a_controller_hidden_by_a_damaged_record(
     assert wt.is_dir()
 
 
+def test_idle_mode_continues_after_a_disappearing_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    vanished, _ = _feature_worktree(repo, "vanished")
+    other, branch = _feature_worktree(repo, "other")
+    lifecycle._write_owner(other, DEAD_OWNER)
+    original = reap.idle_hold
+
+    def disappear(entry, primary, current):
+        if Path(entry["worktree"]) == vanished:
+            raise FileNotFoundError("checkout disappeared")
+        return original(entry, primary, current)
+
+    monkeypatch.setattr(reap, "idle_hold", disappear)
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert vanished.exists() and not other.exists() and _branch_exists(repo, branch)
+
+
 def test_process_scan_skips_hidden_processes_but_not_other_errors(tmp_path: Path) -> None:
     for name in ("self", "123", "456"):
         (tmp_path / name).mkdir()
@@ -1168,10 +1206,10 @@ def test_process_scan_skips_hidden_processes_but_not_other_errors(tmp_path: Path
     hidden = tmp_path / "123"
     hidden.chmod(0)
     try:
-        assert reap._process_folders(tmp_path) == [tmp_path]
+        assert lifecycle._process_folders(tmp_path) == [tmp_path]
     finally:
         hidden.chmod(0o700)
 
     (hidden / "cwd").write_text("not a link", encoding="utf-8")
     with pytest.raises(OSError):
-        reap._process_folders(tmp_path)
+        lifecycle._process_folders(tmp_path)

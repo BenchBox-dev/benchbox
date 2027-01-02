@@ -34,13 +34,13 @@ never consumes an audit snapshot as authority.
 ## 2. Non-goals
 
 - No automatic worktree cleanup. Worktree removal stays operator-driven via
-  `make worktree-remove`, `make worktree-finish APPLY=1`, or
-  `make worktree-reap APPLY=1` (`docs/internal/dev-loop-worktrees.md`).
+  `make worktree-remove`, `make worktree-finish APPLY=1` with explicit branch
+  disposition, or `make worktree-reap APPLY=1 DELETE_BRANCH=1` (`docs/internal/dev-loop-worktrees.md`).
   `worktree-reap` previews by default and removes only worktrees for which a
   fresh per-target `worktree-finish` evaluation is actionable and whose HEAD is
   exactly the merged PR's historical merge-time head, using the same apply
   actions; it never removes the primary clone, the invoking worktree, or
-  anything that evaluation holds. `make worktree-reap IDLE=1 APPLY=1` uses the
+  anything that evaluation holds. `make worktree-reap-idle APPLY=1` uses the
   separate basis in §7.3 and never deletes a branch. The authorized branch-only exception is
   `make branch-prune-merged`, which reaps only worktree-less local branches
   proven merged into `origin/develop`: the tip is an ancestor of it, the net
@@ -323,7 +323,7 @@ when all of the following hold:
    worktree. Any other worktree, dirty or locked, keeps the branch.
 
 Deletion MUST use an atomic expected-old-OID ref update
-(`git update-ref -d refs/heads/<branch> <accepted_head>`) so a concurrent
+(`git update-ref --no-deref --stdin` with recovery ref creation and expected-OID deletion) so a concurrent
 move is refused rather than deleted. The remote branch is deleted only if it
 exists and its tip equals `accepted_head` (lease-guarded push of the
 deletion); a remote branch at any other commit is kept and refused. Local and
@@ -385,7 +385,7 @@ evaluation still blocks removal. The remote branch is never touched.
 
 ### 7.3 Idle worktrees: removal without integration, keeping the branch
 
-`make worktree-reap IDLE=1 APPLY=1` MAY remove a worktree, and MUST NOT delete
+`make worktree-reap-idle APPLY=1` MAY remove a worktree, and MUST NOT delete
 its branch, when removing the folder loses nothing. It proves no integration
 and needs no PR evidence. All of the following must hold, checked again under
 the worktree ownership lock immediately before removal:

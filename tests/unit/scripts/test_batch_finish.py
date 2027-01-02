@@ -103,6 +103,14 @@ def _status(report: dict) -> dict[str, str]:
     return {entry["member"]: entry["status"] for entry in report["members"]}
 
 
+def test_accepted_saved_work_is_refused_before_batch_execution(fin: Finished) -> None:
+    git(fin.worktrees["alpha"], "commit", "--allow-empty", "-m", "WIP: local recovery")
+    tip = fin.tip("alpha")
+    plan = bi._plan_member_cleanup(fin.integration, BATCH, tip, "alpha", {"alpha": {"accepted_head": tip}})
+    assert plan["status"] == "refused" and plan["reason"] == "saved work in progress"
+    assert fin.worktrees["alpha"].is_dir() and fin.tip("alpha") == tip
+
+
 def test_dry_run_reports_the_plan_without_cleanup(fin: Finished) -> None:
     before = fin.snapshot()
     report = fin.finish(execute=False)

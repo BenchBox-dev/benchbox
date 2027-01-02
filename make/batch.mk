@@ -75,9 +75,10 @@ override EXECUTE := $(value EXECUTE)
 
 .PHONY: batch-finish
 batch-finish: export BATCH_ARG_EXECUTE := $(EXECUTE)
+batch-finish: export BATCH_ARG_WORKTREE := $(value WORKTREE_PATH)
 batch-finish:
 	@FLAG=""; case "$$BATCH_ARG_EXECUTE" in 1|true|yes) FLAG="--execute";; esac; \
-	$(BATCH_SCRIPT) finish $$FLAG
+	$(BATCH_SCRIPT) --worktree "$${BATCH_ARG_WORKTREE:-.}" finish $$FLAG
 
 .PHONY: batch-recover
 batch-recover: export BATCH_ARG_BATCH := $(BATCH)

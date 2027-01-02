@@ -38,6 +38,28 @@ ENVIRONMENT_LAYOUT = re.compile(
 LAYOUT_LINK = re.compile(r"(?:_project/scripts/)?\.venv/(?:lib64|bin/python[0-9.]*)")
 
 
+def _matches_environment_layout(root: Path, name: str, primary: Path) -> bool:
+    path = root / name
+    reference = primary / name
+    if primary == root:
+        return False
+    if path.is_symlink():
+        return (
+            bool(LAYOUT_LINK.fullmatch(name))
+            and reference.is_symlink()
+            and path.readlink() == reference.readlink()
+            and path.exists()
+        )
+    if not path.is_file() or LAYOUT_LINK.fullmatch(name):
+        return False
+    if "/bin/" not in name:
+        return True
+    if reference.is_symlink() or not reference.is_file():
+        return False
+    template = reference.read_bytes().replace(bytes(primary), bytes(root))
+    return path.read_bytes() == template
+
+
 def _installed_hashes(root: Path) -> Dict[str, Set[str]]:
     hashes: Dict[str, Set[str]] = defaultdict(set)
     for environment in ENVIRONMENTS:
@@ -103,10 +125,18 @@ def unrecognised_ignored_file(root: Path, known: FrozenSet[str] = frozenset()) -
     names: List[str] = [name for name in listing.stdout.decode("utf-8", "surrogateescape").split("\0") if name]
     installed = _installed_hashes(root)
     typing_sources = _typing_sources(root) if any(name.startswith(TYPING_ROOT) for name in names) else {}
+    primary = None
     for name in names:
         path = root / name
-        if ENVIRONMENT_LAYOUT.fullmatch(name) and (not path.is_symlink() or LAYOUT_LINK.fullmatch(name)):
-            continue
+        if ENVIRONMENT_LAYOUT.fullmatch(name):
+            if primary is None:
+                common = subprocess.check_output(
+                    ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root, encoding="utf-8"
+                )
+                primary = Path(common.strip()).parent
+            if _matches_environment_layout(root, name, primary):
+                continue
+            return name
         if not path.is_symlink() and path.is_file():
             if name in known or GENERATED.fullmatch(name):
                 continue
