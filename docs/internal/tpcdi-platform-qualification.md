@@ -258,6 +258,9 @@ change list includes `split_audit_union_branches`. It removes duplicate rows
 as `UNION` does. The proof's SQL hash identifies the combined DuckDB text;
 the platform receipt covers the actual ordered statements and supporting SQL.
 
+Current proofs, all on `benchbox-sqlglot` 30.41.0.9 except PostgreSQL and
+Databend, whose change lists were proved with the equal-key join rewrite before
+its release. Each has 28 matrix cases
 and SF3 and SF5 comparisons with no disagreement. The original audit SQL hash is
 `50040bd2c6d8`; hashes are the first 12 characters.
 
