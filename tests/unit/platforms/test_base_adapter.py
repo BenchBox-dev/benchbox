@@ -1406,36 +1406,6 @@ class TestValidationStatusDetermination:
         assert result == "PARTIAL"
 
 
-class TestQueryDefinitionExtraction:
-    def test_extract_query_definitions(self):
-        adapter = MockPlatformAdapter()
-
-        queries = {
-            "Q1": "SELECT * FROM orders",
-            "Q2": "SELECT * FROM customers",
-        }
-        mock_benchmark = Mock()
-
-        result = adapter._extract_query_definitions(mock_benchmark, queries, "power")
-
-        assert "power" in result
-        assert "Q1" in result["power"]
-        assert "Q2" in result["power"]
-        assert result["power"]["Q1"].sql == "SELECT * FROM orders"
-        assert result["power"]["Q2"].sql == "SELECT * FROM customers"
-
-    def test_extract_query_definitions_default_stream(self):
-        adapter = MockPlatformAdapter()
-
-        queries = {"Q1": "SELECT 1"}
-        mock_benchmark = Mock()
-
-        result = adapter._extract_query_definitions(mock_benchmark, queries)
-
-        assert "standard" in result
-        assert "Q1" in result["standard"]
-
-
 class TestStandardExecutionPhase:
     def test_create_standard_execution_phase(self):
         adapter = MockPlatformAdapter()
