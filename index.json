@@ -37023,6 +37023,13 @@
       "status": "done",
       "title": "Remove the obsolete dask TPC-H Q10 skip guard and apply a projection-pushdown rework"
     },
+    "dask-read-primitives-map-order-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Preserve SQL row order for Read Primitives map queries on split Dask input"
+    },
     "dask-tpcds-split-table-failures-20270101": {
       "claim": {
         "expires_at": "2027-01-02T21:55:57Z",
