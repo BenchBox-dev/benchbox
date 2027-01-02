@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Compare both multi predicates with DuckDB on forward, reverse, repeated, mixed-case and NULL names.",
+    "The fix and populated regression merge with required review and CI."
+  ],
+  "context": "On 5feda32f30, a small hand-written fixture loaded on Dask with one and three partitions gave the same difference in each layout. Compare against ReadPrimitivesBenchmark.get_queries(dialect=\"duckdb\") with real populated inputs. Do not count empty results as value evidence.",
+  "description": "A part name containing BRASS before STEEL passed the %STEEL%BRASS% filter: DuckDB 1, Dask 2. The all_contains predicate ignores order. The mixed-case multi pattern also has a case difference.",
+  "sessions": [
+    {
+      "actor": "compare-nonempty-20270102",
+      "at": "2027-01-02T15:40:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "819aa73abc2a4b278721293931c8d470",
+      "session_id": "0d2cf3f56979410c82ece2cdda5559f0"
+    }
+  ]
+}
