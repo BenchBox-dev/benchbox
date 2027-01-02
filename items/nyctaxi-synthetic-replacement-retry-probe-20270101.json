@@ -15,6 +15,15 @@
       "op": "create",
       "op_id": "3356cc28b599d563e2421cd826f3fdcd",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "TaxiRetryProbe",
+      "at": "2027-01-02T00:05:52Z",
+      "client": "omp-coding-agent",
+      "generation": "8e0ae51d79b94f33a11cd23c2ac48f01",
+      "op": "take",
+      "op_id": "29aaf51c7931472e90ceed0001bb0f81",
+      "session_id": "760d3670110540e39680f69f5e0b8ca5"
     }
   ]
 }
