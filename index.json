@@ -59797,9 +59797,9 @@
     },
     "release-history-list-at-release-20270101": {
       "claim": {
-        "expires_at": "2027-01-03T02:57:14Z",
-        "generation": "807781c460c04fe08370d4e6ff3df88e",
-        "renewals": 0,
+        "expires_at": "2027-01-03T13:52:06Z",
+        "generation": "450a021e83d84fe5b8fab44bad4f6709",
+        "renewals": 1,
         "worker": "relhist-20270102"
       },
       "needs": [
