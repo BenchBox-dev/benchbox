@@ -9,12 +9,12 @@ import subprocess
 import zipfile
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Dict, FrozenSet, List, Optional, Set
 
 TYPING_ROOT = "quality/sqlglot-typing/"
 TYPING_ARCHIVES = "benchbox/_vendor/benchbox_sqlglot-*.whl.zip"
 COPIED_TYPING_FILES = ("benchbox/__init__.py", "benchbox/_vendor/__init__.py")
-ENVIRONMENT_MANIFESTS = ".venv/lib/python*/site-packages/*.dist-info/RECORD"
+ENVIRONMENTS = (".venv", "_project/scripts/.venv")
 
 GENERATED = re.compile(
     r"(?:.*/)?(?:__pycache__/[^/]+\.py[co]|\.DS_Store)"
@@ -27,22 +27,23 @@ GENERATED = re.compile(
     r"|\.benchbox-preflight-receipt"
 )
 ENVIRONMENT_LAYOUT = re.compile(
-    r"\.venv/(?:\.gitignore|\.lock|CACHEDIR\.TAG|pyvenv\.cfg|lib64"
+    r"(?:_project/scripts/)?\.venv/(?:\.gitignore|\.lock|CACHEDIR\.TAG|pyvenv\.cfg|lib64"
     r"|bin/(?:python[0-9.]*|activate[\w.]*|deactivate\.bat|pydoc\.bat)"
     r"|lib/python[0-9.]+/site-packages/_virtualenv\.(?:py|pth))"
 )
 
-LAYOUT_LINK = re.compile(r"\.venv/(?:lib64|bin/python[0-9.]*)")
+LAYOUT_LINK = re.compile(r"(?:_project/scripts/)?\.venv/(?:lib64|bin/python[0-9.]*)")
 
 
 def _installed_hashes(root: Path) -> Dict[str, Set[str]]:
     hashes: Dict[str, Set[str]] = defaultdict(set)
-    for manifest in root.glob(ENVIRONMENT_MANIFESTS):
-        site_packages = manifest.parent.parent.relative_to(root).as_posix()
-        with manifest.open(encoding="utf-8", newline="") as rows:
-            for row in csv.reader(rows):
-                if len(row) >= 2:
-                    hashes[posixpath.normpath(f"{site_packages}/{row[0]}")].add(row[1])
+    for environment in ENVIRONMENTS:
+        for manifest in root.glob(f"{environment}/lib/python*/site-packages/*.dist-info/RECORD"):
+            site_packages = manifest.parent.parent.relative_to(root).as_posix()
+            with manifest.open(encoding="utf-8", newline="") as rows:
+                for row in csv.reader(rows):
+                    if len(row) >= 2:
+                        hashes[posixpath.normpath(f"{site_packages}/{row[0]}")].add(row[1])
     return hashes
 
 
@@ -65,12 +66,12 @@ def _matches_typing_source(root: Path, name: str) -> bool:
     return False
 
 
-def unrecognised_ignored_file(root: Path) -> Optional[str]:
+def unrecognised_ignored_file(root: Path, known: FrozenSet[str] = frozenset()) -> Optional[str]:
     listing = subprocess.run(
         ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "-z"], cwd=root, capture_output=True
     )
     if listing.returncode != 0 or listing.stderr:
-        return "unreadable ignored-file listing"
+        raise OSError("git ls-files could not list them")
     names: List[str] = [name for name in listing.stdout.decode("utf-8", "surrogateescape").split("\0") if name]
     installed = _installed_hashes(root)
     for name in names:
@@ -78,7 +79,7 @@ def unrecognised_ignored_file(root: Path) -> Optional[str]:
         if ENVIRONMENT_LAYOUT.fullmatch(name) and (not path.is_symlink() or LAYOUT_LINK.fullmatch(name)):
             continue
         if not path.is_symlink() and path.is_file():
-            if GENERATED.fullmatch(name):
+            if name in known or GENERATED.fullmatch(name):
                 continue
             if name in installed and _matches_manifest(root, name, installed[name]):
                 continue

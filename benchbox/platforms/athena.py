@@ -1256,8 +1256,7 @@ class AthenaAdapter(PlatformAdapter):
             self._started_work.add(work_key, cursor)
             start_time = mono_time()
             cursor.execute(query)
-            query_execution_id = self._statement_id_of(cursor)
-            ledger.add_request(REQUEST_KIND_QUERY, query_execution_id)
+            ledger.add_request(REQUEST_KIND_QUERY, self._statement_id_of(cursor))
             result = cursor.fetchall()
 
             execution_time = elapsed_seconds(start_time)
@@ -1265,9 +1264,6 @@ class AthenaAdapter(PlatformAdapter):
 
             with outside_query_timer():
                 data_scanned_bytes = 0
-
-                if hasattr(cursor, "query_id"):
-                    query_execution_id = cursor.query_id
 
                 if hasattr(cursor, "data_scanned_in_bytes"):
                     data_scanned_bytes = cursor.data_scanned_in_bytes or 0
@@ -1305,9 +1301,7 @@ class AthenaAdapter(PlatformAdapter):
                 timing_fields=timing_fields,
             )
 
-            result_dict["data_scanned_bytes"] = data_scanned_bytes
             result_dict["cost"] = cost
-            result_dict["query_execution_id"] = query_execution_id
             result_dict["resource_usage"] = {
                 "data_scanned_bytes": data_scanned_bytes,
                 "cost_usd": cost,

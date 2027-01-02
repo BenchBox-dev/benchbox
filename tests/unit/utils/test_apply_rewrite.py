@@ -228,9 +228,11 @@ def _configured_rewrite_names() -> set[str]:
         for name, _ in (*profile.etl_rewrites, *profile.validation_rewrites)
     )
     for tree in consumers:
+        returned = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Return)}
         for node in ast.walk(tree):
             if isinstance(node, ast.Tuple) and len(node.elts) == 2 and isinstance(node.elts[1], ast.Dict):
-                names.add(_name(node.elts[0]))
+                if id(node) not in returned:
+                    names.add(_name(node.elts[0]))
             elif isinstance(node, ast.Call) and node.args and getattr(node.func, "id", None) == "apply_rewrite":
                 names.add(_name(node.args[0]))
     names.discard(None)
@@ -256,6 +258,10 @@ def test_every_rewrite_configured_in_production_resolves():
         "retarget_tables",
         "positive_count_subquery_to_exists",
         "not_in_subquery_to_not_exists",
+        "array_join_series_to_range",
+        "enable_block_position_columns",
+        "split_interval_amount_and_unit",
+        "uppercase_quoted_table_names",
     } <= names
     for name in sorted(names):
         assert callable(_fork_rewrite(name))

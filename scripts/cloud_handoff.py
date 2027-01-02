@@ -15,8 +15,8 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections.abc import Sequence
-from contextlib import suppress
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
@@ -272,13 +272,31 @@ def read_report(sha: str) -> tuple[str, str] | None:
     return oid, _run(["git", "log", "-1", "--format=%B", oid])
 
 
+@contextmanager
+def _dispatch_root(repo: str) -> Iterator[Path]:
+    root = Path(os.environ.get(CLONE_ROOT_ENV) or DEFAULT_CLONE_ROOT)
+    root.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        import fcntl
+
+        with (root / f"{repo.replace('/', '-').lower()}.lock").open("ab") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pass
+            else:
+                yield root
+                return
+    with tempfile.TemporaryDirectory(dir=root, prefix="parallel-") as isolated:
+        yield Path(isolated)
+
+
 def prepare_clone(repo: str, branch: str, sha: str, root: Path) -> Path:
     clone = root / repo.replace("/", "-").lower()
     if (clone / ".git").is_dir():
         _run(["git", "fetch", "--quiet", "--depth", "1", "origin", branch], cwd=clone)
         _run(["git", "checkout", "--quiet", "--force", "-B", branch, "FETCH_HEAD"], cwd=clone)
     else:
-        root.mkdir(parents=True, exist_ok=True)
         url = f"https://github.com/{repo}.git"
         _run(["git", "clone", "--quiet", "--depth", "1", "--branch", branch, url, str(clone)])
     head = _run(["git", "rev-parse", "HEAD"], cwd=clone)
@@ -728,14 +746,15 @@ def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "cla
     if provider == "codex":
         run_codex(codex_command(prompt, model), sha, state=state.launching())
         return 0
-    clone = prepare_clone(repo, branch, sha, Path(os.environ.get(CLONE_ROOT_ENV) or DEFAULT_CLONE_ROOT))
-    state = state.launching()
-    reservation = push_report(sha, state.message())
-    try:
-        session = create_session(cloud_command(prompt, model, effort), clone)
-    except HandoffError:
-        progress.failure("Claude launch failed", 0, state)
-        raise
+    with _dispatch_root(repo) as root:
+        clone = prepare_clone(repo, branch, sha, root)
+        state = state.launching()
+        reservation = push_report(sha, state.message())
+        try:
+            session = create_session(cloud_command(prompt, model, effort), clone)
+        except HandoffError:
+            progress.failure("Claude launch failed", 0, state)
+            raise
     url = f"https://claude.ai/code/{session}"
     print(f"cloud-handoff: session {session} {url}", flush=True)
     print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)

@@ -1675,6 +1675,14 @@ jobs:
           tests/integration/platforms/test_spark_generated_open_tables_live.py
           -m "" -n 0 -v --timeout=600
 
+      - name: Rerun loads over a local Spark warehouse
+        if: ${{ !cancelled() && matrix.partition == 'b' }}
+        timeout-minutes: 15
+        run: >
+          uv run -- python -m pytest
+          tests/integration/platforms/test_spark_rerun_processes_live.py
+          -m "" -n 0 -v --timeout=600
+
       - name: Run the polars-df smoke and cross-surface gates on Polars 2.0.0
         if: ${{ !cancelled() && matrix.partition == 'b' }}
         timeout-minutes: 30

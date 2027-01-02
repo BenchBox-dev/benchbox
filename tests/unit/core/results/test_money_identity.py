@@ -565,6 +565,20 @@ def test_approved_float_queries_are_named_on_exact_results(
     assert money_float_exceptions(json.loads(path.read_text(encoding="utf-8"))) == expected
 
 
+@pytest.mark.parametrize(
+    ("revisions", "named"), [({}, False), ({"decimal_arithmetic": "plain-division"}, True)], ids=["0.6.1", "plain"]
+)
+def test_a_dataframe_unit_price_is_named_as_float_only_after_the_query_changed(
+    tmp_path: Path, revisions: dict[str, str], named: bool
+) -> None:
+    path = _write(tmp_path / "b.json", "Polars", benchmark="read_primitives", version="0.6.1", money_type="decimal")
+    bundle = json.loads(path.read_text(encoding="utf-8"))
+    bundle["config"]["execution_mode"] = "dataframe"
+    bundle["benchmark"]["query_revisions"] = revisions
+
+    assert ("decimal_arithmetic" in money_float_exceptions(bundle)) is named
+
+
 @pytest.mark.parametrize(("engine", "named"), [("default", True), ("duckdb", True), ("postgres", False)])
 def test_pg_duckdb_names_the_float_division_only_when_duckdb_ran_the_query(
     tmp_path: Path, engine: str, named: bool

@@ -249,7 +249,9 @@ the cloud. It pushes the current branch, sets the local branch to track
 pushed SHA, and starts the
 session with `claude --cloud` from an ordinary clone under
 `~/.cache/benchbox/cloud-handoff/` (`BENCHBOX_CLOUD_HANDOFF_DIR`), because the
-CLI cannot attach the repository from a linked worktree. Creating a session is
+CLI cannot attach the repository from a linked worktree. Each launch has
+exclusive use of its checkout until the session starts. Overlapping launches
+use temporary clones, so neither can switch the other's branch. Creating a session is
 interactive only, so the target drives the CLI in a pseudo-terminal and
 answers the one-time folder trust prompt for that clone. The session starts
 from the pushed branch and runs in the account's default cloud environment
