@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Siblings sharing a PID cannot silently retire each other. Keep live, missing or unreadable idle claims; a release is not proof. Exercise distinct supported harness identities.",
+    "Dirty or hidden index, unknown or edited ignored files and links, process inside, active batch/controller and changes during preview hold. One disappearing folder does not abort a sweep.",
+    "Completed batch and legitimate owner close-out work from outside target with locks and identity checks. Document own finish, intentional retention or named hold before idle fallback."
+  ],
+  "description": "A process can host several sessions. Require explicit disposition, exact owner or deliberate handoff and conservative shared checks. Keep existing Make entry points, no daemon. Coordinate the command, recovery and session changes on one feature branch.",
+  "links": [
+    "scripts/worktree_lifecycle_metadata.py",
+    "scripts/worktree_ignored_files.py",
+    "docs/agent/merge-authority.md"
+  ],
+  "sessions": [
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T15:00:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2b9f95dd4e8a4519becc9ac6a6e9782a",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    }
+  ]
+}

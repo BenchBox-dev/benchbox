@@ -78701,6 +78701,13 @@
       "status": "done",
       "title": "Prevent shared-clone identity contamination with worktree-scoped identity at claim time"
     },
+    "worktree-session-closeout-safety-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Enforce safe task close-out across harnesses and retirement routes"
+    },
     "worktree-typescript-module-resolution": {
       "claim": null,
       "needs": [],
