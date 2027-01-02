@@ -459,7 +459,8 @@ class TestDataFusionAdapter:
             assert row_count == 4
             mock_conn.register_parquet.assert_called_once()
             registered_path = mock_conn.register_parquet.call_args[0][1]
-            assert "test_table.parquet" in registered_path
+            assert registered_path == f"{Path(tmpdir).absolute().as_uri()}/"
+            assert sorted(path.name for path in Path(tmpdir).rglob("*.parquet")) == sorted(p.name for p in file_paths)
 
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_load_data_passes_platform_name_to_resolver(self, mock_session_context):
