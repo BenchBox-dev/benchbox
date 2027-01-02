@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Worktree cleanup now recognizes work merged into a release branch that was rewritten on the remote. Commits found only in the old version of that branch still block removal."
+    }
+  ]
+}

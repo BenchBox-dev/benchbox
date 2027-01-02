@@ -282,8 +282,9 @@ def _branch_ref_argument(branch: str) -> str:
 
 
 def refresh_target_ref(base_ref: str, repo_root: Path) -> Optional[str]:
+    force = "+" if is_release_line(base_ref) else ""
     code, _, stderr = _run_git(
-        ["fetch", "--quiet", "origin", f"{base_ref}:refs/remotes/origin/{base_ref}"],
+        ["fetch", "--quiet", "origin", f"{force}{base_ref}:refs/remotes/origin/{base_ref}"],
         repo_root,
     )
     if code != 0:

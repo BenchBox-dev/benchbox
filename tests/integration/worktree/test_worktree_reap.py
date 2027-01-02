@@ -644,7 +644,58 @@ def _assert_held(repo: Path, wt: Path) -> None:
     assert wt.exists()
 
 
-def test_detached_head_is_held_when_an_integration_ref_cannot_be_refreshed_after_force_push(tmp_path: Path) -> None:
+def _rewrite_on_origin(repo: Path, line: str, parent: str) -> str:
+    _git(["checkout", "-q", "--detach", parent], repo)
+    (repo / "rewritten.txt").write_text("rewritten\n", encoding="utf-8")
+    _git(["add", "rewritten.txt"], repo)
+    _git(["commit", "-q", "-m", "rewritten"], repo)
+    rewritten = _git(["rev-parse", "HEAD"], repo)
+    _git(["push", "-q", "--force", str(_origin(repo)), f"HEAD:refs/heads/{line}"], repo)
+    _git(["checkout", "-q", "develop"], repo)
+    return rewritten
+
+
+def _remote_refs(repo: Path) -> dict[str, str]:
+    lines = _git(["for-each-ref", "--format=%(refname) %(objectname)"], repo).splitlines()
+    return dict(line.split(" ", 1) for line in lines)
+
+
+def test_rewritten_release_line_releases_only_heads_in_its_new_tip(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    line, tracking = "release/0.5.x", "refs/remotes/origin/release/0.5.x"
+    _release_line(repo, line)
+    _release_line(repo, "release/0.4.x")
+    base = _git(["rev-parse", line], repo)
+    _git(["checkout", "-q", line], repo)
+    old_tip = _commit_on_develop_like(repo, "line-only", line)
+    _git(["checkout", "-q", "develop"], repo)
+    new_tip = _rewrite_on_origin(repo, line, base)
+    in_new = _detached_worktree(repo, "det-new-tip", new_tip)
+    in_old = _detached_worktree(repo, "det-old-tip", old_tip)
+    before = _remote_refs(repo)
+    assert before[tracking] == old_tip
+
+    verdicts = _verdicts(repo, _lookup({}))
+
+    assert verdicts[in_new.resolve()].verdict == REMOVE, verdicts[in_new.resolve()].reason
+    assert _remote_refs(repo) == {**before, tracking: new_tip}
+    _assert_held(repo, in_old)
+    assert remove_worktree(verdicts[in_new.resolve()], repo, SLUG, _lookup({})).status == "removed"
+    assert not in_new.exists()
+
+
+def test_rewritten_develop_is_never_forced_over_its_tracking_ref(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    base = _git(["rev-parse", "develop"], repo)
+    _commit_on_develop(repo, "develop-only")
+    wt = _detached_worktree(repo, "det-develop", _rewrite_on_origin(repo, "develop", base))
+    before = _remote_refs(repo)
+
+    _assert_held(repo, wt)
+    assert _remote_refs(repo) == before
+
+
+def test_detached_head_is_held_when_its_commit_left_the_release_line_after_force_push(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path / "repo")
     _release_line(repo)
     base = _git(["rev-parse", "release/0.5.x"], repo)
