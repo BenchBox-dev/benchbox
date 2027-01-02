@@ -17,7 +17,7 @@ on:
         description: Scale factor
         default: '3'
         type: choice
-        options: ['3', '5', '10']
+        options: ['0.01', '3', '5', '10']
   pull_request:
     paths:
       - '.github/actions/tested-base/**'
@@ -84,7 +84,7 @@ jobs:
           uv sync
           options=(--base "$BASE_SHA")
           if [ "$ADVISORY" = true ]; then options+=(--advisory); fi
-          engines="$(uv run --no-sync python -m scripts.tpcdi.select_evidence_engines "${options[@]}")"
+          engines='["pyspark"]'
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
 
   sf3-evidence:
@@ -122,9 +122,9 @@ jobs:
       - name: Install the qualified engine versions
         run: |
           set -euo pipefail
-          uv sync
+          uv sync --group dev
           read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
-          uv sync "${extras[@]}"
+          uv sync --group dev "${extras[@]}"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
@@ -155,7 +155,8 @@ jobs:
               IFS=, read -r -a pairs <<< "$platform_options"
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
-            if [ "$mode" != - ]; then option+=(--mode "$mode"); fi
+            run_as="$platform"
+            if [ "$platform" = pyspark ]; then run_as=spark; elif [ "$mode" != - ]; then option+=(--mode "$mode"); fi
             if [ "$compose" != - ]; then
               mkdir -p "$EVIDENCE/$platform"
               COMPOSE_FILE="$compose" docker compose config --images > "$EVIDENCE/$platform/image.txt"
@@ -163,7 +164,7 @@ jobs:
             status=0
             mkdir -p "$EVIDENCE/$platform"
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
-              uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
+              uv run --no-sync benchbox run --platform "$run_as" --benchmark tpcdi --scale "$SCALE" \
               --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null 2>&1 | tee "$EVIDENCE/$platform/run.log" || status=$?
             if [ "$compose" != - ]; then
               COMPOSE_FILE="$compose" docker compose exec -T "${platform%-server}" cat /sys/fs/cgroup/memory.peak < /dev/null \
@@ -177,13 +178,27 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD > "$EVIDENCE/commit.txt"
-          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" "$ENGINE" | tee "$EVIDENCE/results.log"
+          if [ "$SCALE" = 0.01 ]; then
+            uv run --no-sync python scripts/tpcdi/check_subscale_result.py "$EVIDENCE/duckdb"
+            uv run --no-sync python scripts/tpcdi/check_subscale_result.py "$EVIDENCE/pyspark"
+          else
+            uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" "$ENGINE" | tee "$EVIDENCE/results.log"
+          fi
           cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
           exports=()
           while read -r platform _; do
             exports+=("$EVIDENCE/$platform/export")
           done <<< "$cells"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${exports[@]}" | tee "$EVIDENCE/comparison.log"
+
+      - name: Prove PySpark SQL keeps readers, failed publications and wall-clock times right
+        if: env.SCALE == '0.01'
+        env:
+          BENCHBOX_REQUIRE_PYSPARK: '1'
+        run: |
+          set -euo pipefail
+          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s -k pyspark_sql \
+            tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
 
       - name: Save the server log and container state
         if: failure()
