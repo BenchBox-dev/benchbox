@@ -37502,12 +37502,17 @@
       "title": "Validate direct-text decimal columns once at load time instead of on every DataFrame query"
     },
     "dataframe-gates-split-tables-missing-values-20270101": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T17:31:18Z",
+        "generation": "9976d99642ba408bbadfd6543cab0623",
+        "renewals": 0,
+        "worker": "compare-nonempty-20270102"
+      },
       "needs": [
         "dataframe-missing-values-differ-from-sql-20261230"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Check DataFrame queries on split Dask tables and on data with missing values"
     },
     "dataframe-joinorder-feasibility": {
