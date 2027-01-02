@@ -4,7 +4,9 @@ from typing import Any
 
 import pytest
 
+from benchbox.core.results import corpus_rule
 from benchbox.platforms.pg_duckdb_tpcdi import PgDuckDBTPCDIHooks
+from tests.fixtures.tpcdi_result import as_engine, complete_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -62,10 +64,12 @@ def test_share_skips_the_visibility_reader_and_splits_the_audit():
     assert engine["observed"] == "mixed"
     assert engine["observed_native_share"] == {
         "etl": 0.5,
-        "etl_duckdb_statements": 1,
+        "etl_full_statements": 1,
+        "etl_part_statements": 0,
         "etl_statements": 2,
         "audit": 0.5,
-        "audit_duckdb_statements": 1,
+        "audit_full_statements": 1,
+        "audit_part_statements": 0,
         "audit_statements": 2,
     }
     assert reader.statements == ["SELECT DateValue FROM DimDate"]
@@ -108,3 +112,66 @@ def test_an_unrecognised_plan_is_reported_instead_of_counted_as_postgresql():
     assert engine["observed"] == "not_captured"
     assert "unrecognised plan: ['Unknown node']" in engine["observed_reason"]
     assert "observed_native_share" not in engine
+
+
+PARTIAL_PLAN = ["Insert on t  (cost=0.00..0.00 rows=0 width=0)", "  ->  Custom Scan (DuckDBScan)"]
+
+
+@pytest.mark.parametrize(
+    ("plan", "share", "counts", "observed"),
+    [
+        (DUCKDB_PLAN, 1.0, (1, 0), "duckdb"),
+        (PARTIAL_PLAN, 0.0, (0, 1), "mixed"),
+        (POSTGRES_PLAN, 0.0, (0, 0), "postgres"),
+    ],
+)
+def test_a_statement_that_only_partly_runs_in_duckdb_is_counted_apart(plan, share, counts, observed):
+    hooks, loader = PgDuckDBTPCDIHooks(None), Connection()
+    loader.fetchall = lambda: [(line,) for line in plan]
+    hooks.prepare_session(loader)
+    hooks.execute(loader, "INSERT INTO t SELECT 1")
+    hooks.audit_starting(loader)
+    hooks.execute(loader, "SELECT 1")
+    hooks.audit_finished(loader)
+
+    engine = hooks.observed_engine({}, loader)
+
+    measured = engine["observed_native_share"]
+    assert engine["observed"] == observed
+    assert measured["etl"] == share
+    assert (measured["etl_full_statements"], measured["etl_part_statements"]) == counts
+
+
+MEASURED = {
+    "etl": 0.2,
+    "etl_full_statements": 2,
+    "etl_part_statements": 3,
+    "etl_statements": 10,
+    "audit": 0.25,
+    "audit_full_statements": 1,
+    "audit_part_statements": 0,
+    "audit_statements": 4,
+}
+
+
+@pytest.mark.parametrize(
+    ("engine", "valid"),
+    [
+        ({"observed_source": "explain", "observed_native_share": MEASURED}, True),
+        ({"observed": "not_captured", "observed_source": "not_captured"}, False),
+        ({"observed_source": "explain", "observed_native_share": {**MEASURED, "etl": 0.5}}, False),
+        ({"observed_source": "explain", "observed_native_share": {**MEASURED, "etl_part_statements": 9}}, False),
+        (
+            {
+                "observed_source": "explain",
+                "observed_native_share": {**MEASURED, "etl": 0.0, "etl_full_statements": 0, "etl_part_statements": 0},
+            },
+            False,
+        ),
+    ],
+)
+def test_a_result_is_valid_only_with_a_consistent_measured_share(engine, valid):
+    payload = as_engine(complete_payload(), "pg-duckdb", "sql")
+    payload["platform"].update(name="pg_duckdb", execution_engine=engine)
+
+    assert (corpus_rule.tpcdi_evidence_problems(payload) == ()) is valid

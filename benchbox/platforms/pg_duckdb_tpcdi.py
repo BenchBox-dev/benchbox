@@ -28,7 +28,8 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
         self._reader_connection: Any = None
         self._phase: str | None = "etl"
         self._statements = dict.fromkeys(_PHASES, 0)
-        self._duckdb_statements = dict.fromkeys(_PHASES, 0)
+        self._full_statements = dict.fromkeys(_PHASES, 0)
+        self._part_statements = dict.fromkeys(_PHASES, 0)
         self._audit_statements: list[tuple[str, Mapping[str, Any] | None]] = []
         self._observation_error: str | None = None
 
@@ -63,7 +64,8 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
             self._observation_error = f"EXPLAIN of the {phase} returned an unrecognised plan: {plan[:1]}"
             return
         self._statements[phase] += 1
-        self._duckdb_statements[phase] += engine in ("duckdb", MIXED)
+        self._full_statements[phase] += engine == "duckdb"
+        self._part_statements[phase] += engine == MIXED
 
     def observed_engine(self, engine: Mapping[str, Any], connection: Any) -> dict[str, Any]:
         if connection is not None and self._phase is None:
@@ -79,10 +81,15 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
             return dict(engine)
         shares: dict[str, Any] = {}
         for phase in _PHASES:
-            shares[phase] = round(self._duckdb_statements[phase] / self._statements[phase], 4)
-            shares[f"{phase}_duckdb_statements"] = self._duckdb_statements[phase]
+            shares[phase] = round(self._full_statements[phase] / self._statements[phase], 4)
+            shares[f"{phase}_full_statements"] = self._full_statements[phase]
+            shares[f"{phase}_part_statements"] = self._part_statements[phase]
             shares[f"{phase}_statements"] = self._statements[phase]
-        observed = {(1.0, 1.0): "duckdb", (0.0, 0.0): "postgres"}.get((shares["etl"], shares["audit"]), MIXED)
+        observed = MIXED
+        if self._full_statements == self._statements:
+            observed = "duckdb"
+        elif not any((*self._full_statements.values(), *self._part_statements.values())):
+            observed = "postgres"
         return {
             **engine,
             "observed": observed,

@@ -9,4 +9,5 @@ TPCDI_PROFILE = replace(
     platform="pg-duckdb",
     largest_scale_passed=5,
     qualified_version="18.1",
+    requires_statement_share=True,
 )

@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "TPC-DI runs on pg_duckdb (the pg_duckdb 1.1.1 image on PostgreSQL 18.1) in SQL mode, and each result records the share of statements that DuckDB executed."
+      "text": "TPC-DI runs on pg_duckdb (the pg_duckdb 1.1.1 image on PostgreSQL 18.1) in SQL mode, and each result must record how many load and audit statements DuckDB ran in full and in part. Reading those query plans added about 0.5% to the measured load time at scale factor 3; most audit plans are read after the timed audit."
     },
     {
       "category": "fixed",

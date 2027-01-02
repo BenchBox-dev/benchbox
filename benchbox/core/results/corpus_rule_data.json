@@ -1621,6 +1621,9 @@
     ],
     "minimum_native_scan_percent": {
       "velox:sql": 90
+    },
+    "statement_share_required": {
+      "pg-duckdb:sql": true
     }
   },
   "tpcdi_source": {

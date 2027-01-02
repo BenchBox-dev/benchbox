@@ -1241,6 +1241,32 @@ def tpcdi_native_scan_problems(data: Mapping[str, Any], rule_data: Mapping[str, 
     return ()
 
 
+def tpcdi_statement_share_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any]) -> tuple[str, ...]:
+    platform = _mapping(data.get("platform"))
+    required = _by_platform_mode(_mapping(rule_data.get("tpcdi_etl")).get("statement_share_required"))
+    if not required.get((_platform_key(platform.get("name")), tpcdi_execution_mode(data))):
+        return ()
+    problem = (
+        "The result must record how many ETL and audit statements the delegated engine ran in full and in part, "
+        "with at least one in the ETL.",
+    )
+    engine = _mapping(platform.get("execution_engine"))
+    share = _mapping(engine.get("observed_native_share"))
+    if engine.get("observed_source") != "explain":
+        return problem
+    for phase in ("etl", "audit"):
+        total, full, part = (
+            share.get(f"{phase}_{kind}") for kind in ("statements", "full_statements", "part_statements")
+        )
+        if any(type(count) is not int or count < 0 for count in (total, full, part)):
+            return problem
+        if not total > 0 or full + part > total or _number(share.get(phase)) != round(full / total, 4):
+            return problem
+        if phase == "etl" and not full + part:
+            return problem
+    return ()
+
+
 REPLACED_TPCDI_METHODS = (("xml", "webbed"), ("apply", "shadow_swap"))
 
 
@@ -1277,6 +1303,7 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     mode = tpcdi_execution_mode(data)
     problems.extend(_tpcdi_provenance_problems(block, rule, platform, version, mode))
     problems.extend(tpcdi_native_scan_problems(data, rule))
+    problems.extend(tpcdi_statement_share_problems(data, rule))
     audit = _mapping(block.get("audit"))
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]

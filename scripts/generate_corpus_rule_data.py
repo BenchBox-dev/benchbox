@@ -104,6 +104,9 @@ def _shipped_etl_evidence(previous: dict[str, Any], accept: bool) -> dict[str, o
             for key in admitted_keys()
             if (percent := tpcdi_profiles()[key].minimum_native_scan_percent) is not None
         },
+        "statement_share_required": {
+            tpcdi_evidence_key(*key): True for key in admitted_keys() if tpcdi_profiles()[key].requires_statement_share
+        },
     }
 
 
