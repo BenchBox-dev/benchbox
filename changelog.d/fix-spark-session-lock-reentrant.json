@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PySpark: a run no longer hangs if Python cleans up an unclosed DataFrame adapter while the shared Spark session is being created, reused or stopped."
+    }
+  ]
+}
