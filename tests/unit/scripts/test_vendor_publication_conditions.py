@@ -176,9 +176,10 @@ class TestBigQuerySelfRun:
     def test_self_run_true_accepted(self):
         assert evaluate_vendor_conditions(complete("bigquery")) == ([], [])
 
-    def test_self_run_must_be_boolean(self):
-        errors, _ = evaluate_vendor_conditions(complete("duckdb", self_run="yes"))
-        assert any("self_run must be a boolean" in e for e in errors)
+    @pytest.mark.parametrize("field", ["self_run", "released_build"])
+    def test_flag_fields_must_be_boolean(self, field):
+        errors, _ = evaluate_vendor_conditions(complete("duckdb", **{field: "yes"}))
+        assert any(f"{field} must be a boolean" in e for e in errors)
 
 
 class TestUnsettledVendors:

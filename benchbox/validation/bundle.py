@@ -1129,6 +1129,13 @@ def _self_run_errors_and_warnings(manifest: Mapping[str, Any], platform: str) ->
     return [], []
 
 
+def _released_build_errors_and_warnings(manifest: Mapping[str, Any]) -> tuple[list[str], list[str]]:
+    released_build = manifest.get("released_build")
+    if released_build is not None and not isinstance(released_build, bool):
+        return ["Manifest released_build must be a boolean"], []
+    return [], []
+
+
 def _published_before_vendor_rules(manifest: Mapping[str, Any]) -> bool:
     return manifest.get(BUNDLE_SHA256_KEY) in PUBLISHED_BEFORE_VENDOR_RULES
 
@@ -1267,6 +1274,7 @@ def evaluate_vendor_conditions(
     for check_errors, check_warnings in (
         _notice_errors_and_warnings(manifest, platform),
         _self_run_errors_and_warnings(manifest, platform),
+        _released_build_errors_and_warnings(manifest),
         _repeatable_version_messages(manifest),
     ):
         errors.extend(check_errors)
