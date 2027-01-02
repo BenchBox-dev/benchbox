@@ -37646,6 +37646,13 @@
       "status": "done",
       "title": "Increase DataFrame subsystem test coverage with behavioral tests"
     },
+    "dataframe-text-readers-drop-extra-values-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Refuse text rows with extra values in the Polars and DataFusion DataFrame readers"
+    },
     "dataframe-tpcdi-architecture": {
       "claim": null,
       "needs": [],
