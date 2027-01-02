@@ -112,6 +112,13 @@ unverified coverage. With a wait, host exhaustion fails the step with 76.
 A refusal inside the guest remains unverified: retrying there would keep the
 host lock while waiting.
 
+When nothing holds the lock, a job that needs admission first waits outside it for
+one clean sample, for up to the 30 s retry window. A host that stays unready refuses
+the job there (`Error 76`), so the refusal does not keep the lock from other jobs.
+When another job holds the lock, this check is skipped, because that job's own memory
+use may be the reason for the pressure; the new job queues as before. Either way the
+full admission check, with its hold, still runs once the job has the lock.
+
 ## Admission hold and breach attribution
 
 Admission, the kill rule and the foreign pressure that sometimes drives them

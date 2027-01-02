@@ -1485,6 +1485,9 @@ def _parity_variants() -> dict[str, dict]:
         "dataframe-skip-summary-full": with_queries(
             [query("Q1", dataframe_skip_summary={"executed_total": 2, "skipped_total": 0}), query("Q2")], 2
         ),
+        "dataframe-skip-summary-in-execution": with_sections(
+            execution={"dataframe_skip_summary": {"executed_total": 2, "skipped_total": 20}}
+        ),
         "non-dict-query-row": with_queries(["not-a-row", query("Q2")], 2),
         "clean": variant(),
         "failed-count": variant(summary={"queries": {"total": 2, "passed": 1, "failed": 1}, "validation": "passed"}),

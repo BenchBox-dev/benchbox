@@ -553,7 +553,7 @@ def _extract_execution_metadata(execution_section: dict[str, Any]) -> dict[str, 
     comparability = execution_section.get("variant_comparability")
     if isinstance(comparability, dict):
         metadata["variant_comparability"] = comparability
-    for field, kind in (("paired_diagnostics", dict), ("sampling", list)):
+    for field, kind in (("paired_diagnostics", dict), ("sampling", list), ("dataframe_skip_summary", dict)):
         value = execution_section.get(field)
         if isinstance(value, kind) and value:
             metadata[field] = value

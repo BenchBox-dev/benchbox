@@ -32,6 +32,7 @@ except ImportError:
 from benchbox.core.dataframe.schema_utils import extract_schema_columns
 from benchbox.core.errors import PlanCaptureError
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.arrow_result import ArrowRows, fetch_result
@@ -1452,7 +1453,11 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                     )
 
             timing_fields = self.timing_fields_for(
-                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time
+                connection,
+                ledger,
+                rows=fetched.rows,
+                elapsed_seconds=execution_time,
+                is_throughput=is_throughput_stream_active(),
             )
 
             result = self._build_query_result_with_validation(

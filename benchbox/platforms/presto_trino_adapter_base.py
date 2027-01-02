@@ -11,7 +11,7 @@ from typing import Any
 
 from benchbox.core.benchmark_mixins import CursorValidationQueryExecutionMixin
 from benchbox.core.manifest.file_headers import table_file_headers
-from benchbox.core.results.platform_timing import StatementTiming
+from benchbox.core.results.platform_timing import StatementTiming, is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.data_loading import resolve_adapter_data_source
 from benchbox.platforms.base.external_table_mixin import HiveExternalTableMixin
@@ -880,7 +880,13 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
                 first_row=result[0] if result else None,
                 validation_result=validation_result,
                 materialized_rows=result,
-                timing_fields=self.timing_fields_for(connection, ledger, rows=result, elapsed_seconds=execution_time),
+                timing_fields=self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=result,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                ),
             )
             self._attach_query_stats(result_dict, query_stats)
             return result_dict
