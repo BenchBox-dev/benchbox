@@ -73888,10 +73888,15 @@
       "title": "Stop TPC-H Q15 and its 15_v* variants returning no row on engines that sum DOUBLE in varying order"
     },
     "tpchavoc-q17-empty-sum-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T15:23:21Z",
+        "generation": "8c8565cc374d4562ba1fa520f329742e",
+        "renewals": 0,
+        "worker": "parity-havoc-20270102"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Return SQL NULL rather than zero for empty TPC-Havoc Q17 totals"
     },
     "tpchavoc-q2-v10-projection-faithfulness": {
