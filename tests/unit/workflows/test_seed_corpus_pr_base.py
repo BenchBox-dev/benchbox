@@ -250,7 +250,11 @@ def _clean_payload() -> dict[str, Any]:
         "phases": {},
         "summary": {"validation": "passed", "queries": {"total": 2}},
         "execution": {"translation": "success"},
-        "environment": {"hostname": "seed-runner.internal"},
+        "environment": {
+            "hostname": "seed-runner.internal",
+            "cpu_count": 4,
+            "host_load": {"start": {"load_average": [1.0, 1.0, 1.0]}},
+        },
         "queries": [
             {"id": "1", "ms": 12.0, "run_type": "measurement", "status": "SUCCESS"},
             {"id": "2", "ms": 15.0, "run_type": "measurement", "status": "SUCCESS"},

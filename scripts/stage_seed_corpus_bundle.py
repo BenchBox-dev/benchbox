@@ -138,9 +138,9 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, producer: str = D
         _warn_ineligible(reason, result_file)
         return False
 
-    if producer != verifier.CI_PRODUCER and (busy := guard.busy_start(payload)):
+    if producer != verifier.CI_PRODUCER and (unquiet := guard.unproven_quiet_start(payload)):
         raise StagingError(
-            f"{result_file.name} {busy}, so the results policy does not publish it. Run it again with "
+            f"{result_file.name} {unquiet}, so the results policy does not publish it. Run it again with "
             f"{guard.QUIET_RUN}, which waits for a quiet machine"
         )
 

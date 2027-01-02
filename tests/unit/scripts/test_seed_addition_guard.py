@@ -76,8 +76,12 @@ def _repo(tmp_path: Path, base_files: dict[str, str] | None = None) -> tuple[Pat
     return tmp_path, base
 
 
+QUIET_START = {"cpu_count": 10, "host_load": {"start": {"load_average": [1.0, 1.0, 1.0]}}}
+QUIET_BUNDLE = json.dumps({"run": 1, "environment": QUIET_START}) + "\n"
+
+
 def _added(bundle: str, producer: str | bool | None) -> dict[str, str]:
-    files = {bundle: '{"run": 1}\n'}
+    files = {bundle: QUIET_BUNDLE}
     if producer is not False:
         files[_sibling(bundle)] = _manifest(producer)
     return files
@@ -433,36 +437,67 @@ def test_a_plans_file_added_alone_is_refused(tmp_path: Path, monkeypatch: pytest
     assert _main_with(tmp_path, monkeypatch, {}, {f"{BUNDLE}.plans.json": "{}\n"}) == 1
 
 
-def _run_at_load(load_average: list[float] | None, cpu_count: int | None) -> str:
-    environment = {"cpu_count": cpu_count, "host_load": {"start": {"load_average": load_average}}}
+def _run_at_load(load_average: list | None, cpu_count: int | None, runtime_type: str = "local") -> str:
+    environment = {
+        "cpu_count": cpu_count,
+        "host_load": {"start": {"load_average": load_average}},
+        "platform_runtime": {"runtime_type": runtime_type},
+    }
     return json.dumps({"run": 1, "environment": environment}) + "\n"
 
 
+NOT_RECORDED = "does not record how busy the machine was when it started"
+
+
 @pytest.mark.parametrize(
-    ("load_average", "cpu_count", "result_source", "status"),
+    ("bundle", "result_source", "refusal"),
     [
-        ([9.0, 10.1, 3.0], 10, "internal", 1),
-        ([30.0, 10.0, 30.0], 10, "internal", 0),
-        (None, 10, "internal", 0),
-        ([40.0, 40.0, 40.0], None, "internal", 0),
-        ([40.0, 40.0, 40.0], 10, "community", 0),
+        (_run_at_load([9.0, 10.1, 3.0], 10), "internal", "5-minute load average of 10.1 on a machine with 10 CPUs"),
+        (_run_at_load([30.0, 1.0, 1.0], 10), "internal", "1-minute load average of 30 on a machine with 10 CPUs"),
+        (_run_at_load([10.0, 10.0, 30.0], 10), "internal", None),
+        (_run_at_load(None, 10), "internal", NOT_RECORDED),
+        (_run_at_load([None, None, None], 10), "internal", NOT_RECORDED),
+        (_run_at_load([1.0, 1.0, 1.0], None), "internal", NOT_RECORDED),
+        ('{"run": 1}\n', "internal", NOT_RECORDED),
+        (_run_at_load([40.0, 40.0, 40.0], None, "managed_cloud"), "internal", None),
+        (_run_at_load([40.0, 40.0, 40.0], 10), "community", None),
     ],
-    ids=["busy", "at-the-limit", "load-not-recorded", "engine-on-another-machine", "community-run"],
+    ids=[
+        "busy-for-five-minutes",
+        "sudden-burst",
+        "at-the-limit",
+        "load-not-recorded",
+        "empty-samples",
+        "cpu-count-not-recorded",
+        "no-environment",
+        "managed-cloud-engine",
+        "community-run",
+    ],
 )
-def test_a_new_result_of_ours_that_started_on_a_busy_machine_is_refused(
+def test_a_new_result_of_ours_needs_a_recorded_quiet_start(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    load_average: list[float] | None,
-    cpu_count: int | None,
+    bundle: str,
     result_source: str,
-    status: int,
+    refusal: str | None,
 ) -> None:
     manifest = {**json.loads(_manifest("manual")), "result_source": result_source}
-    files = {f"{BUNDLE}.json": _run_at_load(load_average, cpu_count), _sibling(f"{BUNDLE}.json"): json.dumps(manifest)}
+    files = {f"{BUNDLE}.json": bundle, _sibling(f"{BUNDLE}.json"): json.dumps(manifest)}
 
-    assert _main_with(tmp_path, monkeypatch, {}, files) == status
-    assert ("5-minute load average of 10.1 on a machine with 10 CPUs" in capsys.readouterr().out) is bool(status)
+    status = _main_with(tmp_path, monkeypatch, {}, files)
+    printed = capsys.readouterr().out
+    if refusal is None:
+        assert status == 0
+    else:
+        assert status == 1
+        assert refusal in printed
+
+
+def test_the_guard_exempts_the_same_managed_engines_as_core() -> None:
+    from benchbox.core.results.hardware_class import MANAGED_RUNTIME_TYPES
+
+    assert MANAGED_RUNTIME_TYPES == guard.MANAGED_RUNTIME_TYPES
 
 
 @pytest.mark.parametrize(("result_source", "status"), [("vendor", 0), ("internal", 1)])
@@ -629,7 +664,7 @@ def test_an_unread_manifest_may_not_grant_a_trust_label_beyond_internal_or_commu
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str, code: int
 ) -> None:
     manifest = json.dumps({"producer": "manual", "result_source": source}) + "\n"
-    files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
+    files = {f"{BUNDLE}.json": QUIET_BUNDLE, _sibling(f"{BUNDLE}.json"): manifest}
 
     assert _main_with(tmp_path, monkeypatch, {}, files) == code
 
@@ -681,7 +716,7 @@ def test_an_unread_bundle_may_declare_only_what_results_data_checks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provenance: object, outcome: int
 ) -> None:
     files = {
-        f"{BUNDLE}.json": json.dumps({"run": 1, "provenance": provenance}) + "\n",
+        f"{BUNDLE}.json": json.dumps({"run": 1, "environment": QUIET_START, "provenance": provenance}) + "\n",
         _sibling(f"{BUNDLE}.json"): _manifest("manual"),
     }
 
@@ -691,7 +726,7 @@ def test_an_unread_bundle_may_declare_only_what_results_data_checks(
 def test_declarations_that_results_data_checks_may_stay_unread(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     declared = {"plan_tier": "paid", "self_run": True, "repeatable_with_benchbox_version": "0.6.1"}
     manifest = json.dumps({"producer": "manual", "result_source": "internal", **declared}) + "\n"
-    files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
+    files = {f"{BUNDLE}.json": QUIET_BUNDLE, _sibling(f"{BUNDLE}.json"): manifest}
 
     assert _main_with(tmp_path, monkeypatch, {}, files) == 0
 

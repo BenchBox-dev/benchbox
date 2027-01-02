@@ -84,13 +84,13 @@ results that are unranked today stay unranked.
    BenchBox version and timing method are shown on the row. They never create a
    row or split a ranking.
 8. **Publishing.** Runs on our own machines start only when memory pressure is
-   normal and load is below the CPU count; a run that started above that load is
-   not published. Publish every other completed run that passes validation, CI
-   and the engine's qualification checks and holds, however slow it is or how few
-   platforms there are. Never edit result files. Correct a wrong or missing fact
-   when reading it and mark it "inferred", or show "not recorded". Remove
-   companion files, such as query plans, that prove wrong, and keep the result.
-   Local reruns need no approval, and no change waits for one.
+   normal and load is below the CPU count; a run that started above that load,
+   or did not record it, is not published. Publish every other completed run that
+   passes validation, CI and the engine's qualification checks and holds, however
+   slow it is or how few platforms there are. Never edit result files. Correct a
+   wrong or missing fact when reading it and mark it "inferred", or show "not
+   recorded". Remove companion files, such as query plans, that prove wrong, and
+   keep the result. Local reruns need no approval, and no change waits for one.
 
 ### Applying the rules
 
@@ -101,10 +101,13 @@ results that are unranked today stay unranked.
   `BENCHBOX_HEAVY_MAX_LOAD_RATIO=1 make heavy-run CMD='...' HEAVY_ADMIT_WAIT=60`,
   which waits until memory pressure is normal and the load is low enough.
   Generate the data first, and let the load settle between runs. Staging and the
-  `results-data` check refuse a new result whose file records a 5-minute load
-  average above the CPU count at its start. The file does not record memory
-  pressure, so only the admission check covers that. Hosted runners are not our
-  own machines, and a cloud engine's own machine is not the one that was busy.
+  `results-data` check refuse a new result of ours when its file records a
+  1-minute or 5-minute load average above the CPU count at its start, or records
+  no load at all. The limit catches an overloaded machine; passing it does not
+  prove that nothing else was running. The file does not record memory pressure,
+  so only the admission check covers that. Three kinds of result are not checked:
+  runs on hosted runners, results from the community or a vendor, and runs on a
+  managed cloud engine, where the file describes the client and not the engine.
 - **Wrong companion files** are deleted under the standing release in the
   [results runbook](../results-phase-2-runbook.md).
 - **Unranked results** carry their reason in the result's manifest. A rule in

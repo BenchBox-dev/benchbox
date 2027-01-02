@@ -44,6 +44,7 @@ PRODUCERS = ("ci", "manual")
 CI_PRODUCER = "ci"
 UNREAD_RESULT_SOURCES = ("internal", "community")
 VENDOR_SEGMENT = "vendor"
+MANAGED_RUNTIME_TYPES = frozenset({"managed_cloud", "serverless"})
 STAMPED_VALUES = {"funding": "unspecified", "submitted_by": "maintainer", "manifest_version": "1.0"}
 STAMPED_MANIFEST_KEYS = frozenset(
     {
@@ -180,15 +181,23 @@ def _mapping(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
-def busy_start(bundle: Mapping[str, Any]) -> str | None:
+def unproven_quiet_start(bundle: Mapping[str, Any]) -> str | None:
     environment = _mapping(bundle.get("environment"))
+    if _mapping(environment.get("platform_runtime")).get("runtime_type") in MANAGED_RUNTIME_TYPES:
+        return None
     averages = _mapping(_mapping(environment.get("host_load")).get("start")).get("load_average")
     cpus = environment.get("cpu_count")
-    if not isinstance(averages, list) or len(averages) != 3 or not isinstance(averages[1], int | float):
-        return None
-    if not isinstance(cpus, int) or averages[1] <= cpus:
-        return None
-    return f"started at a 5-minute load average of {averages[1]:g} on a machine with {cpus} CPUs"
+    if (
+        not isinstance(cpus, int)
+        or not isinstance(averages, list)
+        or len(averages) != 3
+        or not all(isinstance(average, int | float) for average in averages)
+    ):
+        return "does not record how busy the machine was when it started"
+    for minutes, average in ((1, averages[0]), (5, averages[1])):
+        if average > cpus:
+            return f"started at a {minutes}-minute load average of {average:g} on a machine with {cpus} CPUs"
+    return None
 
 
 def recorded_field(record: Mapping[str, Any], field: str) -> str | None:
@@ -552,16 +561,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         if recorded_field(found.records.get(manifest_path(path), {}), "producer") != CI_PRODUCER
         and recorded_field(found.records.get(manifest_path(path), {}), "result_source") in (None, "internal")
     }
-    busy = [
+    unquiet = [
         f"{ours[spec]}: {reason}"
         for spec, bundle in blob_records(Path.cwd(), ours).items()
-        if (reason := busy_start(bundle)) is not None
+        if (reason := unproven_quiet_start(bundle)) is not None
     ]
-    if busy:
-        print("\n".join(busy))
+    if unquiet:
+        print("\n".join(unquiet))
         print(
-            "::error::These runs on our own machines started while the machine was busy, so the results policy (rule 8) "
-            f"does not publish them. Run them again with {QUIET_RUN}, which waits for a quiet machine."
+            "::error::These runs on our own machines did not start on a machine that was recorded as quiet, so the "
+            f"results policy (rule 8) does not publish them. Run them again with {QUIET_RUN}, which waits for a quiet "
+            "machine."
         )
         return 1
     if not found.claims_ci:
