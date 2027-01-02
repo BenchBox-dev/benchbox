@@ -15,7 +15,7 @@ from _project.scripts.explorer_pipeline.transformer import (
 from benchbox.core.cost.pricing import (
     DATABRICKS_DBU_PRICES,
     resolve_databricks_dbu_price,
-    resolve_databricks_serverless_sql_dbu_per_hour,
+    resolve_databricks_warehouse_dbu_per_hour,
     resolve_snowflake_credit_price,
     resolve_snowflake_warehouse_credits_per_hour,
 )
@@ -112,7 +112,7 @@ def test_serverless_databricks_estimate_uses_sql_serverless_dbu_rate() -> None:
     assert cost is not None
     assert cost.cost_status == "estimated"
     assert cost.billing_unit == "dbu"
-    dbu_per_hour = resolve_databricks_serverless_sql_dbu_per_hour("2X-Small")
+    dbu_per_hour = resolve_databricks_warehouse_dbu_per_hour("2X-Small")
     expected = (Decimal("0.605") * Decimal(str(dbu_per_hour.value)) * Decimal("0.70") / Decimal("3600")).quantize(
         Decimal("0.000001")
     )
@@ -146,6 +146,51 @@ def test_databricks_warehouse_type_unrecorded_has_no_estimate() -> None:
 
 def test_databricks_non_aws_cloud_has_no_estimate() -> None:
     assert _estimated_normalized_cost(_parse_bundle(_databricks_bundle(provider="azure"))) is None
+
+
+def test_databricks_non_us_region_has_no_estimate() -> None:
+    data = _databricks_bundle()
+    data["platform"]["cloud"]["region"] = "eu-west-1"
+
+    assert _estimated_normalized_cost(_parse_bundle(data)) is None
+
+
+@pytest.mark.parametrize("bundle", [_snowflake_bundle, lambda: _databricks_bundle()], ids=["snowflake", "databricks"])
+def test_estimate_bills_a_fixed_cluster_count_and_refuses_a_variable_one(bundle) -> None:
+    single = _estimated_normalized_cost(_parse_bundle(bundle()))
+    fixed = bundle()
+    fixed["platform"].setdefault("compute", {}).update(min_cluster_count=3, max_cluster_count=3)
+    variable = bundle()
+    variable["platform"].setdefault("compute", {}).update(min_cluster_count=1, max_cluster_count=3)
+
+    assert single is not None
+    assert any("single warehouse cluster is assumed" in a.lower() for a in single.cost_estimate_assumptions)
+    tripled = _estimated_normalized_cost(_parse_bundle(fixed))
+    assert tripled is not None
+    assert tripled.estimated_cost_usd == pytest.approx(single.estimated_cost_usd * 3, abs=Decimal("0.000002"))
+    assert _estimated_normalized_cost(_parse_bundle(variable)) is None
+
+
+def test_snowflake_estimate_refuses_a_generation_2_warehouse_and_assumes_1_when_unrecorded() -> None:
+    unrecorded = _estimated_normalized_cost(_parse_bundle(_snowflake_bundle()))
+    first = _snowflake_bundle()
+    first["platform"].setdefault("compute", {})["generation"] = "1"
+    second = _snowflake_bundle()
+    second["platform"].setdefault("compute", {})["generation"] = "2"
+
+    assert unrecorded is not None
+    assert any("generation 1 warehouse is assumed" in a.lower() for a in unrecorded.cost_estimate_assumptions)
+    recorded = _estimated_normalized_cost(_parse_bundle(first))
+    assert recorded is not None
+    assert recorded.estimated_cost_usd == unrecorded.estimated_cost_usd
+    assert _estimated_normalized_cost(_parse_bundle(second)) is None
+
+
+def test_databricks_dataframe_run_has_no_warehouse_estimate() -> None:
+    data = _databricks_bundle()
+    data["platform"]["config"] = {"execution_mode": "dataframe"}
+
+    assert _estimated_normalized_cost(_parse_bundle(data)) is None
 
 
 def test_databricks_unknown_warehouse_size_has_no_estimate() -> None:
@@ -187,7 +232,7 @@ def test_non_verified_rate_cell_refuses_estimate() -> None:
 def test_pricing_table_drift_refuses_estimate(monkeypatch: pytest.MonkeyPatch) -> None:
     import benchbox.core.cost.pricing as pricing_module
 
-    monkeypatch.setitem(pricing_module.SNOWFLAKE_CREDIT_PRICES["standard"]["aws"], "us", 2.5)
+    monkeypatch.setitem(pricing_module.SNOWFLAKE_CREDIT_PRICES["standard"]["aws"], "us-east-2", 2.5)
 
     assert _estimated_normalized_cost(_parse_bundle(_snowflake_bundle())) is None
 

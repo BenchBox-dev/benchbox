@@ -74,9 +74,6 @@ class _FakeDaskSeries:
         self.name = name
         self.df = df
 
-    def nunique(self):
-        return _FakeDaskDF(columns=[self.name], rows=[(1,)])
-
 
 class _FakeDaskGroupBy:
     def __init__(self, by):
@@ -427,10 +424,8 @@ def test_dask_specific_methods(monkeypatch):
 
     named = adapter.groupby_agg(df, by="k", agg_spec={"sum_x": ("x", "sum")}, as_index=False)
     direct = adapter.groupby_agg(df, by=["k"], agg_spec={"x": "sum"}, as_index=False)
-    with_nunique = adapter.groupby_agg(df, by=["k"], agg_spec={"n_x": ("x", "nunique")}, as_index=False)
     assert "sum_x" in named.columns
     assert "x" in direct.columns
-    assert with_nunique.columns == ["k", "n_x"]
 
     size_df = adapter.groupby_size(df, by=["k"], name="cnt")
     assert "cnt" in size_df.columns

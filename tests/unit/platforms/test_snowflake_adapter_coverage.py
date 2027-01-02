@@ -175,7 +175,7 @@ def _platform_info_for(cursor_description, row):
 
     def _execute_side_effect(sql):
         if "SHOW WAREHOUSES" in sql:
-            mock_cursor.fetchone.return_value = row
+            mock_cursor.fetchall.return_value = [row]
         else:
             mock_cursor.fetchone.return_value = None
         return mock_cursor
@@ -186,6 +186,7 @@ def _platform_info_for(cursor_description, row):
 
 class TestWarehouseMetadataByColumnName:
     VALUES = {
+        "name": "MY_WH",
         "min_cluster_count": 1,
         "max_cluster_count": 3,
         "auto_suspend": 300,
@@ -259,6 +260,7 @@ class TestGetPlatformInfoWithWarehouse:
         mock_conn.cursor.return_value = mock_cursor
 
         wh_row = _warehouse_row(
+            name="MY_WH",
             min_cluster_count=1,
             max_cluster_count=3,
             auto_suspend=300,
@@ -273,7 +275,7 @@ class TestGetPlatformInfoWithWarehouse:
             elif "current_region" in sql.lower():
                 mock_cursor.fetchone.return_value = ("AWS_US_EAST_1", "AWS")
             elif "SHOW WAREHOUSES" in sql:
-                mock_cursor.fetchone.return_value = tuple(wh_row)
+                mock_cursor.fetchall.return_value = [tuple(wh_row)]
             elif "current_account_name" in sql.lower():
                 mock_cursor.fetchone.return_value = ("acct", "org")
             return mock_cursor
@@ -307,6 +309,7 @@ class TestGetPlatformInfoWithWarehouse:
         mock_conn.cursor.return_value = mock_cursor
 
         wh_row = _warehouse_row(
+            name="MY_WH",
             min_cluster_count=1,
             max_cluster_count=3,
             auto_suspend=300,
@@ -323,7 +326,7 @@ class TestGetPlatformInfoWithWarehouse:
             elif "current_region" in sql.lower():
                 mock_cursor.fetchone.return_value = ("AWS_US_EAST_1", "AWS")
             elif "SHOW WAREHOUSES" in sql:
-                mock_cursor.fetchone.return_value = tuple(wh_row)
+                mock_cursor.fetchall.return_value = [tuple(wh_row)]
             elif "current_account_name" in sql.lower():
                 mock_cursor.fetchone.return_value = ("acct", "org")
             return mock_cursor
@@ -1614,14 +1617,14 @@ def _connection_reporting_size(observed_size):
     mock_conn = Mock()
     mock_cursor = Mock()
     mock_conn.cursor.return_value = mock_cursor
-    wh_row = _warehouse_row(size=observed_size)
+    wh_row = _warehouse_row(name="MY_WH", size=observed_size)
     mock_cursor.description = _warehouse_description()
 
     def _execute_side_effect(sql):
         if "current_version" in sql.lower():
             mock_cursor.fetchone.return_value = ("8.0.0",)
         elif "SHOW WAREHOUSES" in sql:
-            mock_cursor.fetchone.return_value = tuple(wh_row)
+            mock_cursor.fetchall.return_value = [tuple(wh_row)]
         else:
             mock_cursor.fetchone.return_value = None
         return mock_cursor
@@ -1685,3 +1688,28 @@ class TestRecordedWarehouseSize:
         )
 
         assert adapter.get_platform_info(connection=None)["configuration"]["warehouse_size"] is None
+
+
+@pytest.mark.parametrize(
+    ("second", "expected"),
+    [
+        ({"execution_time_ms": 3000, "bytes_scanned": 2}, {"execution_time_ms": 4000, "bytes_scanned": 3}),
+        ({"note": "not available"}, {"statements_without_statistics": 1}),
+    ],
+)
+def test_multi_statement_statistics_cover_every_statement(second, expected):
+    adapter = _make_adapter()
+    first = {"execution_time_ms": 1000, "bytes_scanned": 1}
+    with patch.object(adapter, "_get_query_statistics", side_effect=[first, second]):
+        statistics = adapter._get_statements_statistics(Mock(), ["a", "b"])
+
+    assert expected.items() <= statistics.items()
+
+
+def test_a_statement_without_a_query_id_leaves_the_query_without_statistics():
+    adapter = _make_adapter()
+    with patch.object(adapter, "_get_query_statistics") as fetch:
+        statistics = adapter._get_statements_statistics(Mock(), [None, "b"])
+
+    assert statistics == {"statements_without_statistics": 1}
+    fetch.assert_not_called()

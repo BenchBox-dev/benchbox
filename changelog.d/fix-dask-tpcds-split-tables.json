@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS queries no longer fail on Dask when tables are loaded in several partitions, for example Q21, Q39 and Q66 at scale factor 1.",
+      "details": [
+        "Grouped results on Dask now have one partition, because Dask loses track of a grouped result that it splits.",
+        "Distinct counts on Dask keep groups whose key is missing.",
+        "Sorting by a text or date column first gathers the rows into one partition."
+      ],
+      "platforms": [
+        "dask-df"
+      ],
+      "benchmarks": [
+        "tpcds"
+      ]
+    }
+  ]
+}

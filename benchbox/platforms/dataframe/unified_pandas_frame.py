@@ -7,6 +7,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
+from benchbox.core.dataframe.pandas_ops import single_group_output
+
 if TYPE_CHECKING:
     from benchbox.platforms.dataframe.pandas_family import PandasFamilyAdapter
 
@@ -144,7 +146,14 @@ class UnifiedPandasFrame(Generic[DF]):
         ascending: bool | list[bool] = True,
         **kwargs: Any,
     ) -> UnifiedPandasFrame[DF]:
-        result = self._df.sort_values(by=by, ascending=ascending, **kwargs)
+        frame = self._df
+        if _is_dask_df(frame) and frame.npartitions > 1:
+            from pandas.api.types import is_numeric_dtype
+
+            first = by if isinstance(by, str) else by[0]
+            if not is_numeric_dtype(frame._meta.dtypes[first]):
+                frame = frame.repartition(npartitions=1)
+        result = frame.sort_values(by=by, ascending=ascending, **kwargs)
         return UnifiedPandasFrame(result, self._adapter)
 
     def head(self, n: int = 5) -> UnifiedPandasFrame[DF]:
@@ -212,7 +221,7 @@ class UnifiedPandasGroupBy(Generic[DF]):
         return UnifiedPandasFrame(result, self._adapter)
 
     def size(self) -> Any:
-        result = self._native_groupby().size()
+        result = self._native_groupby().size(**single_group_output(self._df))
         if _is_dask_df(self._df) and not self._as_index:
             result = result.reset_index()
             count_col = next(column for column in result.columns if column not in self._by)
