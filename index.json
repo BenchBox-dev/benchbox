@@ -63563,17 +63563,12 @@
       "title": "Evaluate and add the deferred optional JSONBench Bluesky dataset"
     },
     "semi-structured-datafusion-mixed-layout": {
-      "claim": {
-        "expires_at": "2027-01-02T22:20:28Z",
-        "generation": "20aed83682c748409c2068810f7b64ee",
-        "renewals": 1,
-        "worker": "variant-upstream-20261231"
-      },
+      "claim": null,
       "needs": [
         "semi-structured"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Validate DataFusion on the semi_structured mixed layout once datafusion-variant can read it"
     },
     "semi-structured-docs": {
