@@ -553,7 +553,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         lock_detected_logged = False
         wait_warning_emitted = False
 
-        while elapsed_seconds(start_time) < timeout_seconds:
+        while True:
             try:
                 with self._process_working_dir_lock_guard:
                     existing_depth = self._process_working_dir_lock_depth.get(lock_key, 0)
@@ -607,12 +607,12 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                         continue
                 except Exception:
                     pass
+                if elapsed_seconds(start_time) >= timeout_seconds:
+                    return False
                 time.sleep(0.2)
             except Exception as e:
                 self.log_verbose(f"Failed to acquire DataFusion working-dir lock: {e}")
                 return False
-
-        return False
 
     def _release_working_dir_lock(self, **connection_config) -> None:
         lock_file = self._get_working_dir_lock_file(**connection_config)
