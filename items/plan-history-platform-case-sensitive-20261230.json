@@ -5,7 +5,7 @@
     "When nothing matches, the message lists the platforms that have history for the query.",
     "Tests cover the plan listing, version history, unique plan count and flapping check, which all take the platform filter."
   ],
-  "context": "Found while testing the CI/CD blog post in BenchBox-dev/benchbox-site pull request 577. benchbox report trends takes the platform name too; check whether it has the same problem before choosing where to normalize.",
+  "context": "Found while testing the CI/CD blog post in BenchBox-dev/benchbox-site pull request 577. benchbox report trends takes the platform name too; check whether it has the same problem before choosing where to normalize.\n\nPR #5791 (17ae928c2e) covers both plan-history and report selection. The earlier real-result check selected from 55 published results with list and count in agreement; the size-limit extraction passed 271 focused tests. The PR conflicts with develop. Resolve the overlap, preserve both behaviours, and obtain fresh checks and review on the resulting head before closing.",
   "description": "The help text of benchbox plan-history --platform gives duckdb as its example, but benchbox/core/query_plans/history.py compares the value exactly with the stored display name (DuckDB). With --platform duckdb the command finds no history and exits 1. The exact comparison is still present on origin/develop. The exit code was reported from BenchBox 0.6.0; the comparison was confirmed by reading the code.",
   "sessions": [
     {
@@ -24,6 +24,14 @@
       "op": "take",
       "op_id": "f6eb73de097c45689a3bf6f58866ce18",
       "session_id": "7609e68006574010abea130579291da8"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-history",
+      "at": "2027-01-02T15:24:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "54becd2869bc4ea193bb21d4c4d4d5d1",
+      "session_id": "3ed64cf8eb954b95a03227c15254c322"
     }
   ]
 }
