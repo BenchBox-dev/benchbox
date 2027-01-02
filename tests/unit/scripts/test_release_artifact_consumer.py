@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import stat
+import subprocess
 import zipfile
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -540,6 +541,31 @@ def test_dos_directory_attribute_refused(tmp_path, distributions):
     artifact = {"digest": "sha256:" + hashlib.sha256(data).hexdigest()}
     with pytest.raises(ValueError, match="nonregular"):
         consumer.verify_archive(archive, artifact)
+
+
+@pytest.mark.parametrize("limited", [True, False])
+def test_producer_retries_only_rate_limited_reads(monkeypatch, limited):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command[-1])
+        if command[-1] == "rate_limit":
+            return subprocess.CompletedProcess(command, 0, b'{"resources":{"core":{"remaining":0,"reset":1}}}', b"")
+        if len(calls) == 1:
+            detail = b"API rate limit exceeded for installation" if limited else b"Forbidden (HTTP 403)"
+            return subprocess.CompletedProcess(command, 1, b"", detail)
+        return subprocess.CompletedProcess(command, 0, b'{"id":7}', b"")
+
+    monkeypatch.setattr(consumer.subprocess, "run", run)
+    read = consumer.producer_api()
+    if limited:
+        assert read("actions/runs/7") == {"id": 7}
+        assert calls[1] == "rate_limit"
+        assert calls[0] == calls[2]
+    else:
+        with pytest.raises(ValueError, match="Forbidden"):
+            read("actions/runs/7")
+        assert len(calls) == 1
 
 
 def _producer_wait(metadata, listings, **options):
