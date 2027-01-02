@@ -461,6 +461,8 @@ class ExecutionContext(BaseModel):
     capture_plans: bool = False
     strict_plan_capture: bool = False
     plan_capture_scope: Optional[Literal["power"]] = None
+    plan_queries: Optional[list[str]] = None
+    analyze_plans: Optional[bool] = None
 
     non_interactive: bool = False
 
@@ -499,6 +501,8 @@ class ExecutionContext(BaseModel):
         for attr, flag in _BOOL_FLAGS:
             if getattr(self, attr):
                 args.append(flag)
+        if self.analyze_plans is not None:
+            args.append("--analyze-plans" if self.analyze_plans else "--no-analyze-plans")
 
         force_parts = [
             f for f, attr in [("datagen", "force_datagen"), ("upload", "force_upload")] if getattr(self, attr)
@@ -509,6 +513,7 @@ class ExecutionContext(BaseModel):
         if self.query_subset:
             args.extend(["--queries", ",".join(self.query_subset)])
         plan_config = [
+            *([f"queries:{','.join(self.plan_queries)}"] if self.plan_queries else []),
             *(["strict:true"] if self.strict_plan_capture else []),
             *([f"scope:{self.plan_capture_scope}"] if self.plan_capture_scope else []),
         ]

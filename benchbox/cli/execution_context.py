@@ -13,6 +13,8 @@ class PlanCaptureSettings:
     capture_plans: bool
     strict: bool
     scope: str = PLAN_CAPTURE_SCOPE_ALL
+    analyze: bool | None = None
+    queries: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,8 @@ def build_execution_context(
         capture_plans=plan_capture.capture_plans,
         strict_plan_capture=plan_capture.strict,
         plan_capture_scope=plan_capture.scope if scoped else None,
+        plan_queries=plan_capture.queries,
+        analyze_plans=plan_capture.analyze,
         non_interactive=options.non_interactive,
         tuning_mode=tuning_modes.NOTUNING if tuning == tuning_modes.NOTUNING else tuning,
         billable_platform_acknowledgement=billable_acknowledgement,

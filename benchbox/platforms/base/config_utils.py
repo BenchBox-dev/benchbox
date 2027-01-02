@@ -113,7 +113,7 @@ def build_platform_config(
     defaults = field_defaults or {}
     for field in platform_fields:
         config_dict[field] = merged_options.get(field, defaults.get(field))
-    for field in FETCH_FORWARD_KEYS:
+    for field in (*FETCH_FORWARD_KEYS, *PLAN_OPTION_KEYS):
         if merged_options.get(field) is not None:
             config_dict[field] = merged_options[field]
 

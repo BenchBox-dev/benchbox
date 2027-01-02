@@ -861,8 +861,22 @@ drop_unrelated_tables|Allow recreating a database to delete tables that do not b
 
     from benchbox.core.platform_manifest import PLATFORM_MANIFEST
 
+    _no_plan_capture = frozenset({"plan_max_depth", "plan_capture_timeout_seconds"})
+    _unused_specs = {
+        "athena-spark": _no_plan_capture,
+        "bigquery": frozenset({"plan_capture_timeout_seconds"}),
+        "quanton": _no_plan_capture,
+        "starrocks": _no_plan_capture,
+    }
+
     for _entry in PLATFORM_MANIFEST:
-        _register_spec_rows("\n".join(f"{_entry.key}|{row}" for row in _WELL_KNOWN_SPEC_ROWS.splitlines()))
+        _register_spec_rows(
+            "\n".join(
+                f"{_entry.key}|{row}"
+                for row in _WELL_KNOWN_SPEC_ROWS.splitlines()
+                if row.partition("|")[0] not in _unused_specs.get(_entry.key, frozenset())
+            )
+        )
 
     from benchbox.platforms.config_builders import LOCAL_CONFIG_BUILDERS
 

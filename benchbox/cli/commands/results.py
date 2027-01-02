@@ -46,6 +46,22 @@ def _extract_result_fields(data: dict[str, Any]) -> tuple[str | None, str | None
     return platform, benchmark_name, scale_factor, execution_context
 
 
+def _context_from_saved_execution(saved: dict[str, Any]) -> ExecutionContext:
+    fields = {
+        key: value
+        for key, value in saved.items()
+        if key in ExecutionContext.model_fields and key != "invocation_timestamp"
+    }
+    compression = saved.get("compression")
+    if compression:
+        fields["compression_enabled"] = True
+        fields["compression_type"] = compression.get("type", "none")
+        fields["compression_level"] = compression.get("level")
+    for name in saved.get("force") or []:
+        fields[f"force_{name}"] = True
+    return ExecutionContext(**fields)
+
+
 def _reconstruct_cli_command(
     data: dict[str, Any],
     platform: str,
@@ -56,7 +72,7 @@ def _reconstruct_cli_command(
     base_cmd = f"benchbox run --platform {platform} --benchmark {benchmark_name} --scale {scale_factor}"
 
     if execution_context:
-        ctx = ExecutionContext(**{k: v for k, v in execution_context.items() if k != "invocation_timestamp"})
+        ctx = _context_from_saved_execution(execution_context)
         cli_args = ctx.to_cli_args()
         if cli_args:
             return f"{base_cmd} {' '.join(cli_args)}"

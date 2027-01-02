@@ -1122,6 +1122,8 @@ def _build_execution_context_from_plan(s: types.SimpleNamespace) -> ExecutionCon
             capture_plans=s.capture_plans,
             strict=s.strict_plan_capture,
             scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
+            analyze=s.analyze_plans,
+            queries=s.plan_cfg.queries,
         ),
         billable_acknowledgement=getattr(s, "billable_acknowledgement", None),
     )
