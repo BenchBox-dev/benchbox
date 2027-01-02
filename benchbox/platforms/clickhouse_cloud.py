@@ -98,6 +98,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    external_name_mapped_formats = frozenset({"parquet", "iceberg"})
 
     def __init__(self, **config):
         config[DEPLOYMENT_SELECTOR_OPTION] = "cloud"
