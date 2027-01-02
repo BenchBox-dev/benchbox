@@ -58,10 +58,13 @@ def test_a_parser_change_is_recorded_only_under_an_unreleased_version(monkeypatc
     assert record["released"] == unreleased["released"]
 
     released = {**unreleased, "released": {"benchbox_version": "1.0", "fingerprint_version": 4}}
-    for state, release in ((released, "1.0"), (unreleased, "1.1")):
+    for state, release, shipped in ((released, "1.0", 4), (unreleased, "1.1", 5)):
         with pytest.raises(SystemExit, match="Raise FINGERPRINT_VERSION"):
             updated_record(state, current, 4, release=release)
         assert updated_record(state, current, 5, release=release)["released"] == {
             "benchbox_version": release,
-            "fingerprint_version": 4,
+            "fingerprint_version": shipped,
         }
+    after_release = updated_record(unreleased, current, 5, release="1.1")
+    with pytest.raises(SystemExit, match="Raise FINGERPRINT_VERSION"):
+        updated_record(after_release, {name: ["0", "0"] for name in current}, 5, release="1.1")

@@ -86,11 +86,13 @@ def updated_record(
     recorded: dict[str, Any], current: dict[str, list[str]], version: int, release: str = benchbox.__version__
 ) -> dict[str, Any]:
     released = recorded["released"]
-    if released["benchbox_version"] != release:
-        released = {"benchbox_version": release, "fingerprint_version": recorded["fingerprint_version"]}
+    new_release = released["benchbox_version"] != release
+    used = recorded["fingerprint_version"] if new_release else released["fingerprint_version"]
     changed = changed_plans(recorded["plans"], current)
-    if changed and version <= released["fingerprint_version"]:
+    if changed and version <= used:
         raise SystemExit(f"{len(changed)} plan fingerprints changed: {', '.join(changed[:5])}. {RAISE_VERSION}")
+    if new_release:
+        released = {"benchbox_version": release, "fingerprint_version": version}
     return {"fingerprint_version": version, "released": released, "plans": dict(sorted(current.items()))}
 
 
