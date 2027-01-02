@@ -9,6 +9,7 @@
     "Check pandas and Dask (one and three partitions), including non-empty amounts summing to zero and a nonzero control, so only missing aggregates become NULL. Preserve decimal handling.",
     "Verify the final integrated version against DuckDB and merge with required checks and review."
   ],
+  "closing_note": "Merged #5804 as 8aa531eca23f2921eef1e332da4455d896609a39 after required checks and hosted review on 63e0d0b369. The combined map and Q17 regressions passed all 129 cases against DuckDB, including the distinction between an empty sum and zero and global supplier order before the limit.",
   "context": "Related sweep: dataframe-gates-split-tables-missing-values-20270101. Local finding 2027-01-01-175500-equivalence-gates-see-one-small-complete-partition. Independent review of BenchBox #5752; this is a separate defect, not a requirement to expand that PR.\n\n63e0d0b369: real DuckDB SQL for all ten Q17 variants. Previously pandas variants 2-10 returned zero on empty input. Variant 10 SQL also returned zero with no qualifying rows (2 failing controls). Float and decimal prices, no matching part, no qualifying row, genuine zero and nonzero inputs: pandas, 1/3 Dask partitions and Polars checked. Related tests: 266 passed.",
   "description": "The shared _q17_pandas_sum in benchbox/core/tpchavoc/dataframe_queries/q17.py:163 uses a bare sum. Empty input returned avg_yearly=0.0; SQL SUM over no values is NULL. Variants 2–10 use the helper, while variant 1 delegates to TPC-H. Distinct from the decimal mean precision work in pandas-dask-ops-correctness-and-perf-20261231.",
   "sessions": [
@@ -43,6 +44,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "474ea49beb334b1eaf900f35d08afa87",
+      "session_id": "93f1faa6147c4c88880ceb7cc2cd7327"
+    },
+    {
+      "actor": "parity-havoc-20270102",
+      "at": "2027-01-02T17:34:24Z",
+      "client": "omp-coding-agent",
+      "generation": "8c8565cc374d4562ba1fa520f329742e",
+      "op": "finish",
+      "op_id": "c6e1902d04ab44308b4e2aa8d50fd3c4",
       "session_id": "93f1faa6147c4c88880ceb7cc2cd7327"
     }
   ]
