@@ -11,6 +11,7 @@
     "SnowparkConnectAdapter executes row-count validation when validate_row_count is enabled rather than recording an unused validation_enabled flag.",
     "FabricWarehouseAdapter.execute_query accepts benchmark_type, scale_factor, and validate_row_count and executes through _execute_single_query without raising TypeError."
   ],
+  "closing_note": "Delivered by #5692 (merged 2027-01-02 as 2b1c8496a5). Athena and Snowpark Connect results pass strict QueryExecution normalization with no legacy top-level keys; test_success_survives_strict_normalization no longer exempts either adapter. Athena keeps scan bytes and cost in resource_usage and the statement ID in platform_timing requests. Snowpark Connect and Fabric Warehouse validate row counts when validate_row_count is on, and a wrong count fails the query. Fabric Warehouse runs through _execute_single_query with benchmark_type, scale_factor and validate_row_count. Hosted and independent reviews approved dc4be2fecb. Adapters were tested with scripted clients, not live services. Fabric Lakehouse, MotherDuck and the managed Spark job adapters still return SUCCESS without checking rows; that gap is recorded on the items that migrate them.",
   "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: benchbox/platforms/athena.py:1191-1193 writes unregistered data_scanned_bytes and query_execution_id; snowpark_connect.py:315,349-351 writes unregistered benchmark_type, scale_factor, and validation_enabled while skipping QueryValidator; fabric_warehouse.py:457-464 omits benchmark_type, scale_factor, and validate_row_count from its signature.",
   "description": "Fix adapter result-contract and signature failures on Athena, Snowpark Connect, and Fabric Warehouse so their query results pass strict QueryExecution normalization and row-count validation.",
   "links": [
@@ -64,6 +65,15 @@
       "generation": "3c5dacb96de84ab682a6827f18182905",
       "op": "take",
       "op_id": "759989fb15bd46d194dadd65fc692e24",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T02:03:19Z",
+      "client": "omp-coding-agent",
+      "generation": "3c5dacb96de84ab682a6827f18182905",
+      "op": "finish",
+      "op_id": "b6b3d84b1c8a462c937bb25dd1f21cfe",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
