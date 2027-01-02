@@ -5,7 +5,7 @@
     "A single handoff behaves as before, and the existing cloud handoff tests pass.",
     "Merged pull request with required CI and hosted review."
   ],
-  "context": "2027-01-01: a second way to collide, seen at about 17:50 UTC: a hand-off of refactor/shared-delimited-dialect stopped because shallow.lock already existed in the shared dispatch clone. The branch had been pushed, and the lock was gone a minute later. A retry worked.",
+  "context": "2027-01-01: a second way to collide, seen at about 17:50 UTC: a hand-off of refactor/shared-delimited-dialect stopped because shallow.lock already existed in the shared dispatch clone. The branch had been pushed, and the lock was gone a minute later. A retry worked.\n\nDeterministic overlapping launch at the post-check, pre-session boundary: the base read fix/other from the first checkout instead of fix/example. With d7fcc50f682c4e003923cacb0a5e80baadebdae5 both launches retain branch and exact SHA, normal and interrupted cleanup release the cached checkout, and 165 targeted tests passed. Ruff/ty/comment policy and docs inventory passed. Explicit Claude dispatch alongside Codex recovery head 99c1025426; no heavy lock for checkout isolation.",
   "description": "Problem: every `make cloud-handoff` on one Mac uses one clone per repository under ~/.cache/benchbox/cloud-handoff. prepare_clone (scripts/cloud_handoff.py) force-checks out the branch there and checks the SHA once. create_session then starts the cloud session from that folder. Nothing stops a second handoff from switching the branch in between.\n\nSeen on 2027-01-01 at about 06:30 UTC: a handoff of refactor/share-duckdb-dialect-ownership-checks at 4b6b3e38a4 stopped with \"the dispatch clone is at 7a2945587efa\", the head of another session's refactor/explorer-cohort-key. A retry after that handoff had started worked. That time the check caught it. If the switch comes after the check, the session would start from the other branch; this second case is read from the code, not observed.\n\nExpected: two handoffs started together each dispatch their own branch and SHA, or the second waits. Neither changes the clone under the other.\n\nConstraints: keep the SHA check. Do not use the heavy-work lock, which can be held for hours. Codex handoffs return before prepare_clone and are not affected.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5701"
@@ -43,6 +43,14 @@
       "generation": "2829907616e6437484552f0d943a11b7",
       "op": "take",
       "op_id": "37af8d43d5cdc70b9a8d490745132455",
+      "session_id": "80503613668044c79e118f1d0db84310"
+    },
+    {
+      "actor": "cloud-dispatch-isolation-20270102",
+      "at": "2027-01-02T00:10:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d78882e1de250636f3b72904bad6e1e",
       "session_id": "80503613668044c79e118f1d0db84310"
     }
   ]
