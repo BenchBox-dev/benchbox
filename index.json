@@ -41960,6 +41960,13 @@
       "status": "done",
       "title": "Keep DuckDB TPC-Havoc 5_v1 exclusion inside release UAT"
     },
+    "duckdb-analyzed-count-star-has-no-plan-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Capture a plan for a bare count(*) with --analyze-plans on DuckDB 2"
+    },
     "duckdb-architecture-verification": {
       "claim": null,
       "needs": [],

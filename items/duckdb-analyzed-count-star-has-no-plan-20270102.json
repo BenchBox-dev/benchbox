@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "With --analyze-plans, select count(*) from a table stores a plan on DuckDB 2.0.1 (test on real DuckDB; fails before the fix).",
+    "That plan is not marked as analyzed and shows no timing or row count.",
+    "Other analyzed queries are unchanged, and a genuine EXPLAIN error is still reported."
+  ],
+  "description": "## Problem\nDuckDB 2.0.1 answers select count(*) from t (and count(col)) from table metadata while planning. EXPLAIN (ANALYZE, FORMAT JSON) then returns {\"result\": \"error\"}, so BenchBox records a failed plan capture. ClickBench starts with such a query.\n\n## Evidence\nRun on 2027-01-02 with duckdb 2.0.1 and DuckDBAdapter.get_query_plan: analyzed capture returns the error object, and plain EXPLAIN (FORMAT JSON) returns one COLUMN_DATA_SCAN step. Adding a filter or a GROUP BY makes the analyzed form work.\n\n## Likely fix\nWhen the analyzed reply is that error object, capture the plain plan instead, and keep it marked as not analyzed. Do not invent timings or row counts.\n\n## Where\nbenchbox/platforms/duckdb.py, get_query_plan.",
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T14:57:31Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7eaba640442344d0a07b603e02f30eae",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
+    }
+  ]
+}
