@@ -153,6 +153,33 @@ def _gh_api(path: str) -> Any:
     return json.loads(result.stdout, object_pairs_hook=_object)
 
 
+def producer_api() -> Api:
+    helper = Path(__file__).with_name("gh_transient.py")
+    spec = importlib.util.spec_from_file_location("gh_transient", helper)
+    assert spec is not None and spec.loader is not None
+    transient = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(transient)
+    environment = _gh_environment()
+    response = b""
+
+    def run(command: list[str]) -> tuple[int, str]:
+        nonlocal response
+        result = subprocess.run(command, capture_output=True, timeout=60, env=environment)
+        response = result.stdout
+        return result.returncode, (result.stderr if result.returncode else response).decode(errors="replace")
+
+    retry = transient.RetryingRunner(run, transient.Budget(15 * 60), kinds=frozenset({transient.RATE_LIMIT}))
+
+    def read(path: str) -> dict[str, Any]:
+        code, detail = retry(["gh", "api", "--hostname", "github.com", f"repos/{REPOSITORY}/{path}"])
+        _require(code == 0, f"GitHub API {path} failed: {detail}")
+        value = json.loads(response, object_pairs_hook=_object)
+        _require(isinstance(value, dict), "API response is not an object")
+        return value
+
+    return read
+
+
 def github_json(path: str) -> dict[str, Any]:
     value = _gh_api(path)
     _require(isinstance(value, dict), "API response is not an object")
@@ -1282,13 +1309,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "producer":
             run_id, attempt = int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])
-            run = github_json(f"actions/runs/{run_id}")
+            api = producer_api()
+            run = api(f"actions/runs/{run_id}")
             _require(
                 run["id"] == run_id and run["run_attempt"] == attempt and run["head_sha"] == os.environ["GITHUB_SHA"],
                 "workflow context differs from API producer",
             )
             _require(run["repository"]["id"] == int(os.environ["GITHUB_REPOSITORY_ID"]), "repository context differs")
-            job = running_producer_job(run_id, attempt)
+            job = running_producer_job(run_id, attempt, api=api)
             receipt = producer_receipt(args.dist, run, job)
             (args.dist / PRODUCER_RECEIPT).write_text(json.dumps(receipt, indent=2) + "\n")
         elif args.command == "line":
