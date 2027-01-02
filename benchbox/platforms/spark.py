@@ -670,9 +670,17 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         from py4j.protocol import Py4JError
         from pyspark.errors import PySparkException
 
+        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
+        target = folder
+        if snapshot == "iceberg" and not (folder / "metadata" / "version-hint.text").is_file():
+            metadata = resolve_iceberg_metadata_file(folder)
+            if metadata is None:
+                raise ValueError("missing Iceberg snapshot metadata")
+            target = metadata
         try:
             reader = spark.read.format(snapshot).options(ignoreMissingFiles=False, ignoreCorruptFiles=False)
-            return reader.load(folder.as_uri()).count()
+            return reader.load(target.as_uri()).count()
         except (Py4JError, PySparkException) as exc:
             raise ValueError(f"unreadable {snapshot} snapshot: {exc}") from exc
 

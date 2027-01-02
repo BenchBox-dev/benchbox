@@ -140,6 +140,19 @@ def test_fresh_unrefreshed_database_is_reused(pristine_database, output_root):
     assert path.exists()
 
 
+def test_a_refresh_record_alone_does_not_block_a_fresh_load(pristine_database, output_root, tmp_path):
+    path = _database_copy(pristine_database, tmp_path)
+    _refresh(path, None, rf1=False, rf2=False)
+    with duckdb.connect(str(path)) as connection:
+        for table in TABLES:
+            connection.execute(f"DROP TABLE {table.name}")
+
+    adapter = _adapter_for(path)
+    with adapter.create_connection() as connection:
+        assert not adapter.database_was_reused
+        assert connection.execute("SHOW TABLES").fetchall() == []
+
+
 def test_partial_refreshed_database_keeps_its_rows_outside_the_output_root(
     pristine_database, refresh_update_set, output_root, tmp_path
 ):

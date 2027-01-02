@@ -512,9 +512,9 @@ class DatabaseValidator:
                 warnings.extend(schema_result.warnings)
 
                 check_layout = getattr(self.adapter, "require_loaded_file_layout", None)
-                if not check_error and not database_empty and callable(check_layout):
-                    check_layout(connection, allow_unrecorded=not tables_valid)
-                if not check_error:
+                if not check_error and not database_empty:
+                    if callable(check_layout):
+                        check_layout(connection, allow_unrecorded=not tables_valid)
                     refresh_issue = self._refresh_issue(connection)
                     if refresh_issue is not None:
                         refreshed = True
