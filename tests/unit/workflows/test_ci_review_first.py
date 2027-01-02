@@ -66,7 +66,7 @@ def _env(**changes: str) -> dict[str, str]:
         "HEAD_REPOSITORY": "BenchBox-dev/BenchBox",
         "HEAD_SHA": HEAD,
         "BASE_REF": "develop",
-        "PR_NUMBER": "7",
+        "GITHUB_RUN_ID": "7",
         "LONG_JOBS_NEEDED": "false true false",
     } | changes
 
@@ -87,7 +87,7 @@ def test_a_blocked_review_stops_the_long_jobs(capsys: pytest.CaptureFixture[str]
     github = FakeGitHub(PENDING, BLOCKED)
 
     assert _main(github) == 1
-    assert "make pr-rerun PR=7" in capsys.readouterr().out
+    assert "gh run rerun 7 --failed --repo BenchBox-dev/BenchBox" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("state", [PENDING, NOT_REVIEWED, UNREADABLE])

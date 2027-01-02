@@ -75,7 +75,7 @@ def main(
         return 0
     print(
         f"::error::review-first: {reason}, so the long jobs did not run. Push a fix, or if the finding is settled "
-        f"without one, run: make pr-rerun PR={env['PR_NUMBER']}"
+        f"without one, run: gh run rerun {env['GITHUB_RUN_ID']} --failed --repo {env['GITHUB_REPOSITORY']}"
     )
     return 1
 

@@ -613,7 +613,6 @@ jobs:
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_REF: ${{ github.base_ref }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           LONG_JOBS_NEEDED: >-
             ${{ needs.ci-paths.outputs.medium-shards != '[]' }}
             ${{ needs.ci-paths.outputs.heavy-needed }}
