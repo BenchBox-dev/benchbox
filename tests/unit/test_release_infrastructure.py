@@ -120,9 +120,10 @@ import sys
 from benchbox.platforms.dataframe import polars_df
 from benchbox.core.tpch import dataframe_queries
 from benchbox.core.tpcds.dataframe_queries import queries
-assert 'pandas' not in sys.modules
+print('pandas' in sys.modules)
 """
-        subprocess.run([sys.executable, "-c", code], check=True)
+        result = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
+        assert result.stdout.strip() == "False", "Polars query imports loaded pandas"
 
     def test_github_issue_url_fix(self):
         exceptions_path = REPO_ROOT / "benchbox" / "cli" / "exceptions.py"
