@@ -85,7 +85,8 @@ def resolve_comparison_version(bundle: Mapping[str, Any]) -> ComparisonVersion:
     for path in entry["fields"]:
         version = _read_field(bundle, path)
         if version is not None:
-            return ComparisonVersion(version, re.search(entry["pre_release"], version) is None, path)
+            is_release = version in entry.get("releases", ()) or re.search(entry["pre_release"], version) is None
+            return ComparisonVersion(version, is_release, path)
     return ComparisonVersion(None, False, None)
 
 
