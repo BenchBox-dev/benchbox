@@ -7,6 +7,14 @@
     "The other TRUNCATE paths are checked, and the result is recorded here.",
     "A changelog fragment tells users what 0.6.1 did and what changed."
   ],
+  "acceptance_met": [
+    "A native forced run with an external benchmark-named table stops before any statement that changes data, and names the table. A test through the normal run entry point fails without the fix.",
+    "An external-mode forced run never truncates an external table, shown by a test on the statements sent.",
+    "A failed or incomplete table-type lookup stops the run before anything changes.",
+    "Managed tables are still reset in place as before.",
+    "The other TRUNCATE paths are checked, and the result is recorded here.",
+    "A changelog fragment tells users what 0.6.1 did and what changed."
+  ],
   "context": "Prior art: #5740 stops before deleting rows a user added; #5674 added the shared external replacement rule in benchbox/platforms/base/external_objects.py. Extend these, do not add another rule.",
   "decisions": [
     {
@@ -57,6 +65,14 @@
       "generation": "b5631f5f8d494c0eb1bb5affc8e79fdf",
       "op": "take",
       "op_id": "51ef2ef8602d49bc82c36759c7cc8bf5",
+      "session_id": "92d3bb5e9b0a443cb5f4140cae31afb5"
+    },
+    {
+      "actor": "external-tables-databricks",
+      "at": "2027-01-02T14:28:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "87b54450b3384363a97ee1a5848c9f05",
       "session_id": "92d3bb5e9b0a443cb5f4140cae31afb5"
     }
   ]
