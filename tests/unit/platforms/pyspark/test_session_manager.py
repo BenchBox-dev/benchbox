@@ -3,6 +3,7 @@ from __future__ import annotations
 import gc
 import logging
 import os
+import sys
 import threading
 from concurrent.futures import Future
 from types import SimpleNamespace
@@ -425,6 +426,25 @@ def test_collection_while_reusing_the_session_keeps_it_for_the_caller(
     assert _run_bounded(_acquire) is stub_spark
     assert SparkSessionManager._session is stub_spark
     assert SparkSessionManager._refcount == 1
+    stub_spark.stop.assert_not_called()
+
+
+def test_releases_waiting_for_an_update_may_exceed_the_recursion_limit(
+    monkeypatch: pytest.MonkeyPatch, stub_spark: MagicMock
+) -> None:
+    waiting = sys.getrecursionlimit() + 1
+    for _ in range(waiting):
+        _acquire()
+
+    def release_all(cls, config) -> None:
+        for _ in range(waiting):
+            cls.release()
+
+    _patch_classmethod(monkeypatch, "_ensure_compatible_config", release_all)
+
+    assert _run_bounded(_acquire) is stub_spark
+    assert SparkSessionManager._refcount == 1
+    assert SparkSessionManager._deferred_releases == 0
     stub_spark.stop.assert_not_called()
 
 

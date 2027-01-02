@@ -220,10 +220,20 @@ class SparkSessionManager:
             try:
                 yield
             finally:
-                cls._updating = False
-                while cls._deferred_releases:
-                    cls._deferred_releases -= 1
-                    cls.release()
+                try:
+                    while cls._deferred_releases:
+                        cls._deferred_releases -= 1
+                        cls._drop_reference()
+                finally:
+                    cls._updating = False
+
+    @classmethod
+    def _drop_reference(cls) -> None:
+        if cls._refcount == 0:
+            return
+        cls._refcount -= 1
+        if cls._refcount == 0:
+            cls._stop_session()
 
     @classmethod
     def get_or_create(
@@ -281,9 +291,7 @@ class SparkSessionManager:
                 cls._deferred_releases += 1
                 return
             with cls._exclusive_update():
-                cls._refcount -= 1
-                if cls._refcount == 0:
-                    cls._stop_session()
+                cls._drop_reference()
 
     @classmethod
     def close(cls) -> None:
