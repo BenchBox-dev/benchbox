@@ -33362,19 +33362,14 @@
       "title": "Stop two cloud handoffs started together from using the same dispatch clone"
     },
     "cloud-handoff-usage-routing-20261214": {
-      "claim": {
-        "expires_at": "2027-01-03T04:49:40Z",
-        "generation": "c5df20575c1445e7a6a0d1a1ac12c7e2",
-        "renewals": 1,
-        "worker": "cloud-handoff-reliability-20261231"
-      },
+      "claim": null,
       "needs": [
         "cloud-handoff-codex-dispatch-20261214",
         "cloud-handoff-progress-heartbeat-20261208",
         "cloud-handoff-provider-contract-20261214"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Select cloud handoff provider by verified subscription headroom"
     },
     "cloud-handoff-wait-silent-without-handoff-20261225": {
