@@ -62073,7 +62073,12 @@
       "title": "Keep retired-method holds in result manifests instead of code, and guard the ranking fields"
     },
     "results-policy-one-definition-tag-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T10:47:48Z",
+        "generation": "f58cf4b85b74447d8e6413948e3b4b63",
+        "renewals": 0,
+        "worker": "results-policy-delivery"
+      },
       "needs": [
         "results-policy-site-opening-group-20270102",
         "results-policy-definition-changes-20270102",
@@ -62081,7 +62086,7 @@
         "results-policy-row-facts-20270102"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Use one definition tag for float money and query changes in rankings"
     },
     "results-policy-row-facts-20270102": {
