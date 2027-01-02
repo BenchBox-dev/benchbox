@@ -3,7 +3,7 @@
     "Confirm the effect in translated Q49 on supported versions, both layouts and all sales channels, with an exact-fraction oracle for true ties and adjacent ratios.",
     "Assess scale and existing result exposure. Preserve source SQL and obtain the required approval before changing benchmark semantics or published results."
   ],
-  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.\n\nPublished inventory https://github.com/BenchBox-dev/benchbox/tree/3b8236e30ee91d8d30eeeaca789eaef42328262a/results-data/bundles. Among these engines, only six Doris 4.0.3-rc03 OBT bundles: three at SF0.01 (Q49 zero rows), three at SF0.1 (two rows). None can exercise a tenth-place boundary: the top ten would be present in the result. The bundles do not establish whether other rank/ratio values were exact. No private or external result claims.",
+  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.\n\nPublished inventory https://github.com/BenchBox-dev/benchbox/tree/3b8236e30ee91d8d30eeeaca789eaef42328262a/results-data/bundles. Among these engines, only six Doris 4.0.3-rc03 OBT bundles: three at SF0.01 (Q49 zero rows), three at SF0.1 (two rows). None can exercise a tenth-place boundary: the top ten would be present in the result. The bundles do not establish whether other rank/ratio values were exact. No private or external result claims.\n\nDoris 4.0.3 and StarRocks 4.1.8: https://github.com/BenchBox-dev/benchbox/actions/runs/53320320465. For both layouts all three channels passed the 91/183 and 92/185 quantity and currency cutoffs and true ties. Only the widened near-100-billion currency stress case admitted an additional item per channel. This is not evidence of a discrepancy on generated data.",
   "decisions": [
     {
       "actor": "stored-safety-delivery-20270102",
@@ -52,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "882ccf8a505747b1aeffc6e7891dfd74",
+      "session_id": "d120345d39ec4e01a099a7ee22a43690"
+    },
+    {
+      "actor": "rankcheck-20270102",
+      "at": "2027-01-02T16:03:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "53d5e51452ff4af5959913e2a010d6fa",
       "session_id": "d120345d39ec4e01a099a7ee22a43690"
     }
   ]
