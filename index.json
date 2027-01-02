@@ -37640,18 +37640,13 @@
       "title": "Architecture hardening: retire or revive old DataFrame runner and add exported-bundle parity"
     },
     "dataframe-schema-lookup-cache-20261229": {
-      "claim": {
-        "expires_at": "2027-01-02T16:37:08Z",
-        "generation": "88d4cd36a5ab4f3fb5b88eaa60ceb644",
-        "renewals": 0,
-        "worker": "schema-lookup-20270101"
-      },
+      "claim": null,
       "needs": [
         "release-v0-6-1-decision-20261220",
         "dataframe-loads-native-parquet-decimal-20261212"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Look up a DataFrame's schema once per frame when averaging exact money"
     },
     "dataframe-side-storage-size-validation-for-sketch-persistenc": {
