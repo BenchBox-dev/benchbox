@@ -4,6 +4,7 @@
     "Repeated plans with other generated symbol names stay identical (test).",
     "A live Trino and Presto check of an added and a reordered column is recorded, or the reason it could not run."
   ],
+  "context": "Local only: fix/plan-details-not-compared at e73f43272c, using the unreleased v4 guard from #5789. Recorded output changes and generated-name controls are separate from constructed Unnest, WITH TIES and distinct-set flags. Check the 1,000-character expression boundary: compare otherwise equal expansions differing only by a literal, plus a changed operator. The digest currently makes the literal visible to the normalized fingerprint. Require stable repeats and bounded expansion; record live Trino and Presto evidence separately from Athena replay.",
   "decisions": [
     {
       "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d7f429e0c57042d591dae9c3943751f4",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T15:26:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "33b5e898e96d409cbd5ba80aba4c30ce",
       "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
