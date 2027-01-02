@@ -33076,7 +33076,7 @@
         "preflight-receipt-passes-when-killed-20261125"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Prove exact Codex handoff, update, recovery and real review revision"
     },
     "cloud-codex-trusted-publisher-design-20261216": {
