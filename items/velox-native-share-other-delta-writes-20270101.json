@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A Spark UI payload from a TPC-DI run on Velox is recorded as a test fixture, with secrets and host names removed.",
+    "The native CSV scan node name is confirmed or corrected from that payload.",
+    "Either such writes are counted, with a test that fails on the current code, or this item records that the run produced none."
+  ],
+  "context": "Source: independent review on 2027-01-01 of #5671 (closed item velox-native-share-delta-and-http-reliability-20261231).",
+  "description": "## Problem\n`count_operators` in `benchbox/platforms/velox_native_share.py` (line 103 at 017f2c7e56) skips plans that read a Delta log. A Delta write whose source is a text file, an in-memory table or an RDD is skipped too, so its operators are missing from the native share. A plan with `AppendDataExecV1`, `HashAggregateTransformer` and `LocalTableScan` counts as zero operators.\n\nIt is not known whether a real TPC-DI run on Velox produces such plans. The Delta test plans are made up, and the name of the native CSV scan node is an assumption.\n\n## Outcome\nOne recorded Spark UI payload from a real TPC-DI run on Velox settles which plans occur. If such writes occur, they are counted.\n\n## Likely fix\nAlso keep plans that contain an `AppendData*` or `WriteFiles` node. `HashAggregate` cannot be the signal, because log replays contain it too.",
+  "sessions": [
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T00:01:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a58bad34ed2b4e7f9f020babf3a510bc",
+      "session_id": "50dc1db52eca4e4d9ff2767c7ba15c43"
+    }
+  ]
+}

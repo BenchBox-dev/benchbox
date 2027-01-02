@@ -77013,6 +77013,13 @@
       "status": "done",
       "title": "Fix Velox native-share CSV-to-Delta operator dropping, HTTP burst timeouts, and lock safety (#5446)"
     },
+    "velox-native-share-other-delta-writes-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Count Delta writes that read neither CSV, Parquet nor Delta in the Velox native share"
+    },
     "velox-never-checks-existing-database-20261230": {
       "claim": null,
       "needs": [],
