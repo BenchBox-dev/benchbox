@@ -1,1 +1,10 @@
-{"schema": 1, "fixed": "A tuned database loaded by benchbox 0.6.0 is no longer reused when the requested tables are sorted, clustered, partitioned or distributed, because nothing in it shows that those steps finished. BenchBox leaves the database unchanged and says how to reload it."}
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A tuned database loaded by benchbox 0.6.0 is no longer reused when table sorting, clustering, partitioning or distribution is requested, because nothing in it shows that those steps finished. BenchBox leaves it unchanged and says how to reload it."
+    }
+  ]
+}
