@@ -9,6 +9,7 @@
     "Stored results keep their rank and score.",
     "For each of the four engines, the item records the proof or 'not measured', and the outcome that rule 5 gives."
   ],
+  "closing_note": "Merged as #5776 on 2 January 2027: a TPC-DS result with the corrected Throughput Test 2 start ranks in its own group, tested with two platforms in each group. No stored result changed rank or score. The rule 5 evidence and outcome for the four engines of #5748 are in this item's context and on that pull request: PostgreSQL, StarRocks and Doris are proven, Databend is not.",
   "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)\n\nLinks: the site now reads workload=default for the original definition. Core must emit it in a cohort link whenever a newer definition exists for the same benchmark, scale and test type; otherwise the link opens the newer group.\n\nRule 5 evidence for #5748, TPC-DI SF3, TPC_DI_RPS computed with the metric's own formula. Each engine was measured on one runner in the order before, after, after, before.\n- PostgreSQL (run 53221014473): before 284, 287; after 733, 742. Proven.\n- StarRocks (run 52134975334): before 664, 672; after 935, 938. Proven.\n- Doris (run 52137634531): before 712, 725; after 938, 939. Proven.\n- Databend (run 52140477580): before 533; after 645. One run each way, so not proven: old and new stay together.\nOutcome: when the first SF3 run made with the #5748 code is published for PostgreSQL, StarRocks or Doris, the same pull request adds known_defects superseded-measurement-method to that platform's earlier ranked runs: PostgreSQL 2314e10b, 7050b80b, 41ca640b; StarRocks 4c97c59e; Doris 50dddc25, cdd131a9. Nothing changes before then. The two runs already held for the old table publication stay held.\n#5689: branch feat/separate-tpcds-throughput-start reads its throughput_test_2_start marker into the workload tag. Merge it before publishing any result that carries the marker.",
   "description": "PR #5689 moves the start of TPC-DS Throughput Test 2, which changes the benchmark definition under rule 4. Before any result made with it is published, the ranking's workload tag must read its marker so old and new scores rank in separate groups.\n\nPR #5748 speeds up TPC-DI on PostgreSQL, Databend, Doris and StarRocks. Apply rule 5: earlier runs of a row stop ranking once a new run is published, but only with the proof the rule asks for; otherwise they stay together. The StarRocks publication hold stays.\n\nBoth pull requests belong to other sessions; coordinate with them and do not edit their branches.",
   "sessions": [
@@ -51,6 +52,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "894f96c183a8d226da9ca11bd122c7ae",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T06:50:56Z",
+      "client": "omp-coding-agent",
+      "generation": "c83b0d1920f64031ab87d9b7ab1c9586",
+      "op": "finish",
+      "op_id": "e910ee878e8165f8922ba5ea0da41426",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
