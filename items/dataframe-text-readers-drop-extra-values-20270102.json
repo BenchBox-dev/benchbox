@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "Polars refuses a CSV whose second row, or a row beyond the schema sample, has an extra value (test fails on the current code).",
-    "DataFusion refuses a .tbl file with a trailing delimiter when a later row has a value in the last column (test fails on the current code).",
-    "pandas, Dask and PySpark are checked with the same files and the result is recorded here.",
-    "Generated TPC files and CSV files with an empty trailing column still load."
+    "One parametrized test runs the three files above through Polars, DataFusion, pandas, Dask and the Parquet conversion, and each refuses a row with an extra value. It fails on the current code.",
+    "PySpark and LakeSail are tested with the same files and the result is recorded here.",
+    "Generated TPC files and CSV files with an empty trailing column still load.",
+    "The load time of a TPC-H table does not grow measurably, or the cost is recorded here."
   ],
   "context": "Source: reproduced on 2027-01-02 with three small files while fixing polars-tbl-trailing-delimiter-20270102. The behaviour is older than that change.",
-  "description": "## Problem\nTwo DataFrame text readers drop data without an error when a row has more values than the declared columns:\n- Polars loads an ordinary CSV whose second or a later row has an extra value and drops that value (read_csv sets truncate_ragged_lines). DataFusion refuses the same file.\n- DataFusion loads a .tbl file whose rows end with the delimiter and drops a value that a later row has in that last, normally empty column. Example: 1|2|3| then 4|5|6|X loads as two rows of three columns.\n\n## Reach\nA misaligned row (for example an unquoted delimiter in a text value) would load with its values shifted and the last one lost. Files that BenchBox generates itself have no such rows, and DataFrame runs convert to Parquet by default, so this affects external files and direct-text runs.\n\n## Outcome\nBoth readers stop the load and name the table when a row has a value beyond the declared columns. An empty last column from a trailing delimiter stays allowed.\n\n## Approach\nReuse the load-time check that the Polars reader has for .tbl files with a trailing delimiter. Check first why truncate_ragged_lines was set, and which datasets depend on it. Look at the other DataFrame readers (pandas, Dask, PySpark) for the same gap.",
+  "description": "## Problem\nSeveral text readers drop data without an error when a row has more values than the declared columns. Tested on 2027-01-02 with three small files:\n\n| Reader | .tbl with trailing delimiter, later row fills the empty last column | CSV, second row has an extra value | CSV, row 3001 has an extra value |\n|---|---|---|---|\n| Polars | refused once polars-tbl-trailing-delimiter-20270102 merges | dropped | dropped |\n| DataFusion | dropped | refused | refused |\n| pandas | dropped | dropped | dropped |\n| Dask | dropped | dropped | dropped |\n| Parquet conversion | dropped | refused | refused |\n\nPySpark and LakeSail are not tested.\n\n## Reach\nDataFrame runs convert text to Parquet by default, so ordinary runs are exposed only to the first case. Direct-text runs are exposed to all of them. Files that BenchBox generates have no such rows; external files with a misaligned row would load with its values shifted and the last one lost.\n\n## Outcome\nEvery reader and the conversion stop the load and name the table when a row has a value beyond the declared columns. An empty last column from a trailing delimiter stays allowed.\n\n## Approach\nReuse the load-time check that the Polars reader has for .tbl files. Prefer one shared rule over one per reader. Check first why each reader allows uneven rows, and which datasets depend on it.",
   "sessions": [
     {
       "actor": "polarstbl-20270102",
@@ -15,6 +15,14 @@
       "op": "create",
       "op_id": "d2effb0602af993b5135031ce3117cd2",
       "session_id": "32244f2c2feb4035bbc8dc0d278121f5"
+    },
+    {
+      "actor": "polarstbl-20270102",
+      "at": "2027-01-02T03:40:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5e313d8e3bac1893f7d9a6c4dcc68437",
+      "session_id": "8cd4899e3272426491dafbd37809f783"
     }
   ]
 }

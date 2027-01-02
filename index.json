@@ -37678,10 +37678,12 @@
     },
     "dataframe-text-readers-drop-extra-values-20270102": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "polars-tbl-trailing-delimiter-20270102"
+      ],
       "priority": "medium",
       "status": "open",
-      "title": "Refuse text rows with extra values in the Polars and DataFusion DataFrame readers"
+      "title": "Refuse text rows with extra values in the DataFrame readers and the Parquet conversion"
     },
     "dataframe-tpcdi-architecture": {
       "claim": null,
