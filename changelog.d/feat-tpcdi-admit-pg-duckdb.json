@@ -4,7 +4,12 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "TPC-DI runs on pg_duckdb (pg_duckdb 1.1.1 on PostgreSQL 18.1) in SQL mode, and each result records the share of statements that DuckDB executed."
+      "text": "TPC-DI runs on pg_duckdb (the pg_duckdb 1.1.1 image on PostgreSQL 18.1) in SQL mode, and each result records the share of statements that DuckDB executed."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Exported pg_duckdb results now keep the execution engine observed from the query plans instead of reporting it as not captured."
     }
   ]
 }

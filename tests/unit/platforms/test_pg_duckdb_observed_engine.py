@@ -9,6 +9,8 @@ import pytest
 import benchbox.platforms.pg_duckdb as pg_duckdb_module
 import benchbox.platforms.postgresql as postgresql_module
 from benchbox.core.execution_engine import MIXED, NOT_CAPTURED, ObservationNotRecognizedError, QueryObservationTarget
+from benchbox.core.results.platform_info import platform_info_entry
+from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.platforms.pg_duckdb import PgDuckDBAdapter, classify_explain_plan
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -83,10 +85,21 @@ def test_run_record_names_the_engine_each_timed_query_was_routed_to(adapter):
     adapter.record_query_engine_observation(connection, "select 1", "q1")
     adapter.record_query_engine_observation(connection, "select 2", "q2")
 
-    receipt = adapter.get_platform_info(connection)["configuration"]["execution_engine"]
+    receipt = adapter.get_platform_info(connection)["execution_engine"]
 
     assert (receipt["observed"], receipt["observed_source"], receipt["observed_reason"]) == ("duckdb", "explain", None)
     assert receipt["applied"] == "duckdb"
+
+
+def test_the_observed_engine_survives_into_the_benchmark_result(adapter):
+    connection = _connection({"select 1": PLANS["duckdb"]})
+    adapter.record_query_engine_observation(connection, "select 1", "q1")
+
+    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+        "pg_duckdb", [], platform_info=adapter.get_platform_info(connection)
+    )
+
+    assert platform_info_entry(result.platform_info, "execution_engine")["observed"] == "duckdb"
 
 
 def test_run_record_is_mixed_when_pg_duckdb_declines_some_queries(adapter):
@@ -94,14 +107,14 @@ def test_run_record_is_mixed_when_pg_duckdb_declines_some_queries(adapter):
     adapter.record_query_engine_observation(connection, "select 1", "q1")
     adapter.record_query_engine_observation(connection, "select 2", "q2")
 
-    assert adapter.get_platform_info(connection)["configuration"]["execution_engine"]["observed"] == MIXED
+    assert adapter.get_platform_info(connection)["execution_engine"]["observed"] == MIXED
 
 
 def test_run_record_is_not_captured_when_a_plan_is_unavailable(adapter):
     connection = _connection({"select 1": RuntimeError("syntax")})
     adapter.record_query_engine_observation(connection, "select 1", "q1")
 
-    receipt = adapter.get_platform_info(connection)["configuration"]["execution_engine"]
+    receipt = adapter.get_platform_info(connection)["execution_engine"]
 
     assert (receipt["observed"], receipt["observed_source"]) == (NOT_CAPTURED, "none")
     assert receipt["applied"] == "duckdb"
@@ -117,7 +130,7 @@ def test_a_successful_timed_query_is_observed_and_a_failed_one_is_not(adapter, m
     adapter.execute_query(connection, "select 1", "q1")
     adapter.execute_query(connection, "select 2", "q2")
 
-    assert adapter.get_platform_info(connection)["configuration"]["execution_engine"]["observed"] == "duckdb"
+    assert adapter.get_platform_info(connection)["execution_engine"]["observed"] == "duckdb"
 
 
 class _RecordingConnection:
@@ -167,7 +180,7 @@ def test_a_timed_phase_issues_no_explain_between_timed_queries(adapter, monkeypa
         adapter.execute_query(connection, f"select {index}", f"q{index}")
 
     assert connection.statements == []
-    receipt = adapter.get_platform_info(connection)["configuration"]["execution_engine"]
+    receipt = adapter.get_platform_info(connection)["execution_engine"]
     assert [s for s in connection.statements if s.startswith("EXPLAIN")] == [f"EXPLAIN select {i}" for i in range(3)]
     assert receipt["observed"] == "duckdb"
 
@@ -177,7 +190,7 @@ def test_a_failed_observation_leaves_the_open_transaction_intact(adapter):
     adapter.record_query_engine_observation(connection, "select 1", "q1")
     adapter.record_query_engine_observation(connection, "select 2", "q2")
 
-    receipt = adapter.get_platform_info(connection)["configuration"]["execution_engine"]
+    receipt = adapter.get_platform_info(connection)["execution_engine"]
 
     assert connection.rollbacks == 0
     assert connection.info.transaction_status == 2
@@ -190,7 +203,7 @@ def test_an_observation_never_runs_in_an_aborted_transaction(adapter):
     connection = _RecordingConnection(status=3)
     adapter.record_query_engine_observation(connection, "select 1", "q1")
 
-    receipt = adapter.get_platform_info(connection)["configuration"]["execution_engine"]
+    receipt = adapter.get_platform_info(connection)["execution_engine"]
 
     assert not [s for s in connection.statements if s.startswith(("EXPLAIN", "SAVEPOINT"))]
     assert receipt["observed"] == NOT_CAPTURED
@@ -215,7 +228,7 @@ def test_observation_state_does_not_leak_between_runs(adapter):
     second = _RecordingConnection(status=2)
     adapter.record_query_engine_observation(second, "select 2", "q2")
     adapter.close_engine_observation_window()
-    receipt = adapter.get_platform_info(second)["configuration"]["execution_engine"]
+    receipt = adapter.get_platform_info(second)["execution_engine"]
 
     assert [s for s in second.statements if s.startswith("EXPLAIN")] == ["EXPLAIN select 2"]
     assert (receipt["observed"], receipt["observed_reason"]) == ("duckdb", None)
@@ -228,7 +241,7 @@ def test_a_contained_run_never_touches_the_recorded_connections(adapter):
     adapter.record_query_engine_observation(connection, "select 1", "q1")
     adapter.close_engine_observation_window()
 
-    receipt = adapter.get_platform_info(None)["configuration"]["execution_engine"]
+    receipt = adapter.get_platform_info(None)["execution_engine"]
 
     assert connection.statements == []
     assert (receipt["observed"], receipt["observed_source"]) == (NOT_CAPTURED, "none")
@@ -243,8 +256,8 @@ def test_two_platform_info_calls_after_a_run_observe_once(adapter):
     adapter.get_platform_info(connection)
     adapter.close_engine_observation_window()
 
-    first = adapter.get_platform_info(connection)["configuration"]["execution_engine"]
-    second = adapter.get_platform_info(connection)["configuration"]["execution_engine"]
+    first = adapter.get_platform_info(connection)["execution_engine"]
+    second = adapter.get_platform_info(connection)["execution_engine"]
 
     assert [s for s in connection.statements if s.startswith("EXPLAIN")] == ["EXPLAIN select 1"]
     assert first == second
