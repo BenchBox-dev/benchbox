@@ -6,7 +6,14 @@
     "Windows never records a zero load average that was not measured",
     "The result schema, its validation and its documentation describe the new fields, and older results still load"
   ],
-  "context": "PR #5811 is in hosted review after the fixes for external Dask, Velox and Windows. A paired CPU check is waiting on normal host admission. The warnings and read-model consumers depend on the producer.",
+  "acceptance_met": [
+    "A completed local run records the average number of CPU cores other programs used",
+    "A run whose engine is outside BenchBox's process tree records the reason the figure is unknown",
+    "A known extra CPU load during a run is recovered within a stated tolerance on a real machine",
+    "Windows never records a zero load average that was not measured",
+    "The result schema, its validation and its documentation describe the new fields, and older results still load"
+  ],
+  "context": "PR #5811 is in hosted review after the fixes for external Dask, Velox and Windows. A paired CPU check is waiting on normal host admission. The warnings and read-model consumers depend on the producer.\n\nTwo concurrent observers measured the same 11.12-second interval of 79 focused tests, with the test process inside one process tree and outside the other. OS child CPU accounting measured 10.828 CPU-seconds (0.973 cores); the estimate increased from 1.05 to 2.02 cores, a difference of 0.970. Error 0.003 cores, less than the predeclared 0.5-core tolerance. This measures attribution, not benchmark slowdown. Hosted review on 874682b14 was SHIP.",
   "decisions": [
     {
       "actor": "results-policy-delivery",
@@ -55,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8ff73762c10e4327aba78e2fdede80ef",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T16:49:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7ff220496c8e4e2cbf1f13bafc916c98",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
