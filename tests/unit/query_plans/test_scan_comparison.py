@@ -18,7 +18,7 @@ from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def _plan(platform: str, explain_output: str) -> QueryPlanDAG:
@@ -57,7 +57,6 @@ def _results(plan: QueryPlanDAG, platform: str):
     return make_benchmark_results(platform=platform, query_plans_captured=1, query_results=[row])
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize(
     ("baseline", "current", "expected"),
     [
@@ -88,7 +87,6 @@ def test_access_path_note_leaves_verdict_identical(baseline, current, expected) 
         assert all(note["table"] == "orders" for note in notes)
 
 
-@pytest.mark.fast
 def test_missing_scan_type_gives_no_note() -> None:
     known = _sqlite("SCAN orders")
     unknown = _sqlite("SEARCH orders USING INDEX idx_key (o_orderkey=?)")
@@ -102,7 +100,6 @@ def _analyzed_postgres(rows: float, removed: int, loops: int) -> QueryPlanDAG:
     return _postgres("Seq Scan", **{"Actual Rows": rows, "Rows Removed by Filter": removed, "Actual Loops": loops})
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize(
     ("baseline", "current", "platforms", "expected"),
     [
@@ -136,7 +133,6 @@ def _save(directory: Path, plan: QueryPlanDAG, platform: str) -> str:
     return str(ResultExporter(output_dir=directory).export_result(_results(plan, platform), ["json"])["json"])
 
 
-@pytest.mark.medium
 def test_saved_results_show_the_same_information_in_text_and_json(tmp_path: Path) -> None:
     first = _save(tmp_path / "first", _analyzed_postgres(10, 5, 3), "PostgreSQL")
     index_scan = _postgres("Index Scan", **{"Actual Rows": 2, "Actual Loops": 1})
