@@ -7,7 +7,7 @@
     "TPC-DS Q78 guards its .copy() behind `if money:` and reuses _grouped_pandas_aggregates; float round_half_up helpers are consolidated in pandas_ops.py without misrounding 1.004999999 to 1.01; test_money_schemas.py explicitly partitions _FLOAT_MONEY_ADAPTERS so the exact-money guard checks true behavior.",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
-  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5600 (6a9de2a6b5), #5616 (db3cb3c571), #5625 (39cd2df6f0), and #5635 (7e0dfe236c) on 2026-12-30 (findings C2, R2, R3, R12, R14b, R15, S3). Also delete stale proof branch origin/ci/float-money-proof once confirmed unneeded.\n\nState of work: on branch fix/pandas-dask-money-ops, reviewed, local only. origin/ci/float-money-proof is deleted only as the owner decided on 2026-12-31.\n\n2027-01-01, owner decisions and agreements that replace earlier notes: (1) this pull request does not accept TPC-DI digests; the TPC-DI session owns both acceptances. (2) It merges only after the dask-df and pandas-df scale 3 jobs succeed on the final head and the TPC-DI session has read them. (3) The Dask decimal plugin is always loaded when the adapter starts. (4) The rule for Dask read_parquet integer columns with nulls, and the TPC-DS SF 0.1 measurement in criterion 4, moved to the exact-money branch feat/exact-money-pandas-dask, whose session accepted them. (5) Order: #5685, the first digest acceptance, fix/dask-tpcds-split-tables, this branch.\n\nStill to do on the branch: always load the plugin, a test that runs DaskDataFrameAdapter.compute_all() on decimal columns if it is not there yet, and a refresh on develop. Until the digests are accepted, check_tpcdi_digest_acceptance.py --release refuses a release tag. Largest and smallest amounts per group merged separately as #5706.",
+  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5600 (6a9de2a6b5), #5616 (db3cb3c571), #5625 (39cd2df6f0), and #5635 (7e0dfe236c) on 2026-12-30 (findings C2, R2, R3, R12, R14b, R15, S3). Also delete stale proof branch origin/ci/float-money-proof once confirmed unneeded.\n\nState of work: on branch fix/pandas-dask-money-ops, reviewed, local only. origin/ci/float-money-proof is deleted only as the owner decided on 2026-12-31.\n\n2027-01-01, owner decisions and agreements that replace earlier notes: (1) this pull request does not accept TPC-DI digests; the TPC-DI session owns both acceptances. (2) It merges only after the dask-df and pandas-df scale 3 jobs succeed on the final head and the TPC-DI session has read them. (3) The Dask decimal plugin is always loaded when the adapter starts. (4) The rule for Dask read_parquet integer columns with nulls, and the TPC-DS SF 0.1 measurement in criterion 4, moved to the exact-money branch feat/exact-money-pandas-dask, whose session accepted them. (5) Order: #5685, the first digest acceptance, fix/dask-tpcds-split-tables, this branch.\n\nStill to do on the branch: always load the plugin, a test that runs DaskDataFrameAdapter.compute_all() on decimal columns if it is not there yet, and a refresh on develop. Until the digests are accepted, check_tpcdi_digest_acceptance.py --release refuses a release tag. Largest and smallest amounts per group merged separately as #5706.\n\n2027-01-02: the plugin is loaded for every run again (24715d0f42). compute_all() no longer exists, so its test is not needed.",
   "decisions": [
     {
       "actor": "review-items-20261231",
@@ -92,6 +92,14 @@
       "op": "update",
       "op_id": "cd340bab38e74fcd92dc720b4e56f619",
       "session_id": "50dc1db52eca4e4d9ff2767c7ba15c43"
+    },
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T00:16:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4c488e67615249d6ac5c40d238b87d69",
+      "session_id": "f7f2b9db3b3c4e0fa6ee11c90543c0bf"
     }
   ]
 }
