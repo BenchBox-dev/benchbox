@@ -55463,17 +55463,12 @@
       "title": "Return NULL, not 0.0, when a DataFrame sum has only NULL inputs"
     },
     "polars-tbl-trailing-delimiter-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T16:06:11Z",
-        "generation": "6a9499f4d0fb4df590372cef90b2b9ba",
-        "renewals": 1,
-        "worker": "polarstbl-20270102"
-      },
+      "claim": null,
       "needs": [
         "dataframe-direct-text-regex-validation-once-20261231"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Load .tbl files with a trailing delimiter in the Polars DataFrame reader"
     },
     "polars-topk-plan-text-stabilisation-20261215": {

@@ -4,6 +4,7 @@
     "A file with a real extra column is still refused.",
     "CSV files with a declared trailing empty column behave as before."
   ],
+  "closing_note": "Merged as #5790 (9a82a85307). Polars DataFrame runs load .tbl and pipe-delimited files whose rows end with the delimiter, with the same rows as DataFusion; the test fails on the previous reader. A file with a real extra column is refused, including one whose first row has several extra fields, which Polars 1.35 used to accept without a word. Checked on 1.35.2, the oldest supported version, and on the current one. CSV files with a declared trailing empty column behave as before.",
   "context": "Source: found on 2027-01-02 during the direct-text validation work; reproduced on develop at 7cb1933028 with two rows.\n\n2027-01-02: done on fix/polars-tbl-trailing-delimiter (db84a931be), not pushed. It is based on perf/direct-text-validate-once (#5754), because both change the Polars reader. After #5754 merges, move it onto develop, run its tests and open the pull request.",
   "description": "## Problem\n`PolarsDataFrameAdapter.load_table` fails on a `.tbl` file whose rows end with a delimiter: \"provided `new_columns` does not match number of columns in file (3 != 4 in file)\". The DataFusion reader loads the same file. TPC tools write `.tbl` files this way.\n\n## Reach\nDataFrame runs convert to Parquet by default, and no command-line option turns that off. The failure affects callers of the Python API and code that sets `prefer_parquet` to false. It fails loudly; no wrong data is loaded.\n\n## Outcome\nPolars ignores the empty last column, as the DataFusion reader does, and still refuses a file with a real extra column.",
   "sessions": [
@@ -40,6 +41,15 @@
       "op": "take",
       "op_id": "e8495ddaba0d46119493b9f9f93d1206",
       "session_id": "5f05de44e5a540a6b66c92b20bb74b28"
+    },
+    {
+      "actor": "polarstbl-20270102",
+      "at": "2027-01-02T16:06:16Z",
+      "client": "omp-coding-agent",
+      "generation": "6a9499f4d0fb4df590372cef90b2b9ba",
+      "op": "finish",
+      "op_id": "d230a9d464da4f5ba4afa16c27388e58",
+      "session_id": "f54411186d56435bb1d4b7f7e6fc6b46"
     }
   ]
 }
