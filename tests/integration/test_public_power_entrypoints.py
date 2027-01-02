@@ -15,6 +15,7 @@ from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.core.tpcds import power_test as tpcds_power
 from benchbox.core.tpcds.benchmark import TPCDSBenchmark
 from benchbox.core.tpch import power_test as tpch_power
+from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.duckdb import DuckDBAdapter
 
 pytestmark = [
@@ -191,6 +192,43 @@ class TestCallerOwnedConnection:
             assert not result["power_at_size"]
         assert raised == [failing_step]
         caller.assert_session_intact()
+
+
+class TestDatabaseThatDoesNotFitTheRun:
+    @staticmethod
+    def _assert_refused(caller: Caller, benchmark: Any, monkeypatch: pytest.MonkeyPatch, problem: str) -> None:
+        executed = []
+        monkeypatch.setattr(caller.adapter, "_execute_queries_by_type", lambda *_args, **_kw: executed.append(1))
+
+        with pytest.raises(RuntimeError, match=problem):
+            caller.adapter.run_power_test(benchmark, connection=caller.connection)
+
+        assert executed == []
+        caller.assert_session_intact()
+
+    def test_data_of_another_scale_factor_is_refused(
+        self, loaded: Loaded, caller: Caller, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        benchmark = loaded.workload.benchmark_class(scale_factor=10.0, output_dir=loaded.directory)
+
+        self._assert_refused(caller, benchmark, monkeypatch, f"{loaded.workload.largest_table}: expected")
+
+    def test_a_missing_table_is_refused(self, loaded: Loaded, caller: Caller, monkeypatch: pytest.MonkeyPatch) -> None:
+        caller.connection.execute("ALTER TABLE customer RENAME TO renamed_customer")
+        try:
+            self._assert_refused(caller, loaded.benchmark(), monkeypatch, "Missing tables: customer")
+        finally:
+            caller.connection.execute("ALTER TABLE renamed_customer RENAME TO customer")
+
+    def test_data_changed_by_refresh_functions_is_refused(
+        self, loaded: Loaded, caller: Caller, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        manager = TuningMetadataManager(caller.adapter, connection=caller.connection)
+        manager.write_refresh_marker()
+        try:
+            self._assert_refused(caller, loaded.benchmark(), monkeypatch, "modified by refresh functions")
+        finally:
+            caller.connection.execute("DROP TABLE benchbox_tuning_metadata")
 
 
 class TestSameRunAsTheCommandLine:

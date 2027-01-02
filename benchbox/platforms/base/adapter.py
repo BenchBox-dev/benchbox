@@ -1151,13 +1151,24 @@ class PlatformAdapter(
         return elapsed_seconds(probe_start)
 
     def _open_run_connection(self, caller_connection: Any, connection_config: Mapping[str, Any]) -> Any:
-        if caller_connection is not None:
-            self.database_was_reused = True
-            connection = caller_connection
-        else:
+        if caller_connection is None:
             connection = self.create_connection(**connection_config)
-        self._adopt_run_connection(connection)
-        return connection
+            self._adopt_run_connection(connection)
+            return connection
+        self._adopt_run_connection(caller_connection)
+        self._require_matching_database(caller_connection)
+        self.database_was_reused = True
+        return caller_connection
+
+    def _require_matching_database(self, connection: Any) -> None:
+        from benchbox.platforms.base.validation import DatabaseValidator
+
+        result = DatabaseValidator(self, {}, connection).validate()
+        for warning in result.warnings:
+            self.logger.warning(warning)
+        if result.check_error or not result.is_valid:
+            problems = "; ".join(result.issues) or result.check_error
+            raise RuntimeError(f"The database of the connection passed in does not fit this run: {problems}")
 
     def _close_run_connection(self, caller_connection: Any = None, previous_connection: Any = None) -> None:
         if caller_connection is not None:

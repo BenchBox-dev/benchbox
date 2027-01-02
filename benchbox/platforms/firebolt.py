@@ -1269,6 +1269,8 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
         self.log_verbose(f"Configuring Firebolt for {benchmark_type} benchmark")
+        if self.disable_result_cache:
+            self._disable_result_cache(connection)
 
         if benchmark_type.lower() in ["olap", "analytics", "tpch", "tpcds"]:
             self.log_verbose("Firebolt vectorized engine optimized for analytical workloads")

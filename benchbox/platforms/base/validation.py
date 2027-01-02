@@ -38,9 +38,10 @@ class ValidationResult:
 
 
 class BaseValidator(ABC):
-    def __init__(self, adapter: Any, connection_config: dict[str, Any]):
+    def __init__(self, adapter: Any, connection_config: dict[str, Any], open_connection: Any = None):
         self.adapter = adapter
         self.connection_config = connection_config
+        self.open_connection = open_connection
 
     @abstractmethod
     def validate(self) -> ValidationResult:
@@ -53,6 +54,9 @@ class BaseValidator(ABC):
 class ConnectionValidator(BaseValidator):
     @contextmanager
     def create_temporary_connection(self):
+        if self.open_connection is not None:
+            yield self.open_connection
+            return
         self.adapter.get_database_path(**self.connection_config)
 
         if hasattr(self.adapter, "_create_direct_connection"):
@@ -83,7 +87,10 @@ class TuningValidator(BaseValidator):
     def validate(self) -> ValidationResult:
         result = ValidationResult(is_valid=True)
 
-        tuning_result = self.adapter._validate_database_tunings(**self.connection_config)
+        if self.open_connection is not None:
+            tuning_result = self.adapter._validate_tunings_on(self.open_connection, self.connection_config)
+        else:
+            tuning_result = self.adapter._validate_database_tunings(**self.connection_config)
         for warning in tuning_result.warnings:
             result.add_warning(warning)
         if not tuning_result.is_valid:
@@ -458,12 +465,12 @@ UNREADABLE_REFRESH_STATE_ISSUE = (
 
 
 class DatabaseValidator:
-    def __init__(self, adapter: Any, connection_config: dict[str, Any]):
+    def __init__(self, adapter: Any, connection_config: dict[str, Any], open_connection: Any = None):
         self.adapter = adapter
         self.connection_config = connection_config
 
-        self.connection_validator = ConnectionValidator(adapter, connection_config)
-        self.tuning_validator = TuningValidator(adapter, connection_config)
+        self.connection_validator = ConnectionValidator(adapter, connection_config, open_connection)
+        self.tuning_validator = TuningValidator(adapter, connection_config, open_connection)
         self.schema_validator = SchemaValidator(adapter, connection_config)
         self.row_count_validator = RowCountValidator(adapter, connection_config)
 

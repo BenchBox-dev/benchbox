@@ -61,6 +61,10 @@ message. Translation is outside the query timer.
 `PlatformAdapter.run_power_test(benchmark, connection=connection)` runs TPC-H
 and TPC-DS on your connection and leaves it open. Know these limits:
 
+- Before the first query, BenchBox checks the database as it does when
+  `benchbox run` reuses one: tables, row counts for the scale factor, tuning
+  records and refresh changes. If they do not fit the run, it raises
+  `RuntimeError` and changes nothing.
 - The run uses the connection as you configured it. Options of the adapter that
   apply when it connects, such as the DuckDB `database_path`, `thread_limit` and
   `memory_limit`, have no effect, but the result still records them. Build the
