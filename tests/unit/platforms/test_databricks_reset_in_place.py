@@ -23,20 +23,149 @@ def adapter():
     return instance
 
 
-def _connection(tables, fail_on=None):
+TYPES_QUERY = "SELECT table_name, table_type FROM cat.information_schema.tables WHERE table_schema = lower('sch')"
+BENCHMARK_ROWS = [("sch", "orders", False), ("sch", "lineitem", False), ("sch", "benchbox_tuning_metadata", False)]
+
+
+def _connection(tables, fail_on=None, types=None, information_schema=True):
     cursor = MagicMock()
     executed = []
+    known = {row[1]: "MANAGED" for row in tables} if types is None else types
 
     def execute(sql):
         executed.append(sql)
         if fail_on and fail_on in sql:
             raise RuntimeError("boom")
+        if not information_schema and "information_schema" in sql:
+            raise RuntimeError("[TABLE_OR_VIEW_NOT_FOUND] information_schema.tables")
+
+    def fetchall():
+        sql = executed[-1]
+        if sql == "SHOW CATALOGS":
+            return [("cat",)]
+        if sql.startswith("SHOW SCHEMAS"):
+            return [("sch",)]
+        if "information_schema" in sql:
+            return list(known.items())
+        if sql.startswith("DESCRIBE TABLE EXTENDED"):
+            kind = known.get(sql.split("`")[1], "")
+            return [("type", "string", None), ("# Detailed Table Information", "", ""), ("Type", kind, "")]
+        return tables
 
     cursor.execute.side_effect = execute
-    cursor.fetchall.return_value = tables
+    cursor.fetchall.side_effect = fetchall
     connection = MagicMock()
     connection.cursor.return_value = cursor
     return connection, executed
+
+
+def _changes(executed):
+    return [sql for sql in executed if not sql.startswith(("SHOW", "SELECT", "DESCRIBE", "USE"))]
+
+
+def _forced_connect(adapter, connection):
+    adapter.force_recreate = True
+    adapter._ensure_session_cache_disabled = MagicMock()
+    with patch.object(adapter, "_create_admin_connection", return_value=connection):
+        adapter.create_connection()
+
+
+def test_forced_native_run_checks_a_schema_written_in_another_case(adapter):
+    adapter.catalog, adapter.schema = "Cat", "SCH"
+    types = {row[1]: "MANAGED" for row in BENCHMARK_ROWS} | {"orders": "EXTERNAL"}
+    connection, executed = _connection(BENCHMARK_ROWS, types=types)
+
+    with pytest.raises(RuntimeError, match=r"orders \(EXTERNAL\).*Nothing was changed"):
+        _forced_connect(adapter, connection)
+
+    assert _changes(executed) == []
+
+
+@pytest.mark.parametrize("catalog_has_information_schema", [True, False], ids=["unity", "no-information-schema"])
+@pytest.mark.parametrize("table", ["orders", "benchbox_tuning_metadata"])
+@pytest.mark.parametrize("kind", ["EXTERNAL", "FOREIGN", "VIEW"])
+def test_forced_native_run_changes_nothing_over_a_table_that_is_not_managed(
+    adapter, kind, table, catalog_has_information_schema
+):
+    types = {row[1]: "MANAGED" for row in BENCHMARK_ROWS} | {table: kind}
+    connection, executed = _connection(BENCHMARK_ROWS, types=types, information_schema=catalog_has_information_schema)
+
+    with pytest.raises(RuntimeError, match=rf"cat\.sch.*{table} \({kind}\).*Nothing was changed"):
+        _forced_connect(adapter, connection)
+
+    assert _changes(executed) == []
+
+
+@pytest.mark.parametrize(
+    ("fake", "message"),
+    [
+        ({"fail_on": "information_schema"}, "Could not check the table types"),
+        ({"fail_on": "DESCRIBE", "information_schema": False}, "Could not check the table types"),
+        ({"types": {"lineitem": "MANAGED"}}, r"orders \(type not reported\)"),
+        ({"types": {"lineitem": "MANAGED"}, "information_schema": False}, r"orders \(type not reported\)"),
+    ],
+    ids=["lookup-fails", "describe-fails", "lookup-omits", "describe-omits"],
+)
+def test_forced_run_changes_nothing_when_a_table_type_is_unknown(adapter, fake, message):
+    connection, executed = _connection(BENCHMARK_ROWS[:2], **fake)
+
+    with pytest.raises(RuntimeError, match=message):
+        _forced_connect(adapter, connection)
+
+    assert _changes(executed) == []
+
+
+def test_forced_run_resets_managed_tables_without_information_schema(adapter):
+    connection, executed = _connection(BENCHMARK_ROWS, information_schema=False)
+
+    _forced_connect(adapter, connection)
+
+    assert _changes(executed) == [
+        "TRUNCATE TABLE cat.sch.`orders`",
+        "TRUNCATE TABLE cat.sch.`lineitem`",
+        "TRUNCATE TABLE cat.sch.`benchbox_tuning_metadata`",
+        "CREATE SCHEMA IF NOT EXISTS cat.sch",
+    ]
+    assert "DESCRIBE TABLE EXTENDED cat.sch.`orders`" in executed
+
+
+def test_forced_external_run_never_empties_an_external_table(adapter):
+    adapter.table_mode = "external"
+    adapter.staging_root = "s3://bucket/data"
+    types = {"orders": "EXTERNAL", "lineitem": "EXTERNAL", "benchbox_tuning_metadata": "MANAGED"}
+    connection, executed = _connection(BENCHMARK_ROWS, types=types)
+
+    _forced_connect(adapter, connection)
+
+    assert _changes(executed) == [
+        "TRUNCATE TABLE cat.sch.`benchbox_tuning_metadata`",
+        "CREATE SCHEMA IF NOT EXISTS cat.sch",
+    ]
+
+
+def test_forced_external_run_changes_nothing_over_a_managed_benchmark_table(adapter):
+    adapter.table_mode = "external"
+    adapter.staging_root = "s3://bucket/data"
+    types = {"orders": "MANAGED", "lineitem": "EXTERNAL", "benchbox_tuning_metadata": "MANAGED"}
+    connection, executed = _connection(BENCHMARK_ROWS, types=types)
+
+    with pytest.raises(RuntimeError, match=r"these are managed: orders\. Nothing was changed\. Drop them"):
+        _forced_connect(adapter, connection)
+
+    assert _changes(executed) == []
+
+
+@pytest.mark.parametrize(("table", "kind"), [("benchbox_tuning_metadata", "EXTERNAL"), ("orders", "VIEW")])
+def test_forced_external_run_refuses_what_it_cannot_keep_or_empty(adapter, table, kind):
+    adapter.table_mode = "external"
+    adapter.staging_root = "s3://bucket/data"
+    types = {row[1]: "MANAGED" for row in BENCHMARK_ROWS} | {table: kind}
+    connection, executed = _connection(BENCHMARK_ROWS, types=types)
+
+    with pytest.raises(RuntimeError, match=rf"{table} \({kind}\)"):
+        _forced_connect(adapter, connection)
+
+    assert _changes(executed) == []
 
 
 def test_reset_truncates_only_this_benchmarks_tables_and_never_drops(adapter):
@@ -54,6 +183,7 @@ def test_reset_truncates_only_this_benchmarks_tables_and_never_drops(adapter):
 
     assert executed == [
         "SHOW TABLES IN cat.sch",
+        TYPES_QUERY,
         "TRUNCATE TABLE cat.sch.`orders`",
         "TRUNCATE TABLE cat.sch.`lineitem`",
         *TuningMetadataManager(adapter).forget_tunings_statements(
