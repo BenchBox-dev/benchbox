@@ -78810,9 +78810,11 @@
     },
     "worktree-safe-command-cutover-20270102": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "release-check-published-schema-drift-20270102"
+      ],
       "priority": "critical",
-      "status": "open",
+      "status": "blocked",
       "title": "Make branch-preserving retirement unambiguous across checkout versions"
     },
     "worktree-scoped-git-identity-at-claim": {

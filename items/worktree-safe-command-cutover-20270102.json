@@ -4,7 +4,8 @@
     "Invalid and contradictory modes, including malformed retention options, cannot delete a ref. Exercise explicit authorized merged deletion and safe preview on disposable repositories.",
     "Update callers, help, lifecycle contract and agent instructions. Document the cutover for already running sessions."
   ],
-  "context": "At 68a72eb88f (fix/safe-worktree-retirement) implements the three coordinated items. Initial focused tests: 275 passed and one obsolete inside-target expectation; corrected hold-and-retry case and 27 related checks passed. Last encoding and guard edits: 12 targeted checks, Ruff, configured ty and comment policy passed. Static local preflight reached the shared lock; guarded cloud preflight requested for the exact pushed head. Do not close before merge.\n\nCloud preflight found the 192-target ceiling. Replace the redundant worktree-list wrapper with its exact native equivalent git worktree list --porcelain in help and dev-loop-worktrees. The idle command takes the freed slot; the ceiling stays unchanged.",
+  "blocked_reason": "PR #5810 passed preflight and hosted review, but required CI fails on the pre-existing 0.6.1 release schema comparison. Integrate the release fix and refresh preflight and checks, then arm and monitor to merge. Keep the feature branch and worktree.",
+  "context": "At 68a72eb88f (fix/safe-worktree-retirement) implements the three coordinated items. Initial focused tests: 275 passed and one obsolete inside-target expectation; corrected hold-and-retry case and 27 related checks passed. Last encoding and guard edits: 12 targeted checks, Ruff, configured ty and comment policy passed. Static local preflight reached the shared lock; guarded cloud preflight requested for the exact pushed head. Do not close before merge.\n\nCloud preflight found the 192-target ceiling. Replace the redundant worktree-list wrapper with its exact native equivalent git worktree list --porcelain in help and dev-loop-worktrees. The idle command takes the freed slot; the ceiling stays unchanged.\n\nHead 4d7624b8cf: make pr-open succeeded with cloud preflight receipt on tree 3a901d5f58fd9853d8cb070d1c7bc427e29ac2a3. Hosted SHIP, no unresolved threads. make pr-arm refused; see https://github.com/BenchBox-dev/benchbox/actions/runs/53328357905/job/165152883172. Old primary rejects worktree-reap-idle. No deployment until merged. The former worktree-list alias is now git worktree list --porcelain. Make guard and command tests passed (49).",
   "decisions": [
     {
       "actor": "omp:workspace-review-20270101",
@@ -20,7 +21,8 @@
   "links": [
     "make/worktrees.mk",
     "scripts/worktree_lifecycle.sh",
-    "scripts/worktree_reap.py"
+    "scripts/worktree_reap.py",
+    "https://github.com/BenchBox-dev/benchbox/pull/5810"
   ],
   "sessions": [
     {
@@ -97,6 +99,14 @@
       "generation": "71e8c6f2fb14461a8a1375041a338da3",
       "op": "release",
       "op_id": "3b0c3f7a01e94509b3994bfc14ebc5b7",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T17:12:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "adb4742133e8473da918024ed759976f",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
