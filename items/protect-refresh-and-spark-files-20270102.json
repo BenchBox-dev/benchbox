@@ -5,6 +5,17 @@
     "Record version-specific two-process evidence for Spark 3.5.7 and the supported 4.x configuration."
   ],
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
+  "decisions": [
+    {
+      "actor": "load-safety-20261229",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T03:26:07Z",
+      "session": "63af485814f1495cb5e24c20dd0f5e91",
+      "source": "Owner, 2027-01-02 delivery form: unreadable Spark data",
+      "text": "Stop and preserve the folder. Explain how to use another location or explicitly rebuild (recommended)."
+    }
+  ],
   "description": "Check refresh state before acting on a partial schema. Protect marked but altered or unreadable local Spark data across process restarts. Existing unmarked and linked protections remain. Use the common row strategy.",
   "links": [
     "benchbox/platforms/spark.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "c84bb0cb3324435b9527180067de5611",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T03:26:07Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "58b92f7cddb54875958b982b310f75fa",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
