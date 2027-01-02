@@ -4,6 +4,17 @@
     "Prove denied and other errors are not mislabeled; no live cloud run."
   ],
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
+  "decisions": [
+    {
+      "actor": "load-safety-20261229",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T03:26:42Z",
+      "session": "63af485814f1495cb5e24c20dd0f5e91",
+      "source": "Owner, 2027-01-02 delivery form: ClickHouse Cloud recovery",
+      "text": "Do not create a database automatically. Give the operator the recovery step and name the target (recommended)."
+    }
+  ],
   "description": "An authorized drop can be interrupted before the target is recreated. An absent name at the next connection may be a typo. Preserve in-process guarded reset retry and default database protection.",
   "links": [
     "benchbox/platforms/clickhouse/setup.py",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "031be8a4bce4447d9057f0644bc081c4",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T03:26:42Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "715172633d6d4105a89d24b058dca6c3",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
