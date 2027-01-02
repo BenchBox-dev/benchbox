@@ -4,6 +4,17 @@
     "Assess impact on existing results. Preserve the source template and follow the SQL compatibility and result approval policies for any change."
   ],
   "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.",
+  "decisions": [
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:30:57Z",
+      "session": "69a62e1faeba4481967414a7019a4f23",
+      "source": "Owner selected all seven workstreams in the 2027-01-02 deliver confirmation after the independent counterreview.",
+      "text": "Check Presto and Trino standard and OBT Q75 with distinct aggregate fixtures including 894, 897, 899, 900 and 901 of 1,000. Verify only: no arithmetic or published result changes. Bounded local or hosted Linux engine checks, no live cloud databases."
+    }
+  ],
   "description": "The Q75 decision CAST(a AS DECIMAL(17,2))/CAST(1000 AS DECIMAL(17,2)) < 0.9 must keep 897 and reject 900. Presto dropped both. Trino returned [897] on the identical SQL fragment. This is engine-level evidence, not a result comparison on a complete dataset.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/53244367282",
@@ -17,6 +28,14 @@
       "op": "create",
       "op_id": "7548383cf4a14dbdb8dc0353e5312db7",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:30:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "24475905f994404ebc0e8b0762d56762",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
     }
   ]
 }
