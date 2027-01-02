@@ -13,7 +13,7 @@ from benchbox.core.read_primitives.sampling_sql import (
     NOMINAL_FRACTIONS,
     SAMPLING_QUERIES,
 )
-from benchbox.core.results.query_plan_models import scan_rows
+from benchbox.core.results.query_plan_models import reads_no_table, scan_rows
 
 BENCHMARK_ID = "read_primitives"
 BASELINE_ID = "sampling_full_scan"
@@ -375,6 +375,8 @@ def plan_work(query_results: Iterable[Mapping[str, Any]]) -> dict[str, PlanWork]
                 scans.append(None if name == "Sample Scan" else scan_rows(properties))
         known = [rows for rows in scans if rows is not None]
         rows_read = sum(known) if known and len(known) == len(scans) else None
+        if not scans and reads_no_table(plan):
+            rows_read = 0
         work[result["query_id"]] = PlanWork(operator[1] or None, rows_read)
     return work
 

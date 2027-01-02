@@ -16,6 +16,7 @@ from benchbox.core.results.query_plan_models import (
     get_join_type_str,
     get_operator_type_str,
     is_operator_type_match,
+    reads_no_table,
     scan_rows,
 )
 from benchbox.core.results.query_workload_policy import (
@@ -183,7 +184,9 @@ def _plan_rows_read(plan: QueryPlanDAG) -> int | None:
         if rows is None:
             return None
         scans.append(rows)
-    return sum(scans) if scans else None
+    if scans:
+        return sum(scans)
+    return 0 if reads_no_table(plan) else None
 
 
 def _rows_read(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> RowsRead | None:
