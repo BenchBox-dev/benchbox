@@ -28,6 +28,7 @@ on:
       - 'benchbox/core/tpcds/maintenance_test.py'
       - 'benchbox/core/write_primitives/catalog/operations.yaml'
       - 'benchbox/platforms/firebolt.py'
+      - 'benchbox/platforms/firebolt_*.py'
       - 'docker/firebolt/**'
       - 'tests/integration/platforms/test_firebolt_core_live.py'
       - 'tests/integration/platforms/test_firebolt_core_native_load_live.py'
@@ -216,7 +217,7 @@ jobs:
                   for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done
                   if [ "$path" = .github/workflows/docker-integration.yml ]; then docker_changes=true; fi ;;
                 docker/cedardb/*|docker/singlestore/*|docker/firebolt/*|docker/trino/*|docker/presto/*|docker/clickhouse/*|\
-                benchbox/platforms/singlestore.py|benchbox/platforms/cedardb.py|benchbox/platforms/firebolt.py|\
+                benchbox/platforms/singlestore.py|benchbox/platforms/cedardb.py|benchbox/platforms/firebolt.py|benchbox/platforms/firebolt_*.py|\
                 benchbox/platforms/trino.py|benchbox/platforms/presto.py|benchbox/platforms/presto_trino_*.py|\
                 benchbox/platforms/clickhouse/*|benchbox/platforms/clickhouse_cloud.py|benchbox/platforms/base/data_loading.py|\
                 benchbox/core/query_plans/parsers/clickhouse.py|benchbox/core/query_plans/parsers/presto_trino.py|\
@@ -849,6 +850,26 @@ jobs:
           nproc
           docker compose -f docker/firebolt/docker-compose.yml exec -T firebolt bash -c 'ulimit -l' || true
 
+      - name: Run TPC-H on the empty Firebolt Core server
+        env:
+          BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM: "1"
+          BENCHBOX_RESULTS_DIR: /tmp/firebolt_results
+        run: |
+          status=0
+          uv run --extra firebolt -- benchbox run --platform firebolt:core --benchmark tpch --scale 0.01 \
+            --non-interactive || status=$?
+          result=$(find "$BENCHBOX_RESULTS_DIR" -name 'tpch_*.json' ! -name '*.*.json' -print -quit)
+          if [ -z "$result" ]; then
+            echo "::error::Firebolt Core TPC-H saved no result file."
+            exit 1
+          fi
+          cp "$result" /tmp/firebolt_tpch_result.json
+          jq -r '.queries[] | select(.status != "SUCCESS") | "::error::query \(.id) \(.run_type) \(.status)"' "$result"
+          jq -e '[.queries[] | select(.run_type == "measurement" and .status == "SUCCESS") | .id] | unique | length == 22' "$result"
+          jq -e 'all(.queries[]; .status == "SUCCESS")' "$result"
+          uv run -- python -m scripts.check_result_row_counts_validated "$result"
+          exit "$status"
+
       - name: Run Firebolt Core native load verification
         run: |
           set -o pipefail
@@ -870,6 +891,7 @@ jobs:
         with:
           name: firebolt-core-native-load-logs
           path: |
+            /tmp/firebolt_tpch_result.json
             /tmp/firebolt_docker_output.txt
             /tmp/firebolt_core_container.log
           if-no-files-found: warn

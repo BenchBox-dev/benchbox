@@ -19,6 +19,7 @@ MOVED_STEPS = {
     "b": (
         "Run in-process plan-capture gate",
         "Load generated Delta and Iceberg tables on Spark 4.1",
+        "Rerun loads over a local Spark warehouse",
         "Run the polars-df smoke and cross-surface gates on Polars 2.0.0",
     ),
 }

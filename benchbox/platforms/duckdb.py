@@ -19,6 +19,7 @@ duckdb: Any = None
 
 from benchbox.core.errors import PlanCaptureError
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
 from benchbox.utils.duckdb_extensions import (
@@ -1062,12 +1063,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
 
                 from benchbox.core.results.result_digest import compute_emitted_result_digest, result_digest_enabled
 
-                if result_digest_enabled() and stream_id in (None, 0):
+                in_stream = is_throughput_stream_active()
+                if result_digest_enabled() and not in_stream:
                     result_digest = compute_emitted_result_digest(fetched.rows)
-
-            timing_fields = self.timing_fields_for(
-                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time
-            )
 
             result = self._build_query_result_with_validation(
                 query_id=query_id,
@@ -1078,7 +1076,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
                 result_digest=result_digest,
                 materialized_rows=fetched.rows,
                 fetch_mode=fetched.fetch_mode,
-                timing_fields=timing_fields,
+                timing_fields=self.timing_fields_for(
+                    connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, is_throughput=in_stream
+                ),
             )
 
             self._merge_plan_capture_into_result(result, connection, query, query_id)

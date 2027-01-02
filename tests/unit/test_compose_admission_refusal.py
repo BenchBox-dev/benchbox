@@ -16,7 +16,8 @@ pytestmark = [
 ]
 
 
-def test_a_refused_compose_bring_up_never_reaches_the_engine_and_tears_nothing_down(tmp_path) -> None:
+def test_a_refused_compose_bring_up_never_reaches_the_engine_and_tears_nothing_down(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("BENCHBOX_TEST_ADMIT_RETRY_WINDOW_SECONDS", "0")
     result = _make_up(tmp_path, "COMPOSE_UP_NEED_GIB=1000000")
     assert result.returncode != 0
     assert f"Error {EXIT_ADMISSION}" in result.stderr + result.stdout, result.stdout + result.stderr

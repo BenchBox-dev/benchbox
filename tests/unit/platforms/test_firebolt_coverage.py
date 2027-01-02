@@ -145,7 +145,7 @@ class TestCreateConnectionResultCache:
             connection = adapter.create_connection()
 
         mock_disable.assert_called_once_with(mock_conn)
-        assert connection is mock_conn
+        assert connection.cursor() is mock_conn.cursor.return_value
 
     def test_core_does_not_disable_result_cache(self):
         adapter = _make_core_adapter(disable_result_cache=True)
