@@ -11,6 +11,7 @@
     "Query identity is preserved end-to-end: DataFusion TPC-H rewrites run only when benchmark_type is tpch, TPC-DS stream translation passes variant, TPC-DS OBT includes clickhouse-cloud, TPC-DS power query_subset handles split multipart queries (e.g., 14a/14b), and emit.py separates CedarDB from PostgreSQL by reusing the merged tpcds_query_target() resolver.",
     "Dead post-measurement _extract_query_definitions() call and its unused preceding full-suite _get_dialect_queries() invocation at adapter.py:673-691 are eliminated when diagnostics do not need the query mapping, while preserving paired diagnostic consumers."
   ],
+  "closing_note": "Closed by https://github.com/BenchBox-dev/BenchBox/pull/5780, merged as a38004ae7da1aac9c239272a49f43cb2e46a1276, and by https://github.com/BenchBox-dev/BenchBox/pull/5781, merged as 2177adfb51e2c29ce7888a0723bd779c32206c9c. TPC-H and TPC-DS qualification receipts record the hash of the submitted SQL beside the specification hash (test_receipt_hashes_the_specification_and_the_text_the_engine_received). Scripts of the form CREATE VIEW; SELECT; DROP VIEW return the SELECT rows on the DuckDB and DataFusion gate engines and on ClickHouse in both fetch modes (test_script_returns_the_rows_of_its_query, test_clickhouse_script_returns_the_rows_of_its_query). #5781 limits the DataFusion TPC-H rewrites to TPC-H (test_tpch_rewrites_run_only_for_tpch). A power run accepts single statements such as 14a, TPC-DS OBT covers ClickHouse Cloud, and the gate emits CedarDB apart from PostgreSQL through tpcds_query_target(). TPC-DS streams pass the variant to translation; that line has no test of its own, because the SQL was the same with and without it for the nine dialects checked. The unused query generation after measurement is gone, and paired diagnostics still build the mapping (test_only_paired_runs_build_the_query_mapping_after_measurement). ClickHouse was tested on chDB, not on a live server or ClickHouse Cloud.",
   "context": "Parent umbrella: execution-architecture-20261228. Reuse tpcds_query_target() from merged PR #5546 (exact-division-clickhouse-cedardb-20261228) for CedarDB emitter grouping. That change supplied the resolver, not the grouping or the submitted-SQL hashes. Do not duplicate the arithmetic rewrite or introduce another resolver. Verified at origin/develop e03d26d4c9e8: tpch/qualification.py:158-162 and tpcds/qualification/library.py:705-712 hash pre-prepared SQL; scripts/sql_execution_gate/engines.py:153-165,204-216 and clickhouse/workload.py:761-779 return empty results on CREATE VIEW; SELECT 42; DROP VIEW; datafusion.py:1395-1403 fires TPC-H rewrites when benchmark_type is None; tpcds/streams.py:440 omits variant; tpcds_obt/benchmark.py:558 omits clickhouse-cloud; emit.py:58-65 collapses cedardb into postgresql; adapter.py:673-691 runs _get_dialect_queries() and discards _extract_query_definitions().\n\nDelivery split: #5780 covers this item except one part of criterion 2. Limiting the DataFusion TPC-H rewrites to runs whose benchmark_type is tpch is delivered by the pull request for execution-datafusion-fetch-representation-20261228 (branch fix/datafusion-rows-receipt), because both change benchbox/platforms/datafusion.py. #5780 must not change that file. This item closes only after both pull requests merge.",
   "description": "Preserve query identity and submitted-SQL provenance across qualification receipts, stream translation, emit grouping, and multi-statement execution, and remove the dead post-measurement query-definition extraction call.",
   "links": [
@@ -73,6 +74,15 @@
       "generation": "30abed07904740b0b414f25d9c2003a6",
       "op": "take",
       "op_id": "cb82f919f7014737a8184c3b0ff715c1",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T14:12:30Z",
+      "client": "omp-coding-agent",
+      "generation": "30abed07904740b0b414f25d9c2003a6",
+      "op": "finish",
+      "op_id": "a1014ad2932a495eba2359a7290c2b34",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
