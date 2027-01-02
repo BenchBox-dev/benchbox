@@ -5,6 +5,7 @@
     "Lookups for removed cells return fallback_used with a reason; unit tests cover them; a changelog fragment states the change.",
     "The PR merges after CI and review."
   ],
+  "closing_note": "Merged as #5703 (001342603e). Costs worked out from run time are labelled estimated, as the owner decided on 2027-01-01. Nothing was run on a live cloud platform.\n\nDatabricks: the AWS and GCP Standard tier and the Enterprise sql_warehouse price are gone; lookups for them give no price and the reason. Azure Standard keeps only the classic price, because no Standard price is published for Pro or Serverless. Only Serverless SQL in recorded US regions gets a cost, since the cloud provider bills the machines of the other types separately. The table was checked on 2026-12-31.",
   "context": "2026-12-31: implemented with the Firebolt and Snowflake items on branch fix/pricing-regions-and-families; PR not open yet. The published price list differs outside the US, so lookups outside the verified US regions return no price. Azure Standard sql_pro and sql_serverless were also removed: no Standard price is published for them.\n\n2027-01-01: PR #5703 covers the Databricks, Firebolt and Snowflake items. It goes before #5700 and waits for #5691, which changes three of the same adapter files; then merge develop, run CI and review once more, and arm. After a review finding, normalized cost is published only for Serverless SQL, because the cloud provider bills the machines of every other Databricks compute type separately.\n\n2027-01-01: the review of #5703 at fab3dca33a has passed (SHIP, no open findings). Its CI also needs #5719 on develop: the short-checks step runs a deleted test folder and collects no tests, on this and at least two other branches. In the same CI run one pytest worker died after 32780 passes, in test_monitor_none_skips_resource_monitoring; the cause is unknown. If that happens again after the refresh, investigate it and do not just rerun.\n\n2027-01-02: a CI round failed only because the new tests added 5.9 s to the fast tier (limit 5.0 s). They are merged into fewer tests (4f6beb1fb3). #5696 and #5734 are merged in.",
   "decisions": [
     {
@@ -146,6 +147,15 @@
       "op": "take",
       "op_id": "d8a33a5746c34b1ea8ec1df9be808228",
       "session_id": "a757828001884b50937aa73d14352f0c"
+    },
+    {
+      "actor": "pricing-databricks-20261231",
+      "at": "2027-01-02T17:14:58Z",
+      "client": "omp-coding-agent",
+      "generation": "040c93eb36e94aa6afd21242f8c6fe58",
+      "op": "finish",
+      "op_id": "44f60c7c7447404398a091cd4f340f67",
+      "session_id": "50449e429727400e9dd85ff3a6bec13d"
     }
   ]
 }

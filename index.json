@@ -37236,17 +37236,12 @@
       "title": "Give the Databricks DBU-per-hour table a source, a date and a staleness check"
     },
     "databricks-dbu-verifiable-provenance": {
-      "claim": {
-        "expires_at": "2027-01-03T17:14:54Z",
-        "generation": "040c93eb36e94aa6afd21242f8c6fe58",
-        "renewals": 2,
-        "worker": "pricing-databricks-20261231"
-      },
+      "claim": null,
       "needs": [
         "pricing-reverify-after-0-6-0"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Make the Databricks DBU table fully verifiable so normalized cost can return"
     },
     "databricks-df-live-plan-test-and-cli-path-20261106": {
