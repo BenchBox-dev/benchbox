@@ -14,13 +14,6 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 
 from .queries import external_queries
 
-_MULTI_FILE_GAPS = {
-    "datafusion": (
-        "the binding cannot combine Variant columns from several files: UNION ALL of files with different "
-        "physical shredding fails (Binary versus BinaryView Variant storage)"
-    ),
-}
-
 
 def _load_datafusion() -> ModuleType:
     try:
@@ -50,13 +43,6 @@ def _load_spark() -> ModuleType:
         raise RuntimeError("Install the optional PySpark 4 package and configure Java") from exc
     require_spark_variant(spark.__version__)
     return spark
-
-
-def query_gaps(engine: str, file_count: int) -> dict[str, str]:
-    if engine not in {"datafusion", "spark"}:
-        raise ValueError(f"Unsupported external engine: {engine}")
-    reason = _MULTI_FILE_GAPS.get(engine) if file_count > 1 else None
-    return {} if reason is None else dict.fromkeys(external_queries(), reason)
 
 
 def engine_version(engine: str) -> str:
@@ -165,9 +151,6 @@ def read_external(
     unknown = sorted(requested - canonical.keys())
     if unknown:
         raise ValueError(f"Unsupported external queries: {', '.join(unknown)}")
-    gaps = query_gaps(engine, len(files))
-    if blocked := sorted(requested & gaps.keys()):
-        raise ValueError(f"{engine} cannot run {', '.join(blocked)}: {gaps[blocked[0]]}")
     if threads < 1 or rounds < 1 or not files:
         raise ValueError("A positive thread count and round count and at least one Parquet file are required")
     paths = [path.resolve(strict=True) for path in files]
@@ -176,8 +159,9 @@ def read_external(
             raise ValueError(f"Expected a Parquet file, not {path}")
     if not query_ids:
         return {}
-    sql = {key: translate_variant_query(engine, canonical[key], len(paths)) for key in query_ids}
-    count = translate_variant_query(engine, "SELECT count(*) FROM events", len(paths))
+    tables = 1 if engine == "datafusion" else len(paths)
+    sql = {key: translate_variant_query(engine, canonical[key], tables) for key in query_ids}
+    count = translate_variant_query(engine, "SELECT count(*) FROM events", tables)
     if engine == "datafusion":
         session = _load_datafusion().Session([path.as_uri() for path in paths], threads)
         return _execute(session.query, count, expected_rows, sql, rounds, timings, on_rows)

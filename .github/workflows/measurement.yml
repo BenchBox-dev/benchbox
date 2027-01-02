@@ -47,6 +47,7 @@ env:
   CLICKHOUSE_Q5_PINS: >-
     25.8.33.6=ghcr.io/benchbox-dev/clickhouse@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
     26.8.46.6=ghcr.io/benchbox-dev/clickhouse@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9
+    26.10.30.10=ghcr.io/benchbox-dev/clickhouse@sha256:0423b6d76626fe2868e8bfbeda848131464d65507978264fbed2bebca3649005
   CLICKHOUSE_CONTAINER_MEMORY: ${{ (inputs.cell == 'clickhouse-defaults' || inputs.cell == 'clickhouse-uat-cells' || inputs.cell == 'clickhouse-q5-versions') && '12g' || '5376m' }}
   CLICKHOUSE_PASSWORD: benchbox
   STARROCKS_IMAGE: starrocks/allin1-ubuntu:4.1.8@sha256:9e529a11d3cfa878cf95b025376bb7cce06db56a9e3854537a33a52c7af568a4

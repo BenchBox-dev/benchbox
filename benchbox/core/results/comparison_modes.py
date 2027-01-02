@@ -152,7 +152,13 @@ def results_storage_warning(results: Sequence[Any]) -> str | None:
 
 RUN_MODE_FIELDS: tuple[ModeField, ...] = (
     ModeField("fetch mode", bundle_fetch_mode, results_fetch_mode),
-    ModeField("timing method", bundle_timing_method, results_timing_method),
+    ModeField(
+        "timing method",
+        bundle_timing_method,
+        results_timing_method,
+        "method 1 can time work outside the query, and on PySpark and LakeSail DataFrames it timed several partial "
+        "runs of the query; method 2 times only the query and its complete result",
+    ),
     ModeField("maintenance method", bundle_maintenance_method, results_maintenance_method),
     ModeField("run configuration capture", bundle_config_capture, results_config_capture),
     ModeField("power sequence", bundle_power_sequence, results_power_sequence),

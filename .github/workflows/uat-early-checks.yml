@@ -1,0 +1,115 @@
+name: UAT early checks
+
+env:
+  BENCHBOX_HEAVY_ADMIT_MIN_GIB: "1.5"
+  BENCHBOX_HEAVY_MIN_FREE_DISK_GIB: "5"
+  BENCHBOX_HEAVY_MAX_LOAD_RATIO: "0"
+  BENCHBOX_HEAVY_ADMIT_HOLD_SECONDS: "0"
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Releasable develop commit to check (full SHA); empty checks the newest releasable commit"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  admit:
+    name: admit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source_sha: ${{ steps.admit.outputs.source_sha }}
+      tag: ${{ steps.admit.outputs.tag }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install the admission dependencies
+        run: |
+          set -euo pipefail
+          python3 -m pip install --require-hashes --only-binary :all: --no-deps -r scripts/release_requirements.txt
+
+      - name: Admit the trunk distribution of the selected commit
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          sha="${SOURCE_SHA:-$(python3 scripts/release_releasable.py newest)}"
+          echo "source_sha=$sha" >> "$GITHUB_OUTPUT"
+          python3 scripts/trunk_uat.py admit \
+            --source . \
+            --sha "$sha" \
+            --output "$RUNNER_TEMP/admitted" \
+            --github-output "$GITHUB_OUTPUT"
+          cp -R "$RUNNER_TEMP/admitted" admitted
+
+      - name: Upload the admitted directory
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: admitted-${{ steps.admit.outputs.tag }}
+          path: admitted/
+          overwrite: true
+          retention-days: 7
+          if-no-files-found: error
+
+  images:
+    name: UAT images
+    needs: admit
+    uses: ./.github/workflows/uat-images.yml
+    with:
+      tag: ${{ needs.admit.outputs.tag }}
+      head-sha: ${{ needs.admit.outputs.source_sha }}
+
+  dataframes:
+    name: DataFrame check ${{ matrix.platform }}
+    needs: admit
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [pandas-df, dask-df]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.admit.outputs.source_sha }}
+
+      - name: Prepare the admitted distribution
+        uses: ./.github/actions/release-uat-env
+        with:
+          tag: ${{ needs.admit.outputs.tag }}
+          head-sha: ${{ needs.admit.outputs.source_sha }}
+
+      - name: Run the heaviest cells under the release limits
+        env:
+          BENCHBOX_HEAVY_MEMORY_BUDGET_GIB: '13'
+          PLATFORM: ${{ matrix.platform }}
+          UV_NO_SYNC: '1'
+        run: uv run --no-sync -- python -m tests.uat.early_checks --platform "$PLATFORM"
+
+      - name: Upload the cell logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: uat-early-dataframe-${{ matrix.platform }}
+          path: ~/Developer/benchmark_runs/logs/
+          overwrite: true
+          retention-days: 14
+          if-no-files-found: warn

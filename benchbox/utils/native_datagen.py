@@ -64,6 +64,7 @@ from benchbox.utils.organized_publication import (
 from benchbox.utils.part_publication import require_writable_dataset
 from benchbox.utils.path_utils import dataset_path_format
 from benchbox.utils.printing import emit
+from benchbox.utils.source_files import read_json_object
 
 if TYPE_CHECKING:
     pass
@@ -716,17 +717,6 @@ def _write_open_table(
     )
 
 
-def _load_previous_manifest(output_dir: Path) -> dict[str, Any] | None:
-    path = output_dir / MANIFEST_FILENAME
-    if not path.is_file() or path.is_symlink():
-        return None
-    try:
-        manifest = json.loads(path.read_bytes())
-    except (OSError, ValueError):
-        return None
-    return manifest if isinstance(manifest, dict) else None
-
-
 def _source_identity(
     benchmark: str,
     scale_factor: float,
@@ -1007,7 +997,7 @@ def write_native_organized_tables(
     library_layout = build_library_layout(config, target_tables) if config is not None else {}
     output_dir = Path(output_dir)
     require_writable_dataset(output_dir)
-    previous = _load_previous_manifest(output_dir)
+    previous = read_json_object(output_dir / MANIFEST_FILENAME) or None
     owned = owned_table_paths(output_dir, previous)
     plain_targets = [table for table in target_tables if table not in library_layout]
     parquet_tables = plain_targets if request.table_format == "parquet" else []
@@ -1050,7 +1040,7 @@ def write_native_organized_tables(
 
     combined_files = dict(organized.files)
     if plain_targets:
-        owned = owned_table_paths(output_dir, _load_previous_manifest(output_dir))
+        owned = owned_table_paths(output_dir, read_json_object(output_dir / MANIFEST_FILENAME))
         owned = retire_tables(output_dir, owned, plain_targets, before_unlink=request.before_unlink)
         plain = publish_native_tables(request, output_dir, owned, tables=plain_targets, parts=parts)
         combined_files.update(plain.files)

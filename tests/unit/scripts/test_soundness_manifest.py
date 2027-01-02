@@ -139,6 +139,9 @@ pytestmark = [
         "_project/scripts/uv.lock",
         "_project/scripts/vendor/tractable-2.0.0-py3-none-any.whl",
         "scripts/remote_closeout.py",
+        "benchbox/platforms/spark.py",
+        "benchbox/platforms/_spark_helpers.py",
+        "tests/integration/platforms/test_spark_rerun_processes_live.py",
     ],
 )
 def test_soundness_predicate_matches_review_required_paths(path: str) -> None:

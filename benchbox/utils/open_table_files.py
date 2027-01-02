@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from benchbox.utils.iceberg_layout import read_iceberg_current_files
+from benchbox.utils.source_files import is_plain_relative
 
 
 def _delta_root(table_dir: str | Path) -> str:
@@ -53,7 +54,7 @@ def _delta_files(table_dir: Path) -> list[str]:
         rooted = f"/{uri.lstrip('/')}"
         relative = rooted.removeprefix(root_path)
         member = Path(relative)
-        if relative == rooted or member.anchor or ".." in member.parts or not (table_dir / member).is_file():
+        if relative == rooted or not is_plain_relative(member) or not (table_dir / member).is_file():
             raise ValueError(f"Delta table {table_dir} refers to a data file it does not contain: {uri}")
         data_files.append(member.as_posix())
     commits = [f"_delta_log/{version:020d}.json" for version in range(table.version() + 1)]

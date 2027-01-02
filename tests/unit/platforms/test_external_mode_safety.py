@@ -257,8 +257,9 @@ def test_snowflake_date_check_skips_null_values(tmp_path):
 
     _snowflake({"orders": [_parquet(tmp_path / "orders.parquet", ["d"])]}, [("d", "DATE")], cursor)
 
-    probe = next(sql for sql in cursor.statements if "TYPEOF(" in sql)
-    assert 'VALUE:"d" IS NOT NULL AND NOT IS_NULL_VALUE(VALUE:"d")' in probe
+    staged, registered = [sql for sql in cursor.statements if "TYPEOF(" in sql]
+    assert '$1:"d" IS NOT NULL AND NOT IS_NULL_VALUE($1:"d")' in staged
+    assert 'VALUE:"d" IS NOT NULL AND NOT IS_NULL_VALUE(VALUE:"d")' in registered
 
 
 def test_snowflake_iceberg_failure_names_the_external_volume_requirement(tmp_path):

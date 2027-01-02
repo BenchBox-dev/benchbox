@@ -13,7 +13,10 @@ BUDGET_PATH = REPO_ROOT / "_project" / "specs" / "uat-loc-budget.json"
 UAT_DIR = REPO_ROOT / "tests" / "uat"
 
 BUCKETS: list[tuple[str, list[str]]] = [
-    ("plumbing (orchestrator/config/`_cli`)", ["orchestrator.py", "config.py", "_cli.py", "config_guard.py"]),
+    (
+        "plumbing (orchestrator/config/`_cli`)",
+        ["orchestrator.py", "config.py", "_cli.py", "config_guard.py", "early_checks.py"],
+    ),
     (
         "core exercise (execute/matrix/runner/enumerate/cleanup/ladder)",
         [

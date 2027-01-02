@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS queries on pandas and Dask DataFrames now treat missing values as SQL does, so data with missing values returns the same results as SQL. Q66 also no longer fails on Dask when warehouse names are missing.",
+      "platforms": ["pandas-df", "dask-df"]
+    }
+  ]
+}

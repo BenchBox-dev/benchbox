@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from benchbox.core.config_inheritance import (
     resolve_dialect_for_query_translation,
 )
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.external_objects import duckdb_relation_kinds
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -26,14 +27,14 @@ duckdb: Any = None
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
-from .base.connection_lifecycle import DATABASE_MARKER, duckdb_names_written_elsewhere
+from .base.connection_lifecycle import DATABASE_MARKER
 from .base.data_loading import parquet_loader_files, validate_sql_identifier
+from .base.duckdb_dialect import DuckDBConnectionMixin
 from .duckdb import (
     _build_duckdb_ctas_sort_sql,
     _create_duckdb_external_views,
     _duckdb_external_sources,
     current_schema_holds,
-    duckdb_namespace,
     relations_outside_current_schema,
 )
 
@@ -63,7 +64,7 @@ _build_motherduck_config = make_platform_config_builder(
 )
 
 
-class MotherDuckAdapter(PlatformAdapter):
+class MotherDuckAdapter(DuckDBConnectionMixin, PlatformAdapter):
     column_types_sql = "DESCRIBE {table}"
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
@@ -257,7 +258,9 @@ class MotherDuckAdapter(PlatformAdapter):
                 "rows_returned": len(rows),
                 "first_row": rows[0] if rows else None,
                 "error": None,
-                **self.timing_fields_for(conn, ledger, rows=rows, elapsed_seconds=execution_time),
+                **self.timing_fields_for(
+                    conn, ledger, rows=rows, elapsed_seconds=execution_time, is_throughput=is_throughput_stream_active()
+                ),
             }
         except Exception as e:
             execution_time = elapsed_seconds(start_time)
@@ -349,23 +352,11 @@ class MotherDuckAdapter(PlatformAdapter):
 
         return time.perf_counter() - start_time
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return duckdb_namespace(connection) or super()._creation_target(connection)
-
     def _proves_ownership(self, connection: Any, existing: set[str]) -> bool:
         return current_schema_holds(connection, {DATABASE_MARKER})
 
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
-        self._refuse_elsewhere(
-            duckdb_names_written_elsewhere(lambda sql: connection.execute(sql).fetchall(), names),
-            "an unqualified insert would write to a temporary or attached table, or to another schema",
-        )
-
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         return relations_outside_current_schema(connection)
-
-    def _get_existing_tables(self, connection: Any) -> list[str]:
-        return [row[0].lower() for row in connection.execute("SHOW TABLES").fetchall()]
 
     def load_data(self, benchmark, connection, data_dir: Path) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         start_time = time.perf_counter()

@@ -40,7 +40,8 @@ never consumes an audit snapshot as authority.
   fresh per-target `worktree-finish` evaluation is actionable and whose HEAD is
   exactly the merged PR's historical merge-time head, using the same apply
   actions; it never removes the primary clone, the invoking worktree, or
-  anything that evaluation holds. The authorized branch-only exception is
+  anything that evaluation holds. `make worktree-reap IDLE=1 APPLY=1` uses the
+  separate basis in §7.3 and never deletes a branch. The authorized branch-only exception is
   `make branch-prune-merged`, which reaps only worktree-less local branches
   proven merged into `origin/develop`: the tip is an ancestor of it, the net
   diff has a non-empty byte-exact (`git patch-id --verbatim`, `--binary`) match
@@ -48,7 +49,7 @@ never consumes an audit snapshot as authority.
   proven merge-time PR head (operator-driven, with `DRY_RUN=1` preview).
 - No change to `worktree-remove`'s existing refusal rules, and no destructive
   Git operation beyond `worktree-finish` apply actions (also reached through
-  `worktree-reap`) and `branch-prune-merged` local branch ref deletion.
+  `worktree-reap`), the worktree-only removal in §7.3 and `branch-prune-merged` local branch ref deletion.
 - No parsing of `.bossmode/control.db` (or any other worktree's copy of it),
   anywhere, by any future phase built on this contract.
 - No binding to Bossmode's current `bossmode reconcile` / `run show` /
@@ -381,6 +382,28 @@ deletion, and MUST NOT use `--force`: it first unlinks exactly the listed temp
 files and then runs plain `git worktree remove`, so any file created after
 evaluation still blocks removal. The remote branch is never touched.
 `worktree-reap` does not apply this basis.
+
+### 7.3 Idle worktrees: removal without integration, keeping the branch
+
+`make worktree-reap IDLE=1 APPLY=1` MAY remove a worktree, and MUST NOT delete
+its branch, when removing the folder loses nothing. It proves no integration
+and needs no PR evidence. All of the following must hold, checked again under
+the worktree ownership lock immediately before removal:
+
+1. The worktree is registered, unlocked, on a branch, bound to no external
+   controller and no batch, has a managed lifecycle record, and is neither the
+   primary clone nor the invoking worktree.
+2. Its recorded owning session has ended, and no running process has its working
+   folder inside. Processes the system refuses to show are not covered. A missing, unreadable or live owner holds.
+3. It has no uncommitted or untracked file, no tracked file hidden from
+   `git status` and no Git operation in progress.
+4. Every commit in its HEAD reflog is kept by a branch, a tag, a
+   remote-tracking ref or the branch's own reflog.
+5. Every ignored file is proven regenerable: a known generated file, an
+   installed file whose content matches its recorded hash, or a typing copy
+   equal to its source. A folder name alone proves nothing.
+
+Any failed or unreadable check holds the worktree.
 
 ## 8. Controller-provider boundary
 

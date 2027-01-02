@@ -249,6 +249,7 @@ def _load_trend_data_point(
 
     from benchbox.core.results.query_workload_policy import (
         VECTOR_SEARCH_COUNT_METADATA_KEY,
+        compared_bundle_revisions,
         stored_query_revisions_key,
         vector_search_count_tag,
     )
@@ -256,7 +257,7 @@ def _load_trend_data_point(
     workload_revision = stored_query_revisions_key(
         run_benchmark,
         {
-            "query_revisions": benchmark_block.get("query_revisions"),
+            "query_revisions": compared_bundle_revisions(data, str(run_benchmark or "").lower())[0],
             VECTOR_SEARCH_COUNT_METADATA_KEY: vector_search_count_tag(data),
         },
     )

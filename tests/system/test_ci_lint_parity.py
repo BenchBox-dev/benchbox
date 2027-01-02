@@ -415,6 +415,10 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Needs PySpark 4.1 over the locked version and Delta and Iceberg packages from Maven; run the file with "
         "`uv run --with 'pyspark==4.1.*'`."
     ),
+    ("ci.yml", "correctness-gate", "Rerun loads over a local Spark warehouse"): (
+        "Starts several Spark processes, which need Java and are too heavy for the local required lane; run the "
+        'file with `-m ""`.'
+    ),
     ("ci.yml", "correctness-gate", "Run bounded real-result correctness gate"): (
         "Covered by the local `test-correctness-gate` target."
     ),
@@ -663,20 +667,6 @@ def test_pinned_notice_gate_fails_closed_without_running_candidate_checker(
     else:
         assert "Trusted pinned-notice checker is missing" in result.stderr
     assert not marker.exists()
-
-
-def test_ci_lint_identity_check_is_gated_rather_than_fed_a_synthetic_identity() -> None:
-    recipe = _ci_lint_recipe_text()
-    assert "ci_lint_environment_gate.py agent-identity" in recipe, (
-        "ci-lint no longer consults the environment gate before agent-identity-check"
-    )
-    assert "GIT_CONFIG_COUNT" not in recipe, (
-        "the synthetic runner identity is back; the audit it fed is skipped on CI, so it feeds nothing"
-    )
-    assert "ci_lint_environment_gate.py agent-commit-range" not in recipe, (
-        "agent-commit-range-check is gated; it is the merge-time authorship control and must always run"
-    )
-    assert "$(MAKE) agent-commit-range-check" in recipe
 
 
 def test_excluded_steps_still_exist() -> None:

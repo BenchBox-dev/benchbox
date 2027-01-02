@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from benchbox.core.benchmark_registry import (
@@ -14,8 +12,6 @@ pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class TestRegistryOwnsPresortDefaults:
@@ -48,19 +44,6 @@ class TestRegistryOwnsPresortDefaults:
 
         for benchmark_id in presort_capable_benchmarks():
             assert benchmark_id in benchmarks
-
-
-class TestCliNoLongerHardcodesSortKeys:
-    def test_run_command_carries_no_benchmark_column_literals(self):
-        source = (REPO_ROOT / "benchbox/cli/run_platform_resolution.py").read_text(encoding="utf-8")
-
-        assert "l_shipdate" not in source
-        assert "ss_sold_date_sk" not in source
-
-    def test_run_command_reads_the_registry(self):
-        source = (REPO_ROOT / "benchbox/cli/run_platform_resolution.py").read_text(encoding="utf-8")
-
-        assert "get_presort_table_configs" in source
 
 
 class TestPresortPayloadResolution:

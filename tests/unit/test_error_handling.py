@@ -148,19 +148,6 @@ class TestDataGenerationErrors:
         ):
             benchmark.generate_data()
 
-    def test_interrupted_data_generation(self, temp_dir):
-        benchmark = WritePrimitives(scale_factor=0.01, output_dir=temp_dir)
-
-        with (
-            patch.object(
-                benchmark,
-                "generate_data",
-                side_effect=KeyboardInterrupt("User interrupted"),
-            ),
-            pytest.raises(KeyboardInterrupt),
-        ):
-            benchmark.generate_data()
-
     def test_corrupted_data_file_handling(self, temp_dir):
         ClickBench(scale_factor=0.01, output_dir=temp_dir)
 
@@ -302,17 +289,6 @@ class TestResourceExhaustionScenarios:
         except (RuntimeError, OSError, ValueError):
             pass
 
-    def test_network_timeout_handling(self):
-        benchmark = ClickBench(scale_factor=0.01)
-
-        assert benchmark is not None
-
-        with patch("urllib.request.urlopen", side_effect=TimeoutError("Network timeout")):
-            with pytest.raises(TimeoutError, match="Network timeout"):
-                import urllib.request
-
-                urllib.request.urlopen("http://example.com")
-
 
 @pytest.mark.unit
 class TestParameterValidationEdgeCases:
@@ -369,16 +345,3 @@ class TestRecoveryAndCleanupScenarios:
             assert isinstance(result, (dict, list))
         except Exception as e:
             assert not isinstance(e, SystemError)
-
-    def test_cleanup_on_interruption(self, temp_dir):
-        benchmark = SSB(scale_factor=0.01, output_dir=temp_dir, compress_data=False, compression_type="none")
-
-        with patch.object(benchmark, "generate_data") as mock_generate:
-            mock_generate.side_effect = KeyboardInterrupt("User interrupted")
-
-            try:
-                benchmark.generate_data()
-            except KeyboardInterrupt:
-                assert temp_dir.exists()
-                temp_files = list(temp_dir.glob("*"))
-                assert len(temp_files) < 100

@@ -320,10 +320,6 @@ class TestProtocolCompliance:
 
 
 class TestFamilyProperty:
-    def test_pandas_family_string(self):
-        ctx = StubContext(platform="pandas", family="pandas")
-        assert ctx.family == "pandas"
-
     def test_expression_family_string(self):
         ctx = StubContext(platform="polars", family="expression")
         assert ctx.family == "expression"

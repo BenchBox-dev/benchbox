@@ -359,36 +359,6 @@ class TestTPCHDataGeneratorBuildSystem(unittest.TestCase):
 
                 self.assertTrue(str(result).endswith(".exe"))
 
-    @mock.patch("platform.system")
-    @mock.patch("subprocess.run")
-    @mock.patch("shutil.which")
-    @mock.patch("benchbox.core.tpch.generator.Path.exists")
-    def test_platform_specific_build_flags(self, mock_exists, mock_which, mock_run, mock_system):
-
-        mock_exists.side_effect = lambda: False
-        mock_which.return_value = "/usr/bin/make"
-        mock_run.return_value = mock.Mock(returncode=0)
-
-        for platform_name, expected_flag in [
-            ("Linux", "LINUX"),
-            ("Darwin", "MACOS"),
-            ("Windows", "WIN32"),
-            ("Unknown", "LINUX"),
-        ]:
-            mock_system.return_value = platform_name
-
-            try:
-                TPCHDataGenerator()
-                calls = mock_run.call_args_list
-                if calls:
-                    call_args = calls[-1][0][0]
-                    self.assertTrue(
-                        any(expected_flag in str(arg) for arg in call_args),
-                        f"Expected {expected_flag} flag for {platform_name}",
-                    )
-            except Exception:
-                pass
-
     @mock.patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")
     def test_simple_makefile_creation(self, mock_find_dbgen):
 

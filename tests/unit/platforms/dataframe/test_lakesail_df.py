@@ -3,6 +3,8 @@ from __future__ import annotations
 import sys
 from unittest.mock import MagicMock, patch
 
+import pandas as pd
+import pyarrow as pa
 import pytest
 
 from benchbox.core.dataframe.tuning import (
@@ -523,9 +525,22 @@ class TestLakeSailMockedCoverage:
     def test_collect_and_row_count(self, monkeypatch):
         adapter, _, _, _ = _new_lakesail_adapter(monkeypatch)
         df = MagicMock()
-        df.count.return_value = 5
-        assert adapter.collect(df) is df
-        assert adapter.get_row_count(df) == 5
+        df.toArrow.return_value = pa.table({"a": [1, 2, 3, 4, 5]})
+        result = adapter.collect(df)
+        assert adapter.get_row_count(result) == 5
+        df.toArrow.assert_called_once_with()
+        df.count.assert_not_called()
+
+    def test_collect_works_with_a_client_that_has_no_arrow_method(self, monkeypatch):
+        adapter, _, _, _ = _new_lakesail_adapter(monkeypatch)
+        field = MagicMock()
+        field.name = "a"
+        field.dataType.typeName.return_value = "long"
+        df = MagicMock(spec=["toPandas", "schema", "sparkSession"])
+        df.toPandas.return_value = pd.DataFrame({"a": [3, 1, 2]})
+        df.schema.fields = [field]
+        result = adapter.collect(df)
+        assert (adapter.get_row_count(result), adapter._get_first_row(result)) == (3, (3,))
 
     def test_scalar_paths(self, monkeypatch):
         adapter, _, _, _ = _new_lakesail_adapter(monkeypatch)
@@ -595,11 +610,9 @@ class TestLakeSailMockedCoverage:
         assert adapter._concat_dataframes([df1]) is df1
         assert adapter._concat_dataframes([df1, df2]) is not None
 
-        df4 = MagicMock()
-        df4.take.return_value = [("x", "y")]
-        assert adapter._get_first_row(df4) == ("x", "y")
-        df4.take.return_value = []
-        assert adapter._get_first_row(df4) is None
+        rows = pa.table([["x", "z"], ["y", "w"]], names=["a", "a"])
+        assert adapter._get_first_row(rows) == ("x", "y")
+        assert adapter._get_first_row(rows.slice(0, 0)) is None
 
     def test_platform_info_and_tuning_summary(self, monkeypatch):
         adapter, _, _, _ = _new_lakesail_adapter(monkeypatch)

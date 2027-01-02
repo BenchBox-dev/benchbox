@@ -435,7 +435,9 @@ def _skills_receipt(primary: Path, revs: list[str] | None, linked: Path) -> None
 def test_report_warns_when_the_primary_agents_skills_copy_is_not_at_the_pinned_revisions(
     tmp_path: Path, revs: list[str] | None, stale: bool
 ) -> None:
-    primary, linked = _linked_worktree(tmp_path)
+    root = tmp_path / "owner's clones"
+    root.mkdir()
+    primary, linked = _linked_worktree(root)
     _skills_receipt(primary, revs, linked)
     _run_check_in(linked, primary, "snapshot")
     before = sorted((primary / ".agents").rglob("*")) if revs else []
@@ -444,7 +446,9 @@ def test_report_warns_when_the_primary_agents_skills_copy_is_not_at_the_pinned_r
 
     assert result.returncode == 0
     assert ("not at the catalog revisions" in result.stderr) is stale
-    assert ("make skill-sync" in result.stderr) is stale
+    commands = [shlex.split(line) for line in result.stderr.splitlines() if line.startswith("  make ")]
+    assert commands == ([["make", "-C", str(primary.resolve()), "skill-sync"]] if stale else [])
+    assert ("Agents may not refresh it." in result.stderr) is stale
     assert (sorted((primary / ".agents").rglob("*")) if revs else []) == before
 
 
@@ -1013,7 +1017,7 @@ def _session_env(
     path: str, primary: Path, harness_pid: int, session: str | None = None, **extra: str
 ) -> dict[str, str]:
     env = {
-        **{k: v for k, v in os.environ.items() if not k.endswith("SESSION_ID")},
+        **{k: v for k, v in os.environ.items() if not k.endswith("SESSION_ID") and k != "BENCHBOX_WORKTREE_TAKEOVER"},
         **HUMAN_IDENTITY,
         "PATH": path,
         "BENCHBOX_AGENT_PRIMARY_CLONE": str(primary),
@@ -1154,4 +1158,5 @@ def test_preflight_without_a_session_id_does_not_need_python_or_uv(tmp_path: Pat
     result = _run_script(SCRIPT.resolve(), cwd=linked, env=_session_env(str(tools), primary, live_harness.pid))
 
     assert result.returncode == 0, result.stderr
+    assert "ownership was not registered" in result.stderr
     assert _recorded_owner(linked) is None

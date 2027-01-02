@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Query plans saved by 0.6.1 or earlier cannot be compared with new ones",
+      "text": "Plan fingerprints move to version 4, because fixes to SQLite and Spark plans change some of them. BenchBox refuses to compare plans with different fingerprint versions, so capture both plans with the same BenchBox version."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Query plan comparison that ignores literals now also ignores them in SQLite steps BenchBox does not recognize. Spark scans that list no columns no longer record filters or file paths as columns."
+    }
+  ]
+}

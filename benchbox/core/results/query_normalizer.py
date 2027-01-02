@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 from benchbox.core.results.models import (
     QUERY_RUN_TYPE_MEASUREMENT,
@@ -62,6 +62,12 @@ def format_query_id(query_id: str | int, with_prefix: bool = True) -> str:
     return normalized
 
 
+class _RunDetails(TypedDict, total=False):
+    run: int | None
+    fetch_mode: str | None
+    execution_engine: str | None
+
+
 class QueryResultInput(QueryExecution):
     def __init__(
         self,
@@ -90,7 +96,7 @@ class QueryResultInput(QueryExecution):
         request_count: int | None = None,
         result_bytes: int | None = None,
         platform_timing: dict[str, Any] | None = None,
-        run: int | None = None,
+        **run_details: Unpack[_RunDetails],
     ) -> None:
         super().__init__(
             query_id=query_id,
@@ -118,7 +124,7 @@ class QueryResultInput(QueryExecution):
             request_count=request_count,
             result_bytes=result_bytes,
             platform_timing=platform_timing,
-            run=run,
+            **run_details,
         )
 
     @classmethod
@@ -150,6 +156,8 @@ class QueryResultInput(QueryExecution):
             result_bytes=execution.result_bytes,
             platform_timing=execution.platform_timing,
             run=execution.run,
+            fetch_mode=execution.fetch_mode,
+            execution_engine=execution.execution_engine,
         )
 
 

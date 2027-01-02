@@ -5,11 +5,23 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW, ExternalObjectGuardMixin
+from benchbox.platforms.base.external_objects import (
+    EXTERNAL_TABLE,
+    KEEP,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+    ExternalObjectGuardMixin,
+    ddl_clauses,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
-_EXTERNAL_LOCATION_RE = re.compile(r"\bexternal_location\s*=\s*'([^']*)'")
+_TABLE_CLAUSES = (
+    r"\bexternal_location\s*=\s*'(?P<location>[^']*)'"
+    r"|(?P<parquet>\bformat\s*=\s*'PARQUET')"
+    r"|(?P<partitioned>\bpartitioned_by\s*=)"
+)
 _UNMAPPABLE_TYPE_RE = re.compile(r"ARRAY|VARIANT|STRUCT|VECTOR|\bMAP\b|\[", re.IGNORECASE)
 
 
@@ -89,41 +101,75 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return {name: kind for name, (kind, _) in self._hive_relations(connection, names).items()}
 
-    def refuse_to_replace_real_tables(self, connection: Any, table_names: Iterable[str]) -> None:
-        relations = self._hive_relations(connection, {name.lower() for name in table_names})
+    def _existing_hive_externals(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
+        relations = self._hive_relations(connection, names)
         self.refuse_real_tables(name for name, (kind, _) in relations.items() if kind == TABLE)
-        self.refuse_foreign_objects(
-            (
-                name
-                for name, (kind, location) in relations.items()
-                if kind == EXTERNAL_TABLE and location.rstrip("/") != self._build_external_location(name).rstrip("/")
-            ),
-            f"{self._build_external_location('<table>')}",
-        )
+        self.refuse_views(name for name, (kind, _) in relations.items() if kind == VIEW)
+        external = {name: location for name, (kind, location) in relations.items() if kind == EXTERNAL_TABLE}
+        clauses: dict[str, dict[str, tuple[str, int]]] = {}
+        columns: dict[str, list[tuple[str, str]]] = {}
+        if external:
+            with self.catalog_lookup(external):
+                clauses = self._table_clauses(connection, external)
+                schema = getattr(self, "schema", "").replace("'", "''")
+                cursor = connection.cursor()
+                try:
+                    cursor.execute(
+                        f"SELECT table_name, column_name, data_type FROM {getattr(self, 'catalog', '')}"
+                        f".information_schema.columns WHERE table_schema = lower('{schema}') "
+                        "ORDER BY table_name, ordinal_position"
+                    )
+                    for table_name, column_name, column_type in cursor.fetchall():
+                        columns.setdefault(table_name.lower(), []).append((column_name, column_type))
+                finally:
+                    cursor.close()
+        return {
+            name: ExternalDefinition(
+                location,
+                "parquet" if "parquet" in clauses[name] else "",
+                tuple(columns.get(name, ())),
+                "partitioned" if "partitioned" in clauses[name] else "",
+            )
+            for name, location in external.items()
+        }
 
-    def _hive_relations(self, connection: Any, names: set[str]) -> dict[str, tuple[str, str]]:
+    def _table_clauses(self, connection: Any, names: Iterable[str]) -> dict[str, dict[str, tuple[str, int]]]:
         catalog = getattr(self, "catalog", "")
         schema = getattr(self, "schema", "")
         cursor = connection.cursor()
         try:
-            escaped_schema = schema.replace("'", "''")
-            cursor.execute(
-                f"SELECT table_name, table_type FROM {catalog}.information_schema.tables "
-                f"WHERE table_schema = lower('{escaped_schema}')"
-            )
-            present = [(name, table_type) for name, table_type in cursor.fetchall() if name.lower() in names]
-            relations: dict[str, tuple[str, str]] = {}
-            for name, table_type in present:
-                if table_type == "VIEW":
-                    relations[name.lower()] = (VIEW, "")
-                    continue
+            found = {}
+            for name in names:
                 cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
-                ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
-                location = _EXTERNAL_LOCATION_RE.search(ddl)
-                relations[name.lower()] = (EXTERNAL_TABLE, location[1]) if location else (TABLE, "")
-            return relations
+                found[name] = ddl_clauses(_TABLE_CLAUSES, "\n".join(str(row[0]) for row in cursor.fetchall()))
+            return found
         finally:
             cursor.close()
+
+    def _hive_relations(self, connection: Any, names: set[str]) -> dict[str, tuple[str, str]]:
+        catalog = getattr(self, "catalog", "")
+        schema = getattr(self, "schema", "")
+        with self.catalog_lookup(names):
+            cursor = connection.cursor()
+            try:
+                escaped_schema = schema.replace("'", "''")
+                cursor.execute(
+                    f"SELECT table_name, table_type FROM {catalog}.information_schema.tables "
+                    f"WHERE table_schema = lower('{escaped_schema}')"
+                )
+                present = [(name, table_type) for name, table_type in cursor.fetchall() if name.lower() in names]
+                relations: dict[str, tuple[str, str]] = {}
+                for name, table_type in present:
+                    if table_type == "VIEW":
+                        relations[name.lower()] = (VIEW, "")
+                        continue
+                    cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
+                    ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
+                    location = ddl_clauses(_TABLE_CLAUSES, ddl).get("location")
+                    relations[name.lower()] = (EXTERNAL_TABLE, location[0]) if location else (TABLE, "")
+                return relations
+            finally:
+                cursor.close()
 
     def validate_external_table_requirements(self) -> None:
         if not getattr(self, "staging_root", None):
@@ -168,26 +214,44 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
             resolve_fn = self._resolve_data_files
             data_files = resolve_fn(benchmark, data_dir)
             self.record_external_format("parquet")
-            self.refuse_to_replace_real_tables(connection, data_files)
+            existing = self._existing_hive_externals(connection, {name.lower() for name in data_files})
+            platform = getattr(self, "platform_name", type(self).__name__)
+            requested = {
+                name.lower(): ExternalDefinition(
+                    self._build_external_location(name.lower()),
+                    "parquet",
+                    tuple(
+                        (column, self._map_external_column_type(column_type))
+                        for column, column_type in external_columns(benchmark, name.lower(), platform)
+                    ),
+                )
+                for name in data_files
+                if name.lower() in existing
+            }
+            actions = self.plan_external_tables(requested, existing, benchmark="")
+            definitions: dict[str, tuple[str, str]] = {}
             for table_name in data_files:
                 table_name_lower = table_name.lower()
                 if callable(validate_id) and not validate_id(table_name_lower):
                     raise ValueError(f"Invalid table identifier for external mode: {table_name}")
 
-                qualified_table = f"{target_catalog}.{target_schema}.{table_name_lower}"
-                location = self._build_external_location(table_name_lower)
-                column_defs = self._build_external_column_definitions(benchmark, table_name_lower)
-
-                cursor.execute(f"DROP TABLE IF EXISTS {qualified_table}")
-                cursor.execute(
-                    f"""
-                    CREATE TABLE {qualified_table} ({column_defs})
-                    WITH (
-                        external_location = '{location}',
-                        format = 'PARQUET'
-                    )
-                    """
+                definitions[table_name_lower] = (
+                    self._build_external_location(table_name_lower),
+                    self._build_external_column_definitions(benchmark, table_name_lower),
                 )
+
+            for table_name_lower, (location, column_defs) in definitions.items():
+                qualified_table = f"{target_catalog}.{target_schema}.{table_name_lower}"
+                if actions.get(table_name_lower) != KEEP:
+                    cursor.execute(
+                        f"""
+                        CREATE TABLE {qualified_table} ({column_defs})
+                        WITH (
+                            external_location = '{location}',
+                            format = 'PARQUET'
+                        )
+                        """
+                    )
                 cursor.execute(f"SELECT COUNT(*) FROM {qualified_table}")
                 result = cursor.fetchone()
                 table_stats[table_name_lower] = int(result[0]) if result else 0

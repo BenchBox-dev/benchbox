@@ -992,3 +992,42 @@ def test_all_skipped_row_counts_are_never_summarised_as_passed():
     validation = ValidationResult("test")
     _validate_execution_consistency(payload, validation)
     assert any("no row count was checked" in error for error in validation.errors)
+
+
+def test_inferred_power_phase_keeps_instrumentation_and_leaves_plans_to_the_companion():
+    from benchbox.core.results.query_execution import PHASE_INSTRUMENTATION_FIELDS
+    from benchbox.core.results.schema import build_result_payload
+
+    instrumentation = {
+        "fetch_mode": "arrow",
+        "execution_engine": "streaming",
+        "request_count": 3,
+        "result_bytes": 512,
+        "platform_timing": {"source": "history", "status": "unavailable", "reason": "not recorded"},
+        "result_digest": "digest-1",
+        "resource_usage": {"credits_used": 1.0},
+        "row_count_validation": {"status": "PASSED", "expected": 1, "actual": 1},
+    }
+    result = build_benchmark_results(
+        benchmark_name="TPC-H",
+        platform_name="DuckDB",
+        scale_factor=0.01,
+        query_results=[
+            QueryResultInput(
+                query_id="1",
+                execution_time_seconds=0.001,
+                rows_returned=1,
+                status="SUCCESS",
+                query_plan={"raw": "plan-marker"},
+                plan_fingerprint="fp",
+                **instrumentation,
+            )
+        ],
+    )
+
+    (execution,) = result.execution_phases.power_test.query_executions
+    assert set(instrumentation) == set(PHASE_INSTRUMENTATION_FIELDS)
+    assert {field: getattr(execution, field) for field in instrumentation} == instrumentation
+    assert execution.query_plan is None
+    assert "plan-marker" not in str(build_result_payload(result))
+    assert result.query_results[0]["query_plan"] == {"raw": "plan-marker"}

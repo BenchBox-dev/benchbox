@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed DataFrame runs with skipped queries counting the skip summary as a successful query and recording the older timing method. The summary is now in `execution.dataframe_skip_summary`."
+    }
+  ]
+}

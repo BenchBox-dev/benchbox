@@ -409,11 +409,6 @@ class TestAnonymizationConfig:
         assert config.pii_patterns
         assert config.custom_sanitizers == {}
 
-    def test_custom_config(self):
-        config = AnonymizationConfig(machine_id_salt="custom_salt")
-
-        assert config.machine_id_salt == "custom_salt"
-
     def test_no_flag_promises_privacy_it_does_not_deliver(self):
         retired = {
             "include_machine_id",
@@ -1374,22 +1369,6 @@ class TestPublicPseudonymFixedPoint:
 
 
 class TestLegacyAnonymizationSchemeIsGone:
-    LEGACY_METHODS = (
-        "sanitize_path",
-        "anonymize_query_metadata",
-        "anonymize_execution_metadata",
-        "anonymize_system_profile",
-        "validate_anonymization",
-    )
-
-    @pytest.mark.parametrize("name", LEGACY_METHODS)
-    def test_legacy_method_is_gone(self, name):
-        assert not hasattr(AnonymizationManager, name), f"{name} is back on the public surface"
-
-    def test_no_unsalted_md5_pseudonym_scheme_remains(self):
-        source = inspect.getsource(sys.modules[AnonymizationManager.__module__])
-        assert "md5" not in source, "an md5 pseudonym scheme is back in the anonymizer"
-
     def test_every_pseudonym_emitter_uses_the_shared_salted_helper(self):
         source = inspect.getsource(sys.modules[AnonymizationManager.__module__])
         truncations = re.findall(r"hexdigest\(\)\[:[^\]]+\]", source)

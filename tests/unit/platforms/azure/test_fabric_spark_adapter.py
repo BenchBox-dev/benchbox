@@ -310,6 +310,7 @@ class TestFabricSparkAdapterDataLoading:
             from benchbox.platforms.azure import FabricSparkAdapter
 
             adapter = FabricSparkAdapter(workspace_id="workspace", lakehouse_id="lakehouse")
+            adapter._query_table_details = MagicMock(return_value=[])
             adapter._execute_statement = MagicMock(side_effect=RuntimeError("table create failed"))
             benchmark = MagicMock(tables={"orders": None})
 

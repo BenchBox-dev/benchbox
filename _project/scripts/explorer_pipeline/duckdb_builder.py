@@ -5,6 +5,8 @@ import logging
 import math
 import os
 import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +38,7 @@ from _project.scripts.explorer_pipeline.contract import (
 from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, cohort_key_text
 from _project.scripts.explorer_pipeline.models import (
     BenchmarkSummary,
+    CohortKey,
     DetailResult,
     ManifestEntry,
     PlatformRow,
@@ -46,13 +49,11 @@ from _project.scripts.explorer_pipeline.models import (
     timing_eligibility,
     timing_exclusion_reason,
 )
-from _project.scripts.explorer_pipeline.ranking import rank_platforms
+from _project.scripts.explorer_pipeline.ranking import RankedCohort
 from _project.scripts.explorer_pipeline.transformer import normalize_cpu_family
 from benchbox.core.results.resource_settings import RESOURCE_FIELDS
 
 logger = logging.getLogger(__name__)
-
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None, str]
 
 _SNAPSHOT_CONFIG = {"storage_compatibility_version": "v0.10.0"}
 
@@ -91,6 +92,60 @@ _LEGACY_COST_DEPLOYMENT_COLUMNS = [
 
 _COST_SCOPES = frozenset({"compute_only", "compute_plus_storage"})
 _COST_STATUSES = frozenset({"normalized", "not_applicable_local", "unavailable", "estimated", "not_comparable_gateway"})
+
+_TRANSLATOR = (EXPLORER_TRANSLATOR_READ_MODEL_VERSION, TRANSLATOR_RESULT_COLUMNS)
+_QPH = (EXPLORER_QPH_READ_MODEL_VERSION, QPH_RESULT_COLUMNS)
+_HARDWARE = (EXPLORER_HARDWARE_READ_MODEL_VERSION, HARDWARE_RESULT_COLUMNS)
+_CORPUS = (EXPLORER_CORPUS_READ_MODEL_VERSION, CORPUS_RESULT_COLUMNS)
+_CORPUS_RANKING = (
+    EXPLORER_CORPUS_READ_MODEL_VERSION,
+    (("cohort_key", "VARCHAR  NOT NULL"), ("lane", "VARCHAR"), ("comparison_version", "VARCHAR  NOT NULL")),
+)
+_SEQUENCE = (EXPLORER_SEQUENCE_READ_MODEL_VERSION, SEQUENCE_COHORT_COLUMNS)
+_WORKLOAD = (EXPLORER_WORKLOAD_READ_MODEL_VERSION, WORKLOAD_COHORT_COLUMNS)
+_MONEY = (EXPLORER_MONEY_READ_MODEL_VERSION, MONEY_RESULT_COLUMNS)
+_TABLE_MODE = (EXPLORER_TABLE_MODE_READ_MODEL_VERSION, TABLE_MODE_RESULT_COLUMNS)
+_TABLE_MODE_COHORT = (EXPLORER_TABLE_MODE_READ_MODEL_VERSION, TABLE_MODE_COHORT_COLUMNS)
+
+_COLUMN_ENCODERS = {
+    "load_scope": lambda value: None if value is None else json.dumps(value),
+    "transactional_steps": lambda value: json.dumps(value, sort_keys=True) if value else None,
+    "corpus_lanes": json.dumps,
+    "corpus_labels": json.dumps,
+}
+
+
+def _column_ddl(read_model_version: int, *families: tuple[int, tuple[tuple[str, str], ...]]) -> str:
+    return "".join(
+        f",\n                {name:<20} {dtype}"
+        for since, columns in families
+        if read_model_version >= since
+        for name, dtype in columns
+    )
+
+
+def _view_columns(read_model_version: int, *families: tuple[int, tuple[tuple[str, str], ...]]) -> str:
+    return "".join(
+        f"\n                r.{name},"
+        for since, columns in families
+        if read_model_version >= since
+        for name, _ in columns
+    )
+
+
+def _column_values(
+    source: ManifestEntry | PlatformRow | CohortKey | None,
+    read_model_version: int,
+    *families: tuple[int, tuple[tuple[str, str], ...]],
+) -> list[Any]:
+    values: list[Any] = []
+    for since, columns in families:
+        if read_model_version >= since:
+            for name, _ in columns:
+                value = None if source is None else getattr(source, name)
+                encode = _COLUMN_ENCODERS.get(name)
+                values.append(value if encode is None else encode(value))
+    return values
 
 
 def _finite_float_or_none(entry: ManifestEntry, key: str, value: Any) -> float | None:
@@ -185,6 +240,14 @@ def _entry_timing_eligibility(entry: ManifestEntry) -> TimingEligibility:
     )
 
 
+@dataclass(frozen=True)
+class RankedSummaries:
+    summaries: list[tuple[CohortKey, BenchmarkSummary]]
+    rankings: dict[CohortKey, RankedCohort]
+    medians: list[IdentityMedian]
+    meta: dict[str, Any]
+
+
 class DuckDBSnapshotBuilder:
     _COLUMNS = [
         ("result_id", "VARCHAR"),
@@ -277,14 +340,12 @@ class DuckDBSnapshotBuilder:
         self,
         entries: list[ManifestEntry],
         details_map: dict[str, DetailResult],
-        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        ranked: RankedSummaries,
         short_id_map: dict[str, str],
         full_to_short: dict[str, str],
-        meta: dict[str, Any],
         bundle_url_prefix: str,
         output_path: Path,
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
-        medians: list[IdentityMedian] | None = None,
     ) -> None:
         if read_model_version not in SELECTABLE_READ_MODEL_VERSIONS:
             raise ValueError(
@@ -307,16 +368,20 @@ class DuckDBSnapshotBuilder:
                 self._create_schema(con, read_model_version)
                 self._create_metadata(con, read_model_version)
                 self._populate_supporting_tables(con, entries, details_map)
-                cohort_ranking_reasons = self._result_ranking_reasons(summaries)
+                cohort_ranking_reasons = self._result_ranking_reasons(ranked.summaries)
                 self._populate_results(con, entries, details_map, prefix, cohort_ranking_reasons, read_model_version)
                 self._populate_result_basis_availability(con, entries, details_map)
                 self._populate_query_display_timings(con, entries, details_map)
                 self._populate_query_executions(con, entries, details_map)
-                self._populate_benchmark_matrix_cells(con, summaries, read_model_version)
+                self._populate_benchmark_matrix_cells(con, ranked.summaries, read_model_version)
                 entries_by_result = {entry.result_id: entry for entry in entries}
-                self._populate_benchmark_rankings(con, summaries, full_to_short, entries_by_result, read_model_version)
-                self._populate_cohort_metadata(con, meta, summaries, entries_by_result, read_model_version)
-                self._populate_meta_leaderboard(con, meta, read_model_version)
+                self._populate_benchmark_rankings(
+                    con, ranked.summaries, ranked.rankings, full_to_short, entries_by_result, read_model_version
+                )
+                self._populate_cohort_metadata(
+                    con, ranked.meta, ranked.summaries, ranked.rankings, entries_by_result, read_model_version
+                )
+                self._populate_meta_leaderboard(con, ranked.meta, read_model_version)
                 self._populate_short_ids(con, short_id_map)
                 if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
                     self._populate_resource_settings(con, entries, details_map)
@@ -324,7 +389,7 @@ class DuckDBSnapshotBuilder:
                     self._populate_result_producer(con, entries)
                 if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
                     self._populate_result_lane_scores(con, entries)
-                    self._populate_identity_medians(con, medians or [])
+                    self._populate_identity_medians(con, ranked.medians)
             os.replace(candidate_path, output_path)
         finally:
             self._cleanup_candidate(candidate_path)
@@ -332,7 +397,7 @@ class DuckDBSnapshotBuilder:
         logger.info("Built full DuckDB browser store (%d results) at %s", len(entries), output_path)
 
     @staticmethod
-    def _result_ranking_reasons(summaries: list[tuple[_SummaryKey, BenchmarkSummary]]) -> dict[str, str]:
+    def _result_ranking_reasons(summaries: list[tuple[CohortKey, BenchmarkSummary]]) -> dict[str, str]:
         rows_by_result: dict[str, list[str | None]] = {}
         for _, summary in summaries:
             for row in summary.platforms:
@@ -475,13 +540,7 @@ class DuckDBSnapshotBuilder:
                 throughput_at_size   DOUBLE,
                 stream_count         INTEGER,
                 power_score_source   VARCHAR"""
-            + self._translator_ddl(read_model_version)
-            + self._qph_ddl(read_model_version)
-            + self._hardware_ddl(read_model_version)
-            + self._corpus_ddl(read_model_version)
-            + self._workload_ddl(read_model_version)
-            + self._money_ddl(read_model_version)
-            + self._table_mode_ddl(TABLE_MODE_RESULT_COLUMNS, read_model_version)
+            + _column_ddl(read_model_version, _TRANSLATOR, _QPH, _HARDWARE, _CORPUS, _WORKLOAD, _MONEY, _TABLE_MODE)
             + """
             )
         """
@@ -567,7 +626,7 @@ class DuckDBSnapshotBuilder:
                 r.benchmark_support_status,
                 r.throughput_at_size,
                 r.stream_count,
-                r.power_score_source,{self._hardware_view_columns(read_model_version)}{self._corpus_view_columns(read_model_version)}{self._workload_view_columns(read_model_version)}{self._money_view_columns(read_model_version)}{self._table_mode_view_columns(read_model_version)}
+                r.power_score_source,{_view_columns(read_model_version, _HARDWARE, _CORPUS, _WORKLOAD, _MONEY, _TABLE_MODE)}
                 e.os,
                 e.arch,
                 e.cpu_count,
@@ -655,12 +714,7 @@ class DuckDBSnapshotBuilder:
                 throughput_at_size           DOUBLE,
                 stream_count                 INTEGER,
                 power_score_source           VARCHAR"""
-            + self._qph_ddl(read_model_version)
-            + self._corpus_ranking_ddl(read_model_version)
-            + self._sequence_ddl(read_model_version)
-            + self._workload_ddl(read_model_version)
-            + self._money_ddl(read_model_version)
-            + self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)
+            + _column_ddl(read_model_version, _QPH, _CORPUS_RANKING, _SEQUENCE, _WORKLOAD, _MONEY, _TABLE_MODE_COHORT)
             + """,
                 PRIMARY KEY (benchmark, scale_factor, phase, result_id)
             )
@@ -725,7 +779,11 @@ class DuckDBSnapshotBuilder:
                 storage_format,
                 storage_tier,
                 power_score_source"""
-            + self._qph_view_columns(read_model_version)
+            + (
+                ",\n                qphh_at_size,\n                qphds_at_size"
+                if read_model_version >= EXPLORER_QPH_READ_MODEL_VERSION
+                else ""
+            )
             + """
             FROM results
         """
@@ -747,9 +805,7 @@ class DuckDBSnapshotBuilder:
                 is_valid_display_timing BOOLEAN NOT NULL,
                 timing_exclusion_reason VARCHAR,
                 stream_count INTEGER"""
-            + self._sequence_ddl(read_model_version)
-            + self._workload_ddl(read_model_version)
-            + self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)
+            + _column_ddl(read_model_version, _SEQUENCE, _WORKLOAD, _TABLE_MODE_COHORT)
             + """,
                 PRIMARY KEY (benchmark, scale_factor, phase, result_id, query_id)
             )
@@ -792,8 +848,7 @@ class DuckDBSnapshotBuilder:
                 metric_value     DOUBLE,
                 speedup_vs_best  DOUBLE,
                 stream_count     INTEGER"""
-            + self._money_ddl(read_model_version)
-            + self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)
+            + _column_ddl(read_model_version, _MONEY, _TABLE_MODE_COHORT)
             + """,
                 PRIMARY KEY (cohort_key, result_id)
             )
@@ -808,7 +863,7 @@ class DuckDBSnapshotBuilder:
                 platform_id  VARCHAR  NOT NULL,
                 platform     VARCHAR  NOT NULL,
                 avg_rank     DOUBLE,
-                n_cohorts    INTEGER  NOT NULL{self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)}
+                n_cohorts    INTEGER  NOT NULL{_column_ddl(read_model_version, _TABLE_MODE_COHORT)}
             )
         """)
         con.execute("""
@@ -846,170 +901,8 @@ class DuckDBSnapshotBuilder:
             )
 
     @staticmethod
-    def _translator_values(entry: ManifestEntry, read_model_version: int) -> tuple:
-        if read_model_version < EXPLORER_TRANSLATOR_READ_MODEL_VERSION:
-            return ()
-        return (entry.translator_version, entry.translator_fork_sha, entry.translator_version_source)
-
-    @staticmethod
-    def _translator_ddl(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_TRANSLATOR_READ_MODEL_VERSION:
-            return ""
-        return "".join(f",\n                {name:<20} {dtype}" for name, dtype in TRANSLATOR_RESULT_COLUMNS)
-
-    @staticmethod
-    def _qph_ddl(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_QPH_READ_MODEL_VERSION:
-            return ""
-        return "".join(f",\n                {name:<20} {dtype}" for name, dtype in QPH_RESULT_COLUMNS)
-
-    @staticmethod
-    def _qph_view_columns(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_QPH_READ_MODEL_VERSION:
-            return ""
-        return ",\n                qphh_at_size,\n                qphds_at_size"
-
-    @staticmethod
-    def _qph_values(source: ManifestEntry | PlatformRow, read_model_version: int) -> tuple:
-        if read_model_version < EXPLORER_QPH_READ_MODEL_VERSION:
-            return ()
-        return (
-            source.qphh_at_size,
-            source.qphds_at_size,
-            json.dumps(source.load_scope) if source.load_scope is not None else None,
-            json.dumps(source.transactional_steps, sort_keys=True) if source.transactional_steps else None,
-        )
-
-    @staticmethod
-    def _hardware_values(entry: ManifestEntry, read_model_version: int) -> tuple:
-        if read_model_version < EXPLORER_HARDWARE_READ_MODEL_VERSION:
-            return ()
-        return (
-            entry.hardware_class,
-            entry.hardware_score,
-            entry.hardware_basis,
-            entry.hardware_table_version,
-            entry.service_size,
-            entry.known_defect_reason,
-            entry.benchbox_version,
-            entry.benchbox_version_basis,
-        )
-
-    @staticmethod
-    def _hardware_ddl(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_HARDWARE_READ_MODEL_VERSION:
-            return ""
-        return "".join(f",\n                {name:<20} {dtype}" for name, dtype in HARDWARE_RESULT_COLUMNS)
-
-    @staticmethod
-    def _hardware_view_columns(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_HARDWARE_READ_MODEL_VERSION:
-            return ""
-        return "".join(f"\n                r.{name}," for name, _ in HARDWARE_RESULT_COLUMNS)
-
-    @staticmethod
-    def _corpus_ddl(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_CORPUS_READ_MODEL_VERSION:
-            return ""
-        return "".join(f",\n                {name:<20} {dtype}" for name, dtype in CORPUS_RESULT_COLUMNS)
-
-    @staticmethod
-    def _corpus_view_columns(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_CORPUS_READ_MODEL_VERSION:
-            return ""
-        return "".join(f"\n                r.{name}," for name, _ in CORPUS_RESULT_COLUMNS)
-
-    @staticmethod
-    def _corpus_ranking_ddl(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_CORPUS_READ_MODEL_VERSION:
-            return ""
-        return (
-            ",\n                cohort_key           VARCHAR  NOT NULL"
-            ",\n                lane                 VARCHAR"
-            ",\n                comparison_version   VARCHAR  NOT NULL"
-        )
-
-    @staticmethod
-    def _sequence_ddl(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_SEQUENCE_READ_MODEL_VERSION:
-            return ""
-        return "".join(f",\n                {name:<20} {dtype}" for name, dtype in SEQUENCE_COHORT_COLUMNS)
-
-    @staticmethod
-    def _sequence_values(key: _SummaryKey, read_model_version: int) -> tuple:
-        if read_model_version < EXPLORER_SEQUENCE_READ_MODEL_VERSION:
-            return ()
-        return (key[4],)
-
-    @staticmethod
-    def _workload_ddl(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_WORKLOAD_READ_MODEL_VERSION:
-            return ""
-        return "".join(f",\n                {name:<20} {dtype}" for name, dtype in WORKLOAD_COHORT_COLUMNS)
-
-    @staticmethod
-    def _workload_view_columns(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_WORKLOAD_READ_MODEL_VERSION:
-            return ""
-        return "".join(f"\n                r.{name}," for name, _ in WORKLOAD_COHORT_COLUMNS)
-
-    @staticmethod
-    def _workload_values(key: _SummaryKey, read_model_version: int) -> tuple:
-        if read_model_version < EXPLORER_WORKLOAD_READ_MODEL_VERSION:
-            return ()
-        return (key[5],)
-
-    @staticmethod
-    def _workload_result_values(entry: ManifestEntry, read_model_version: int) -> tuple:
-        if read_model_version < EXPLORER_WORKLOAD_READ_MODEL_VERSION:
-            return ()
-        return (entry.workload_revision,)
-
-    @staticmethod
-    def _table_mode_ddl(columns: tuple[tuple[str, str], ...], read_model_version: int) -> str:
-        if read_model_version < EXPLORER_TABLE_MODE_READ_MODEL_VERSION:
-            return ""
-        return "".join(f",\n                {name:<20} {dtype}" for name, dtype in columns)
-
-    @staticmethod
-    def _table_mode_view_columns(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_TABLE_MODE_READ_MODEL_VERSION:
-            return ""
-        return "".join(f"\n                r.{name}," for name, _ in TABLE_MODE_RESULT_COLUMNS)
-
-    @staticmethod
-    def _table_mode_result_values(entry: ManifestEntry, read_model_version: int) -> tuple:
-        if read_model_version < EXPLORER_TABLE_MODE_READ_MODEL_VERSION:
-            return ()
-        return (entry.table_mode, entry.external_format)
-
-    @staticmethod
-    def _table_mode_key_values(key: _SummaryKey, read_model_version: int) -> tuple:
-        return (key[7],) if read_model_version >= EXPLORER_TABLE_MODE_READ_MODEL_VERSION else ()
-
-    @staticmethod
     def _table_mode_record_values(record: dict[str, Any], read_model_version: int) -> tuple:
         return (record["table_mode"],) if read_model_version >= EXPLORER_TABLE_MODE_READ_MODEL_VERSION else ()
-
-    @staticmethod
-    def _money_ddl(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_MONEY_READ_MODEL_VERSION:
-            return ""
-        return "".join(f",\n                {name} {kind}" for name, kind in MONEY_RESULT_COLUMNS)
-
-    @staticmethod
-    def _money_view_columns(read_model_version: int) -> str:
-        if read_model_version < EXPLORER_MONEY_READ_MODEL_VERSION:
-            return ""
-        return "".join(f"\n                r.{name}," for name, _ in MONEY_RESULT_COLUMNS)
-
-    @staticmethod
-    def _money_values(entry: ManifestEntry | None, read_model_version: int) -> tuple:
-        if read_model_version < EXPLORER_MONEY_READ_MODEL_VERSION:
-            return ()
-        if entry is None:
-            return (None, None)
-        return (entry.money_arithmetic, entry.money_float_exceptions)
 
     @staticmethod
     def _ranking_tuning_mode(row: PlatformRow, read_model_version: int) -> str | None:
@@ -1018,26 +911,10 @@ class DuckDBSnapshotBuilder:
         return row.tuning_mode or UNTUNED
 
     @staticmethod
-    def _corpus_ranking_values(key: _SummaryKey, row: PlatformRow, read_model_version: int) -> tuple:
+    def _corpus_ranking_values(key: CohortKey, row: PlatformRow, read_model_version: int) -> tuple:
         if read_model_version < EXPLORER_CORPUS_READ_MODEL_VERSION:
             return ()
         return (cohort_key_text(key), row.lane, row.comparison_version)
-
-    @staticmethod
-    def _corpus_values(entry: ManifestEntry, read_model_version: int) -> tuple:
-        if read_model_version < EXPLORER_CORPUS_READ_MODEL_VERSION:
-            return ()
-        return (
-            entry.corpus_class,
-            json.dumps(entry.corpus_lanes),
-            json.dumps(entry.corpus_labels),
-            entry.comparison_identity,
-            entry.comparison_version,
-            entry.version_is_release,
-            entry.observed_engine,
-            entry.row_count_evidence_label,
-            entry.iteration_label,
-        )
 
     @staticmethod
     def _populate_result_lane_scores(con: Any, entries: list[ManifestEntry]) -> None:
@@ -1268,13 +1145,17 @@ class DuckDBSnapshotBuilder:
                     entry.throughput_at_size,
                     entry.stream_count,
                     entry.power_score_source,
-                    *self._translator_values(entry, read_model_version),
-                    *self._qph_values(entry, read_model_version),
-                    *self._hardware_values(entry, read_model_version),
-                    *self._corpus_values(entry, read_model_version),
-                    *self._workload_result_values(entry, read_model_version),
-                    *self._money_values(entry, read_model_version),
-                    *self._table_mode_result_values(entry, read_model_version),
+                    *_column_values(
+                        entry,
+                        read_model_version,
+                        _TRANSLATOR,
+                        _QPH,
+                        _HARDWARE,
+                        _CORPUS,
+                        _WORKLOAD,
+                        _MONEY,
+                        _TABLE_MODE,
+                    ),
                 )
             )
         if rows:
@@ -1370,7 +1251,7 @@ class DuckDBSnapshotBuilder:
     def _populate_benchmark_matrix_cells(
         self,
         con: Any,
-        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        summaries: list[tuple[CohortKey, BenchmarkSummary]],
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
     ) -> None:
         rows: list[tuple] = []
@@ -1390,9 +1271,7 @@ class DuckDBSnapshotBuilder:
                             display_timing_is_valid(display_ms),
                             timing_exclusion_reason(display_ms),
                             stream_count,
-                            *self._sequence_values(key, read_model_version),
-                            *self._workload_values(key, read_model_version),
-                            *self._table_mode_key_values(key, read_model_version),
+                            *_column_values(key, read_model_version, _SEQUENCE, _WORKLOAD, _TABLE_MODE_COHORT),
                         )
                     )
         if rows:
@@ -1402,7 +1281,8 @@ class DuckDBSnapshotBuilder:
     def _populate_benchmark_rankings(
         self,
         con: Any,
-        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        summaries: list[tuple[CohortKey, BenchmarkSummary]],
+        rankings: Mapping[CohortKey, RankedCohort],
         full_to_short: dict[str, str],
         entries_by_result: dict[str, ManifestEntry],
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
@@ -1410,7 +1290,7 @@ class DuckDBSnapshotBuilder:
         rows: list[tuple] = []
         for key, summary in summaries:
             benchmark, scale_factor, phase, stream_count, *_ = key
-            ranked = rank_platforms(summary)
+            ranked = rankings[key]
 
             for ranked_row in ranked.rows:
                 platform_row = ranked_row.row
@@ -1470,12 +1350,11 @@ class DuckDBSnapshotBuilder:
                         platform_row.throughput_at_size,
                         stream_count,
                         platform_row.power_score_source,
-                        *self._qph_values(platform_row, read_model_version),
+                        *_column_values(platform_row, read_model_version, _QPH),
                         *self._corpus_ranking_values(key, platform_row, read_model_version),
-                        *self._sequence_values(key, read_model_version),
-                        *self._workload_values(key, read_model_version),
-                        *self._money_values(entry, read_model_version),
-                        *self._table_mode_key_values(key, read_model_version),
+                        *_column_values(key, read_model_version, _SEQUENCE, _WORKLOAD),
+                        *_column_values(entry, read_model_version, _MONEY),
+                        *_column_values(key, read_model_version, _TABLE_MODE_COHORT),
                     )
                 )
         if rows:
@@ -1484,12 +1363,13 @@ class DuckDBSnapshotBuilder:
 
     @staticmethod
     def _ranking_context_by_result(
-        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        summaries: list[tuple[CohortKey, BenchmarkSummary]],
+        rankings: Mapping[CohortKey, RankedCohort],
         entries_by_result: dict[str, ManifestEntry],
     ) -> dict[str, tuple[TimingEligibility, str | None, int, str | None]]:
         context: dict[str, tuple[TimingEligibility, str | None, int, str | None]] = {}
-        for _, summary in summaries:
-            ranked = rank_platforms(summary)
+        for key, summary in summaries:
+            ranked = rankings[key]
             cohort_reason = "no_rankable_results" if ranked.total_ranked == 0 else None
             for ranked_row in ranked.rows:
                 entry = entries_by_result.get(ranked_row.row.result_id)
@@ -1511,12 +1391,13 @@ class DuckDBSnapshotBuilder:
         self,
         con: Any,
         meta: dict[str, Any],
-        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        summaries: list[tuple[CohortKey, BenchmarkSummary]],
+        rankings: Mapping[CohortKey, RankedCohort],
         entries_by_result: dict[str, ManifestEntry],
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
     ) -> None:
         rows: list[tuple] = []
-        ranking_context_by_result = self._ranking_context_by_result(summaries, entries_by_result)
+        ranking_context_by_result = self._ranking_context_by_result(summaries, rankings, entries_by_result)
 
         for cohort in meta.get("cohorts", []):
             cohort_key = cohort["key"]
@@ -1591,7 +1472,7 @@ class DuckDBSnapshotBuilder:
                         p.get("metric_value"),
                         p.get("speedup_vs_best"),
                         stream_count,
-                        *self._money_values(entries_by_result.get(p["result_id"]), read_model_version),
+                        *_column_values(entries_by_result.get(p["result_id"]), read_model_version, _MONEY),
                         *self._table_mode_record_values(cohort, read_model_version),
                     )
                 )

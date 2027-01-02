@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Exported results now record the fetch mode of each query, so `benchbox compare` refuses to compare rows-mode with Arrow-mode runs. DataFrame power tests also record the engine that ran each query."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Combined runs now charge each query once, in the phase that ran it, and include the second power, throughput and maintenance phases in the cost summary. The power test's duration and mean now cover only its own queries. A TPC-DS maintenance-only run no longer reports a completed power test."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "CSV and HTML exports now keep sub-millisecond query times instead of rounding them down to whole milliseconds."
+    }
+  ]
+}

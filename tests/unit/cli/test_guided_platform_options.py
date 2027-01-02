@@ -256,13 +256,16 @@ def test_typed_secret_never_appears_on_a_real_terminal(tmp_path):
         return bool(termios.tcgetattr(terminal)[3] & termios.ECHO)
 
     try:
-        for (platform, name), secret in zip(SECRET_OPTIONS, typed, strict=True):
-            read_screen_until(lambda: not echoes(), f"{platform} {name} was asked for with visible typing")
+        for asked, ((platform, name), secret) in enumerate(zip(SECRET_OPTIONS, typed, strict=True), start=1):
+            read_screen_until(
+                lambda asked=asked: screen.count(b"Enter ") >= asked and not echoes(),
+                f"{platform} {name} was not asked for with hidden typing",
+            )
             os.write(keyboard, f"{secret}\n".encode())
-            read_screen_until(echoes, f"{platform} {name} was not accepted")
         read_screen_until(lambda: process.poll() is not None, "the questions did not end")
         while select.select([keyboard], [], [], 0)[0]:
             screen.extend(os.read(keyboard, 4096))
+        typing_is_visible_again = echoes()
     finally:
         process.kill()
         process.wait()
@@ -270,6 +273,7 @@ def test_typed_secret_never_appears_on_a_real_terminal(tmp_path):
         os.close(keyboard)
 
     assert json.loads(answers.read_text(encoding="utf-8")) == typed
+    assert typing_is_visible_again
     assert all(name.encode() in screen for _, name in SECRET_OPTIONS)
     assert b"typed-secret" not in screen
 

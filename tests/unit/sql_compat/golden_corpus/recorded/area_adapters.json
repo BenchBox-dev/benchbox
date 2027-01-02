@@ -160,7 +160,7 @@
     "legacy": "DELETE FROM `proj.ds.CUSTOMER` USING `proj.ds.ORDERS`, `proj.ds.LINEITEM` WHERE 1=1"
   },
   "bigquery_qualify_4": {
-    "fork": "MERGE INTO `proj`.`ds`.`MERGE_OPS_TARGET` AS target USING (SELECT * FROM `proj`.`ds`.`ORDERS` WHERE o_orderkey BETWEEN 1 AND 10) AS source ON target.o_orderkey = source.o_orderkey WHEN NOT MATCHED THEN INSERT (VALUES(source.o_orderkey))",
+    "fork": "MERGE INTO `proj`.`ds`.`MERGE_OPS_TARGET` AS target USING (SELECT * FROM `proj`.`ds`.`ORDERS` WHERE o_orderkey BETWEEN 1 AND 10) AS source ON target.o_orderkey = source.o_orderkey WHEN NOT MATCHED THEN INSERT VALUES (source.o_orderkey)",
     "legacy": "MERGE INTO `proj.ds.MERGE_OPS_TARGET` AS target USING (SELECT * FROM `proj.ds.ORDERS` WHERE o_orderkey BETWEEN 1 AND 10) AS source ON target.o_orderkey = source.o_orderkey WHEN NOT MATCHED THEN INSERT VALUES (source.o_orderkey)"
   },
   "bigquery_qualify_40": {

@@ -27,6 +27,7 @@ from benchbox.utils.datagen_manifest import (
     verify_file_digests,
 )
 from benchbox.utils.part_publication import publication_lock, publish_json
+from benchbox.utils.source_files import is_plain_relative, read_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +135,7 @@ def _publication_parents(
     parents = {Path(): root_key or _path_key(output_dir.resolve())}
     for name in names:
         relative = Path(name)
-        if relative.anchor or ".." in relative.parts:
+        if not is_plain_relative(relative):
             raise _unowned_file_error(output_dir / name)
         for parent in reversed(relative.parents):
             if not parent.parts or parent in parents:
@@ -214,13 +215,12 @@ def _placed_files(output_dir: Path) -> dict[str, set[str]]:
     for moves in output_dir.glob(f"{STAGING_PREFIX}*/{_STAGING_MOVES}"):
         if moves.is_symlink() or moves.parent.is_symlink():
             continue
-        for name, source in _read_json(moves).items():
+        for name, source in read_json_object(moves).items():
             for relative in (name, source):
                 if (
                     not isinstance(relative, str)
                     or not Path(relative).parts
-                    or Path(relative).anchor
-                    or ".." in Path(relative).parts
+                    or not is_plain_relative(relative)
                     or "\0" in relative
                 ):
                     raise DatagenBackendError(f"Invalid file path in publication record {moves}")
@@ -244,7 +244,7 @@ def _conversion_files(
         return {}
     if stamps is not None:
         stamps[record.name] = _stamp(record)
-    document = _read_json(record)
+    document = read_json_object(record)
     files = document.get("files")
     if document.get("table") != directory.name or not isinstance(files, dict):
         raise _unowned_file_error(record)
@@ -262,7 +262,7 @@ def _conversion_files(
     verified = {}
     for name, digest in files.items():
         path = directory / name
-        if not name or Path(name).anchor or ".." in Path(name).parts or path.resolve() != root / name or path == record:
+        if not name or not is_plain_relative(name) or path.resolve() != root / name or path == record:
             raise _unowned_file_error(path)
         if not path.exists():
             if missing is not None:
@@ -321,7 +321,7 @@ def _restore_moves(
         journal = retired / "replacement.json"
         if journal.is_symlink():
             raise _unowned_file_error(journal)
-        move = _read_json(journal)
+        move = read_json_object(journal)
         name = move.get("name")
         if not isinstance(name, str) or not _valid_member(name, move.get("original")):
             if staged and journal.exists():
@@ -709,7 +709,9 @@ def verify_dataset_digests(manifest: dict[str, Any], output_dir: Path) -> None:
         if (
             not verified
             or members - {_CONVERSION_RECORDS[table_format]} - verified.keys()
-            or (table_format in _GENERATION_FORMATS and recorded_size(directory, entry) != entry["size_bytes"])
+            or (
+                table_format in _GENERATION_FORMATS and recorded_size(directory, entry, verified) != entry["size_bytes"]
+            )
         ):
             raise ValueError(f"Files changed since generation: ['{entry['path']}']")
     if entries or not converted:
@@ -858,7 +860,7 @@ def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, A
 
 def _independent_members(output_dir: Path, table: str) -> set[str]:
     members = _unreplaced_table_paths(output_dir).get(table, set())
-    manifest = _read_json(output_dir / MANIFEST_FILENAME)
+    manifest = read_json_object(output_dir / MANIFEST_FILENAME)
     entries = get_table_files(manifest, table, "parquet")
     members.update(entry["path"] for entry in entries if not entry.get("is_directory"))
     return members
@@ -1171,7 +1173,7 @@ def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], tab
                     raise ValueError(f"Manifest entry outside the dataset: {path}")
                 dataset = source.resolve()
                 if shared is None:
-                    shared = _read_json(dataset / MANIFEST_FILENAME)
+                    shared = read_json_object(dataset / MANIFEST_FILENAME)
                 entries = get_table_files(shared, table, table_format) or get_table_files(shared, table)
                 if not path.is_relative_to(dataset) or not any(
                     _manifest_path(dataset, item["path"]) == path for item in entries
@@ -1306,11 +1308,9 @@ def record_generation(
     root = folder.resolve()
     for relative in files:
         path = folder / relative
-        parts = PurePosixPath(relative)
         if (
-            not parts.parts
-            or parts.is_absolute()
-            or ".." in parts.parts
+            not Path(relative).parts
+            or not is_plain_relative(relative)
             or path.resolve() != root / relative
             or path.is_symlink()
             or not path.is_file()
@@ -1352,7 +1352,7 @@ def deferred_converted_table(directory: Path) -> bool:
         recorded = entry.get(fmt)
         if not _valid_member(name, recorded) or not _matches_moved(receipt, recorded):
             continue
-        files = _read_json(receipt).get("files")
+        files = read_json_object(receipt).get("files")
         if isinstance(files, dict) and files:
             members.add(name)
             members.update(files)
@@ -1492,7 +1492,7 @@ def _finish_retirement(
             if quarantine.is_dir() and not any(quarantine.iterdir()):
                 quarantine.rmdir()
             continue
-        if journal.is_symlink() or _read_json(journal) != move or saved.is_symlink():
+        if journal.is_symlink() or read_json_object(journal) != move or saved.is_symlink():
             raise _unowned_file_error(journal)
         if saved.exists():
             _require_directory(directory, identity)
@@ -1508,7 +1508,7 @@ def _recover_retirement(receipt: Path, expected: list[Any]) -> None:
     _restore_moves(directory, retirement=expected, authorized={receipt.name: expected[-1]}, recovered=recovered)
     if not receipt.is_file() or receipt.is_symlink() or not _matches_moved(receipt, expected):
         return
-    document = _read_json(receipt)
+    document = read_json_object(receipt)
     files = document.get("files")
     if document.get("table") != directory.name or not isinstance(files, dict):
         return
@@ -1525,7 +1525,7 @@ def _require_unlisted_quarantines(output_dir: Path, manifest: dict[str, Any] | N
     if manifest is None:
         if not path.exists() and not path.is_symlink():
             return set()
-        manifest = _read_json(path)
+        manifest = read_json_object(path)
     if not isinstance(manifest.get("tables"), dict) or not manifest["tables"]:
         raise _unowned_file_error(path)
     listed = set()
@@ -1553,7 +1553,7 @@ def remove_superseded_tables(output_dir: Path) -> None:
         return
     try:
         with _publication(output_dir):
-            manifest = _read_json(output_dir / MANIFEST_FILENAME)
+            manifest = read_json_object(output_dir / MANIFEST_FILENAME)
             if not manifest.get("tables"):
                 logger.warning(
                     "Keeping organized tables in %s: restore a readable manifest before cleanup.", output_dir
@@ -1606,8 +1606,7 @@ def _valid_member(name: str, stamp: Any) -> bool:
     path = Path(name)
     return (
         bool(path.parts)
-        and not path.anchor
-        and ".." not in path.parts
+        and is_plain_relative(path)
         and "\\" not in name
         and path.as_posix() == name
         and isinstance(stamp, list)
@@ -1839,16 +1838,6 @@ def _inventory_matches(folder: Path, files: dict[str, Any], expected: set[Path])
             return False
         observed += 1
     return observed == len(expected)
-
-
-def _read_json(path: Path) -> dict[str, Any]:
-    if path.is_symlink() or not path.is_file():
-        return {}
-    try:
-        document = json.loads(path.read_bytes())
-    except (OSError, ValueError):
-        return {}
-    return document if isinstance(document, dict) else {}
 
 
 __all__ = [

@@ -174,6 +174,8 @@ def _running(outputs: dict[str, str]) -> set[str]:
         ({"benchbox/platforms/hardcharger_v2.py": "x\n", "changelog.d/adapter.json": "{}"}, {"hardcharger"}),
         ({"pyproject.toml": PYPROJECT.replace("pytest>=8", "pytest>=9"), "README.md": "b\n"}, set()),
         ({"benchbox/platforms/base/arrow_ingest.py": "x\n"}, {"gizmosql", "hardcharger"}),
+        ({"benchbox/platforms/base/duckdb_dialect.py": "x\n"}, {"gizmosql", "hardcharger"}),
+        ({"benchbox/platforms/base/external_objects.py": "x\n"}, {"gizmosql", "hardcharger"}),
         ({"benchbox/platforms/base/external_scan.py": "x\n"}, {"hardcharger"}),
         (
             {".github/workflows/docker-integration.yml": "x\n"},

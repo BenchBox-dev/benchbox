@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import functools
+import os
 import subprocess
 import sys
 from collections import Counter
@@ -29,6 +30,14 @@ from scripts.worktree_finish import (
     apply_finish_actions,
     evaluate_finish_preview,
     refresh_target_ref,
+)
+from scripts.worktree_lifecycle_metadata import (
+    MetadataError,
+    _get_worktree_config,
+    live_session,
+    read_metadata,
+    removal_hold,
+    remove_linked_worktree,
 )
 
 REMOVE = "remove"
@@ -236,6 +245,97 @@ def remove_worktrees(
             yield remove_worktree(candidate, repo_root, repo_slug, pr_lookup, refresh_target)
 
 
+def _process_folders(proc: Path = Path("/proc")) -> List[Path]:
+    if (proc / "self").exists():
+        folders = []
+        for process in proc.glob("[0-9]*"):
+            try:
+                folders.append(Path(os.readlink(process / "cwd")))
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                continue
+        return folders
+    listing = subprocess.run(["lsof", "-w", "-d", "cwd", "-Fn"], capture_output=True, text=True, check=False)
+    folders = [Path(line[1:]) for line in listing.stdout.splitlines() if line.startswith("n")]
+    if not folders:
+        raise OSError("lsof listed no process folders")
+    return folders
+
+
+def _hides_changes(path: Path) -> bool:
+    code, listing, _ = _run_git(["ls-files", "-v"], path)
+    return code != 0 or any(line[:1].islower() or line.startswith("S ") for line in listing.splitlines())
+
+
+def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_worktree: Optional[Path]) -> Optional[str]:
+    path = Path(entry["worktree"]).resolve()
+    if path == primary_clone:
+        return "primary clone is never removed"
+    if path == current_worktree:
+        return "current worktree is never removed"
+    if entry.get("detached") or not entry.get("branch"):
+        return "detached HEAD; no branch would keep its commits"
+    if not path.is_dir():
+        return "worktree folder is missing"
+    if _get_worktree_config("owner", path) is None:
+        return "no owning session is recorded, so it cannot be shown to have ended"
+    if live_session(path, include_own=True):
+        return "owning session is still running or its record is unreadable"
+    metadata = read_metadata(path)
+    if metadata.controller_id or metadata.controller_kind not in (None, "none", "manual"):
+        return f"bound to external controller '{metadata.controller_kind or metadata.controller_id}'"
+    if metadata.provenance_state != "managed":
+        return f"lifecycle record is {metadata.provenance_state}"
+    batch_code, _, _ = _run_git(["config", "--worktree", "--get-regexp", r"^benchbox\.batch\."], path)
+    if batch_code != 1:
+        return "belongs to a batch or its batch record is unreadable; the batch leader retires it"
+    code, changes, _ = _run_git(["status", "--porcelain", "--untracked-files=all"], path)
+    if code != 0 or changes:
+        return "uncommitted changes or untracked files"
+    if _hides_changes(path):
+        return "some tracked files are hidden from git status"
+    try:
+        if any(folder.is_relative_to(path) for folder in _process_folders()):
+            return "a running process is working in it"
+    except OSError as err:
+        return f"cannot verify that it is unused: {err}"
+    return None
+
+
+def classify_idle_worktree(
+    entry: Dict[str, Any], primary_clone: Optional[Path], current_worktree: Optional[Path]
+) -> ReapVerdict:
+    hold = idle_hold(entry, primary_clone, current_worktree)
+    if hold is None:
+        unsafe = removal_hold(Path(entry["worktree"]))
+        hold = unsafe[1] if unsafe else None
+    return ReapVerdict(
+        verdict=KEEP if hold else REMOVE,
+        path=str(Path(entry["worktree"]).resolve()),
+        branch=entry.get("branch"),
+        head=entry.get("HEAD"),
+        reason=hold or "clean and its owning session has ended; the branch is kept",
+    )
+
+
+def remove_idle_worktree(candidate: ReapVerdict, repo_root: Path, current_worktree: Optional[Path]) -> RemovalOutcome:
+    def outcome(status: str, detail: str) -> RemovalOutcome:
+        return RemovalOutcome(status=status, path=candidate.path, branch=candidate.branch, detail=detail)
+
+    def recheck() -> Optional[str]:
+        fresh = [e for e in list_worktree_entries(repo_root) if str(Path(e["worktree"]).resolve()) == candidate.path]
+        if not fresh:
+            return "no longer registered"
+        if (fresh[0].get("branch"), fresh[0].get("HEAD")) != (candidate.branch, candidate.head):
+            return "branch or HEAD changed since the preview"
+        return idle_hold(fresh[0], get_primary_clone_path(repo_root), current_worktree)
+
+    try:
+        remove_linked_worktree(repo_root, Path(candidate.path), recheck=recheck)
+    except (MetadataError, ReapError, OSError) as err:
+        return outcome("failed", str(err))
+    return outcome("removed", f"worktree removed; branch kept at {(candidate.head or 'unknown')[:12]}")
+
+
 def format_verdict(v: ReapVerdict) -> str:
     return f"{v.verdict:<9} {v.path}  {v.branch or '(detached)'}  {v.reason}"
 
@@ -250,6 +350,30 @@ def format_summary(verdicts: List[ReapVerdict]) -> str:
     return f"Summary: {len(verdicts)} worktrees: {tallies}"
 
 
+def report_outcomes(results: Iterable[RemovalOutcome]) -> int:
+    outcomes: List[RemovalOutcome] = []
+    for result in results:
+        print(format_outcome(result), flush=True)
+        outcomes.append(result)
+    removed = sum(1 for o in outcomes if o.status == "removed")
+    print(f"Applied: removed={removed} not_removed={len(outcomes) - removed}")
+    return 0 if removed == len(outcomes) else 1
+
+
+def reap_idle(entries: Iterable[Dict[str, Any]], repo_root: Path, current_worktree: Optional[Path], apply: bool) -> int:
+    primary_clone = get_primary_clone_path(repo_root)
+    verdicts = [classify_idle_worktree(entry, primary_clone, current_worktree) for entry in entries]
+    for verdict in verdicts:
+        print(format_verdict(verdict))
+    print(format_summary(verdicts))
+    if not apply:
+        print("Dry run: nothing changed. Re-run with APPLY=1 to remove the 'remove' verdicts and keep their branches.")
+        return 0
+    return report_outcomes(
+        remove_idle_worktree(v, repo_root, current_worktree) for v in verdicts if v.verdict == REMOVE
+    )
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Classify every registered worktree as remove, keep, abandoned, or ambiguous; optionally remove the merged ones."
@@ -258,6 +382,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--apply",
         action="store_true",
         help="Re-evaluate each 'remove' verdict with worktree-finish checks and remove it. Dry run is the default.",
+    )
+    parser.add_argument(
+        "--idle",
+        action="store_true",
+        help="Select clean worktrees whose owning session has ended, merged or not, and keep every branch.",
     )
     parser.add_argument(
         "--repo",
@@ -270,6 +399,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         current_worktree = resolve_current_worktree(Path.cwd())
         repo_root = get_primary_clone_path(current_worktree) or current_worktree
         entries = list_worktree_entries(repo_root)
+        if args.idle:
+            return reap_idle(entries, repo_root, current_worktree, args.apply)
         branches = {entry["branch"] for entry in entries if entry.get("branch") and not entry.get("detached")}
         pr_lookup = build_batch_pr_lookup(repo_root, args.repo, branches)
     except ReapError as err:
@@ -289,13 +420,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         return 0
 
-    outcomes: List[RemovalOutcome] = []
-    for result in remove_worktrees(verdicts, repo_root, args.repo):
-        print(format_outcome(result), flush=True)
-        outcomes.append(result)
-    removed = sum(1 for o in outcomes if o.status == "removed")
-    print(f"Applied: removed={removed} not_removed={len(outcomes) - removed}")
-    return 0 if removed == len(outcomes) else 1
+    return report_outcomes(remove_worktrees(verdicts, repo_root, args.repo))
 
 
 if __name__ == "__main__":

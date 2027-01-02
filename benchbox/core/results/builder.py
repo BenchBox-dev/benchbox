@@ -38,7 +38,7 @@ from benchbox.core.results.platform_info import (
 )
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.qphds import evaluate_qphds
-from benchbox.core.results.query_execution import query_execution_to_legacy_dict
+from benchbox.core.results.query_execution import PHASE_INSTRUMENTATION_FIELDS, query_execution_to_legacy_dict
 from benchbox.core.results.query_normalizer import (
     QueryResultInput,
     format_query_id,
@@ -924,8 +924,8 @@ class ResultBuilder:
                     error_message=result.error_message,
                     iteration=result.iteration,
                     run_type=result.run_type,
-                    row_count_validation=result.row_count_validation,
                     cost=result.cost,
+                    **{field: getattr(result, field) for field in PHASE_INSTRUMENTATION_FIELDS},
                 )
             )
 

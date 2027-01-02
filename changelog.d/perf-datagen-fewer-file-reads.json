@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Verifying a Delta Lake or Iceberg dataset reads each of its control files once instead of twice. Gzip and bzip2 bulk-load files are compressed slightly faster. File contents are unchanged."
+    }
+  ]
+}

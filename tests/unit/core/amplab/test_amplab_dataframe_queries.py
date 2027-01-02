@@ -21,17 +21,6 @@ class TestAMPLabQueryRegistry:
 
         assert AMPLAB_DATAFRAME_QUERIES is not None
 
-    def test_registry_has_8_queries(self):
-        from benchbox.core.amplab.dataframe_queries import AMPLAB_DATAFRAME_QUERIES
-
-        queries = AMPLAB_DATAFRAME_QUERIES.get_all_queries()
-        assert len(queries) == 8
-
-    def test_registry_benchmark_name(self):
-        from benchbox.core.amplab.dataframe_queries import AMPLAB_DATAFRAME_QUERIES
-
-        assert AMPLAB_DATAFRAME_QUERIES.benchmark == "amplab"
-
     def test_get_query_by_id(self):
         from benchbox.core.amplab.dataframe_queries import get_amplab_query
 

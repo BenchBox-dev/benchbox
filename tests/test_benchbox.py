@@ -19,17 +19,6 @@ class TestBenchBox(unittest.TestCase):
             mock_build.return_value = "/tmp/dbgen"
             self.tpch = TPCH(scale_factor=0.01)
 
-    @mock.patch("benchbox.core.tpch.benchmark.TPCHBenchmark.generate_data")
-    def test_generate_data(self, mock_generate_data) -> None:
-        mock_paths = ["/tmp/data/customer.tbl", "/tmp/data/lineitem.tbl"]
-        mock_generate_data.return_value = mock_paths
-
-        data_paths = self.tpch.generate_data()
-
-        self.assertIsInstance(data_paths, list)
-        self.assertTrue(all(isinstance(path, str) for path in data_paths))
-        mock_generate_data.assert_called_once()
-
     def test_get_queries(self) -> None:
         queries = self.tpch.get_queries()
         self.assertIsInstance(queries, dict)

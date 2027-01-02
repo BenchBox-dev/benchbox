@@ -145,8 +145,10 @@ def test_unrecorded_timing_method_compares_with_method_one():
 
 
 def test_different_timing_methods_differ():
-    assert bundle_mode_differences(_timed(1), _timed(2)) == ["timing method differs (1 vs 2)"]
-    assert bundle_mode_differences(_timed(None), _timed(2)) == ["timing method differs (1 vs 2)"]
+    for older in (_timed(1), _timed(None)):
+        [difference] = bundle_mode_differences(older, _timed(2))
+        assert difference.startswith("timing method differs (1 vs 2): ")
+        assert "PySpark and LakeSail DataFrames" in difference
 
 
 def test_require_comparable_modes_raises_for_different_timing_methods():

@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pyarrow as pa
 import pytest
 
 import benchbox.platforms.dataframe.pyspark_df as _mod
@@ -189,9 +190,9 @@ class TestPySparkCoverageMocked:
     def test_collect_and_row_count(self, monkeypatch):
         adapter, _, _, _ = _new_adapter(monkeypatch)
         df = MagicMock()
-        df.count.return_value = 10
-        assert adapter.collect(df) is df
-        assert adapter.get_row_count(df) == 10
+        df.toArrow.return_value = pa.table({"a": list(range(10))})
+        assert adapter.get_row_count(adapter.collect(df)) == 10
+        df.count.assert_not_called()
 
     def test_scalar_paths(self, monkeypatch):
         adapter, _, _, _ = _new_adapter(monkeypatch)
@@ -271,11 +272,9 @@ class TestPySparkCoverageMocked:
 
     def test_get_first_row(self, monkeypatch):
         adapter, _, _, _ = _new_adapter(monkeypatch)
-        df = MagicMock()
-        df.take.return_value = [("a", "b")]
-        assert adapter._get_first_row(df) == ("a", "b")
-        df.take.return_value = []
-        assert adapter._get_first_row(df) is None
+        rows = pa.table({"x": ["a", "c"], "y": ["b", "d"]})
+        assert adapter._get_first_row(rows) == ("a", "b")
+        assert adapter._get_first_row(rows.slice(0, 0)) is None
 
     def test_platform_info_and_tuning_summary(self, monkeypatch):
         adapter, _, _, _ = _new_adapter(monkeypatch)
@@ -313,6 +312,16 @@ class TestPySparkCoverageMocked:
         with patch("polars.from_pandas", return_value=MagicMock()) as mock_fp:
             adapter.to_polars(df)
             mock_fp.assert_called_once()
+
+
+def test_collect_without_to_arrow_does_not_need_pandas():
+    pytest.importorskip("pyspark")
+    table = pa.table({"amount": [Decimal("1.25"), None], "id": [1, 2]})
+    frame = MagicMock(spec=["_collect_as_arrow", "schema", "toPandas"])
+    frame._collect_as_arrow.return_value = table.to_batches()
+    frame.toPandas.side_effect = ModuleNotFoundError("No module named 'pandas'")
+
+    assert _mod.PySparkDataFrameAdapter.collect(MagicMock(), frame).equals(table)
 
 
 def test_native_to_arrow_realigns_decimal_buffers_delta_cannot_import():

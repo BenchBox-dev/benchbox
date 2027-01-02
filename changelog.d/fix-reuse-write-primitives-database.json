@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A second Write Primitives run now reuses the database the first run loaded. Work tables that the benchmark leaves empty by design no longer count as missing data, so ClickHouse Server no longer refuses the second run, and PostgreSQL, Doris and other server platforms no longer drop and reload the database."
+    }
+  ]
+}

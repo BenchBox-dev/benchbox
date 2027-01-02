@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "`TPCH.run_power_test` and `TPCH.run_maintenance_test` are removed",
+      "text": "`run_power_test` could report a successful Power@Size for scale factor 1 whatever the real scale factor, and `run_maintenance_test` always failed. Run these tests with `benchbox run --phases power` or `benchbox run --phases maintenance`. Discard any Power@Size that came from `TPCH.run_power_test` without an explicit `scale_factor` setting, unless the data was at scale factor 1."
+    }
+  ]
+}
