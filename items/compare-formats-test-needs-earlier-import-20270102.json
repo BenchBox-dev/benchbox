@@ -4,7 +4,7 @@
     "The whole tests/unit/cli folder passes in random worker order.",
     "The test still fails if the command stops writing one of the output formats."
   ],
-  "context": "Source: seen on 2027-01-02 while testing #5718 and confirmed on develop at 7cb1933028.",
+  "context": "Source: seen on 2027-01-02 while testing #5718 and confirmed on develop at 7cb1933028.\n\n2027-01-02: fixed on test/environment-independent-tests (043a7f7746), together with the terminal test deadline. The test now replaces three names instead of the whole package and checks the text, JSON, markdown and HTML output. Disabling any one format makes it fail.",
   "description": "## Problem\n`test_run_platform_comparison_formats` in `tests/unit/cli/commands/test_compare_coverage.py` fails when its file runs alone: \"No module named 'benchbox.core.comparison.suite'; 'benchbox.core.comparison' is not a package\". It replaces `benchbox.core.comparison` with a stand-in. Since 2684e93715 (#5687), the command also imports `benchbox.core.comparison.suite`. That works only if an earlier test in the same worker already loaded the real module.\n\n## Impact\nThe test can fail in any CI run, depending on how tests are spread over workers, and blocks a pull request that did not cause it.\n\n## Likely fix\nReplace the names that the command uses instead of the whole package, or let the stand-in provide `suite.unranked_reason`.",
   "sessions": [
     {
@@ -23,6 +23,14 @@
       "op": "take",
       "op_id": "4d325059c4c08a24af84f688061cb3b3",
       "session_id": "4cc3ea9db5bf4279b3fcac5eb3b32ef1"
+    },
+    {
+      "actor": "testrel-compare-20270102",
+      "at": "2027-01-02T03:40:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5b3f20cf227c12d169c5a1901a14988c",
+      "session_id": "1821550f492b4f58996839e0362fccec"
     }
   ]
 }
