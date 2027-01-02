@@ -57940,6 +57940,15 @@
       "status": "done",
       "title": "Give Python callers a supported way to select a deployment mode, and fix the lakesail-df example"
     },
+    "q75-presto-filter-rounding-20270102": {
+      "claim": null,
+      "needs": [
+        "decimal-rank-channel-and-filter-probes-20270102"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Resolve the Presto Q75 filter at 897/1000"
+    },
     "qpc-01-plan-rehydration-and-phases-view": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Pin the translated standard and OBT filters against exact arithmetic, including 897, 900, zero and null denominators; check supported Presto and Trino versions.",
+    "Assess impact on existing results. Preserve the source template and follow the SQL compatibility and result approval policies for any change."
+  ],
+  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.",
+  "description": "The Q75 decision CAST(a AS DECIMAL(17,2))/CAST(1000 AS DECIMAL(17,2)) < 0.9 must keep 897 and reject 900. Presto dropped both. Trino returned [897] on the identical SQL fragment. This is engine-level evidence, not a result comparison on a complete dataset.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/53244367282",
+    "_sources/tpc-ds/query_templates/query75.tpl"
+  ],
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T04:11:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7548383cf4a14dbdb8dc0353e5312db7",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}
