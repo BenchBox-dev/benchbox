@@ -53916,7 +53916,9 @@
         "renewals": 1,
         "worker": "review-pandas-dask-20261231"
       },
-      "needs": [],
+      "needs": [
+        "dask-tpcds-split-table-failures-20270101"
+      ],
       "priority": "high",
       "status": "active",
       "title": "Fix pandas/Dask materialization overhead, decimal ops bugs, and float-money follow-ups"
