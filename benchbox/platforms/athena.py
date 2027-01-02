@@ -1249,7 +1249,8 @@ class AthenaAdapter(PlatformAdapter):
     ) -> dict[str, Any]:
         ledger = RequestLedger()
         start_time = mono_time()
-        cursor = connection.cursor()
+        with outside_query_timer():
+            cursor = connection.cursor()
 
         try:
             work_key = uuid.uuid4().hex

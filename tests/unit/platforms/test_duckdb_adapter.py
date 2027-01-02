@@ -686,7 +686,7 @@ class TestDuckDBAdapter:
         mock_connection.execute.side_effect = [
             Mock(),
             Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)])),
-            Mock(),
+            Mock(fetchall=Mock(return_value=[])),
             pragma_r,
             before_r,
             insert_r,
@@ -740,7 +740,7 @@ class TestDuckDBAdapter:
         mock_connection.execute.side_effect = [
             Mock(),
             Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)])),
-            Mock(),
+            Mock(fetchall=Mock(return_value=[])),
             pragma_r,
             before_r,
             insert_r,
@@ -800,7 +800,7 @@ class TestDuckDBAdapter:
         mock_connection.execute.side_effect = [
             Mock(),
             Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)])),
-            Mock(),
+            Mock(fetchall=Mock(return_value=[])),
             pragma_r,
             before_r,
             insert_r,
@@ -1315,7 +1315,12 @@ class TestDuckDBAdapter:
     def test_table_loading_order(self, mock_duckdb):
         mock_connection = Mock()
         mock_connection.execute.return_value.fetchone.side_effect = itertools.cycle([[0], [1]])
-        mock_connection.execute.return_value.fetchall.return_value = [("id",), ("name",)]
+        mock_connection.execute.return_value.fetchall.side_effect = [
+            [("benchbox_database_marker",)],
+            [],
+            [("id",), ("name",)],
+            [("id",), ("name",)],
+        ]
         mock_duckdb.connect.return_value = mock_connection
 
         mock_benchmark = Mock()
@@ -1351,6 +1356,8 @@ class TestDuckDBAdapter:
                 return Mock()
             if sql == "SHOW TABLES":
                 return Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)]))
+            if "in_search_path(" in sql:
+                return Mock(fetchall=Mock(return_value=[]))
             raise Exception("Load failed")
 
         mock_connection.execute.side_effect = execute

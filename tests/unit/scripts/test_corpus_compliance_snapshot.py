@@ -58,6 +58,7 @@ def test_tpcdi_rule_ranks_and_medians_use_rates_not_latencies(tmp_path) -> None:
         assert item is not None, error
         item.entry.tpc_di_rps = rate
         item.entry.display_geomean_ms = latency
+        item.entry.platform_id = f"platform-{name}"
         items.append(item)
     lane = corpus_rule.LANE_OWN
     ranks, keys = script._rule_ranks(items, {item.name: SimpleNamespace(lanes=[lane]) for item in items})
@@ -102,6 +103,21 @@ def test_every_result_with_a_known_defect_records_the_reason_readers_see(recorde
 
     assert held
     assert held == {name for name, result in recorded.items() if result.get("known_defect_reason")}
+
+
+@pytest.mark.parametrize("recorded_reason", ["A different reason.", None])
+def test_a_reason_that_differs_from_the_manifest_fails_and_names_the_result(computed, recorded_reason) -> None:
+    misreported = copy.deepcopy(computed)
+    name = next(name for name, entry in misreported.items() if "known_defect_reason" in entry)
+    if recorded_reason is None:
+        del misreported[name]["known_defect_reason"]
+    else:
+        misreported[name]["known_defect_reason"] = recorded_reason
+
+    problems = script.compare(misreported, computed)
+
+    assert "known_defect_reason" in problems[0]
+    assert _changed_files(problems) == {name}
 
 
 def test_a_drifted_today_outcome_fails_and_names_the_result(recorded, computed) -> None:

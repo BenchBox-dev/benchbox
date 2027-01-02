@@ -108,6 +108,24 @@ def test_load_and_query_parity(server: Any, tmp_path: Path, suite: Any, count: i
         assert_queries_match(adapter=adapter, remote=remote, local=local, benchmark=benchmark, count=count)
 
 
+def test_catalog_spelling_cannot_hide_an_unowned_table(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    hardcharger = pytest.importorskip(modname="hardcharger", minversion="2.15.0")
+    pytest.importorskip(modname="adbc_driver_hardcharger")
+    source = tmp_path / "orders.tbl"
+    source.write_text("4|\n", encoding="utf-8")
+    workload = SimpleNamespace(tables={"orders": source}, get_schema=lambda: {"orders": {}})
+    with hardcharger.Server(database=tmp_path / "Sales.duckdb") as running:
+        adapter = adapter_for(server=running, catalog="sales")
+        with closing(thing=adapter.create_connection()) as connection:
+            connection.execute("CREATE TABLE orders (id INTEGER)").close()
+            connection.commit()
+            with pytest.raises(RuntimeError, match="orders"):
+                adapter.load_data(workload, connection, tmp_path)
+            assert connection.execute("SELECT count(*) FROM orders").fetchone()[0] == 0
+
+
 def test_reuse_rebuild_and_read_only_server(tmp_path: Path) -> None:
     hardcharger = pytest.importorskip(modname="hardcharger", minversion="2.15.0")
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "data", verbose=False)

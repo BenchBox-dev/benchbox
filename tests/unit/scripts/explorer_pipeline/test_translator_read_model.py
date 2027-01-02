@@ -17,6 +17,7 @@ from _project.scripts.explorer_pipeline.contract import (
     MONEY_RESULT_COLUMNS,
     SELECTABLE_READ_MODEL_VERSIONS,
     TABLE_MODE_RESULT_COLUMNS,
+    TIMING_METHOD_RESULT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS,
     WORKLOAD_COHORT_COLUMNS,
 )
@@ -34,6 +35,7 @@ IDENTITY = {
     "wheel_sha256": "f91d099155ca4be92397b8ab2e86ef5e07b4bee0aefcec31859afced9f4fc526",
 }
 TRANSLATOR_COLUMNS = [name for name, _ in TRANSLATOR_RESULT_COLUMNS]
+RESULT_COLUMNS_ADDED_AFTER_25 = MONEY_RESULT_COLUMNS + TABLE_MODE_RESULT_COLUMNS + TIMING_METHOD_RESULT_COLUMNS
 DESIGN_SCHEMA = Path(__file__).resolve().parents[4] / "_project" / "design" / "browser-duckdb-schema.sql"
 
 
@@ -80,7 +82,7 @@ def _design_results_columns(*, money: bool = True) -> list[str]:
     sql = DESIGN_SCHEMA.read_text(encoding="utf-8")
     block = sql.split("CREATE TABLE IF NOT EXISTS results (", 1)[1].split("\n);", 1)[0]
     columns = [line.split()[0] for line in block.splitlines() if line.strip()]
-    return columns if money else columns[: -len(MONEY_RESULT_COLUMNS + TABLE_MODE_RESULT_COLUMNS)]
+    return columns if money else columns[: -len(RESULT_COLUMNS_ADDED_AFTER_25)]
 
 
 def test_default_build_emits_the_current_read_model_with_translator_columns(tmp_path: Path) -> None:
@@ -99,7 +101,7 @@ def test_selecting_24_explicitly_omits_money_columns(tmp_path: Path) -> None:
     default = _columns(_build(tmp_path, data))
     explicit = _columns(_build(tmp_path, data, read_model_version=24))
 
-    assert explicit == default[: -len(MONEY_RESULT_COLUMNS + TABLE_MODE_RESULT_COLUMNS)]
+    assert explicit == default[: -len(RESULT_COLUMNS_ADDED_AFTER_25)]
 
 
 def test_read_model_17_omits_the_translator_and_hardware_columns(tmp_path: Path) -> None:

@@ -556,12 +556,12 @@ class TestDerivedMetricParity:
                 f"Matrix cell display_ms != query_display_timings.display_ms for {query_id}"
             )
 
-    def test_benchmark_rankings_rank_1_for_only_platform(self, db_path: Path) -> None:
+    def test_benchmark_rankings_give_the_only_platform_no_rank(self, db_path: Path) -> None:
         with _connect(db_path) as con:
-            row = con.execute("SELECT rank, total_in_cohort FROM benchmark_rankings LIMIT 1").fetchone()
-        assert row is not None
-        assert row[0] == 1
-        assert row[1] == 1
+            rows = con.execute(
+                "SELECT rank, total_in_cohort, cohort_ranking_exclusion_reason FROM benchmark_rankings"
+            ).fetchall()
+        assert rows == [(None, 0, "below_cohort_minimum")]
 
     def test_result_detail_metrics_view_has_environment(self, db_path: Path) -> None:
         with _connect(db_path) as con:
@@ -717,12 +717,19 @@ def variant_db_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     notuning["run"]["id"] = "run-notuning"
     notuning["config"]["tuning_mode"] = "notuning"
 
+    peer = scored_minimal_bundle(1000.0)
+    peer["run"]["id"] = "run-peer"
+    peer["platform"]["name"] = "sqlite"
+    for q in peer["queries"]:
+        q["ms"] = q["ms"] * 2.0
+
     base = tmp_path_factory.mktemp("variant_pipeline_output")
     data_dir = base / "data"
     bundles_dir = data_dir / "bundles"
     bundles_dir.mkdir(parents=True)
     (bundles_dir / "tuned.json").write_text(json.dumps(tuned), encoding="utf-8")
     (bundles_dir / "notuning.json").write_text(json.dumps(notuning), encoding="utf-8")
+    (bundles_dir / "peer.json").write_text(json.dumps(peer), encoding="utf-8")
 
     output_dir = base / "out"
     ExplorerPipeline().run(data_dir, output_dir, bundle_url_prefix="/results/data/bundles")
@@ -786,7 +793,7 @@ class TestCohortVariantPreservation:
         with _connect(variant_db_path) as con:
             rows = con.execute(
                 "SELECT result_id, tuning_mode, rank FROM cohort_metadata"
-                " WHERE cohort_key = 'tpch-sf1-power' ORDER BY rank"
+                " WHERE cohort_key = 'tpch-sf1-power' AND platform_id = 'duckdb' ORDER BY rank"
             ).fetchall()
         assert len(rows) == 2, "cohort_metadata must preserve both publishable variants"
         assert {r[1] for r in rows} == {"tuned", "notuning"}
@@ -821,10 +828,10 @@ class TestCohortVariantPreservation:
             meta = con.execute("SELECT variant_id, avg_rank, n_cohorts FROM meta_leaderboard").fetchall()
             medians = con.execute(
                 "SELECT tuning_mode, run_count, is_leaderboard_version, rank, total_in_cohort "
-                "FROM identity_medians ORDER BY rank"
+                "FROM identity_medians WHERE platform_id = 'duckdb' ORDER BY rank"
             ).fetchall()
-        assert medians == [("tuned", 1, True, 1, 2), ("notuning", 1, True, 2, 2)]
-        assert meta == [("duckdb", 2.0, 1)]
+        assert medians == [("tuned", 1, True, 1, 3), ("notuning", 1, True, 2, 3)]
+        assert sorted(meta) == [("duckdb", 2.0, 1), ("sqlite", 3.0, 1)]
 
 
 class TestBenchmarkRankingTieHandling:
@@ -886,9 +893,9 @@ class TestBenchmarkRankingSpeedupParity:
                 " FROM benchmark_rankings WHERE benchmark = 'tpch'"
                 " ORDER BY rank"
             ).fetchall()
-        by_tuning = {r[0]: (r[1], r[2]) for r in rows}
-        best_val = max(v[0] for v in by_tuning.values())
-        for tuning, (power, stored) in by_tuning.items():
+        assert len(rows) == 3
+        best_val = max(power for _, power, _ in rows)
+        for tuning, power, stored in rows:
             expected = speedup_vs_best(power, best_val, higher_is_better=True)
             assert stored == pytest.approx(expected, abs=1e-9), f"{tuning}: stored={stored} != canonical={expected}"
 
@@ -901,9 +908,9 @@ class TestBenchmarkRankingSpeedupParity:
                 " FROM benchmark_rankings WHERE benchmark = 'tpch'"
                 " ORDER BY rank"
             ).fetchall()
-        by_tuning = {r[0]: (r[1], r[2]) for r in rows}
-        slowest_val = min(v[0] for v in by_tuning.values())
-        for tuning, (power, stored) in by_tuning.items():
+        assert len(rows) == 3
+        slowest_val = min(power for _, power, _ in rows)
+        for tuning, power, stored in rows:
             expected = speedup_vs_slowest(power, slowest_val, higher_is_better=True)
             assert stored == pytest.approx(expected, abs=1e-9), f"{tuning}: stored={stored} != canonical={expected}"
 

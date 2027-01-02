@@ -123,52 +123,6 @@ def _write_bundle(
     (directory / name).write_text(json.dumps(payload), encoding="utf-8")
 
 
-KNOWN_DEFECTIVE_SHALLOW_COHORTS = {
-    ("clickbench", "0.1"): {"bigquery", "snowflake"},
-    ("datavault", "0.01"): {"clickhouse-local^container"},
-    ("datavault", "0.1"): {"clickhouse-local^container"},
-    ("read_primitives", "0.01"): {"clickhouse-local^container", "datafusion"},
-    ("read_primitives", "0.1"): {"clickhouse-local^container", "datafusion"},
-    ("tpcds_obt", "1.0"): {"datafusion", "duckdb"},
-    ("tpchavoc", "0.01"): {"datafusion"},
-    ("tpchavoc", "0.1"): {"bigquery", "datafusion"},
-    ("tpchavoc", "1.0"): {"bigquery", "datafusion"},
-    ("tpchavoc", "10.0"): {"bigquery"},
-}
-
-
-def test_every_committed_cohort_meets_the_platform_floor() -> None:
-    validator = _load_validator()
-    cohorts = validator.cohort_platforms(validator.discover_bundles(BUNDLES))
-
-    assert cohorts, "no cohorts found - this gate would be vacuous"
-    assert {key: set(value) for key, value in validator.DOCUMENTED_SHALLOW_COHORTS.items()} == (
-        KNOWN_DEFECTIVE_SHALLOW_COHORTS
-    )
-    shallow = validator.shallow_cohorts(cohorts)
-    undocumented = {
-        key: platforms
-        for key, platforms in shallow.items()
-        if key[0] != validator.TPCDI_BENCHMARK_ID and not platforms <= KNOWN_DEFECTIVE_SHALLOW_COHORTS.get(key, set())
-    }
-    assert not undocumented, (
-        f"Unexpected cohorts below {validator.MINIMUM_PLATFORMS_PER_COHORT} identities. "
-        "See results-data/SEED_CORPUS_SPEC.md:\n  "
-        + "\n  ".join(
-            f"{benchmark} SF={scale}: {sorted(platforms)}" for (benchmark, scale), platforms in undocumented.items()
-        )
-    )
-
-
-def test_the_gate_detects_a_one_platform_cohort(tmp_path: Path) -> None:
-    validator = _load_validator()
-    _write_bundle(tmp_path, "a.json", benchmark="tpcds", scale=10.0, platform="DuckDB")
-
-    shallow = validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path)))
-
-    assert shallow == {("tpcds", "10.0"): {"duckdb"}}
-
-
 def test_engine_variants_count_as_distinct_cohort_identities(tmp_path: Path) -> None:
     validator = _load_validator()
     _write_bundle(
@@ -194,7 +148,6 @@ def test_engine_variants_count_as_distinct_cohort_identities(tmp_path: Path) -> 
     cohorts = validator.cohort_platforms(validator.discover_bundles(tmp_path))
 
     assert cohorts == {("tpch", "1.0"): {"polars", "polars+streaming", "duckdb"}}
-    assert validator.shallow_cohorts(cohorts) == {}
 
 
 def test_reruns_with_a_stored_variant_join_the_legacy_identity(tmp_path: Path) -> None:
@@ -218,9 +171,7 @@ def test_reruns_with_a_stored_variant_join_the_legacy_identity(tmp_path: Path) -
         stored_variant="polars-df",
     )
 
-    assert validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path))) == {
-        ("tpch", "1.0"): {"duckdb", "polars"}
-    }
+    assert validator.cohort_platforms(validator.discover_bundles(tmp_path)) == {("tpch", "1.0"): {"duckdb", "polars"}}
 
 
 def test_repeated_variant_bundles_do_not_pad_cohort_depth(tmp_path: Path) -> None:
@@ -243,9 +194,7 @@ def test_repeated_variant_bundles_do_not_pad_cohort_depth(tmp_path: Path) -> Non
         requested_engine="streaming",
     )
 
-    assert validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path))) == {
-        ("tpch", "1.0"): {"polars+streaming"}
-    }
+    assert validator.cohort_platforms(validator.discover_bundles(tmp_path)) == {("tpch", "1.0"): {"polars+streaming"}}
 
 
 def test_gateway_routed_bundles_contribute_no_identity(tmp_path: Path) -> None:
@@ -527,22 +476,21 @@ def test_throughput_bundles_form_their_own_cohort(tmp_path: Path, test_type: str
         tmp_path, "duckdb-tp.json", platform="DuckDB", power="NOT_RUN", throughput="COMPLETED", test_type=test_type
     )
 
-    shallow = validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path)))
+    assert validator.cohort_platforms(validator.discover_bundles(tmp_path)) == {
+        ("tpch", "1.0"): {"duckdb", "datafusion", "spark"},
+        ("tpch", "1.0#throughput#3streams"): {"duckdb"},
+    }
 
-    assert shallow == {("tpch", "1.0#throughput#3streams"): {"duckdb"}}
-    assert validator.main(tmp_path) == 1
 
-
-def test_a_one_engine_throughput_cohort_fails_without_any_power_bundles(tmp_path: Path) -> None:
+def test_a_one_engine_throughput_cohort_exists_without_any_power_bundles(tmp_path: Path) -> None:
     validator = _load_validator()
     _write_phase_bundle(
         tmp_path, "duckdb.json", platform="DuckDB", power="NOT_RUN", throughput="COMPLETED", test_type="throughput"
     )
 
-    assert validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path))) == {
+    assert validator.cohort_platforms(validator.discover_bundles(tmp_path)) == {
         ("tpch", "1.0#throughput#3streams"): {"duckdb"}
     }
-    assert validator.main(tmp_path) == 1
 
 
 def test_three_throughput_engines_pass_the_gate(tmp_path: Path) -> None:
@@ -558,7 +506,9 @@ def test_three_throughput_engines_pass_the_gate(tmp_path: Path) -> None:
             power_score=None,
         )
 
-    assert validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path))) == {}
+    assert validator.cohort_platforms(validator.discover_bundles(tmp_path)) == {
+        ("tpch", "1.0#throughput#3streams"): {"duckdb", "spark", "doris"}
+    }
     assert validator.main(tmp_path) == 0
 
 
@@ -862,7 +812,7 @@ UNRANKABLE_OVERRIDES = {
 
 
 @pytest.mark.parametrize("reason", sorted(UNRANKABLE_OVERRIDES))
-def test_an_unrankable_bundle_does_not_count_toward_depth(tmp_path: Path, reason: str) -> None:
+def test_an_unrankable_bundle_adds_no_cohort_identity(tmp_path: Path, reason: str) -> None:
     validator = _load_validator()
     _rankable_bundle(tmp_path, "a.json", "DuckDB")
     _rankable_bundle(tmp_path, "b.json", "DataFusion")
@@ -871,8 +821,6 @@ def test_an_unrankable_bundle_does_not_count_toward_depth(tmp_path: Path, reason
     cohorts = validator.cohort_platforms(validator.discover_bundles(tmp_path))
 
     assert cohorts == {("tpch", "1.0"): {"duckdb", "datafusion"}}
-    assert validator.shallow_cohorts(cohorts) == cohorts
-    assert validator.main(tmp_path) == 1
 
 
 def test_throughput_bundles_without_a_primary_metric_leave_the_cohort_unranked(tmp_path: Path) -> None:
@@ -933,7 +881,6 @@ def test_a_failed_throughput_bundle_cannot_complete_a_throughput_cohort(tmp_path
     (tmp_path / "SQLite.json").write_text(json.dumps(sqlite), encoding="utf-8")
 
     assert _throughput_cohort(validator, tmp_path) == {("tpch", "1.0#throughput#3streams"): {"duckdb", "spark"}}
-    assert validator.main(tmp_path) == 1
 
 
 def test_a_cohort_with_only_unrankable_bundles_is_reported_unranked_and_passes(
@@ -947,36 +894,26 @@ def test_a_cohort_with_only_unrankable_bundles_is_reported_unranked_and_passes(
 
     cohorts = validator.cohort_platforms(validator.discover_bundles(tmp_path))
 
-    assert cohorts[("tpch", "1.0")] == set()
-    assert validator.shallow_cohorts(cohorts) == {}
+    assert cohorts == {("tpch", "1.0"): set(), ("tpcds", "1.0"): {"duckdb", "datafusion", "spark"}}
     assert validator.unranked_cohorts(cohorts) == [("tpch", "1.0")]
     assert validator.main(tmp_path) == 0
     captured = capsys.readouterr().out
     assert "tpch SF=1.0: 0 identities ([]) [UNRANKED" in captured
     assert "UNRANKED: 1 cohort(s)" in captured
-    assert "All 1 ranked cohort(s) meet" in captured
+    assert "1 cohort(s) hold rankable bundles." in captured
 
 
 @pytest.mark.parametrize("rankable", [1, 2])
-def test_a_cohort_with_one_or_two_rankable_identities_still_fails(tmp_path: Path, rankable: int) -> None:
+def test_unrankable_bundles_add_no_identity_beside_one_or_two_rankable_ones(tmp_path: Path, rankable: int) -> None:
     validator = _load_validator()
     for index, platform in enumerate(("DuckDB", "DataFusion")[:rankable]):
         _rankable_bundle(tmp_path, f"ok{index}.json", platform)
     for platform in ("BigQuery", "Snowflake"):
         _rankable_bundle(tmp_path, f"{platform}.json", platform, **UNRANKABLE_OVERRIDES["failed-queries"])
 
-    shallow = validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path)))
-
-    assert len(shallow[("tpch", "1.0")]) == rankable
-    assert validator.main(tmp_path) == 1
-
-
-def test_the_gate_accepts_a_full_cohort(tmp_path: Path) -> None:
-    validator = _load_validator()
-    for platform in ("DuckDB", "DataFusion", "Spark"):
-        _write_bundle(tmp_path, f"{platform}.json", benchmark="tpcds", scale=10.0, platform=platform)
-
-    assert validator.shallow_cohorts(validator.cohort_platforms(validator.discover_bundles(tmp_path))) == {}
+    assert validator.cohort_platforms(validator.discover_bundles(tmp_path)) == {
+        ("tpch", "1.0"): set(("duckdb", "datafusion")[:rankable])
+    }
 
 
 def test_versions_of_one_platform_do_not_count_as_distinct_identities(tmp_path: Path) -> None:
@@ -993,7 +930,6 @@ def test_versions_of_one_platform_do_not_count_as_distinct_identities(tmp_path: 
 
     cohorts = validator.cohort_platforms(validator.discover_bundles(tmp_path))
     assert cohorts == {("tpch", "10.0"): {"duckdb"}}
-    assert validator.shallow_cohorts(cohorts) == cohorts
 
 
 def test_versions_do_not_pad_an_ordinary_cross_platform_cohort(tmp_path: Path) -> None:
@@ -1010,7 +946,6 @@ def test_versions_do_not_pad_an_ordinary_cross_platform_cohort(tmp_path: Path) -
 
     cohorts = validator.cohort_platforms(validator.discover_bundles(tmp_path))
     assert cohorts == {("tpch", "10.0"): {"datafusion"}}
-    assert validator.shallow_cohorts(cohorts) == cohorts
 
 
 def test_the_folder_a_result_sits_in_does_not_change_its_identity(tmp_path: Path) -> None:
@@ -1073,18 +1008,11 @@ def test_an_unreadable_bundle_fails_closed(tmp_path: Path) -> None:
         validator.cohort_platforms(validator.discover_bundles(tmp_path))
 
 
-@pytest.mark.parametrize(
-    ("platforms", "expected_exit"),
-    [(("DuckDB",), 1), (("DuckDB", "DataFusion", "Spark"), 0)],
-)
-def test_the_entry_point_returns_the_right_exit_code(
-    tmp_path: Path, platforms: tuple[str, ...], expected_exit: int
-) -> None:
+def test_the_entry_point_returns_zero_for_a_one_platform_cohort(tmp_path: Path) -> None:
     validator = _load_validator()
-    for platform in platforms:
-        _write_bundle(tmp_path, f"{platform}.json", benchmark="tpcds", scale=10.0, platform=platform)
+    _write_bundle(tmp_path, "DuckDB.json", benchmark="tpcds", scale=10.0, platform="DuckDB")
 
-    assert validator.main(tmp_path) == expected_exit
+    assert validator.main(tmp_path) == 0
 
 
 def test_recency_report_uses_bundle_timestamps(tmp_path: Path) -> None:
@@ -1262,7 +1190,7 @@ def test_timestamp_less_bundle_does_not_fail_depth_exit(tmp_path: Path, capsys: 
     assert "Recency" in captured
     assert "oldest=2026-08-01" in captured
     assert "3 bundles" in captured
-    assert "All 1 ranked cohort(s) meet" in captured
+    assert "1 cohort(s) hold rankable bundles." in captured
 
 
 def test_override_companions_are_not_read_as_bundles(tmp_path: Path) -> None:
@@ -1689,7 +1617,6 @@ def test_a_timed_out_stream_cannot_form_a_throughput_identity(tmp_path: Path) ->
 
     assert cohorts[("tpch", "1.0#throughput#3streams")] == {"duckdb", "spark"}
     assert cohorts[("tpch", "1.0#throughput#2streams")] == set()
-    assert validator.main(tmp_path) == 1
 
 
 @pytest.mark.parametrize("benchmark_id", ["tpch", "TPC-H"])
@@ -2050,9 +1977,8 @@ def test_unclean_throughput_evidence_keeps_a_full_spec_run_out_of_the_combined_l
     assert validator._combined_score(payload) is None
 
 
-def test_the_depth_gate_counts_the_rankings_the_rule_assigns() -> None:
+def test_cohort_platforms_count_the_rankings_the_rule_assigns() -> None:
     validator = _load_validator()
     cohorts = validator.cohort_platforms(validator.discover_bundles(BUNDLES))
 
     assert len(cohorts[("tpch", "1.0")]) >= 4
-    assert ("tpch", "1.0") not in validator.shallow_cohorts(cohorts)

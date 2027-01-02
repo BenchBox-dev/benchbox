@@ -39,6 +39,7 @@ from benchbox.core.results.schema import SchemaV2Validator
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
+    MAINTENANCE_TEST_END,
     supports_benchbox_build,
     supports_capture_and_vendor_fields,
     supports_hnsw_settings_revision,
@@ -48,6 +49,7 @@ from benchbox.core.results.schema_policy import (
     supports_row_count_validation,
     supports_run_timeout_marker,
     supports_stream_checks,
+    supports_throughput_test_2_start,
     supports_tpcdi_block,
     supports_tpcdi_etl_platform,
     supports_tpcdi_executed_audit,
@@ -526,6 +528,10 @@ def _execution_key_gates() -> list[dict[str, Any]]:
     return [
         *_unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}}),
         *_unsupported_gate(supports_benchbox_build, {"properties": {"execution": _forbid_keys(("benchbox_build",))}}),
+        *_unsupported_gate(
+            supports_throughput_test_2_start,
+            {"properties": {"summary": _forbid_keys(("throughput_test_2_start",), under="tpc_metrics")}},
+        ),
     ]
 
 
@@ -961,6 +967,7 @@ def build_result_bundle_schema() -> dict[str, Any]:
                 (),
                 {
                     "reported_run": {"enum": [1, 2]},
+                    "throughput_test_2_start": {"enum": [MAINTENANCE_TEST_END]},
                     "th": _NON_NEGATIVE_NUMBER,
                     "ti1": _NON_NEGATIVE_NUMBER,
                     "ti2": _NON_NEGATIVE_NUMBER,
