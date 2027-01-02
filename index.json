@@ -38843,9 +38843,9 @@
     },
     "datagen-repeated-reads-20261229": {
       "claim": {
-        "expires_at": "2027-01-02T16:36:54Z",
-        "generation": "9702dc9b23e14cbab4f040c73825ff52",
-        "renewals": 0,
+        "expires_at": "2027-01-03T00:13:45Z",
+        "generation": "867ca3fbc75943239e42e65909ed49db",
+        "renewals": 1,
         "worker": "datagen-repeated-reads-20270101"
       },
       "needs": [

@@ -124,6 +124,15 @@
       "op": "update",
       "op_id": "bad0933513b8470425dcb09bbc3f0676",
       "session_id": "41b333c95b784f939847b3fe43f903dd"
+    },
+    {
+      "actor": "datagen-repeated-reads-20270101",
+      "at": "2027-01-02T00:13:45Z",
+      "client": "omp-coding-agent",
+      "generation": "867ca3fbc75943239e42e65909ed49db",
+      "op": "take",
+      "op_id": "2df862fc5ff4400f91f17832d97995cc",
+      "session_id": "41b333c95b784f939847b3fe43f903dd"
     }
   ]
 }
