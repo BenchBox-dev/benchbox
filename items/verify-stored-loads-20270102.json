@@ -5,6 +5,17 @@
     "The feature PR passes required checks and review and merges on develop."
   ],
   "context": "Member order on the feature branch: resolve-duckdb-load-target-20270102, public-row-count-inputs-20270102, managed-load-count-guards-20270102, protect-refresh-and-spark-files-20270102, cloud-reset-recovery-hint-20270102",
+  "decisions": [
+    {
+      "actor": "load-safety-20261229",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T03:24:53Z",
+      "session": "63af485814f1495cb5e24c20dd0f5e91",
+      "source": "Owner, 2027-01-02 delivery form: full tracker set including probes and separate arithmetic tests",
+      "text": "Save and deliver this set (recommended)"
+    }
+  ],
   "description": "Cover public entry points, managed stores, Spark storage and DuckDB catalog identity. A marker is not proof of row counts or of a finished load. Extend the guards in benchbox/platforms/base, not a new manifest. One feature PR on feat/verify-stored-loads; members listed below. No new cloud spend, no change to approved tolerances, force limits or tuning-state protocol. PostgreSQL tuning recovery belongs to clustered-060-load-reused-unclustered-20270102.",
   "links": [
     "docs/operations/run-safety.md",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f1d6120be0f946ff9693b7fcc7ff29f6",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T03:24:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0d4b80ee7f5641449e20484663d6309b",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
