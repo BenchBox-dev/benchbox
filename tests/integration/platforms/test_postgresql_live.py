@@ -506,6 +506,10 @@ def _is_clustered(database: str, table: str) -> bool:
         return connection.execute(query, (table,)).fetchone()[0]
 
 
+class _ReusedUnclustered(AssertionError):
+    pass
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(
     ("release", "may_refuse"),
@@ -515,6 +519,7 @@ def _is_clustered(database: str, table: str) -> bool:
             True,
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=_ReusedUnclustered,
                 reason="clustered-060-load-reused-unclustered-20270102: 0.6.0 records look complete before CLUSTER runs",
             ),
         ),
@@ -535,4 +540,5 @@ def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database,
     if may_refuse and run.returncode != 0:
         return
     assert run.returncode == 0, output
-    assert _is_clustered(user_database, "lineitem"), output
+    if not _is_clustered(user_database, "lineitem"):
+        raise _ReusedUnclustered(output)
