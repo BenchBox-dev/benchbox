@@ -471,8 +471,9 @@ or `LIVE_PLATFORM=hardcharger`.
 
 - Pull requests start a job only when the PR changes that platform's adapter
   (including `gizmosql_*.py` and `hardcharger_*.py` helpers,
-  `base/external_scan.py` for Hardcharger, and `base/arrow_ingest.py` for both),
-  its live test files, or its pinned packages. `pyproject.toml` and `uv.lock`
+  `base/external_scan.py` for Hardcharger, and `base/arrow_ingest.py`,
+  `base/duckdb_dialect.py` and `base/external_objects.py` for both), its live
+  test files, or its pinned packages. `pyproject.toml` and `uv.lock`
   select a platform only when that platform's package and driver entries
   changed (the `validate-input` job compares the base and merge commit), so
   other dependency changes start nothing. A PR that touches only these files

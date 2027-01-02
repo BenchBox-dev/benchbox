@@ -17,6 +17,8 @@ import pytest
 from benchbox.core.dataframe.pandas_ops import decimals_to_float, materialize
 from benchbox.core.equivalence.cross_surface import find_cross_surface_divergences
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
+from benchbox.core.execution_variant import ENGINE_MONEY_MODES, EXACT_MONEY, FLOAT_MONEY, engine_money_mode
+from benchbox.core.loaded_data import dataframe_money_type
 from benchbox.core.tpch.dataframe_queries import exact_share
 from benchbox.core.tpchavoc.validation import ResultValidator
 from tests.utilities.optional_engines import pyspark_usable
@@ -134,6 +136,8 @@ def test_a_dask_money_frame_still_computes_after_its_adapter_is_collected(tmp_pa
     )
     assert float(result.stdout.strip()) == 12.75
 
+
+_FLOAT_ENGINES = [engine for engine in _ADAPTERS if engine_money_mode(engine) == FLOAT_MONEY]
 
 _OPEN_ADAPTERS: list[Any] = []
 
@@ -361,7 +365,39 @@ def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
     return rows
 
 
-@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def _assert_loads_the_declared_money(engine: str, directory: Path) -> None:
+    amounts = {"id": pa.array([1], pa.int64()), "amount": pa.array([Decimal("1.25")], pa.decimal128(16, 2))}
+    pq.write_table(pa.table(amounts), directory / "sales.parquet")
+    (directory / "sales.tbl").write_text("1|1.25\n", encoding="utf-8")
+    expected = "float" if engine_money_mode(engine) == FLOAT_MONEY else "decimal"
+    for path in (directory / "sales.parquet", directory / "sales.tbl"):
+        adapter = _adapter(engine)
+        ctx = adapter.create_context()
+        adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
+        assert dataframe_money_type(_Sales(), "sales", ctx) == expected, (engine, path.name)
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", _TEXT_READERS)
+def test_each_engine_loads_money_as_its_declared_mode(engine: str, tmp_path: Path) -> None:
+    _assert_loads_the_declared_money(engine, tmp_path)
+
+
+@pytest.mark.parametrize("declared", [EXACT_MONEY, FLOAT_MONEY])
+def test_the_load_and_its_check_follow_the_declared_mode_alone(
+    declared: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "dask", declared)
+    _assert_loads_the_declared_money("dask", tmp_path)
+
+
+def test_a_float_engine_declared_exact_fails_the_check(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "pandas", EXACT_MONEY)
+    with pytest.raises(AssertionError, match="sales.tbl"):
+        _assert_loads_the_declared_money("pandas", tmp_path)
+
+
+@pytest.mark.parametrize("engine", _FLOAT_ENGINES)
 @pytest.mark.parametrize("source", ["text", "parquet"])
 def test_the_pandas_family_loads_each_amount_as_the_nearest_float(
     engine: str, source: str, amounts_file: Path, tmp_path: Path
@@ -509,7 +545,7 @@ def test_text_load_validates_every_amount_before_registering(
 def test_an_amount_with_trailing_zeros_still_loads(engine: str, amounts_file: Path) -> None:
     amounts_file.write_text("1|+00012.3000\n2|-0.02\n3|\n", encoding="utf-8")
 
-    kind = float if engine in ("pandas", "dask") else Decimal
+    kind = float if engine_money_mode(engine) == FLOAT_MONEY else Decimal
 
     assert _read_amounts(engine, amounts_file) == [(1, kind("12.30")), (2, kind("-0.02")), (3, None)]
 
@@ -632,7 +668,7 @@ class _Lines:
         return {"lines": {"name": "lines", "columns": columns}}
 
 
-@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("engine", _FLOAT_ENGINES)
 @pytest.mark.parametrize("source", ["text", "parquet"])
 def test_a_missing_quantity_leaves_its_product_missing(engine: str, source: str, tmp_path: Path) -> None:
     path = tmp_path / "lines.tbl"
@@ -758,7 +794,7 @@ def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: 
     )
 
     top = Decimal("149103.1572")
-    expected = pytest.approx(float(top), abs=1e-6) if engine in ("pandas", "dask") else top
+    expected = pytest.approx(float(top), abs=1e-6) if engine_money_mode(engine) == FLOAT_MONEY else top
     assert [int(row[0]) for row in rows] == [1, 2]
     assert all(row[-1] == expected for row in rows)
 
@@ -773,7 +809,7 @@ def test_top_revenue_accepts_decimals_that_arrow_does_not_back() -> None:
     assert is_top_revenue(revenue, revenue.max()).tolist() == [True, True, False]
 
 
-@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("engine", _FLOAT_ENGINES)
 @pytest.mark.parametrize("variant", range(1, 11))
 def test_every_havoc_q15_variant_keeps_tied_top_suppliers(engine: str, variant: int, tmp_path: Path) -> None:
     from benchbox.core.tpchavoc.dataframe_queries import q15

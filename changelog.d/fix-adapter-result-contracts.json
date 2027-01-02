@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Athena, Snowpark Connect and Fabric Warehouse query results are now accepted by the results exporter. Snowpark Connect and Fabric Warehouse also check row counts and mark a query with the wrong count as failed."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BigQuery, ClickHouse and Databend SQL rewrites no longer change text inside string literals."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A ClickHouse adapter in dry-run mode now captures each prepared statement instead of running it."
+    }
+  ]
+}

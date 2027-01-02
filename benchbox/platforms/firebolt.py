@@ -135,6 +135,17 @@ def _validate_firebolt_mode_config(adapter: FireboltAdapter) -> None:
             )
 
 
+class _AutocommitConnection:
+    def __init__(self, connection: Any) -> None:
+        self._connection = connection
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._connection, name)
+
+    def commit(self) -> None:
+        return None
+
+
 class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     connection_target_keys = ("database",)
     column_types_sql = PlatformAdapter.information_schema_column_types_sql
@@ -615,6 +626,8 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     conn.close()
             except Exception as e:
                 self.logger.debug(f"Core mode database existence check failed: {e}")
+                if f"Database '{database}' does not exist" in str(e):
+                    return False
                 return self._existence_check_failed(e)
 
         try:
@@ -678,11 +691,20 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 details=f"Connected to {endpoint}",
             )
 
-            return connection
+            return _AutocommitConnection(connection)
 
         except Exception as e:
             self.logger.error(f"Failed to connect to Firebolt: {e}")
             raise
+
+    def _create_database_container(self, connection: Any) -> None:
+        if self.deployment_mode != "core":
+            return
+        cursor = connection.cursor()
+        try:
+            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self._quote_identifier(self.database)}")
+        finally:
+            cursor.close()
 
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
@@ -1293,6 +1315,12 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         validate_row_count: bool = True,
         stream_id: int | None = None,
     ) -> dict[str, Any]:
+        if (benchmark_type or "").lower().replace("-", "") == "tpch":
+            from benchbox.platforms.firebolt_tpch_rewrites import rewrite_firebolt_tpch_query
+
+            with outside_query_timer():
+                query = rewrite_firebolt_tpch_query(query, query_id)
+
         return self.execute_query_with_plan_capture(
             self._execute_cursor_query,
             connection,

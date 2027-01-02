@@ -20,6 +20,8 @@ RELEASE_DATES: Final[tuple[tuple[date, str], ...]] = (
     (date(2026, 10, 5), "0.4.2"),
     (date(2026, 11, 4), "0.5.0"),
     (date(2026, 11, 11), "0.5.1"),
+    (date(2026, 12, 18), "0.6.0"),
+    (date(2026, 12, 31), "0.6.1"),
 )
 _DATES: Final = [released for released, _ in RELEASE_DATES]
 

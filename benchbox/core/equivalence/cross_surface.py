@@ -40,6 +40,7 @@ from benchbox.core.equivalence.dataframe_surface import (
     materialize_rows,
 )
 from benchbox.core.execution_engine import resolve_requested
+from benchbox.core.execution_variant import FLOAT_MONEY, engine_money_mode
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table
 from benchbox.utils.polars_collection import collect_frame
 from benchbox.utils.printing import quiet_console as console
@@ -528,7 +529,6 @@ def _is_text_type(declared: str) -> bool:
 
 
 FLOAT_SORT_KEY_RELATIVE_TOLERANCE = 1e-9
-FLOAT_MONEY_BACKENDS = frozenset({"pandas"})
 
 
 def _is_float_type(declared: str) -> bool:
@@ -764,7 +764,7 @@ def find_cross_surface_divergences(
                 if query_id in INDEPENDENT_DRAWS:
                     _validate_sample(query_id, reference, candidate, population()[0])
                     return
-                float_money = backend in FLOAT_MONEY_BACKENDS
+                float_money = engine_money_mode(backend) == FLOAT_MONEY
                 _validate_limited_result(
                     nan_as_null_validator if float_money else validator,
                     connection,
@@ -1582,7 +1582,6 @@ GATES: dict[str, CrossSurfaceGate] = {
         dtype_skip_keys=frozenset(
             {
                 "approx_quantile_groupby_expression",
-                "decimal_arithmetic_expression",
                 "json_aggregates_expression",
                 "map_access_expression",
                 "map_construction_expression",

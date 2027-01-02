@@ -806,6 +806,10 @@ class ClickHouseWorkloadMixin:
             transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
             statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
             session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
+            if getattr(self, "dry_run_mode", False):
+                for statement in statements:
+                    self.capture_sql(statement, "query", None)
+                return self._build_dry_run_result(query_id)
             ledger = RequestLedger()
             rows, arrow = self._query_fetchers(connection, statements, ledger)
             start_time = mono_time()
