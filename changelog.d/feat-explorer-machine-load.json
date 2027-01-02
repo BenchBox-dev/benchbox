@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Add selectable Explorer read model 29, which records client machine load at run start and other programs' CPU use during queries; 28 stays the default"
+}

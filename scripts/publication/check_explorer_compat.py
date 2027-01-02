@@ -24,6 +24,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_READ_MODEL_VERSION as _READ_MODEL_VERSION,
     HARDWARE_RESULT_COLUMNS as _HARDWARE_RESULT_COLUMNS,
     IDENTITY_MEDIAN_COLUMNS as _IDENTITY_MEDIAN_COLUMNS,
+    MACHINE_LOAD_RESULT_COLUMNS as _MACHINE_LOAD_RESULT_COLUMNS,
     MONEY_RESULT_COLUMNS as _MONEY_RESULT_COLUMNS,
     QPH_RESULT_COLUMNS as _QPH_RESULT_COLUMNS,
     RESOURCE_SETTINGS_COLUMNS as _RESOURCE_SETTINGS_COLUMNS,
@@ -522,6 +523,12 @@ TABLE_COLUMNS_V28: dict[str, dict[str, str]] = {
 }
 
 
+TABLE_COLUMNS_V29: dict[str, dict[str, str]] = {
+    **TABLE_COLUMNS_V28,
+    "results": {**TABLE_COLUMNS_V28["results"], **dict(_MACHINE_LOAD_RESULT_COLUMNS)},
+}
+
+
 SCHEMA_REGISTRY: dict[int, dict[str, dict[str, str]]] = {
     9: TABLE_COLUMNS_V9,
     10: TABLE_COLUMNS_V10,
@@ -543,6 +550,7 @@ SCHEMA_REGISTRY: dict[int, dict[str, dict[str, str]]] = {
     26: TABLE_COLUMNS_V26,
     27: TABLE_COLUMNS_V27,
     28: TABLE_COLUMNS_V28,
+    29: TABLE_COLUMNS_V29,
 }
 
 REQUIRED_INDEXES_V9: list[tuple[str, str, list[str]]] = [
@@ -659,7 +667,15 @@ REQUIRED_VIEW_COLUMNS_V28: dict[str, list[str]] = {
     ],
 }
 
+REQUIRED_VIEW_COLUMNS_V29: dict[str, list[str]] = {
+    "result_detail_metrics": [
+        *REQUIRED_VIEW_COLUMNS_V28["result_detail_metrics"],
+        *(name for name, _ in _MACHINE_LOAD_RESULT_COLUMNS),
+    ],
+}
+
 _VIEW_COLUMN_REQUIREMENTS_BY_MIN_VERSION: tuple[tuple[int, dict[str, list[str]]], ...] = (
+    (29, REQUIRED_VIEW_COLUMNS_V29),
     (28, REQUIRED_VIEW_COLUMNS_V28),
     (27, REQUIRED_VIEW_COLUMNS_V27),
     (26, REQUIRED_VIEW_COLUMNS_V26),

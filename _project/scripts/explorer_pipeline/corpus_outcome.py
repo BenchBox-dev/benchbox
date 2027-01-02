@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -7,6 +8,7 @@ from typing import Any
 from benchbox.core.execution_engine import NOT_CAPTURED
 from benchbox.core.results import comparison_identity, corpus_rule
 from benchbox.core.results.comparison_modes import bundle_timing_method
+from benchbox.core.results.environment import recorded_start_load
 from benchbox.core.results.execution_variant import money_float_exceptions, money_state, read_table_mode
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
@@ -18,6 +20,8 @@ LANE_PHASES = {
     corpus_rule.LANE_SUBSCALE: "power",
     corpus_rule.LANE_THROUGHPUT: "throughput",
 }
+
+_OTHER_PROGRAMS_UNKNOWN_REASONS = ("engine_outside_benchbox", "query_phase_too_short")
 
 
 class UndeterminedOutcomeError(ValueError):
@@ -75,6 +79,33 @@ def observed_engine(recorded: str | None) -> str | None:
     return None if not recorded or recorded == NOT_CAPTURED else recorded
 
 
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _reading(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
+
+
+def machine_load_columns(data: Mapping[str, Any]) -> dict[str, Any]:
+    environment = _mapping(data.get("environment"))
+    cpu_counts = (environment.get("cpu_count"), _mapping(environment.get("client_host")).get("cpu_count"))
+    cpu_count = next((count for count in cpu_counts if type(count) is int and count > 0), None)
+    load = recorded_start_load(environment)
+    readings = load[:2] if cpu_count and load else (None, None)
+    one_minute, five_minutes = (_reading(value) for value in readings)
+    use = _mapping(environment.get("query_phase_cpu"))
+    reason = use.get("unknown_reason")
+    return {
+        "start_load_1m_per_cpu": None if one_minute is None else one_minute / cpu_count,
+        "start_load_5m_per_cpu": None if five_minutes is None else five_minutes / cpu_count,
+        "other_programs_cores": _reading(use.get("other_programs_cores")) if reason is None else None,
+        "other_programs_unknown_reason": reason if reason in _OTHER_PROGRAMS_UNKNOWN_REASONS else None,
+    }
+
+
 def corpus_columns(
     outcome: corpus_rule.Outcome,
     data: Mapping[str, Any],
@@ -113,4 +144,5 @@ def corpus_columns(
         "table_mode": table_mode,
         "external_format": external_format,
         "timing_method": int(bundle_timing_method(data)),
+        **machine_load_columns(data),
     }

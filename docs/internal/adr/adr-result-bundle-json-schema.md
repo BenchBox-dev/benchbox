@@ -158,3 +158,14 @@ elapsed times, the audit outcome, visibility executions, the validity record and
 and `summary.tpc_metrics` carries `th`, `ti1`, `ti2` and `tpc_di_rps`. The block is rejected below
 2.10. Stored 2.0 to 2.9 files are valid unchanged. Versions compare numerically by minor, so 2.10 follows
 2.9. `tpc-full-spec-result-schema` names no schema version and takes the next free minor if it needs one.
+
+## Explorer read model 29: client machine load
+
+Read model 29 is selectable; 28 stays the default until the deployed site reads 29. It adds four nullable
+columns to `results` and `result_detail_metrics`. `start_load_1m_per_cpu` and `start_load_5m_per_cpu` are the
+first two values of `environment.host_load.start.load_average` divided by the client's logical CPU count.
+`other_programs_cores` is `environment.query_phase_cpu.other_programs_cores`, the estimated mean CPU cores
+other programs used while the queries ran, and `other_programs_unknown_reason` is `engine_outside_benchbox`
+or `query_phase_too_short` when no estimate exists. NULL means unknown, never zero. A start value above 1 on
+either window means the machine was busy at the start, not that queries competed for CPU. All four describe
+the client machine, not a remote engine. They do not affect ranking, scores or verdicts.
