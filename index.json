@@ -55322,7 +55322,9 @@
         "renewals": 0,
         "worker": "polarstbl-20270102"
       },
-      "needs": [],
+      "needs": [
+        "dataframe-direct-text-regex-validation-once-20261231"
+      ],
       "priority": "low",
       "status": "active",
       "title": "Load .tbl files with a trailing delimiter in the Polars DataFrame reader"
