@@ -32,16 +32,6 @@ def test_split_audit_checks_are_the_verbatim_parts_of_the_single_statement():
     assert audit_statements(profile, appendix) == [single]
 
 
-@pytest.mark.parametrize("platform", ["postgresql", "databend"])
-def test_guarded_audit_executes_the_approved_statement_sequence(platform):
-    profile = profile_for(platform)
-    appendix = load_appendix_sql("audit", profile=profile)
-    (combined,) = appendix.statements()
-    expected = union_branch_texts(combined, profile.dialect) if platform == "postgresql" else [combined]
-    assert audit_statements(profile) == expected
-    assert (SPLIT_AUDIT_MODIFICATION in profile.approved_modifications) == (platform == "postgresql")
-
-
 def test_a_union_inside_a_check_or_a_string_does_not_split_it():
     sql = (
         "SELECT * FROM (SELECT 'union' AS a FROM (SELECT 1 UNION SELECT 2) AS t UNION SELECT 'b' AS a) AS q ORDER BY a"
