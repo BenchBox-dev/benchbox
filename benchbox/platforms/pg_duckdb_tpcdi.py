@@ -30,7 +30,7 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
         self._statements = dict.fromkeys(_PHASES, 0)
         self._duckdb_statements = dict.fromkeys(_PHASES, 0)
         self._audit_statements: list[tuple[str, Mapping[str, Any] | None]] = []
-        self._audit_error: str | None = None
+        self._observation_error: str | None = None
 
     def prepare_session(self, connection: Any) -> None:
         super().prepare_session(connection)
@@ -57,7 +57,11 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
 
     def _observe(self, raw: Any, phase: str, sql: str, parameters: Mapping[str, Any] | None) -> None:
         rows = super().run(raw, f"EXPLAIN {sql}", parameters).fetchall()
-        engine = classify_explain_plan("\n".join(str(row[0]) for row in rows))
+        plan = [str(row[0]) for row in rows]
+        engine = classify_explain_plan("\n".join(plan))
+        if engine is None:
+            self._observation_error = f"EXPLAIN of the {phase} returned an unrecognised plan: {plan[:1]}"
+            return
         self._statements[phase] += 1
         self._duckdb_statements[phase] += engine in ("duckdb", MIXED)
 
@@ -68,9 +72,9 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
                 for sql, parameters in deferred:
                     self._observe(unwrap(connection), "audit", sql, parameters)
             except Exception as error:
-                self._audit_error = f"EXPLAIN of the audit failed: {error}"
-        if self._audit_error:
-            return {**engine, "observed_reason": self._audit_error}
+                self._observation_error = f"EXPLAIN of the audit failed: {error}"
+        if self._observation_error:
+            return {**engine, "observed_reason": self._observation_error}
         if not all(self._statements.values()):
             return dict(engine)
         shares: dict[str, Any] = {}

@@ -93,3 +93,18 @@ def test_a_failed_audit_plan_records_why_no_share_was_captured():
         engine = hooks.observed_engine({"observed": "not_captured"}, connection)
         assert engine["observed_reason"].startswith("EXPLAIN of the audit failed")
         assert "observed_native_share" not in engine
+
+
+def test_an_unrecognised_plan_is_reported_instead_of_counted_as_postgresql():
+    hooks, loader = PgDuckDBTPCDIHooks(None), Connection()
+    hooks.prepare_session(loader)
+    loader.fetchall = lambda: [("Unknown node",)]
+    hooks.execute(loader, "SELECT DateValue FROM DimDate")
+    hooks.audit_starting(loader)
+    hooks.audit_finished(loader)
+
+    engine = hooks.observed_engine({"observed": "not_captured"}, loader)
+
+    assert engine["observed"] == "not_captured"
+    assert "unrecognised plan: ['Unknown node']" in engine["observed_reason"]
+    assert "observed_native_share" not in engine
