@@ -548,6 +548,24 @@ def test_null_order_changes_the_fingerprint_and_passes_seed_intake(engine, tmp_p
     assert [direction for _, direction in _fields(plans[1])["sort_keys"]][0] == "DESC"
 
 
+def test_cedardb_union_column_change_derived_from_recorded_plan_is_reported():
+    recorded = (CASE_ROOT / "cedardb" / "union.txt").read_text(encoding="utf-8")
+    other_column = recorded.replace(
+        '"columns":[{"expression":"iuref", "iu":"c_id"}]', '"columns":[{"expression":"iuref", "iu":"c_region"}]'
+    )
+    renamed = recorded
+    for generated in ("o_id15", "tid12", "c_id"):
+        renamed = re.sub(rf'("(?:iu|tid)":\s*"){generated}"', rf'\g<1>{generated}_99"', renamed)
+    assert recorded not in (other_column, renamed)
+    parser = get_parser_for_platform("cedardb")
+    before, changed, same = (parser.parse_explain_output("q", text) for text in (recorded, other_column, renamed))
+
+    assert before.plan_fingerprint != changed.plan_fingerprint
+    assert before.normalized_fingerprint != changed.normalized_fingerprint
+    assert before.plan_fingerprint == same.plan_fingerprint
+    assert not compare_query_plans(before, changed).plans_identical
+
+
 def test_cedardb_string_literals_are_normalized_in_filters_and_lists():
     raw = (CAPTURED / "cedardb_captured_tpcds41.txt").read_text(encoding="utf-8")
     parser = get_parser_for_platform("cedardb")

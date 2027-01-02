@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import struct
+from collections import Counter
+from collections.abc import Iterator
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
@@ -63,6 +65,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
 
     def __init__(self):
         super().__init__("cedardb")
+        self._columns: dict[str, str] = {}
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
         if not explain_output or not explain_output.strip():
@@ -72,6 +75,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         if not isinstance(plan, dict) or "operator" not in plan:
             raise ValueError("No 'plan' operator tree in CedarDB EXPLAIN output")
 
+        self._columns = self._column_names(plan)
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
@@ -109,6 +113,49 @@ class CedarDBQueryPlanParser(QueryPlanParser):
                 found.extend(self._child_nodes(item))
         return found
 
+    def _nodes(self, node: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        yield node
+        for child in self._child_nodes(node):
+            yield from self._nodes(child)
+
+    def _column_names(self, plan: dict[str, Any]) -> dict[str, str]:
+        nodes = list(self._nodes(plan))
+        scans = [node for node in nodes if node["operator"] == "tablescan"]
+        exposed = Counter(attribute["name"] for scan in scans for attribute in scan.get("attributes", []))
+        occurrences: Counter[str] = Counter()
+        names: dict[str, str] = {}
+        for scan in scans:
+            table = scan.get("tablename")
+            occurrences[table] += 1
+            label = table if occurrences[table] == 1 else f"{table}#{occurrences[table]}"
+            for attribute in scan.get("attributes", []):
+                name = attribute["name"]
+                names[attribute["iu"]] = f"{label}.{name}" if exposed[name] > 1 else name
+
+        sources = {iu: source for node in nodes for iu, source in self._passed_columns(node) if iu != source}
+        for iu in sources:
+            source = iu
+            while source in sources:
+                source = sources[source]
+            names[iu] = names.get(source, source)
+        return names
+
+    def _passed_columns(self, node: dict[str, Any]) -> Iterator[tuple[str, str]]:
+        name = node["operator"]
+        if name == "pipelinebreakerscan":
+            for column in node.get("output", []):
+                yield column["iu"], column["originalIU"]
+        elif name in ("groupby", "groupjoin"):
+            for side in ("",) if name == "groupby" else ("Left", "Right"):
+                for key in node.get(f"key{side}", []):
+                    value = node[f"values{side}"][key["arg"]]
+                    if value.get("expression") == "iuref":
+                        yield key["iu"], value["iu"]
+        elif name == "setoperation":
+            for column, value in zip(node["columns"], node["arguments"][0]["columns"]):
+                if value.get("expression") == "iuref":
+                    yield column["iu"], value["iu"]
+
     def _describe(self, node: dict[str, Any]) -> str:
         printed = {
             key: value
@@ -128,7 +175,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         if kind is None and "value" in value and isinstance(value.get("type"), dict):
             return self._render_constant(value)
         if kind == "iuref":
-            return value["iu"]
+            return self._columns.get(value["iu"], value["iu"])
         if kind == "const":
             return self._render_constant(value["value"])
         if kind == "compare":
@@ -299,7 +346,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         return {}
 
     def _extract_setoperation(self, node: dict[str, Any]) -> dict[str, Any]:
-        return {}
+        return {"projection_expressions": [self._render(argument["columns"]) for argument in node["arguments"]]}
 
     def _extract_earlyprobe(self, node: dict[str, Any]) -> dict[str, Any]:
         return {}

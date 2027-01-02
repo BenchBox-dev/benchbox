@@ -61,7 +61,9 @@ does not depend on the answer. An open decision blocks only the work it governs
 2. *Pause and preparation.* Pause merges to `develop` (see "The release merge
    pause" below). `release-prep` bumps the version markers, refreshes
    `uv.lock`, and compiles the `changelog.d` fragments into the dated
-   `## [X.Y.Z]` section. Curate the section, commit the result as one pull
+   `## [X.Y.Z]` section. Run
+   `uv run -- python -m tests.utilities.plan_fingerprints` to record the plan
+   fingerprint version this release uses. Curate the section, commit the result as one pull
    request against `develop`, and merge it like any other pull request. See
    "Preparing and checking a release on develop". The publisher uses the
    `dist-artifact` of the commit's own `trunk.yml` run and never rebuilds, so a

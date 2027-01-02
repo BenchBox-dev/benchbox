@@ -5,6 +5,7 @@ import json
 from collections.abc import Iterator
 from typing import Any
 
+import benchbox
 from benchbox.core.query_plans.parsers.registry import get_parser_for_platform, get_parser_registry
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION
 from tests.utilities.paths import REPO_ROOT
@@ -81,18 +82,23 @@ def recorded_fingerprints() -> dict[str, Any]:
     return json.loads(RECORDED.read_text(encoding="utf-8"))
 
 
-def updated_record(recorded: dict[str, Any], current: dict[str, list[str]], version: int) -> dict[str, Any]:
+def updated_record(
+    recorded: dict[str, Any], current: dict[str, list[str]], version: int, release: str = benchbox.__version__
+) -> dict[str, Any]:
+    released = recorded["released"]
+    if released["benchbox_version"] != release:
+        released = {"benchbox_version": release, "fingerprint_version": recorded["fingerprint_version"]}
     changed = changed_plans(recorded["plans"], current)
-    if changed and recorded["fingerprint_version"] == version:
+    if changed and version <= released["fingerprint_version"]:
         raise SystemExit(f"{len(changed)} plan fingerprints changed: {', '.join(changed[:5])}. {RAISE_VERSION}")
-    return {"fingerprint_version": version, "plans": dict(sorted(current.items()))}
+    return {"fingerprint_version": version, "released": released, "plans": dict(sorted(current.items()))}
 
 
 def main() -> None:
     record = updated_record(recorded_fingerprints(), current_fingerprints()[0], FINGERPRINT_VERSION)
     rows = ",\n".join(f"  {json.dumps(name)}: {json.dumps(values)}" for name, values in record["plans"].items())
     RECORDED.write_text(
-        f'{{\n "fingerprint_version": {record["fingerprint_version"]},\n "plans": {{\n{rows}\n }}\n}}\n',
+        f'{{\n "fingerprint_version": {record["fingerprint_version"]},\n "released": {json.dumps(record["released"])},\n "plans": {{\n{rows}\n }}\n}}\n',
         encoding="utf-8",
     )
 

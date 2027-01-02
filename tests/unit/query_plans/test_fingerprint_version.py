@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+import benchbox
 from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser
 from benchbox.core.query_plans.parsers.registry import get_parser_registry
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION
@@ -23,6 +24,9 @@ def test_a_changed_plan_fingerprint_needs_a_new_version():
     registry = get_parser_registry()
 
     assert recorded["fingerprint_version"] == FINGERPRINT_VERSION, f"Run `{RECORD_COMMAND}` for the new version."
+    assert recorded["released"]["benchbox_version"] == benchbox.__version__, (
+        f"BenchBox {benchbox.__version__} is being released. Run `{RECORD_COMMAND}` to record its fingerprint version."
+    )
     assert changed_plans(recorded["plans"], current) == [], RAISE_VERSION
     assert recorded["plans"].keys() == current.keys(), f"Recorded plans were added or edited. Run `{RECORD_COMMAND}`."
     assert parsers == {
@@ -30,7 +34,7 @@ def test_a_changed_plan_fingerprint_needs_a_new_version():
     }
 
 
-def test_a_parser_change_is_recorded_only_under_a_new_version(monkeypatch):
+def test_a_parser_change_is_recorded_only_under_an_unreleased_version(monkeypatch):
     recorded = recorded_fingerprints()
     parse = DuckDBQueryPlanParser.parse_explain_output
 
@@ -44,7 +48,20 @@ def test_a_parser_change_is_recorded_only_under_a_new_version(monkeypatch):
     current, _ = current_fingerprints()
 
     assert any(name.startswith("duckdb/") for name in changed_plans(recorded["plans"], current))
-    with pytest.raises(SystemExit, match="Raise FINGERPRINT_VERSION"):
-        updated_record(recorded, current, FINGERPRINT_VERSION)
-    record = updated_record(recorded, current, FINGERPRINT_VERSION + 1)
+    unreleased = {
+        **recorded,
+        "fingerprint_version": 4,
+        "released": {"benchbox_version": "1.0", "fingerprint_version": 3},
+    }
+    record = updated_record(unreleased, current, 4, release="1.0")
     assert changed_plans(record["plans"], current) == []
+    assert record["released"] == unreleased["released"]
+
+    released = {**unreleased, "released": {"benchbox_version": "1.0", "fingerprint_version": 4}}
+    for state, release in ((released, "1.0"), (unreleased, "1.1")):
+        with pytest.raises(SystemExit, match="Raise FINGERPRINT_VERSION"):
+            updated_record(state, current, 4, release=release)
+        assert updated_record(state, current, 5, release=release)["released"] == {
+            "benchbox_version": release,
+            "fingerprint_version": 4,
+        }

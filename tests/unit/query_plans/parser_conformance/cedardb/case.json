@@ -197,14 +197,14 @@
      "inner"
     ],
     "join_condition": [
-     "o_total13 > avg(o_total)"
+     "orders#2.o_total > avg(o_total)"
     ],
     "filter": [
      "isnotnull",
      "joinsingle>"
     ],
     "aggregates": [
-     "avg(o_total)"
+     "avg(orders.o_total)"
     ]
    }
   },
