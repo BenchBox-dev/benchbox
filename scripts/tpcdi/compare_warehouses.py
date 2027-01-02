@@ -13,12 +13,16 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from functools import cache, partial
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import yaml
 
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import audit_statements
+from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+from benchbox.core.tpcdi.etl.render import execute_sql
+from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.platform_profile import SPLIT_AUDIT_MODIFICATION, TPCDIPlatformProfile, profile_for
 from benchbox.core.tpcdi.schema import CORE_TABLES
 from benchbox.utils.dialect_utils import SQLTranslationError, union_branches
@@ -688,8 +692,8 @@ def compare_messages(
     return table
 
 
-def audit_profile(modifications: Sequence[str]) -> TPCDIPlatformProfile:
-    profile = profile_for("duckdb")
+def audit_profile(modifications: Sequence[str], engine: TPCDIPlatformProfile | None = None) -> TPCDIPlatformProfile:
+    profile = engine or profile_for("duckdb")
     assert profile is not None
     return replace(
         profile,
@@ -709,7 +713,7 @@ def audit_sql_sha256(modifications: Sequence[str]) -> str:
 
 def noop_modifications(modifications: Sequence[str]) -> list[str]:
     original = audit_sql(())
-    return [name for name in audit_profile(modifications).appendix_modifications if audit_sql((name,)) == original]
+    return [name for name in modifications if name != SPLIT_AUDIT_MODIFICATION and audit_sql((name,)) == original]
 
 
 @dataclass(frozen=True)
@@ -750,16 +754,25 @@ def audit_pieces(sql: str) -> list[AuditPiece]:
     return pieces
 
 
-def modified_pieces(modifications: Sequence[str]) -> dict[AuditPiece, list[str]]:
+def changed_names(modifications: Sequence[str], baseline: Sequence[str]) -> list[str]:
+    return [name for name in modifications if name != SPLIT_AUDIT_MODIFICATION and name not in baseline]
+
+
+def modified_pieces(modifications: Sequence[str], baseline: Sequence[str] = ()) -> dict[AuditPiece, list[str]]:
     original = audit_pieces(audit_sql(()))
+    shape = [replace(piece, sql="") for piece in original]
+    if baseline:
+        compared = [(changed_names(modifications, baseline), tuple(baseline), tuple(modifications))]
+    else:
+        compared = [([name], (), (name,)) for name in modifications]
     result: dict[AuditPiece, set[str]] = {}
-    for name in audit_profile(modifications).appendix_modifications:
-        alone = audit_pieces(audit_sql((name,)))
-        if [replace(piece, sql="") for piece in alone] != [replace(piece, sql="") for piece in original]:
-            raise ValueError(f"{name}: the rewrite changes the audit's rows, not only how they are computed")
-        for before, after in zip(original, alone, strict=True):
+    for names, left, right in compared:
+        before_pieces, after_pieces = audit_pieces(audit_sql(left)), audit_pieces(audit_sql(right))
+        if [replace(piece, sql="") for piece in after_pieces] != shape:
+            raise ValueError(f"{','.join(names)}: the rewrite changes the audit's rows, not only how they are computed")
+        for piece, before, after in zip(original, before_pieces, after_pieces, strict=True):
             if before.sql != after.sql:
-                result.setdefault(before, set()).add(name)
+                result.setdefault(piece, set()).update(names)
     return {piece: sorted(names) for piece, names in result.items()}
 
 
@@ -776,6 +789,59 @@ def run_official_audit(path: Path, memory_limit: str | None = None, modification
         return list(dict.fromkeys(rows)) if profile.split_audit else rows
     finally:
         connection.close()
+
+
+def load_warehouse(path: Path, connection: Any, runtime: TPCDIRuntime, analyze: Callable[[Any, str], None]) -> None:
+    source = duckdb.connect(str(path), read_only=True)
+    try:
+        for schema in CORE_TABLES.values():
+            name = schema["name"]
+            columns = [(column, kind) for column, kind, *_ in source.execute(f"DESCRIBE {quote(name)}").fetchall()]
+            as_text = ", ".join(f"CAST({quote(column)} AS VARCHAR) AS {column}" for column, _ in columns)
+            rows = source.sql(f"SELECT {as_text} FROM {quote(name)}").to_arrow_table()
+            relation = f"proof_source_{name}"
+            typed = ", ".join(
+                f"CAST({column} AS {runtime.profile.type_map.get(kind, kind)}) AS {column}" for column, kind in columns
+            )
+            execute_sql(connection, f"DROP TABLE IF EXISTS {name}", runtime)
+            runtime.hooks.load_arrow(connection, relation, rows)
+            execute_sql(connection, f"CREATE TABLE {name} AS SELECT {typed} FROM {relation}", runtime)
+            runtime.hooks.drop_table(connection, relation)
+            analyze(connection, name.lower())
+    finally:
+        source.close()
+
+
+def engine_audit(platform: str, options: Mapping[str, str], scratch: Path) -> Callable[..., list[tuple]]:
+    from benchbox.platforms import get_platform_adapter
+
+    engine = profile_for(platform, "sql")
+    if engine is None:
+        raise ConfigError(f"{platform}: no TPC-DI SQL profile")
+    database = (
+        {"database_path": str(scratch / "engine.duckdb")} if platform == "duckdb" else {"database": "tpcdi_audit_proof"}
+    )
+    ci_options = dict(option.split("=", 1) for option in CI_PLATFORM_OPTIONS.get(platform, ()))
+    adapter = get_platform_adapter(platform, **{**ci_options, **database, **options})
+    connection = adapter.create_connection()
+    if hasattr(connection, "autocommit"):
+        connection.commit()
+        connection.autocommit = True
+    hooks = adapter.tpcdi_hooks()
+    runtime = TPCDIRuntime(engine, hooks) if hooks else default_runtime()
+    loaded: list[Path] = []
+
+    def run(path: Path, modifications: Sequence[str]) -> list[tuple]:
+        if loaded != [path]:
+            load_warehouse(path, connection, runtime, getattr(adapter, "analyze_table", lambda *_: None))
+            loaded[:] = [path]
+        profile = audit_profile(modifications, engine)
+        rows: list[tuple] = []
+        for statement in audit_statements(profile):
+            rows.extend(map(tuple, runtime.hooks.execute(connection, statement).fetchall()))
+        return list(dict.fromkeys(rows)) if profile.split_audit else rows
+
+    return run
 
 
 def scoped(tables: dict[str, str], scope: Collection[str] | None) -> dict[str, str]:
@@ -1205,8 +1271,44 @@ def history_cases() -> dict[str, tuple[list[str], list[str]]]:
     return cases
 
 
+def join_key_cases() -> dict[str, tuple[list[str], list[str]]]:
+    checks = {
+        "DimTrade": ("Broker", "Company", "Security", "Customer", "Account"),
+        "FactCashBalances": ("Customer", "Account"),
+        "FactHoldings": ("Customer", "Account", "Company", "Security"),
+        "FactMarketHistory": ("Company", "Security"),
+        "FactWatches": ("Customer", "Security"),
+    }
+    targets = [f"{table} SK_{dimension}ID" for table, dimensions in checks.items() for dimension in dimensions]
+    keys = (
+        ("Audit", "BatchID"),
+        ("DimTrade", "SK_CreateDateID"),
+        ("DimTrade", "SK_CloseDateID"),
+        ("FactCashBalances", "SK_DateID"),
+        ("FactHoldings", "SK_DateID"),
+        ("FactMarketHistory", "SK_DateID"),
+        ("FactWatches", "SK_DateID_DatePlaced"),
+        ("FactWatches", "SK_DateID_DateRemoved"),
+        ("Prospect", "SK_RecordDateID"),
+    )
+    duplicates = []
+    for dimension in ("Account", "Broker", "Company", "Customer", "Security"):
+        referenced = " UNION ".join(
+            f"SELECT SK_{dimension}ID FROM {table} WHERE rowid = 0"
+            for table, dimensions in checks.items()
+            if dimension in dimensions
+        )
+        duplicates.append(
+            f"INSERT INTO Dim{dimension} SELECT * FROM Dim{dimension} WHERE SK_{dimension}ID IN ({referenced})"
+        )
+    return {
+        "null_join_keys": ([f"UPDATE {table} SET {key} = NULL WHERE rowid = 0" for table, key in keys], targets),
+        "duplicate_join_matches": (duplicates, targets),
+    }
+
+
 def targeted_broken_cases() -> dict[str, tuple[list[str], list[str]]]:
-    return {**message_cases(), **attribute_cases(), **fact_cases(), **history_cases()}
+    return {**message_cases(), **attribute_cases(), **fact_cases(), **history_cases(), **join_key_cases()}
 
 
 def broken_warehouse_cases() -> dict[str, list[str]]:
@@ -1254,9 +1356,8 @@ def target_pieces(targeted: Mapping[str, tuple[list[str], list[str]]]) -> dict[s
 
 
 def clean_failure_keys(
-    base: Path, memory_limit: str | None, targets_by_case: Mapping[str, list[AuditPiece]]
+    clean: Mapping[tuple[str, str, str], list[str]], targets_by_case: Mapping[str, list[AuditPiece]]
 ) -> tuple[set[tuple[str, str, str]], set[tuple[str, str, str]]]:
-    clean = audit_outcomes(run_official_audit(base, memory_limit))
     failures = {key for key, rows in clean.items() if any(result != "OK" for result in rows)}
     not_clean = sorted(
         {
@@ -1330,9 +1431,14 @@ def render_matrix_report(
 
 
 def run_broken_matrix(
-    export: Path, modifications: Sequence[str], memory_limit: str | None
+    export: Path,
+    modifications: Sequence[str],
+    memory_limit: str | None,
+    baseline: Sequence[str] = (),
+    execute_on: str | None = None,
+    options: Mapping[str, str] | None = None,
 ) -> tuple[list[str], int, dict]:
-    pieces = modified_pieces(modifications)
+    pieces = modified_pieces(modifications, baseline)
     targeted = targeted_broken_cases()
     targets_by_case = target_pieces(targeted)
     mutations = broken_warehouse_cases()
@@ -1345,10 +1451,16 @@ def run_broken_matrix(
         copied = scratch / "export"
         shutil.copytree(export, copied)
         base = load_export(copied, scratch / "base.duckdb")
-        clean_passes, clean_failures = clean_failure_keys(base, memory_limit, targets_by_case)
+        run = (
+            engine_audit(execute_on, options or {}, scratch)
+            if execute_on
+            else lambda path, names: run_official_audit(path, memory_limit, names)
+        )
+        clean = audit_outcomes(run(base, tuple(baseline)))
+        clean_passes, clean_failures = clean_failure_keys(clean, targets_by_case)
         for case, path in build_broken_warehouses(base, scratch, mutations):
-            original = audit_outcomes(run_official_audit(path, memory_limit))
-            modified = audit_outcomes(run_official_audit(path, memory_limit, tuple(modifications)))
+            original = audit_outcomes(run(path, tuple(baseline)))
+            modified = audit_outcomes(run(path, tuple(modifications)))
             differing = outcome_differences(case, original, modified)
             for key, results in original.items():
                 if key in clean_passes and any(result != "OK" for result in results):
@@ -1365,7 +1477,7 @@ def run_broken_matrix(
                 break
     skipped = list(mutations)[len(cases) :]
     lines, unexercised, report = render_matrix_report(
-        modifications, pieces, failing_pieces, cases, disagreements, missing_targets, skipped
+        changed_names(modifications, baseline), pieces, failing_pieces, cases, disagreements, missing_targets, skipped
     )
     case_lines = [
         f"case {entry['case']}: {entry['rows']} audit rows, {entry['original_not_ok']} not OK originally, "
@@ -1374,6 +1486,8 @@ def run_broken_matrix(
     ]
     proof = {
         "modifications": list(modifications),
+        "baseline": list(baseline),
+        "executed_on": execute_on or "duckdb",
         "cases": cases,
         "disagreements": disagreements,
         "pieces": report,
@@ -1387,6 +1501,8 @@ def run_broken_matrix(
         ],
     }
     header = f"audit modifications: {','.join(modifications)}"
+    if execute_on:
+        header = f"{header}\nexecuted on {execute_on} against: {','.join(baseline) or 'the official audit'}"
     return [header, *case_lines, *lines], len(disagreements) + sum(map(len, missing_targets.values())), proof
 
 
@@ -1410,6 +1526,18 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         action="store_true",
         help="Compare original and modified audit outcomes on broken warehouses built from the export directory given",
     )
+    parser.add_argument(
+        "--execute-on",
+        metavar="PLATFORM",
+        help="Run both audits of the broken-warehouse matrix on a platform, through its own hooks and dialect",
+    )
+    parser.add_argument(
+        "--baseline-modifications",
+        type=lambda text: [item for item in text.split(",") if item],
+        default=[],
+        help="Compare against the audit with these modifications instead of the official audit",
+    )
+    parser.add_argument("--platform-option", action="append", default=[], metavar="KEY=VALUE")
     parser.add_argument("--memory-limit")
     parser.add_argument("--json", type=Path)
     arguments = parser.parse_args(argv)
@@ -1419,15 +1547,16 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         profile = profile_for(arguments.audit_platform)
         if profile is None or not profile.appendix_modifications:
             parser.error(f"{arguments.audit_platform}: no approved audit modifications")
-        arguments.audit_modifications = list(profile.appendix_modifications)
-        if profile.split_audit:
-            arguments.audit_modifications.append(SPLIT_AUDIT_MODIFICATION)
+        split = [SPLIT_AUDIT_MODIFICATION] if profile.split_audit else []
+        arguments.audit_modifications = [*profile.appendix_modifications, *split]
     if arguments.audit_only == (arguments.right is not None):
         parser.error("give one database with --audit-only, or two databases without it")
     if arguments.audit_modifications and not arguments.audit_only:
         parser.error("--audit-modifications needs --audit-only")
     if arguments.broken_matrix and not arguments.audit_modifications:
         parser.error("--broken-matrix needs --audit-modifications or --audit-platform")
+    if (arguments.execute_on or arguments.baseline_modifications) and not arguments.broken_matrix:
+        parser.error("--execute-on and --baseline-modifications need --broken-matrix")
     return arguments
 
 
@@ -1473,7 +1602,14 @@ def run_matrix(arguments: argparse.Namespace) -> int:
         if refused := refuse_noop_modifications(modifications):
             return refused
         verify_export_manifest(arguments.left)
-        lines, failures, proof = run_broken_matrix(arguments.left, modifications, arguments.memory_limit)
+        lines, failures, proof = run_broken_matrix(
+            arguments.left,
+            modifications,
+            arguments.memory_limit,
+            tuple(arguments.baseline_modifications),
+            arguments.execute_on,
+            dict(option.split("=", 1) for option in arguments.platform_option),
+        )
     except (ConfigError, ValueError, SQLTranslationError, OSError, duckdb.Error) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
