@@ -6,7 +6,7 @@
     "Before-and-after query-only timing on one direct-text TPC-H or TPC-DS SF 0.1 run is recorded in context.",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
-  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60) and #5501 (1f13878688) on 2026-12-30 (finding R1). Coordinate with PR #5645 (datafusion-parquet-input-fixes-20261230) on DataFusion file scanning.\n\n2027-01-01: now depends on datafusion-parquet-input-fixes-20261230 (#5645), which changes the same DataFusion scanning code.",
+  "context": "Source: 24-hour adversarial review of #5506 (cb22688e60) and #5501 (1f13878688) on 2026-12-30 (finding R1). Coordinate with PR #5645 (datafusion-parquet-input-fixes-20261230) on DataFusion file scanning.\n\n2027-01-01: now depends on datafusion-parquet-input-fixes-20261230 (#5645), which changes the same DataFusion scanning code.\n\n2027-01-01: no longer depends on datafusion-parquet-input-fixes-20261230 (#5645). That dependency was added by mistake: #5645 changes other files. Work has started.",
   "description": "## Problem\nDirect-text CSV/TBL DataFrame loaders in `benchbox/platforms/dataframe/polars_df.py`, `datafusion_df.py`, and `pyspark_df.py` embed per-cell regex validation (`decimal_text_pattern`) inside the lazy table plan. After `_count_loaded_text_rows` validates the file at load time, every measured query re-scans and re-evaluates `str.contains` / `regexp_like` / `rlike` on every decimal cell, distorting query-only timings. Additionally, `DataFusionDataFrameAdapter.read_csv` opens each CSV twice (`sampled` and `source`), and `_count_loaded_text_rows` constructs a fresh `SessionContext(SessionConfig().with_batch_size(2048))` that drops the adapter's configured `RuntimeEnv` (memory limit, spill directory, `target_partitions`).\n\n## Outcome\nDecimal text validation runs once during load-time counting, measured queries execute against plain cast scans without regex predicates, DataFusion opens each CSV once, and load-time counting reuses the adapter's `RuntimeEnv`.\n\n## Prior art\nExtends existing load-time validation in `benchbox/platforms/dataframe/polars_df.py`, `benchbox/platforms/dataframe/datafusion_df.py`, and `benchbox/platforms/dataframe/pyspark_df.py`.\n\n## Decision gates\n- Check whether PR #5645 (`datafusion-parquet-input-fixes-20261230`) already modified `datafusion_df.py` or `loaded_data.py`; rebase onto it if merged first.\n- If any engine's plain cast silently coerces malformed decimals (rather than failing or producing NULLs caught during load), keep the validation strictly in the load-time wrapper and fail on any row mismatch before registering the plain scan.\n- Do not change query results or weaken decimal precision/scale rejection.\n\n## Verification rubric\n- Pass: Plan inspection confirms zero regex validation predicates in query plans on Polars, DataFusion, and PySpark; malformed/extra-scale decimal text still fails at load time; DataFusion `RuntimeEnv` settings are preserved during counting; query timings improve or stay equal with identical results against DuckDB.\n- Fail: Any malformed decimal text silently loads as NULL/truncated, or regex validation remains inside the measured query plan.\n\n## Guardrails\n- Linked worktree from `make worktree-create` on current `origin/develop`, pinned human identity, named paths only, no agent attribution.\n- Write failing plan-inspection and `RuntimeEnv` tests before editing production code; follow the comment policy (`make comment-policy-check`).\n- Run heavy benchmarks/tests only through `make heavy-run` or lock-taking targets; never bypass the heavy-work lock or weaken test tolerances.\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5506",
@@ -28,6 +28,14 @@
       "op": "update",
       "op_id": "9ed5fd7d699f487aa96627624a759f37",
       "session_id": "62971b62827a46f488e51c5e484eeea9"
+    },
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T00:01:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f5c61cfa10cd48968796801ec65c6250",
+      "session_id": "50dc1db52eca4e4d9ff2767c7ba15c43"
     }
   ]
 }

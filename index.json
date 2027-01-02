@@ -37368,9 +37368,7 @@
     },
     "dataframe-direct-text-regex-validation-once-20261231": {
       "claim": null,
-      "needs": [
-        "datafusion-parquet-input-fixes-20261230"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "Validate direct-text decimal columns once at load time instead of on every DataFrame query"
