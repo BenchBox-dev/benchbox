@@ -26,6 +26,15 @@
       "op": "update",
       "op_id": "a3f9b82b27d8457f8160be8e4cfeb819",
       "session_id": "4b6e0d9c3d414d7fa7b209bffb7172ec"
+    },
+    {
+      "actor": "cloud-dispatch-isolation-20270102",
+      "at": "2027-01-02T00:04:08Z",
+      "client": "omp-coding-agent",
+      "generation": "74d03baea0cc4f459a19c92ba82da5c7",
+      "op": "take",
+      "op_id": "4322280f6f13813a1abfc8eac898b569",
+      "session_id": "80503613668044c79e118f1d0db84310"
     }
   ]
 }
