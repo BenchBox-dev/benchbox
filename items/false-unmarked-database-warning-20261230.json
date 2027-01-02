@@ -9,6 +9,7 @@
     "A database that holds an unrelated user table still gets the warning.",
     "Tests cover both cases."
   ],
+  "closing_note": "Fixed in PR #5740, merged as 4920583a27. test_a_schema_built_in_two_steps_warns_only_about_other_tables covers both primitives benchmarks, with and without an unrelated table, and its two new-database cases fail without the fix. In live run 53207845758 no engine printed the warning; develop's baseline printed it three times on Citus. Local Spark has the same nested call and was not run live.",
   "context": "2027-01-01, evidence from hosted run 53052719312 (62345d6f26, 14 engines): on Citus, the first Write Primitives run printed \"Could not mark this database ... the next run will not replace its tables\", and the second run printed \"Dropped database\". Transaction Primitives on Citus also printed the warning. None of the other 13 engines did. Local Spark also prints it, as traced earlier.\nSuggested fix, found by reading: return early from _mark_new_server_database in platforms/base/connection_lifecycle.py when _marker_is_pending is already true. Citus claims twice because its create_schema calls super().create_schema.\nstaging-setup-fails-doris-pg-duckdb-20261230-deferral-2 describes the same warning on Citus and suspects the Citus extension's objects. Check whether this fix also resolves it before doing separate work there.\n\n2027-01-01, 22:45 UTC: fixed on fix/stop-before-deleting-added-rows at 2760fa5be7 by load-safety-20261229, in the same pull request as say-when-a-database-is-rebuilt-20261229. A test with a schema built in two nested steps reproduces the warning for both benchmarks and fails without the fix. A live Citus run is in progress.\n\n2027-01-01: fixed in PR #5740 at 2760fa5be7. Live two-run check, run 53207845758: 'Could not mark' appears on no engine; develop's baseline shows it on Citus for transaction_primitives run 1 and write_primitives runs 1 and 2.",
   "description": "Loading write_primitives or transaction_primitives prints \"Could not mark this database as made by BenchBox\", although the marker is written moments later. During create_schema, _mark_new_server_database runs again while the marker is still pending, and it counts BenchBox's own benchbox_staging_manifest_v3 as an unrelated table. Traced on local Spark with write_primitives; develop prints the same warning. The marker itself is right, but the message misleads: it says the next run will not replace the tables, and the next run can drop the database.",
   "sessions": [
@@ -59,6 +60,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "32e3eeb4695f4a4892f71741c0ac36bc",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T02:07:22Z",
+      "client": "omp-coding-agent",
+      "generation": "0edba71049fd4607888458a2c8ac3ff6",
+      "op": "finish",
+      "op_id": "f7242e02141e477eaff1b67c2f3ed87d",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
