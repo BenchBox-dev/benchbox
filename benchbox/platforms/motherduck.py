@@ -27,7 +27,7 @@ duckdb: Any = None
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
 from .base.connection_lifecycle import DATABASE_MARKER
-from .base.data_loading import parquet_loader_files, validate_sql_identifier
+from .base.data_loading import foreign_key_load_order, parquet_loader_files, validate_sql_identifier
 from .base.duckdb_dialect import DuckDBConnectionMixin
 from .duckdb import (
     _build_duckdb_ctas_sort_sql,
@@ -368,7 +368,8 @@ class MotherDuckAdapter(DuckDBConnectionMixin, PlatformAdapter):
             validate_sql_identifier(table_name, "table name")
         self.require_ownership_to_load(benchmark, connection, tables)
 
-        for table_name, table_files in tables.items():
+        for table_name in foreign_key_load_order(self, benchmark, tables):
+            table_files = tables[table_name]
             logger.info(f"Loading {table_name} from {len(table_files)} file(s)")
             connection.execute(f"""
                 INSERT INTO {table_name}

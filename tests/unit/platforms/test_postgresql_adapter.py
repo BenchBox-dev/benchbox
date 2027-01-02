@@ -693,7 +693,7 @@ class TestPostgreSQLDataLoading:
         adapter = PostgreSQLAdapter(schema="public")
         with patch("benchbox.platforms.postgresql.DataSourceResolver") as mock_resolver_cls:
             mock_resolver_cls.return_value.resolve.return_value = fake_ds
-            stats, _, _ = adapter.load_data(Mock(), mock_conn, tmp_path)
+            stats, _, _ = adapter.load_data(Mock(spec=[]), mock_conn, tmp_path)
 
         assert stats["trips"] == 2
         assert mock_cursor.copy.call_count == 1
@@ -761,7 +761,7 @@ class TestPostgreSQLDataLoading:
         adapter = PostgreSQLAdapter(schema="public")
         with patch("benchbox.platforms.postgresql.DataSourceResolver") as mock_resolver_cls:
             mock_resolver_cls.return_value.resolve.return_value = fake_ds
-            adapter.load_data(Mock(), mock_conn, tmp_path)
+            adapter.load_data(Mock(spec=[]), mock_conn, tmp_path)
 
         assert mock_cursor.copy.called, "cursor.copy() was not called"
         copy_sql = mock_cursor.copy.call_args.args[0]
@@ -788,7 +788,7 @@ class TestPostgreSQLDataLoading:
         adapter = PostgreSQLAdapter(schema="public")
         with patch("benchbox.platforms.postgresql.DataSourceResolver") as mock_resolver_cls:
             mock_resolver_cls.return_value.resolve.return_value = fake_ds
-            adapter.load_data(Mock(), mock_conn, tmp_path)
+            adapter.load_data(Mock(spec=[]), mock_conn, tmp_path)
 
         assert mock_cursor.copy.called, "cursor.copy() was not called"
         copy_sql = mock_cursor.copy.call_args.args[0]
@@ -814,7 +814,7 @@ class TestPostgreSQLDataLoading:
         adapter = PostgreSQLAdapter(schema="public")
         with patch("benchbox.platforms.postgresql.DataSourceResolver") as mock_resolver_cls:
             mock_resolver_cls.return_value.resolve.return_value = fake_ds
-            adapter.load_data(Mock(), mock_conn, tmp_path)
+            adapter.load_data(Mock(spec=[]), mock_conn, tmp_path)
 
         assert mock_cursor.copy.called, "cursor.copy() was not called"
         copy_sql = mock_cursor.copy.call_args.args[0]
@@ -841,7 +841,7 @@ class TestPostgreSQLDataLoading:
         adapter = PostgreSQLAdapter(schema="public")
         with patch("benchbox.platforms.postgresql.DataSourceResolver") as mock_resolver_cls:
             mock_resolver_cls.return_value.resolve.return_value = fake_ds
-            adapter.load_data(Mock(), mock_conn, tmp_path)
+            adapter.load_data(Mock(spec=[]), mock_conn, tmp_path)
 
         assert mock_cursor.copy.called, "cursor.copy() was not called"
         copy_sql = mock_cursor.copy.call_args.args[0]
@@ -875,7 +875,7 @@ class TestPostgreSQLDataLoading:
         adapter = PostgreSQLAdapter(schema="public")
         with patch("benchbox.platforms.postgresql.DataSourceResolver") as mock_resolver_cls:
             mock_resolver_cls.return_value.resolve.return_value = fake_ds
-            adapter.load_data(Mock(), mock_conn, tmp_path)
+            adapter.load_data(Mock(spec=[]), mock_conn, tmp_path)
 
         assert mock_cursor.copy.called, "cursor.copy() was not called"
         copy_sql = mock_cursor.copy.call_args.args[0]
