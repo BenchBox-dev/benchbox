@@ -77,7 +77,7 @@ def result_summary(results):
 
 def cli(release, output):
     if release == "dev":
-        return ["uv", "run", "--project", os.environ["GITHUB_WORKSPACE"], "--", "benchbox"]
+        return [os.environ["GITHUB_WORKSPACE"] + "/.venv/bin/benchbox"]
     extra = "gizmosql,duckdb" if PLATFORM == "gizmosql" else "duckdb" if LOCAL else "postgresql,duckdb"
     return ["uvx", "--from", f"benchbox[{extra}]=={release}", "benchbox"]
 

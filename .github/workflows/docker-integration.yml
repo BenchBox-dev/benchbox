@@ -20,10 +20,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: postgresql, mode: complete, releases: "0.6.1", group: tpcds, benchmarks: "tpcds", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: split, releases: "0.6.1", group: tpcds, benchmarks: "tpcds", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: complete, releases: "0.6.0", group: tpcds, benchmarks: "tpcds", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: split, releases: "0.6.0", group: tpcds, benchmarks: "tpcds", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: tpch, releases: "dev", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: timescaledb, mode: tpch, releases: "dev", image: "timescale/timescaledb:latest-pg18" }
+          - { platform: timescaledb, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "timescale/timescaledb:latest-pg18" }
+          - { platform: citus, mode: tpch, releases: "dev", image: "citusdata/citus:latest" }
+          - { platform: citus, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "citusdata/citus:latest" }
+          - { platform: paradedb, mode: tpch, releases: "dev", image: "paradedb/paradedb:latest" }
+          - { platform: paradedb, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "paradedb/paradedb:latest" }
+          - { platform: pg-duckdb, mode: tpch, releases: "dev", image: "pgduckdb/pgduckdb:18-v1.1.1" }
+          - { platform: pg-duckdb, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "pgduckdb/pgduckdb:18-v1.1.1" }
+          - { platform: pg-mooncake, mode: tpch, releases: "dev", image: "mooncakelabs/pg_mooncake:latest" }
+          - { platform: pg-mooncake, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "mooncakelabs/pg_mooncake:latest" }
+          - { platform: cedardb, mode: tpch, releases: "dev", image: "cedardb/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950" }
+          - { platform: cedardb, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "cedardb/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950" }
+          - { platform: duckdb, mode: tpch, releases: "dev", image: "" }
+          - { platform: duckdb, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "" }
+          - { platform: gizmosql, mode: tpch, releases: "dev", image: "" }
+          - { platform: gizmosql, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "" }
+          - { platform: postgresql, mode: complete, releases: "dev", group: six, benchmarks: "read_primitives,write_primitives,transaction_primitives,ai_primitives,tpchavoc,tpch_skew", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: duckdb, mode: complete, releases: "dev", group: six, benchmarks: "read_primitives,write_primitives,transaction_primitives,ai_primitives,tpchavoc,tpch_skew", image: "" }
+          - { platform: gizmosql, mode: complete, releases: "dev", group: six, benchmarks: "read_primitives,write_primitives,transaction_primitives,ai_primitives,tpchavoc,tpch_skew", image: "" }
+          - { platform: postgresql, mode: benchmarks, releases: "dev", group: rest, benchmarks: "datavault,coffeeshop,ssb", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: tests, releases: "dev", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: tests-on-develop, releases: "dev", image: "public.ecr.aws/docker/library/postgres:18" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -51,7 +71,22 @@ jobs:
           done
           docker logs server | tail -50
           exit 1
+      - name: Install checkout
+        run: uv sync --group dev
+      - name: Tests
+        if: ${{ startsWith(matrix.mode, 'tests') }}
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          if [ "$MODE" = tests-on-develop ]; then
+            git fetch --depth=1 origin develop
+            git checkout FETCH_HEAD -- benchbox
+          fi
+          uv run -- python -m pytest -n 0 -m "" -q --tb=line -p no:cacheprovider \
+            tests/unit/platforms/base/test_foreign_key_load_order.py tests/integration/tuning/test_duckdb_fk_load_ordering.py \
+            "tests/integration/platforms/test_postgresql_live.py::TestLivePostgreSQLForeignKeys" 2>&1 | tail -40 | sed 's/^/PROBE /'
       - name: Probe
+        if: ${{ !startsWith(matrix.mode, 'tests') }}
         env:
           PROBE_PLATFORM: ${{ matrix.platform }}
           PROBE_RELEASES: ${{ matrix.releases }}
