@@ -4,7 +4,7 @@ include LICENSE
 include pyproject.toml
 include MANIFEST.in
 
-recursive-include benchbox *.py *.sql *.yaml *.json *.jinja2 *.md *.csv *.toml
+recursive-include benchbox *.py *.sql *.yaml *.json *.jinja2 *.md *.csv *.toml *.properties
 include benchbox/_vendor/*.zip
 include benchbox/_vendor/SQLGLOT_LICENSE.txt
 

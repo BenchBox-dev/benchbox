@@ -14,7 +14,7 @@ import pytest
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base import DriverIsolationCapability
 from benchbox.platforms.bigquery import BigQueryAdapter
-from benchbox.utils.dialect_utils import unqualified_table_names
+from benchbox.utils.dialect_utils import sql_translation_context, unqualified_table_names
 from benchbox.utils.iceberg_layout import local_iceberg_location
 from tests.unit.platforms._open_tables import write_open_table
 
@@ -503,7 +503,7 @@ class TestBigQueryAdapter:
         assert isinstance(load_time, float)
         assert per_table_timings is None
         query_sql = str(mock_connection.query.call_args[0][0])
-        assert "CREATE OR REPLACE EXTERNAL TABLE `test-project.test_dataset.LINEITEM`" in query_sql
+        assert "CREATE EXTERNAL TABLE `test-project.test_dataset.LINEITEM`" in query_sql
         assert "format = 'PARQUET'" in query_sql
         assert "gs://benchbox-bucket/benchbox-data/lineitem/lineitem.parquet" in query_sql
 
@@ -1450,16 +1450,12 @@ class TestBigQueryCaseNormalization:
         adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
         query = "SELECT * FROM `customer` JOIN `store_sales` ON `customer`.c_id = `store_sales`.c_id"
         result = adapter._normalize_table_names_case(query)
-        assert "`CUSTOMER`" in result
-        assert "`STORE_SALES`" in result
-        assert "`customer`" not in result
-        assert "`store_sales`" not in result
+        assert result == ("SELECT * FROM `CUSTOMER` JOIN `STORE_SALES` ON `customer`.c_id = `store_sales`.c_id")
 
     def test_normalize_table_with_underscores(self):
         adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
         result = adapter._normalize_table_names_case("SELECT * FROM `date_dim` WHERE `date_dim`.d_year = 2000")
-        assert "`DATE_DIM`" in result
-        assert "`date_dim`" not in result
+        assert result == "SELECT * FROM `DATE_DIM` WHERE `date_dim`.d_year = 2000"
 
     def test_preserves_uppercase_tables(self):
         adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
@@ -2057,7 +2053,8 @@ class TestConvertToBigqueryTable:
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_numeric_decimal_literals_skip_strings_and_identifiers(self, mock_bigquery):
         sql = "UPDATE t SET p = p * 1.05, c = 'v1.5', q = 1000.0 * n WHERE k2 = 3 AND x = 0.02"
-        result = BigQueryAdapter._numeric_decimal_literals(sql)
+        operation = Mock(platform_overrides={}, write_sql=sql)
+        result = BigQueryAdapter(project_id="proj", dataset_id="ds").preprocess_operation_sql("q", operation)
         assert result == (
             "UPDATE t SET p = p * NUMERIC '1.05', c = 'v1.5', q = NUMERIC '1000.0' * n "
             "WHERE k2 = 3 AND x = NUMERIC '0.02'"
@@ -2596,9 +2593,7 @@ class TestNormalizeTableNamesCase:
         adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
         query = "SELECT `col_a`, `COL_B` FROM `my_table`"
         result = adapter._normalize_table_names_case(query)
-        assert "`COL_A`" in result
-        assert "`COL_B`" in result
-        assert "`MY_TABLE`" in result
+        assert result == "SELECT `col_a`, `COL_B` FROM `MY_TABLE`"
 
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_preserves_numeric_suffixes(self, mock_bigquery):
@@ -2610,7 +2605,7 @@ class TestNormalizeTableNamesCase:
     def test_normalizes_mixed_case_tpcdi_identifiers(self, mock_bigquery):
         adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
         result = adapter._normalize_table_names_case("SELECT * FROM `DimCustomer` WHERE `BatchID` = 1")
-        assert result == "SELECT * FROM `DIMCUSTOMER` WHERE `BATCHID` = 1"
+        assert result == "SELECT * FROM `DIMCUSTOMER` WHERE `BatchID` = 1"
 
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_no_change_for_already_uppercase(self, mock_bigquery):
@@ -3585,3 +3580,114 @@ class TestBigQueryTableResolution:
 
         with pytest.raises(Forbidden):
             adapter._resolve_target_table(conn, "customer")
+
+
+class TestBigQueryRewritesKeepStringLiterals:
+    @pytest.mark.parametrize(
+        ("write_sql", "expected"),
+        [
+            (
+                "INSERT INTO t SELECT s.VARCHAR FROM (SELECT 1 AS VARCHAR) AS s",
+                "INSERT INTO t SELECT s.VARCHAR FROM (SELECT 1 AS VARCHAR) AS s",
+            ),
+            (
+                "INSERT INTO t SELECT CAST((SELECT MAX(x) AS VARCHAR FROM s) AS VARCHAR)",
+                "INSERT INTO t SELECT CAST((SELECT MAX(x) AS VARCHAR FROM s) AS STRING)",
+            ),
+            (
+                "INSERT INTO t SELECT cast (CONCAT(a, ')', CAST(b AS VARCHAR)) AS VARCHAR )",
+                "INSERT INTO t SELECT CAST(CONCAT(a, ')', CAST(b AS STRING)) AS STRING)",
+            ),
+        ],
+    )
+    def test_only_cast_targets_become_string(self, write_sql, expected):
+        operation = Mock(platform_overrides={}, write_sql=write_sql)
+
+        assert BigQueryAdapter(project_id="proj", dataset_id="ds").preprocess_operation_sql("q", operation) == expected
+
+    @pytest.mark.parametrize(
+        ("sql", "expected"),
+        [
+            (
+                "INSERT INTO t SELECT 'CAST(x AS VARCHAR)', CAST(y AS VARCHAR)",
+                "INSERT INTO t SELECT 'CAST(x AS VARCHAR)', CAST(y AS STRING)",
+            ),
+            (
+                "INSERT INTO t SELECT CAST('a AS VARCHAR)' AS VARCHAR)",
+                "INSERT INTO t SELECT CAST('a AS VARCHAR)' AS STRING)",
+            ),
+            (
+                """INSERT INTO t SELECT "INTERVAL '1' DAY", d + INTERVAL '1' DAY""",
+                r"""INSERT INTO t SELECT 'INTERVAL \'1\' DAY', d + INTERVAL 1 DAY""",
+            ),
+            (
+                """INSERT INTO t SELECT "rate 1.5", '''it's 2.5''', 3.5""",
+                r"""INSERT INTO t SELECT 'rate 1.5', 'it\'s 2.5', NUMERIC '3.5'""",
+            ),
+            (
+                "INSERT INTO t SELECT /* INTERVAL '7' DAY, 0.5 */ d + INTERVAL '7' DAY, 0.5",
+                "INSERT INTO t /* INTERVAL '7' DAY, 0.5 */ SELECT d + INTERVAL 7 DAY, NUMERIC '0.5'",
+            ),
+            (
+                "UPDATE t SET a = 0.5",
+                "UPDATE t SET a = NUMERIC '0.5'\nWHERE true",
+            ),
+            (
+                "UPDATE /* audit */ t SET a = 1",
+                "/* audit */ UPDATE t SET a = 1\nWHERE true",
+            ),
+            (
+                "DELETE /* audit */ FROM t",
+                "/* audit */ DELETE FROM t\nWHERE true",
+            ),
+            (
+                "UPDATE t SET a = (SELECT MAX(b) FROM s WHERE c = 1)",
+                "UPDATE t SET a = (SELECT MAX(b) FROM s WHERE c = 1)\nWHERE true",
+            ),
+            (
+                "DELETE FROM t WHERE a = 1",
+                "DELETE FROM t WHERE a = 1",
+            ),
+        ],
+    )
+    def test_operation_sql(self, sql, expected):
+        adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
+        operation = Mock(platform_overrides={}, write_sql=sql)
+        assert adapter.preprocess_operation_sql("op", operation) == expected
+
+    def test_query_sent_to_bigquery(self):
+        adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
+        connection = Mock()
+        connection.query.return_value.result.return_value = [(1,)]
+        query = "SELECT 'use `orders`', '''it's FROM orders''' FROM `orders`"
+
+        with patch("benchbox.platforms.bigquery.bigquery"):
+            adapter.execute_query(connection, query, "q1")
+
+        assert connection.query.call_args.args[0] == (
+            r"SELECT 'use `orders`', 'it\'s FROM orders' FROM `proj.ds.ORDERS`"
+        )
+
+    def test_regenerated_query_is_still_qualified(self):
+        adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
+        connection = Mock()
+        connection.query.return_value.result.return_value = [(1,)]
+
+        with patch("benchbox.platforms.bigquery.bigquery"):
+            adapter.execute_query(
+                connection,
+                "SELECT `customer`.c_id FROM `customer` /* `orders` */ WHERE `customer`.n = '`orders`'",
+                "q1",
+            )
+
+        assert connection.query.call_args.args[0] == (
+            "SELECT `customer`.c_id FROM `proj.ds.CUSTOMER` AS customer /* `orders` */ WHERE `customer`.n = '`orders`'"
+        )
+
+    def test_unparseable_operation_sql_is_sent_as_written(self):
+        adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
+        operation = Mock(platform_overrides={}, write_sql="SELECT 0.5 FROM (((")
+
+        assert adapter.preprocess_operation_sql("op", operation) == "SELECT 0.5 FROM ((("
+        with sql_translation_context(strict=True), pytest.raises(Exception, match="Expected table name"):
+            adapter.preprocess_operation_sql("op", operation)

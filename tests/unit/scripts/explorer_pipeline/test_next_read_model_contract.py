@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from _project.scripts.explorer_pipeline.medians import IdentityMedian, rank_leaderboard_versions
-from _project.scripts.explorer_pipeline.models import get_ranking_config
+from _project.scripts.explorer_pipeline.models import CohortKey, get_ranking_config
 from benchbox.core.results import corpus_rule
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -224,7 +224,7 @@ def test_fixture_median_ranks_are_the_ones_the_pipeline_ranker_gives(contract) -
     assert all(row["cohort_key"] == rows[0]["cohort_key"] for row in rows)
     medians = [
         IdentityMedian(
-            key=(benchmark, 1.0, phase, None, None, None, None, "native"),
+            key=CohortKey(benchmark, 1.0, phase),
             **{name: row[name] for name in row if name not in {"rank", "total_in_cohort", "ranking_exclusion_reason"}},
         )
         for row in rows

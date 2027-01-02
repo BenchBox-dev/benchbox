@@ -562,7 +562,6 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 statements,
                 logger=self.logger,
                 require_ownership_to_drop=self.require_ownership_to_drop,
-                on_location_collision=self._remove_orphaned_table_location,
                 on_created=lambda statement: self._record_primitive_ddl(benchmark, spark, statement),
             )
             self.logger.info("Schema created")
@@ -599,15 +598,19 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         try:
             warehouse_dir = spark.conf.get("spark.sql.warehouse.dir", "spark-warehouse")
             warehouse_path = Path(warehouse_dir.removeprefix("file:")).resolve()
-            leaf_name = table_name.split(".")[-1].strip("`")
-            database = spark.catalog.currentDatabase()
+            *qualifier, leaf_name = (part.strip("`") for part in table_name.split("."))
+            if len(qualifier) == 2 and qualifier[0].lower() == "spark_catalog":
+                del qualifier[0]
+            if len(qualifier) > 1:
+                return None
+            database = qualifier[0] if qualifier else spark.catalog.currentDatabase()
+            if not (validate_spark_identifier(database) and validate_spark_identifier(leaf_name)):
+                return None
             if spark.conf.get("spark.sql.caseSensitive", "false") != "true":
                 leaf_name, database = leaf_name.lower(), database.lower()
             database_path = warehouse_path if database == "default" else warehouse_path / f"{database}.db"
-            table_dir = (database_path / leaf_name).resolve()
-            if table_dir.is_relative_to(warehouse_path):
-                return table_dir if table_dir.exists() else None
-            self.log_verbose(f"Ignoring {table_dir}: outside warehouse {warehouse_path}")
+            table_dir = database_path / leaf_name
+            return table_dir if table_dir.is_symlink() or table_dir.exists() else None
         except Exception as e:
             self.log_verbose(f"Could not locate the warehouse folder of {table_name}: {e}")
         return None
@@ -622,16 +625,25 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
     def _is_orphaned_location(self, spark: Any, table_name: str) -> bool:
         table_dir = self._warehouse_table_dir(spark, table_name)
-        if table_dir is None or (table_dir.is_dir() and not any(table_dir.iterdir())):
+        if table_dir is None or (not table_dir.is_symlink() and table_dir.is_dir() and not any(table_dir.iterdir())):
             return False
         return spark.catalog.tableExists(table_name) is False
 
     def _clear_own_orphaned_tables(self, spark: Any, table_names: Iterable[str]) -> None:
-        orphaned = {name.strip("`") for name in table_names if self._is_orphaned_location(spark, name)}
-        if not orphaned or self.is_dry_run:
+        if (
+            self.is_dry_run
+            or getattr(self, "skip_database_management", False)
+            or getattr(self, "table_mode", "native") == "external"
+        ):
             return
-        if not self.force_recreate and self._warehouse_table_dir(spark, DATABASE_MARKER) is None:
-            self._refuse_to_replace(orphaned)
+        names = (name.replace("`", "") for name in table_names)
+        orphaned = {name for name in names if self._is_orphaned_location(spark, name)}
+        if not orphaned:
+            return
+        self._refuse_linked_folders(spark, orphaned)
+        if not self.force_recreate:
+            if unmarked := {name for name in orphaned if not self._has_database_marker(spark, name)}:
+                self._refuse_to_replace(unmarked)
         for name in sorted(orphaned):
             self._remove_orphaned_table_location(spark, name)
             if table_dir := self._warehouse_table_dir(spark, name):
@@ -640,9 +652,22 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                     "Remove that folder yourself or use another output folder; loading now could keep its old rows."
                 )
 
+    def _has_database_marker(self, spark: Any, table_name: str) -> bool:
+        qualifier, dot, _ = table_name.rpartition(".")
+        marker_dir = self._warehouse_table_dir(spark, f"{qualifier}{dot}{DATABASE_MARKER}")
+        return marker_dir is not None and marker_dir.resolve() == marker_dir and marker_dir.is_dir()
+
+    def _refuse_linked_folders(self, spark: Any, table_names: Iterable[str]) -> None:
+        folders = (self._warehouse_table_dir(spark, name) for name in sorted(table_names))
+        if linked := [str(folder) for folder in folders if folder and folder.resolve() != folder]:
+            raise RuntimeError(
+                f"refusing to load over {', '.join(linked)}: each is a link or is reached through one. BenchBox will "
+                "not delete through a link or load into the folder it points to. Nothing was removed. Remove the "
+                "link yourself, or use another database name or output folder."
+            )
+
     def _drop_leftover_records(self, connection: Any) -> None:
-        if not self.is_dry_run and not getattr(self, "skip_database_management", False):
-            self._clear_own_orphaned_tables(connection, BOOKKEEPING_TABLES - {DATABASE_MARKER})
+        self._clear_own_orphaned_tables(connection, BOOKKEEPING_TABLES - {DATABASE_MARKER})
         super()._drop_leftover_records(connection)
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
@@ -656,6 +681,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
     def _publish_server_marker(self, connection: Any, should_commit: bool) -> None:
         if self._is_orphaned_location(connection, DATABASE_MARKER):
+            self._refuse_linked_folders(connection, [DATABASE_MARKER])
             self._remove_orphaned_table_location(connection, DATABASE_MARKER)
         super()._publish_server_marker(connection, should_commit)
 

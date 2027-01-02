@@ -73,7 +73,7 @@ def heavy_guard(command: str) -> Iterator[None]:
         raise _refuse(host_lock.EXIT_REFUSED, f"BLOCKED: {exc}") from exc
     except host_lock.AdmissionRefused as exc:
         raise _refuse(
-            host_lock.EXIT_ADMISSION, f"REFUSED: host is not ready for heavy work; lock released\n{exc.report}"
+            host_lock.EXIT_ADMISSION, f"REFUSED: host is not ready for heavy work; lock not held\n{exc.report}"
         ) from exc
 
     watcher = handle.guard

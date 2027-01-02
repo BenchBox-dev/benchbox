@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "TPC-DI runs on Velox (Gluten on Spark) over a remote Spark Connect server, and each result records the share of operators Velox ran natively."
+      "text": "TPC-DI runs on Velox (Gluten 1.8.0 on Spark 4.0.2) over a remote Spark Connect server, and each result records the share of operators Velox ran natively."
     }
   ]
 }

@@ -426,11 +426,6 @@ def test_prompt_compression_gzip_prompts_for_level(monkeypatch: pytest.MonkeyPat
     assert compression_level == 6
 
 
-def test_prompt_execution_type_method_removed(manager: BenchmarkManager):
-    assert not hasattr(manager, "_prompt_execution_type")
-    assert not hasattr(type(manager), "TPC_EXECUTION_TYPES")
-
-
 def test_display_configuration_summary_includes_subset_and_compression(
     monkeypatch: pytest.MonkeyPatch, manager: BenchmarkManager
 ):

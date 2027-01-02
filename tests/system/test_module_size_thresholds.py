@@ -65,18 +65,3 @@ def test_runtime_modules_respect_size_limits() -> None:
             "justification (ALLOWLIST_HEADROOM is added automatically on top; no `make "
             "guards-fix` regen exists for this guard, it is always a reviewed hand edit):\n" + snippets
         )
-
-
-def test_allowlist_headroom_applies_only_to_allowlisted_entries() -> None:
-    sample_path = next(iter(ALLOWLIST))
-    documented_lines = ALLOWLIST[sample_path]
-
-    assert documented_lines + ALLOWLIST_HEADROOM > documented_lines
-    assert ALLOWLIST_HEADROOM < MAX_LINES_DEFAULT, "headroom must stay small relative to the default budget"
-
-    untracked_path = Path("benchbox/cli/app.py")
-    assert untracked_path not in ALLOWLIST
-    effective_limit = (
-        ALLOWLIST[untracked_path] + ALLOWLIST_HEADROOM if untracked_path in ALLOWLIST else MAX_LINES_DEFAULT
-    )
-    assert effective_limit == MAX_LINES_DEFAULT

@@ -734,7 +734,7 @@ class PlatformAdapter(
             else self.plan_capture_timeout_seconds
         )
         self.plan_capture_scope = run_config.get("plan_capture_scope") or self.plan_capture_scope
-        if "plan_queries" in run_config:
+        if run_config.get("plan_queries") is not None:
             self.plan_query_filter = parse_plan_query_filter(run_config["plan_queries"])
         self.capture_plans = new_capture_plans
         self.show_query_plans = new_show_query_plans

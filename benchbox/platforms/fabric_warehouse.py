@@ -11,6 +11,7 @@ import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
@@ -485,7 +486,10 @@ class FabricWarehouseAdapter(PlatformAdapter):
         self,
         connection: Any,
         query: str,
-        query_id: str | None = None,
+        query_id: str,
+        benchmark_type: str | None = None,
+        scale_factor: float | None = None,
+        validate_row_count: bool = True,
         stream_id: int | None = None,
         iteration: int | None = None,
     ) -> dict[str, Any]:
@@ -504,15 +508,29 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
             execution_time = elapsed_seconds(start_time)
 
-            result_dict = {
-                "query_id": query_id,
-                "stream_id": stream_id,
-                "iteration": iteration,
-                "status": "SUCCESS",
-                "execution_time_seconds": execution_time,
-                "rows_returned": row_count,
-                **self.timing_fields_for(connection, ledger, rows=rows, elapsed_seconds=execution_time),
-            }
+            validation_result = None
+            if validate_row_count and benchmark_type:
+                validation_result = self._validate_row_count_and_log(
+                    benchmark_type, query_id, row_count, scale_factor, stream_id
+                )
+
+            result_dict = self._build_query_result_with_validation(
+                query_id=query_id,
+                execution_time=execution_time,
+                actual_row_count=row_count,
+                first_row=rows[0] if rows else None,
+                validation_result=validation_result,
+                materialized_rows=rows,
+                timing_fields=self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=rows,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                ),
+            )
+            result_dict["stream_id"] = stream_id
+            result_dict["iteration"] = iteration
 
         except pyodbc.Error as e:
             execution_time = elapsed_seconds(start_time)

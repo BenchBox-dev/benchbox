@@ -71,12 +71,11 @@ including pg_duckdb and pg_mooncake, return floating point. pg_duckdb with
 `execution_engine=postgres` returns a decimal. ClickHouse returns a decimal
 and drops anything below one cent.
 
-In DataFrame mode, except on pandas and Dask, the unit price is
-`DECIMAL(38,23)`. Terminating prices,
-including half cents, are exact. A recurring price is cut off toward zero
-after 23 fractional digits. The query stops if an operand does not fit
-`DECIMAL(15,2)` or a terminating price needs more than 23 fractional
-digits.
+In DataFrame mode, every engine returns the unit price in floating point.
+BenchBox 0.6.1 returned `DECIMAL(38,23)` on Polars, DataFusion, PySpark and
+LakeSail, so `decimal_arithmetic` timings from those results are not compared
+directly with newer ones on the same engines, or with SQL, pandas or Dask
+results.
 
 ## pandas and Dask DataFrames use floating-point money
 

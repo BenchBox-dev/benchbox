@@ -1514,11 +1514,6 @@ class TestParseCopyResults:
             adapter._parse_copy_results(rows)
         mock_warn.assert_called()
 
-    def test_short_rows_skipped(self):
-        adapter = _make_adapter()
-        rows = [("file.csv", "LOADED")]
-        adapter._parse_copy_results(rows)
-
 
 class TestCacheControlReceiptPersistence:
     def test_receipt_stored_on_validation(self):

@@ -32,6 +32,7 @@ DOMAIN_JOBS = [
     "quarantine",
     "liveness",
     "windows",
+    "windows-medium",
     "tpcds-obt",
     "sql-execution-gate-obt",
     "security",
@@ -352,6 +353,31 @@ def test_newer_helper_failure_blocks_old_pass_and_deferred_trunk_preserves_red()
         ],
     )
     assert _mutations(calls)[0][:2] == ["issue", "create"]
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "signature"),
+    [("failure", "gate,images,record"), ("cancelled", "gate,record,timeout:images")],
+)
+def test_stages_skipped_behind_the_image_build_are_not_reported_as_failed(conclusion: str, signature: str) -> None:
+    results = dict.fromkeys(reporter.REQUIRED["trunk-uat"], "success")
+    results |= dict.fromkeys(("uat-stage1", "uat-stage2", "uat-stage3"), "skipped")
+    results |= {"images": conclusion, "gate": "failure", "record": "failure"}
+    names = {"bts-cache": "BTS archive cache / prepare", "images": "UAT images / build"}
+    names |= {"gate": "trunk UAT gate", "record": "trunk UAT record"}
+    names |= {f"uat-stage{n}": f"UAT stage {n} ${{{{ matrix.shard }}}}" for n in (1, 2, 3)}
+    jobs = [
+        {"id": n, "name": names.get(key, key), "conclusion": value, "steps": [{"name": "build"}]}
+        for n, (key, value) in enumerate(sorted(results.items()), 1)
+    ]
+
+    _, calls = _run_report(
+        results, label="incident:trunk-uat-red", workflow="trunk-uat", run_jobs=jobs, source_sha="a" * 40
+    )
+
+    (create,) = _mutations(calls)
+    assert create[:2] == ["issue", "create"]
+    assert f"- Failed jobs: {signature}\n" in _body(create)
 
 
 def test_failure_on_open_issue_with_new_signature_comments() -> None:

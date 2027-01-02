@@ -958,6 +958,32 @@ def test_fallback_recovers_if_interrupted_after_clearing_incoming_receipt(tmp_pa
     assert _row_count(path) != benchbox_datagen.row_counts("nyctaxi", 0.01)["trips"]
 
 
+def test_a_fallback_stopped_before_placing_trips_can_be_replaced_again_after_its_retry(
+    tmp_path, monkeypatch, tlc_unreachable
+):
+    from benchbox.utils import organized_publication
+
+    options = {"scale_factor": 0.01, "output_dir": tmp_path, "allow_synthetic_fallback": True}
+    NYCTaxiBenchmark(**options).generate_data()
+    path = tmp_path / "trips.csv"
+    place = organized_publication._place_staged_file
+
+    def stop(source, target, **kwargs):
+        if target.name == path.name:
+            raise KeyboardInterrupt
+        place(source, target, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(organized_publication, "_place_staged_file", stop)
+        with pytest.raises(KeyboardInterrupt):
+            NYCTaxiBenchmark(**options, force_regenerate=True).generate_data()
+    assert not path.exists()
+
+    for _ in range(2):
+        NYCTaxiBenchmark(**options, force_regenerate=True).generate_data()
+        assert _row_count(path) == benchbox_datagen.row_counts("nyctaxi", 0.01)["trips"]
+
+
 @pytest.mark.parametrize("through_runner", [False, True])
 @pytest.mark.parametrize("previous_compressed", [False, True])
 @pytest.mark.parametrize("table", ["trips", "green_trips", "fhv_trips", "hvfhv_trips", "taxi_zones"])

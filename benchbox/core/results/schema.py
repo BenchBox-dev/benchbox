@@ -1216,6 +1216,9 @@ def _inject_query_diagnostics(exec_block: dict[str, Any], result: BenchmarkResul
     draws = result.execution_metadata.get("sampling")
     if isinstance(draws, list) and draws:
         exec_block["sampling"] = draws
+    skip_summary = result.execution_metadata.get("dataframe_skip_summary")
+    if isinstance(skip_summary, Mapping) and skip_summary:
+        exec_block["dataframe_skip_summary"] = dict(skip_summary)
 
 
 def _shorten_benchmark_name(name: str) -> str:

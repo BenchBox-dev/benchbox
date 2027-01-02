@@ -19,7 +19,7 @@ from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
 from benchbox.core.runner.runner import run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.core.semi_structured.answers import validate
-from benchbox.core.semi_structured.engines import engine_version, query_gaps, read_external
+from benchbox.core.semi_structured.engines import engine_version, read_external
 from benchbox.core.semi_structured.events import EventSpec
 from benchbox.core.semi_structured.layouts import generate
 from benchbox.core.semi_structured.queries import external_queries
@@ -107,34 +107,29 @@ _EXTERNAL = pytest.mark.skipif(
 
 @_EXTERNAL
 @pytest.mark.parametrize("engine", ["datafusion", "spark"])
-@pytest.mark.parametrize("layout", ["unshredded", "deep", "mixed"])
+@pytest.mark.parametrize("layout", ["unshredded", "envelope", "deep", "mixed"])
 def test_external_reader_runs_every_supported_query(tmp_path: Path, engine: str, layout: str) -> None:
     pytest.importorskip("duckdb", minversion="2.0.0")
     pytest.importorskip("benchbox_datafusion_variant" if engine == "datafusion" else "pyspark")
     workload = SemiStructured(output_dir=tmp_path / "source", layout=layout, events={"evolution": layout == "mixed"})
     workload.generate_data()
-    gaps = query_gaps(engine, len(workload.verified_files()))
-    if len(gaps) == len(external_queries()):
-        with pytest.raises(ValueError, match=f"{engine} cannot run any query"):
-            workload.read_external(engine)
-        return
     result = workload.read_external(engine)
     payload = json.loads(json.dumps(build_result_payload(result)))
     SchemaV2Validator().validate(payload)
     evidence = payload["benchmark"]["semi_structured"]
-    supported = [key for key in external_queries() if key not in gaps]
-    assert evidence["validated_queries"] == supported
-    assert evidence["unsupported_queries"] == sorted(gaps)
-    assert (evidence["fixed_mix_seconds"] is not None) == (len(supported) == 20)
+    query_ids = list(external_queries())
+    assert evidence["validated_queries"] == query_ids
+    assert evidence["unsupported_queries"] == []
+    assert evidence["fixed_mix_seconds"] is not None
     assert payload["platform"]["version"] == engine_version(engine)
     rounds = GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS + GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
-    assert [item["status"] for item in payload["queries"]] == ["SUCCESS"] * len(supported) * rounds
+    assert [item["status"] for item in payload["queries"]] == ["SUCCESS"] * len(query_ids) * rounds
     assert all(item["ms"] > 0 for item in payload["queries"])
     assert payload["run"]["timing_method"] == 2
     duckdb = _run(
         tmp_path,
         "external",
-        subset=supported,
+        subset=query_ids,
         layout=layout,
         threads=1,
         iterations=GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
@@ -145,15 +140,13 @@ def test_external_reader_runs_every_supported_query(tmp_path: Path, engine: str,
 
 @_EXTERNAL
 @pytest.mark.parametrize("engine", ["datafusion", "spark"])
-@pytest.mark.parametrize("layout", ["unshredded", "deep", "envelope"])
+@pytest.mark.parametrize("layout", ["unshredded", "deep", "envelope", "mixed"])
 def test_external_reader_matches_oracle_and_preserves_parquet(tmp_path: Path, engine: str, layout: str) -> None:
     pytest.importorskip("duckdb", minversion="2.0.0")
     pytest.importorskip("benchbox_datafusion_variant" if engine == "datafusion" else "pyspark")
     receipt = generate(tmp_path, EventSpec(rows=100), layout)
     files = [tmp_path / name for name in receipt["files"]]
-    gaps = query_gaps(engine, len(files))
-    query_ids = [key for key in external_queries() if key not in gaps]
-    assert query_ids
+    query_ids = list(external_queries())
     timings: dict[str, float] = {}
     with pytest.raises(ValueError, match="Read 100 events; expected 101"):
         read_external(engine, files, query_ids[:1], 1, expected_rows=101)
@@ -165,7 +158,3 @@ def test_external_reader_matches_oracle_and_preserves_parquet(tmp_path: Path, en
     assert [hashlib.sha256(path.read_bytes()).hexdigest() for path in files] == receipt["sha256"]
     assert set(timings) == set(query_ids)
     assert all(len(samples) == 1 and samples[0] >= 0 for samples in timings.values())
-    if gaps:
-        blocked = sorted(gaps)[0]
-        with pytest.raises(ValueError, match=f"{engine} cannot run {blocked}"):
-            read_external(engine, files, [blocked], 1, expected_rows=100)

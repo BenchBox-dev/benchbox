@@ -249,7 +249,7 @@ def test_a_run_that_stops_within_the_grace_is_not_hard_stopped() -> None:
 
 
 def test_without_process_groups_the_direct_child_is_still_ended(monkeypatch) -> None:
-    monkeypatch.delattr(os, "killpg")
+    monkeypatch.delattr(os, "killpg", raising=False)
     deadline = RunDeadline(1)
     stopped = threading.Event()
     child = subprocess.Popen(SLEEPER)

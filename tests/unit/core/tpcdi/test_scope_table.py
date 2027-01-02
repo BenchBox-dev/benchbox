@@ -6,6 +6,7 @@ from benchbox.core.platform_manifest import PLATFORM_MANIFEST
 from benchbox.core.tpcdi import scope_table
 from benchbox.core.tpcdi.platform_profile import admitted_keys
 from benchbox.core.tpcdi.scope_table import (
+    BLOCKED,
     FAMILY,
     NOT_EVALUATED,
     PLANNED,
@@ -51,11 +52,15 @@ def test_a_manifest_platform_without_a_decision_is_not_evaluated() -> None:
 
 
 def test_recorded_dispositions_render_their_detail() -> None:
-    assert _row("presto", "sql").disposition == PLANNED
-    assert "tpcdi-26-platform-presto-20261120" in _row("presto", "sql").detail
-    family = _row("firebolt", "sql")
+    blocked = _row("presto", "sql")
+    assert blocked.disposition == BLOCKED
+    assert "tpcdi-26-platform-presto-20261120" in blocked.detail
+    planned = _row("pg-duckdb", "sql")
+    assert planned.disposition == PLANNED
+    assert "tpcdi-platform-pg-duckdb-20261227" in planned.detail
+    family = _row("clickhouse", "sql")
     assert family.disposition == FAMILY
-    assert "postgresql" in family.detail and "tpcdi-local-family-coverage-20261220" in family.detail
+    assert "clickhouse-local" in family.detail and "tpcdi-clickhouse-local-alias-20261223" in family.detail
 
 
 def test_a_row_carries_every_mode_the_manifest_declares() -> None:

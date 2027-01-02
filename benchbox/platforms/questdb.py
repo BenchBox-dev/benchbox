@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import outside_query_timer
+from benchbox.platforms.base.phase_tracking import staging_tables_that_may_be_empty
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -546,7 +547,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
                 empty_tables = []
                 with test_conn.cursor() as row_cursor:
-                    for tname in sorted(expected_tables):
+                    for tname in sorted(expected_tables - staging_tables_that_may_be_empty(benchmark)):
                         if not self._validate_identifier(tname.lower()):
                             continue
                         row_cursor.execute(f'SELECT 1 FROM "{tname}" LIMIT 1')

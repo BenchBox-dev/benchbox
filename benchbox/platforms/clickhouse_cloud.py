@@ -14,16 +14,30 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
+from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
+from benchbox.platforms.base.data_loading import (
+    ClickHouseNativeHandler,
+    FileFormatRegistry,
+    resolve_adapter_data_source,
+)
 from benchbox.platforms.base.dataset_upload import (
-    is_upload_location,
+    dataset_identity,
     refuse_ignored_sources,
     require_source_files,
     upload_benchmark_tables,
 )
-from benchbox.platforms.base.external_objects import TABLE, VIEW
+from benchbox.platforms.base.external_objects import (
+    CREATE,
+    KEEP,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+    UploadManifests,
+)
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -45,8 +59,38 @@ def _names_contain_glob_syntax(names: list[str]) -> bool:
 
 
 _FILE_VIEW_QUERY = re.compile(
-    r"SELECT\s+\*\s+FROM\s+(?:s3|gcs|iceberg)\('((?:\\.|[^'\\])*)'(?:'(?:\\.|[^'\\])*'|[^()'])*\)", re.IGNORECASE
+    r"SELECT\s+\*\s+FROM\s+(s3|gcs|iceberg)\('((?:\\.|[^'\\])*)'((?:'(?:\\.|[^'\\])*'|[^()'])*)\)", re.IGNORECASE
 )
+_VIEW_ARGUMENT = re.compile(r"'(?:\\.|[^'\\])*'|[^,\s]+")
+
+
+def _staged_parquet_columns(table: str, files: list[Path]) -> list[str] | None:
+    parquet = [FileFormatRegistry.get_base_data_extension(path) == ".parquet" for path in files]
+    if not any(parquet):
+        return None
+    if not all(parquet):
+        raise ConfigurationError(
+            f"Table '{table}' mixes Parquet and text files, which ClickHouse Cloud staging cannot load "
+            "with one format. Regenerate the table as Parquet only or text only."
+        )
+    ClickHouseNativeHandler._expected_parquet_rows(table, files)
+    return ClickHouseNativeHandler._insert_columns(files[0], "Parquet", None)
+
+
+def _plan_staged_tables(data_files: Mapping[str, list[Path]]) -> dict[str, tuple[list[Path], list[str] | None]]:
+    planned = {}
+    for table, paths in data_files.items():
+        files = [path for path in paths if path.exists() and path.stat().st_size > 0]
+        planned[table] = files, _staged_parquet_columns(table, files) if files else None
+    return planned
+
+
+def _staged_insert_sql(table: str, columns: list[str] | None, sql_fn: str, url: str, key: str, secret: str) -> str:
+    source = f"{sql_fn}('{url}', '{key}', '{secret}', '{'Parquet' if columns else 'CSVWithNames'}')"
+    if not columns:
+        return f"INSERT INTO {table} SELECT * FROM {source}"
+    names = ", ".join(columns)
+    return f"INSERT INTO {table} ({names}) SELECT {names} FROM {source}"
 
 
 class ClickHouseCloudAdapter(ClickHouseAdapter):
@@ -482,6 +526,19 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         scheme = "s3" if self.s3_staging_url else "gs"
         return {name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in tables.items()}
 
+    def _external_view_keys(self, use_s3: bool) -> tuple[str, str]:
+        key_variable, secret_variable = (
+            ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") if use_s3 else ("GCS_HMAC_ACCESS_KEY", "GCS_HMAC_SECRET")
+        )
+        key = os.environ.get(key_variable, "").replace("'", "''")
+        secret = os.environ.get(secret_variable, "").replace("'", "''")
+        if key or secret:
+            self.logger.warning(
+                f"{'AWS' if use_s3 else 'GCS HMAC'} credentials will be embedded in ClickHouse VIEW definitions and may "
+                f"appear in server query logs. Consider using a named {'S3' if use_s3 else 'GCS'} connection instead."
+            )
+        return key, secret
+
     def _create_external_views(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -508,47 +565,87 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         bucket, prefix = (self._parse_s3_url if use_s3 else self._parse_gcs_url)(staging_url)
         root = posixpath.join(f"{scheme}://{bucket}", prefix.strip("/"), "datasets")
         sources = self._select_external_sources(benchmark, data_files)
-        self._refuse_unreplaceable_views(connection, {table: source[2] for table, source in sources.items()}, root)
+        self.record_external_formats({table: source[0] for table, source in sources.items()})
+        existing = self._existing_file_views(connection, set(sources))
+        key, secret = self._external_view_keys(use_s3)
 
-        key_variable, secret_variable = (
-            ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") if use_s3 else ("GCS_HMAC_ACCESS_KEY", "GCS_HMAC_SECRET")
-        )
-        key = os.environ.get(key_variable, "").replace("'", "''")
-        secret = os.environ.get(secret_variable, "").replace("'", "''")
-        if key or secret:
-            self.logger.warning(
-                f"{'AWS' if use_s3 else 'GCS HMAC'} credentials will be embedded in ClickHouse VIEW definitions and may "
-                f"appear in server query logs. Consider using a named {'S3' if use_s3 else 'GCS'} connection instead."
-            )
-
-        locations: dict[str, str] = {}
-        local = {table: source for table, source in sources.items() if source[1]}
-        if local:
+        def staging_client() -> Any:
             staging = CloudSparkStaging.from_uri(root)
             if use_s3:
                 region = getattr(self, "s3_region", None)
                 staging._client = boto3.client("s3", **({"region_name": region} if region else {}))
             else:
                 staging._client = gcs_storage.Client()
-            for file_format in sorted({source[0] for source in local.values()}):
-                uploaded, _, _ = upload_benchmark_tables(
-                    staging,
-                    benchmark,
-                    root_uri=root,
-                    file_format=file_format,
-                    platform_name=self.platform_name,
-                    tables={table: source[1] for table, source in local.items() if source[0] == file_format},
-                    manifest_dir=data_dir,
-                    force=self.force_upload,
-                    iceberg_directories={
-                        table: Path(source[2]) for table, source in local.items() if source[0] == "iceberg"
-                    },
-                )
-                locations.update(uploaded)
+            return staging
 
-        for table, (file_format, _, url) in sources.items():
-            if table in locations:
-                url = locations[table] if file_format == "iceberg" else f"{locations[table]}*.parquet"
+        def view_url(table: str, uploaded: Mapping[str, str]) -> str:
+            file_format, _, url = sources[table]
+            if table in uploaded:
+                url = uploaded[table] if file_format == "iceberg" else f"{uploaded[table]}*.parquet"
+            return url
+
+        def upload(file_format: str, before_upload: Any = None) -> dict[str, str]:
+            return upload_benchmark_tables(
+                staging,
+                benchmark,
+                root_uri=root,
+                file_format=file_format,
+                platform_name=self.platform_name,
+                tables={table: source[1] for table, source in local.items() if source[0] == file_format},
+                manifest_dir=data_dir,
+                force=self.force_upload,
+                iceberg_directories={
+                    table: Path(source[2]) for table, source in local.items() if source[0] == "iceberg"
+                },
+                before_upload=before_upload,
+            )[0]
+
+        local = {table: source for table, source in sources.items() if source[1]}
+        staging = staging_client() if local else None
+        formats = sorted({source[0] for source in local.values()})
+        planned = {table: view_url(table, {}) for table in sources.keys() - local.keys()}
+
+        def record(uris: Mapping[str, str], _: Mapping[str, str]) -> bool:
+            planned.update({table: view_url(table, uris) for table in uris})
+            return False
+
+        for file_format in formats:
+            upload(file_format, record)
+        manifests = UploadManifests(staging_client, root)
+        declared = get_benchmark_schema_columns(benchmark)
+        actions = self.plan_external_tables(
+            {
+                table: ExternalDefinition(
+                    url,
+                    sources[table][0],
+                    tuple((column["name"], "") for column in declared.get(table.lower(), [])),
+                    "keys of this run" if key and secret and table in local else "",
+                )
+                for table, url in planned.items()
+            },
+            existing,
+            benchmark=dataset_identity(benchmark)[0],
+            manifests=manifests,
+        )
+        locations: dict[str, str] = {}
+        for file_format in formats:
+            locations.update(upload(file_format))
+
+        kept = {
+            table
+            for table in sources
+            if actions[table] == KEEP
+            and not (
+                (key and secret)
+                and (manifests.read(table, existing[table].location) or {}).get("benchmark")
+                == dataset_identity(benchmark)[0]
+            )
+        }
+        table_stats.update(self._count_kept_views(connection, [table for table in sources if table in kept]))
+        for table, (file_format, _, _) in sources.items():
+            if table in kept:
+                continue
+            url = view_url(table, locations)
             if not use_s3:
                 url = url.replace("gs://", "https://storage.googleapis.com/")
             escaped_url = url.replace("'", "''")
@@ -556,41 +653,76 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 source_expr = f"iceberg('{escaped_url}', '{key}', '{secret}')"
             else:
                 source_expr = f"{'s3' if use_s3 else 'gcs'}('{escaped_url}', '{key}', '{secret}', 'Parquet')"
-            self.record_external_format(file_format)
-            connection.execute(f"CREATE OR REPLACE VIEW {table} AS SELECT * FROM {source_expr}")
-            count_result = connection.execute(f"SELECT COUNT(*) FROM {table}")
-            table_stats[table] = count_result[0][0] if count_result and count_result[0] else 0
+            create = "CREATE" if actions[table] == CREATE else "CREATE OR REPLACE"
+            connection.execute(f"{create} VIEW {table} AS SELECT * FROM {source_expr}")
+            table_stats[table] = self._count_view_rows(connection, table)
 
         kind = "s3" if use_s3 else "gcs"
         metadata = {"loading_method": f"{kind}_external_views", f"{kind}_staging_url": staging_url}
         return table_stats, elapsed_seconds(start_time), metadata
 
-    def _refuse_unreplaceable_views(self, connection: Any, supplied: Mapping[str, str], root: str) -> None:
-        kinds = self.relation_kinds(connection, set(supplied))
+    def _count_kept_views(self, connection: Any, tables: list[str]) -> dict[str, int]:
+        counts = {}
+        for table in tables:
+            try:
+                counts[table] = self._count_view_rows(connection, table)
+            except Exception as error:
+                raise RuntimeError(
+                    f"ClickHouse cannot read the existing view {table} ({type(error).__name__}). BenchBox did "
+                    "not change it. Its credentials may be out of date: drop the view and run again."
+                ) from None
+        return counts
+
+    @staticmethod
+    def _count_view_rows(connection: Any, table: str) -> int:
+        rows = connection.execute(f"SELECT COUNT(*) FROM {table}")
+        return rows[0][0] if rows and rows[0] else 0
+
+    def _existing_file_views(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
+        kinds = self.relation_kinds(connection, names)
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
         views = {name for name, kind in kinds.items() if kind == VIEW}
+        found: dict[str, ExternalDefinition] = {}
         if not views:
-            return
-        rows = connection.execute(
-            "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
-        )
-        foreign = []
+            return found
+        with self.catalog_lookup(views):
+            rows = connection.execute(
+                "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
+            )
+            columns: dict[str, list[tuple[str, str]]] = {}
+            for table, column in connection.execute(
+                "SELECT table, name FROM system.columns WHERE database = currentDatabase()"
+            ):
+                columns.setdefault(table, []).append((column, ""))
         for name, query in rows:
-            if name.lower() not in views:
+            if name not in views:
                 continue
             match = _FILE_VIEW_QUERY.fullmatch(query.strip())
-            url = match[1].replace("https://storage.googleapis.com/", "gs://") if match else ""
-            if not url or (url != supplied[name.lower()] and not is_upload_location(url, root, name)):
-                foreign.append(name)
-        self.refuse_foreign_objects(foreign, f"a BenchBox upload under {root}/", kind=VIEW)
+            url = match[2].replace("https://storage.googleapis.com/", "gs://") if match else ""
+            arguments = _VIEW_ARGUMENT.findall(match[3]) if match else []
+            function = match[1].lower() if match else ""
+            credentials = arguments[:2]
+            written = (
+                len(credentials) == 2
+                and all(item.startswith("'") for item in credentials)
+                and arguments[2:] == ([] if function == "iceberg" else ["'Parquet'"])
+            )
+            file_format = ("iceberg" if function == "iceberg" else "parquet") if written else ""
+            found[name] = ExternalDefinition(url, file_format, tuple(columns.get(name, ())))
+        return found
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
-        rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")
-        return {name.lower(): VIEW if engine == "View" else TABLE for name, engine in rows if name.lower() in names}
+        return {name: kind for name, kind in self.relation_objects(connection, names) if name in names}
+
+    def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
+        with self.catalog_lookup(names):
+            rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")
+        objects = ((name, VIEW if engine == "View" else TABLE) for name, engine in rows)
+        if self.table_mode == "external":
+            return [(name, kind) for name, kind in objects if name in names]
+        return self.requested_objects(objects, names)
 
     def _resolve_cloud_data_files(self, benchmark, data_dir: Path) -> dict[str, list[Path]]:
-        from benchbox.platforms.base.data_loading import resolve_adapter_data_source
-
         data_source = resolve_adapter_data_source(self, benchmark, data_dir)
         return {table: [Path(p) for p in paths] for table, paths in data_source.tables.items()}
 
@@ -598,13 +730,10 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         self,
         connection: Any,
         kind: str,
-        sql_fn: str,
-        safe_key: str,
-        safe_secret: str,
         table_name_lower: str,
         valid_files: list[Path],
         upload_fn: Any,
-        glob_url_fn: Any,
+        ingest_sql: str,
     ) -> int:
         for file_path in valid_files:
             upload_start = mono_time()
@@ -612,17 +741,6 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             upload_fn(file_path, table_name_lower, file_path.name)
             upload_time = elapsed_seconds(upload_start)
             self.log_verbose(f"Uploaded {file_path.name} in {upload_time:.2f}s")
-
-        glob_url = glob_url_fn(table_name_lower)
-        ingest_sql = (
-            f"INSERT INTO {table_name_lower} "
-            f"SELECT * FROM {sql_fn}("
-            f"'{glob_url}', "
-            f"'{safe_key}', "
-            f"'{safe_secret}', "
-            f"'CSVWithNames'"
-            f")"
-        )
 
         ingest_start = mono_time()
         connection.execute(ingest_sql)
@@ -656,13 +774,9 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         try:
             data_files = self._resolve_cloud_data_files(benchmark, data_dir)
             self.require_ownership_to_load(benchmark, connection, data_files)
+            staged = _plan_staged_tables(data_files)
 
-            for table_name, file_paths in data_files.items():
-                if not isinstance(file_paths, list):
-                    file_paths = [file_paths]
-
-                valid_files = [Path(fp) for fp in file_paths if Path(fp).exists() and Path(fp).stat().st_size > 0]
-
+            for table_name, (valid_files, columns) in staged.items():
                 if not valid_files:
                     self.logger.warning(f"Skipping {table_name} - no valid data files")
                     table_stats[table_name.lower()] = 0
@@ -679,16 +793,16 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                     if glob_url_fn is not None and not _names_contain_glob_syntax(
                         [table_name_lower, *(file_path.name for file_path in valid_files)]
                     ):
-                        total_rows_loaded = self._ingest_staged_glob(
-                            connection,
-                            kind,
+                        ingest_sql = _staged_insert_sql(
+                            table_name_lower,
+                            columns,
                             sql_fn,
+                            glob_url_fn(table_name_lower),
                             safe_key,
                             safe_secret,
-                            table_name_lower,
-                            valid_files,
-                            upload_fn,
-                            glob_url_fn,
+                        )
+                        total_rows_loaded = self._ingest_staged_glob(
+                            connection, kind, table_name_lower, valid_files, upload_fn, ingest_sql
                         )
                     else:
                         for file_path in valid_files:
@@ -698,14 +812,8 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                             upload_time = elapsed_seconds(upload_start)
                             self.log_verbose(f"Uploaded {file_path.name} in {upload_time:.2f}s")
 
-                            ingest_sql = (
-                                f"INSERT INTO {table_name_lower} "
-                                f"SELECT * FROM {sql_fn}("
-                                f"'{sql_url}', "
-                                f"'{safe_key}', "
-                                f"'{safe_secret}', "
-                                f"'CSVWithNames'"
-                                f")"
+                            ingest_sql = _staged_insert_sql(
+                                table_name_lower, columns, sql_fn, sql_url, safe_key, safe_secret
                             )
 
                             ingest_start = mono_time()

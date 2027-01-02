@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The TPC-DI memory check for PySpark DataFrame mode uses measured peaks: it no longer refuses scale factor 5 on a 16 GB host, and it no longer admits scale factor 1 on a host too small for it."
+    }
+  ]
+}

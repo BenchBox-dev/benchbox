@@ -517,9 +517,21 @@ class _Cloud:
         self.execute(sql)
         return MagicMock()
 
-    def upload(self, _staging: Any, _benchmark: Any, *, root_uri: str, tables: dict[str, Any], **_: Any) -> Any:
+    def upload(
+        self,
+        _staging: Any,
+        _benchmark: Any,
+        *,
+        root_uri: str,
+        tables: dict[str, Any],
+        before_upload: Any = None,
+        **_: Any,
+    ) -> Any:
+        uris = {table: f"{root_uri}/0123456789abcdef/{table}/" for table in tables}
+        if before_upload is not None and before_upload(uris, {}) is False:
+            return uris, {}, False
         self.uploads.update({table: [path for path, _ in files] for table, files in tables.items()})
-        return {table: f"{root_uri}/0123456789abcdef/{table}/" for table in tables}, {}, True
+        return uris, {}, True
 
 
 def _adapter(adapter_class: type, paths: list[Any], **attributes: Any) -> Any:
@@ -546,7 +558,7 @@ def _athena(paths: list[Any]) -> Any:
         s3_bucket="b",
         s3_prefix="p",
         _resolve_data_files=lambda *_: {"orders": paths},
-        _refuse_to_replace_managed_athena_tables=lambda *_: set(),
+        _existing_athena_externals=lambda *_: {},
         _get_s3_client=MagicMock(),
         _build_external_table_statements=lambda *_: {"orders": "CREATE EXTERNAL TABLE orders"},
     )
@@ -559,7 +571,10 @@ def _synapse(paths: list[Any]) -> Any:
         schema="dbo",
         container="c",
         storage_path="p",
-        _refuse_foreign_external_sources=lambda *_: set(),
+        refuse_to_replace_tables_or_views=lambda *_: {},
+        _existing_external_tables=lambda *_: {},
+        storage_account="a",
+        storage_credential="credential",
         _remove_unused_external_objects=lambda *_: None,
         _setup_external_table_primitives=lambda cursor: (
             cursor.execute("CREATE EXTERNAL DATA SOURCE s") and ("source", "format")
@@ -608,7 +623,7 @@ def _bigquery(paths: list[Any]) -> Any:
 def _clickhouse(paths: list[Any]) -> Any:
     adapter = clickhouse_cloud.ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/bench/")
     adapter.table_mode, adapter.s3_region = "external", "us-east-1"
-    adapter._refuse_unreplaceable_views = lambda *_: None
+    adapter._existing_file_views = lambda *_: {}
     return adapter
 
 

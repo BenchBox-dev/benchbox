@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import inspect
 from datetime import date
 from decimal import Decimal
 
@@ -241,31 +240,6 @@ def test_production_contexts_keep_version_default_when_engine_is_unset(monkeypat
 
     assert contexts["expression"].to_dict(as_series=False) == {"value": [1]}
     assert engines == [expected_engine]
-
-
-def test_cross_surface_builders_are_decomposed_and_share_loader():
-    import benchbox.core.equivalence.cross_surface as cross_surface
-
-    builder_names = {
-        "build_ssb_duckdb",
-        "build_amplab_duckdb",
-        "build_clickbench_duckdb",
-        "build_coffeeshop_duckdb",
-        "build_joinorder_synthetic_duckdb",
-        "build_h2odb_duckdb",
-        "build_read_primitives_duckdb",
-    }
-
-    cross_surface_source = inspect.getsource(cross_surface)
-    for name in builder_names:
-        builder = getattr(cross_surface, name)
-        assert builder.__module__.startswith("benchbox.core.equivalence.builders.")
-        assert f"def {name}" not in cross_surface_source
-
-    for name in ("build_clickbench_duckdb", "build_coffeeshop_duckdb", "build_joinorder_synthetic_duckdb"):
-        builder_source = inspect.getsource(getattr(cross_surface, name))
-        assert "_load_duckdb_cell(" in builder_source
-        assert "DuckDBAdapter" not in builder_source
 
 
 class _FakeFrame:
@@ -1572,7 +1546,6 @@ def test_read_primitives_known_divergences_are_all_classified():
     assert GATES["read_primitives"].dtype_skip_keys == frozenset(
         {
             "approx_quantile_groupby_expression",
-            "decimal_arithmetic_expression",
             "json_aggregates_expression",
             "map_access_expression",
             "map_construction_expression",

@@ -691,6 +691,12 @@ def _handle_container_cleanup(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_build_images(args: argparse.Namespace) -> int:
+    from tests.uat.early_checks import build_images, gate_images
+
+    return build_images(gate_images())
+
+
 def _set_handler(parser: argparse.ArgumentParser, handler: Handler) -> None:
     parser.set_defaults(handler=handler)
 
@@ -807,6 +813,9 @@ def _build_parser() -> argparse.ArgumentParser:
     execute.add_argument("--no-cleanup", action="store_true", help="Disable reuse-aware database cleanup")
     _set_handler(execute, _handle_execute)
 
+    images = subparsers.add_parser("build-images", help="build every image the release gate builds from a Dockerfile")
+    _set_handler(images, _handle_build_images)
+
     docker = subparsers.add_parser(
         "docker-cleanup", allow_abbrev=False, help="report or remove Docker / Apple container resources"
     )
@@ -889,7 +898,7 @@ def _run_heavy(args: argparse.Namespace, handler: Handler, raw_argv: list[str]) 
         _log_refusal(f"BLOCKED: {exc}")
         return host_lock.EXIT_REFUSED
     except host_lock.AdmissionRefused as exc:
-        _log_refusal(f"REFUSED: host is not ready for heavy work; lock released\n{exc.report}")
+        _log_refusal(f"REFUSED: host is not ready for heavy work; lock not held\n{exc.report}")
         return host_lock.EXIT_ADMISSION
     except KeyboardInterrupt:
         return 130

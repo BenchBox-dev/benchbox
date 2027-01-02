@@ -23,13 +23,13 @@
   "catalog": {
     "repository": "https://github.com/joeharris76/skill-sync-skills",
     "canonical_branch": "main",
-    "merge_revision": "e212c39b8470f19d066c016c9da01d79dcd10f92",
-    "parent_revision": "9c6776665e196b0fd4cbd05910818d3cbcb28bea",
+    "merge_revision": "51857e4b527a1d54b0711e0e3a714de28f972ec6",
+    "parent_revision": "90f96078690f77c91ef917b17ac796f993e9abb4",
     "canonical_path": "skills/todo",
     "pr": {
-      "number": 192,
-      "url": "https://github.com/joeharris76/skill-sync-skills/pull/192",
-      "merge_revision": "e212c39b8470f19d066c016c9da01d79dcd10f92"
+      "number": 194,
+      "url": "https://github.com/joeharris76/skill-sync-skills/pull/194",
+      "merge_revision": "51857e4b527a1d54b0711e0e3a714de28f972ec6"
     }
   },
   "artifact": {
@@ -129,21 +129,21 @@
     }
   },
   "benchbox_pin": {
-    "before": "d4f0afb0a5804dd97799e264323ed05782f7d940",
-    "after": "e212c39b8470f19d066c016c9da01d79dcd10f92",
+    "before": "e212c39b8470f19d066c016c9da01d79dcd10f92",
+    "after": "51857e4b527a1d54b0711e0e3a714de28f972ec6",
     "config": "skill-sync.conf",
     "apply": "./tools/skill-sync apply"
   },
   "mirrors": {
     "tracked_target": {
       "root": ".claude/skills/todo",
-      "receipt_revision": "e212c39b8470f19d066c016c9da01d79dcd10f92",
+      "receipt_revision": "51857e4b527a1d54b0711e0e3a714de28f972ec6",
       "files": {
         "SKILL.md": "2a4007a523e8f459f1a61f786a6167ac3f3677ecd2b577afd61fe3b20ade19e7",
         "references/batch.md": "0054498f684f50fc0e1445791d3dc68ca566016453d3e79bdbf3135d48de9d12",
         "references/bootstrap.md": "35af9661c59e11a1b12a76cc7ea1f038377f131c12631caa6c63ff107393f394",
         "references/closeout.md": "1aa4bc64ec76b338da606dfe8e1ebb0cf6d978641f0b2d48c154118226c59c2b",
-        "references/deliver.md": "30883d6f5d43ab5c028b7270ec3f4441d3a7897dd0db39be6c0fee788f28060c",
+        "references/deliver.md": "c2a9531f46483333d31233f6d5f1bf713ed2d2f8807210f4af78f83aaa645eb1",
         "references/handoff.md": "585b160d8cd93fbf03f43a8f71a111f5fb187f3687d79cab2ad8a0c79f992ba8",
         "references/ideate.md": "cd849108e7950e6652b42249bb43bdab024005417c651d956ae0eaca9741233f",
         "references/implement.md": "b5256142aa56c8b1df1c5b4af26d59b94c43d155691071ade53cad506fe5b84a",
@@ -160,13 +160,13 @@
     "agents_target": {
       "root": ".agents/skills/todo",
       "materialized": true,
-      "receipt_revision": "e212c39b8470f19d066c016c9da01d79dcd10f92",
+      "receipt_revision": "51857e4b527a1d54b0711e0e3a714de28f972ec6",
       "files": {
         "SKILL.md": "2a4007a523e8f459f1a61f786a6167ac3f3677ecd2b577afd61fe3b20ade19e7",
         "references/batch.md": "0054498f684f50fc0e1445791d3dc68ca566016453d3e79bdbf3135d48de9d12",
         "references/bootstrap.md": "35af9661c59e11a1b12a76cc7ea1f038377f131c12631caa6c63ff107393f394",
         "references/closeout.md": "1aa4bc64ec76b338da606dfe8e1ebb0cf6d978641f0b2d48c154118226c59c2b",
-        "references/deliver.md": "30883d6f5d43ab5c028b7270ec3f4441d3a7897dd0db39be6c0fee788f28060c",
+        "references/deliver.md": "c2a9531f46483333d31233f6d5f1bf713ed2d2f8807210f4af78f83aaa645eb1",
         "references/handoff.md": "585b160d8cd93fbf03f43a8f71a111f5fb187f3687d79cab2ad8a0c79f992ba8",
         "references/ideate.md": "cd849108e7950e6652b42249bb43bdab024005417c651d956ae0eaca9741233f",
         "references/implement.md": "b5256142aa56c8b1df1c5b4af26d59b94c43d155691071ade53cad506fe5b84a",

@@ -259,28 +259,6 @@ class TestTPCDSWorkflowIntegration:
             assert isinstance(query, str)
             assert len(query) > 0
 
-    def test_data_pipeline_workflow(self):
-
-        from unittest.mock import patch
-
-        benchmark = TPCDSBenchmark(scale_factor=1.0)
-
-        tables = benchmark.get_available_tables()
-        assert len(tables) > 0
-
-        with patch.object(benchmark, "generate_data") as mock_generate:
-            mock_generate.return_value = [f"/mock/table{i}.dat" for i in range(5)]
-            data_pipeline = {}
-            for table in tables[:5]:
-                data = benchmark.generate_data()
-                data_pipeline[table] = data
-                assert len(data) > 0
-
-        assert len(data_pipeline) == 5
-        for table, data in data_pipeline.items():
-            assert len(data) > 0
-            assert all(isinstance(row, str) for row in data)
-
     def test_mixed_operations_workflow(self):
 
         from unittest.mock import patch

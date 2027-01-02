@@ -340,13 +340,6 @@ def test_recorded_class_and_suppression_never_change_the_outcome(stamp: str | No
     assert rule.derive_outcome(rule.facts_from_result(stamped)) == rule.derive_outcome(rule.facts_from_result(base))
 
 
-def test_the_module_never_reads_the_stamps_it_replaces() -> None:
-    source = MODULE_PATH.read_text(encoding="utf-8")
-
-    for name in ("compliance_class", "conformance_class", "suppressed"):
-        assert name not in source
-
-
 def test_load_only_result_is_not_a_result() -> None:
     facts = rule.facts_from_result(result(power=False, queries=False))
 

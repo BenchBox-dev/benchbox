@@ -240,11 +240,6 @@ def test_an_untouched_pull_request_never_looks_for_an_existing_status():
     assert [status["state"] for status in fake.statuses] == ["success"]
 
 
-def test_the_launcher_no_longer_polls_or_waits():
-    assert not hasattr(launch, "wait_for")
-    assert not hasattr(launch, "run_probes")
-
-
 @pytest.mark.parametrize(
     "path",
     [

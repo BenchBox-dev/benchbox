@@ -1,8 +1,16 @@
 from __future__ import annotations
 
+import logging
 import re
 
-from benchbox.utils.dialect_utils import is_unfiltered_update_or_delete, split_sql_statements
+from benchbox.utils.dialect_utils import (
+    apply_rewrites_or_original,
+    is_unfiltered_update_or_delete,
+    mask_literals_and_comments,
+    split_sql_statements,
+)
+
+logger = logging.getLogger(__name__)
 
 _NAME = r"(?:[A-Za-z_]\w*\.)?[A-Za-z_]\w*"
 _LEADING_KEYWORDS = ("UPDATE", "DELETE", "CREATE")
@@ -20,15 +28,10 @@ _EXCHANGE_RE = re.compile(rf"^\s*EXCHANGE\s+TABLES\s+(?P<left>{_NAME})\s+AND\s+(
 _USE_RE = re.compile(r"^\s*USE\s+(?P<database>[A-Za-z_]\w*)\s*$", re.IGNORECASE)
 _DEFAULT_ENGINE = " ENGINE = MergeTree ORDER BY tuple()"
 _UPDATE_SETTING_KEYS = ("enable_block_number_column", "enable_block_offset_column")
-_UPDATE_SETTINGS = ", ".join(f"{key} = 1" for key in _UPDATE_SETTING_KEYS)
 _UPDATE_SETTING_RE = re.compile(
     r"\b(?P<key>enable_block_(?:number|offset)_column)\s*=\s*(?P<value>'[^']*'|[^\s,]+)", re.IGNORECASE
 )
-_SETTINGS_RE = re.compile(r"\bSETTINGS\s+", re.IGNORECASE)
 _ENGINE_RE = re.compile(r"\bENGINE\s*=\s*(?P<name>\w+)", re.IGNORECASE)
-_GENERATE_SERIES_RE = re.compile(
-    r"\barrayJoin\(\s*GENERATE_SERIES\(\s*(?P<lo>-?\d+)\s*,\s*(?P<hi>-?\d+)\s*\)\s*\)", re.IGNORECASE
-)
 
 CREATE_READY = "create-ready"
 CREATE_PLAIN = "create-plain"
@@ -59,7 +62,7 @@ def _bare(name: str) -> str:
 
 
 def _definition(statement: str) -> str:
-    body = _CTAS_BODY_RE.search(statement)
+    body = _CTAS_BODY_RE.search(mask_literals_and_comments(statement, "clickhouse"))
     return statement[: body.start()] if body else statement
 
 
@@ -92,21 +95,23 @@ def table_lifecycle(statement: str) -> list[tuple[str, ...]]:
     return []
 
 
-def _with_merge_tree_settings(statement: str) -> str:
-    head = _definition(statement)
-    tail = statement[len(head) :]
-    head = _UPDATE_SETTING_RE.sub(lambda match: f"{match['key']} = 1", head)
-    if _enables_lightweight_updates(head):
-        return f"{head}{tail}"
-    settings = _SETTINGS_RE.search(head)
-    if settings is not None:
-        position = settings.end()
-        return f"{head[:position]}{_UPDATE_SETTINGS}, {head[position:]}{tail}"
-    return f"{head} SETTINGS {_UPDATE_SETTINGS}{tail}"
+def _rewrite(statement: str, rewrite: tuple[str, dict]) -> str:
+    return apply_rewrites_or_original(
+        statement,
+        "clickhouse",
+        [rewrite],
+        lambda error: logger.warning("ClickHouse rewrite %s skipped (unparseable SQL): %s", rewrite[0], error),
+    )
 
 
 def _prepare_statement(statement: str, updated_later: frozenset[str]) -> str:
-    statement = _GENERATE_SERIES_RE.sub(lambda m: f"arrayJoin(range({m['lo']}, {int(m['hi']) + 1}))", statement.strip())
+    statement = _with_required_clauses(statement.strip(), updated_later)
+    if "generate_series" in statement.lower():
+        statement = _rewrite(statement, ("array_join_series_to_range", {}))
+    return statement
+
+
+def _with_required_clauses(statement: str, updated_later: frozenset[str]) -> str:
     if statement.upper().startswith(("UPDATE", "DELETE")) and is_unfiltered_update_or_delete(statement, "clickhouse"):
         return f"{statement} WHERE 1"
     create = _CREATE_TABLE_RE.match(statement)
@@ -119,7 +124,7 @@ def _prepare_statement(statement: str, updated_later: frozenset[str]) -> str:
             statement = f"{create.group('head')}{_DEFAULT_ENGINE}{statement[create.end('head') :]}"
     target = merge_tree_create_target(statement)
     if target is not None and _bare(target) in updated_later:
-        statement = _with_merge_tree_settings(statement)
+        statement = _rewrite(statement, ("enable_block_position_columns", {}))
     return statement
 
 

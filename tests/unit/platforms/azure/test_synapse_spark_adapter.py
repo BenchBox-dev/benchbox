@@ -33,6 +33,7 @@ def test_synapse_spark_load_data_propagates_table_creation_failure(tmp_path):
             storage_account="account",
             storage_container="container",
         )
+        adapter._query_table_details = MagicMock(return_value=[])
         adapter._execute_statement = MagicMock(side_effect=RuntimeError("table create failed"))
         benchmark = MagicMock(tables={"orders": None})
 

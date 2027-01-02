@@ -91,6 +91,7 @@ def test_load_data_validates_source_dir_and_builds_table_uris(tmp_path: Path) ->
     adapter = _adapter()
     adapter._staging = MagicMock()
     adapter._staging.tables_exist.return_value = False
+    adapter._query_table_details = MagicMock(return_value=[])
     counts = {"lineitem": 60175, "orders": 15000}
     adapter._execute_statement = MagicMock(side_effect=answer_livy_row_counts(counts))
 

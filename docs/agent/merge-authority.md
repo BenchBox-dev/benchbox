@@ -443,6 +443,13 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
 - A worktree owned by another live agent session is held. Set
   `BENCHBOX_WORKTREE_TAKEOVER=1` only once that session has stopped working
   there (`docs/agent/handoffs.md`).
+- Finish, reap, explicit removal and batch cleanup hold a checkout with an
+  active Git operation, unreadable ownership, commits that no branch or tag
+  keeps, or unknown ignored data. A cache directory name alone is not enough:
+  an ignored file must match a known generated file or its recorded hash.
+  Preserve unexpected files outside the checkout before retrying. A failed
+  Git removal can leave files behind after unregistering the worktree; check
+  registration, directory and branch separately.
 - `make worktree-remove` removes the worktree but keeps the local branch.
 - A batch leader uses `make batch-finish` instead. It applies this finish to
   the integration worktree only; member worktrees and branches follow its own
@@ -450,6 +457,15 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   (`batch-feature-delivery.md`).
 - Never delete a branch with `git branch -D`, and never run `git worktree
   prune` or `git gc`, to get around a hold. Fix the cause or stop and report.
-- `make worktree-reap` and `make branch-prune-merged` clean many worktrees or
-  branches at once. Run them only when the owner approved bulk cleanup in the
-  task that does it.
+- `make worktree-reap IDLE=1 APPLY=1` removes idle worktrees, merged or not, and
+  keeps every branch. The owner approved this as routine on 2027-01-01 (decision
+  6 in `items/worktree-retention-triage-20261231.json` on the public
+  `todo-state` branch): run it at close-out without asking. It removes a worktree only when its owning session has ended, no
+  process is working in it, it is unlocked, on a branch and clean, and its
+  ignored files are all ones the tooling regenerates. Batch worktrees are left
+  to their leader. Never work around a hold. To continue from a kept branch, run
+  `make worktree-create BRANCH=<new branch> BASE=<kept branch>`, which gives a
+  managed worktree.
+- `make worktree-reap` without `IDLE=1` and `make branch-prune-merged` delete
+  branches as well. Run them with effect only when the owner approved bulk
+  cleanup in the task that does it.

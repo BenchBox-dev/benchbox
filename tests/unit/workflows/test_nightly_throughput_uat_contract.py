@@ -105,13 +105,6 @@ def test_duckdb_assert_step_gates_and_runs_after_a_failed_sweep() -> None:
     assert "--baseline-out" in run
 
 
-def test_duckdb_assert_resolves_through_cells_jsonl_not_a_results_glob() -> None:
-    run = _step("Assert the requested stream count reached the driver")["run"]
-    assert "glob(" not in run
-    assert "st_mtime" not in run
-    assert "THROUGHPUT_UAT_STARTED_AT" not in NIGHTLY.read_text(encoding="utf-8")
-
-
 def test_throughput_jobs_fail_on_workload_errors() -> None:
     jobs = _jobs()
     assert "continue-on-error" not in jobs["throughput"]

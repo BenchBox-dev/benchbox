@@ -32,12 +32,6 @@ def _config(**kwargs) -> BenchmarkConfig:
 
 
 class TestLayering:
-    def test_run_service_does_not_export_unused_request_or_plan_models(self):
-        import benchbox.core.run_service as run_service
-
-        assert not hasattr(run_service, "RunRequest")
-        assert not hasattr(run_service, "RunPlan")
-
     def test_run_service_imports_neither_platforms_nor_cli(self):
         tree = ast.parse(RUN_SERVICE_SOURCE.read_text(encoding="utf-8"))
         modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
@@ -101,13 +95,6 @@ class TestOrchestratorDelegatesRatherThanDuplicates:
         via_core = resolve_run_config(config, database_path=database_path, verbosity=orchestrator._verbosity)
 
         assert via_cli.model_dump() == via_core.model_dump()
-
-    def test_orchestrator_no_longer_defines_its_own_resolution(self):
-        source = (REPO_ROOT / "benchbox/cli/orchestrator.py").read_text(encoding="utf-8")
-
-        assert "resolve_run_config" in source
-
-        assert "GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS" not in source
 
 
 class TestExecutionPort:

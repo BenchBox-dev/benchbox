@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -38,7 +39,7 @@ from benchbox.platforms.base.cloud_spark import (
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
 from benchbox.platforms.base.cloud_spark.result_writer import result_writer_source
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
-from benchbox.platforms.base.dataset_upload import is_upload_location
+from benchbox.platforms.base.external_objects import KEEP, REPLACE, ExternalDefinition
 from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
@@ -121,10 +122,43 @@ class GlueJobStatus:
     WAITING = "WAITING"
 
 
+def _storage_classes(file_format: str) -> tuple[str, str, str]:
+    if file_format.lower() == "csv":
+        return (
+            "org.apache.hadoop.mapred.TextInputFormat",
+            "org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat",
+            "org.apache.hadoop.hive.serde2.OpenCSVSerde",
+        )
+    return (
+        "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
+        "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat",
+        "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe",
+    )
+
+
+def _catalog_definition(entry: Mapping[str, Any]) -> ExternalDefinition:
+    storage = entry.get("StorageDescriptor", {})
+    parameters = entry.get("Parameters", {})
+    serde = storage.get("SerdeInfo", {})
+    file_format = parameters.get("classification", "")
+    input_format, _, library = _storage_classes(file_format)
+    readable = storage.get("InputFormat") == input_format and serde.get("SerializationLibrary") == library
+    by_position = {**parameters, **serde.get("Parameters", {})}.get("parquet.column.index.access", "")
+    settings = ["column-index"] if by_position.lower() == "true" else []
+    settings += [f"partition={column['Name']}" for column in entry.get("PartitionKeys", [])]
+    return ExternalDefinition(
+        storage.get("Location", ""),
+        file_format if readable else "",
+        tuple((column["Name"], column.get("Type", "")) for column in storage.get("Columns", [])),
+        " ".join(settings),
+    )
+
+
 class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter):
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     external_staging_instruction = "Pass --output s3://bucket/path."
+    _external_benchmark = ""
 
     driver_isolation_capability = DriverIsolationCapability.NOT_FEASIBLE
 
@@ -382,18 +416,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
     ) -> None:
         client = self._get_glue_client()
 
-        if file_format.lower() == "parquet":
-            input_format = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat"
-            output_format = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat"
-            serde = "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"
-        elif file_format.lower() == "csv":
-            input_format = "org.apache.hadoop.mapred.TextInputFormat"
-            output_format = "org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat"
-            serde = "org.apache.hadoop.hive.serde2.OpenCSVSerde"
-        else:
-            input_format = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat"
-            output_format = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat"
-            serde = "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"
+        input_format, output_format, serde = _storage_classes(file_format)
 
         table_input = {
             "Name": table_name,
@@ -410,6 +433,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             "Parameters": {
                 "classification": file_format.lower(),
                 "benchbox_managed": "true",
+                **({"benchbox_benchmark": self._external_benchmark} if self._external_benchmark else {}),
             },
         }
 
@@ -418,42 +442,54 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         logger.info(f"Registered table '{self.database}.{table_name}'")
 
     def register_spark_tables(self, connection: Any, table_uris: dict[str, str], file_format: str) -> dict[str, Any]:
+        actions = self._planned_actions(connection, table_uris, file_format)
+        for table, uri in table_uris.items():
+            if actions[table] != KEEP:
+                columns = self._catalog_columns(table)
+                self._write_catalog_table(table, file_format, uri, columns, exists=actions[table] == REPLACE)
+        return {}
+
+    def _plan_spark_tables(
+        self, connection: Any, table_uris: dict[str, str], file_format: str, benchmark: str | None = None
+    ) -> dict[str, str]:
         client = self._get_glue_client()
         self._validate_external_identifier(self.database, "database name")
         existing: dict[str, dict[str, Any]] = {}
         for table in table_uris:
             self._validate_external_identifier(table, "table name")
-            try:
-                existing[table] = client.get_table(DatabaseName=self.database, Name=table)["Table"]
-            except ClientError as e:
-                if e.response.get("Error", {}).get("Code") != "EntityNotFoundException":
-                    raise
+        with self.catalog_lookup(table_uris):
+            for table in table_uris:
+                try:
+                    existing[table] = client.get_table(DatabaseName=self.database, Name=table)["Table"]
+                except ClientError as e:
+                    if e.response.get("Error", {}).get("Code") != "EntityNotFoundException":
+                        raise
 
-        staging_root = f"{self.s3_staging_dir.rstrip('/')}/"
-        refused = [
-            f"{self.database}.{table}"
-            for table, definition in existing.items()
-            if definition.get("TableType") != "EXTERNAL_TABLE"
-            or not (
-                definition.get("Parameters", {}).get("benchbox_managed") == "true"
-                or is_upload_location(definition.get("StorageDescriptor", {}).get("Location", ""), staging_root, table)
+        self.refuse_replacing(
+            (table for table, found in existing.items() if found.get("TableType") != "EXTERNAL_TABLE"), "table"
+        )
+        requested = {
+            table: ExternalDefinition(
+                uri,
+                file_format,
+                tuple((column["Name"], column["Type"]) for column in self._catalog_columns(table)),
+                comparable=file_format.lower() != "csv",
             )
-        ]
-        if refused:
-            raise ConfigurationError(
-                f"Refusing to replace table(s) that BenchBox did not create: {', '.join(refused)}. "
-                f"Only external tables marked benchbox_managed or uploaded by BenchBox to {staging_root} are replaced. "
-                "Drop or rename them, or use another database."
-            )
-
-        for table, uri in table_uris.items():
-            storage = existing.get(table, {}).get("StorageDescriptor", {})
-            registered = [(column["Name"], column.get("Type")) for column in storage.get("Columns", [])]
-            columns = self._catalog_columns(table)
-            wanted = [(column["Name"], column["Type"]) for column in columns]
-            if storage.get("Location", "").rstrip("/") != uri.rstrip("/") or registered != wanted:
-                self._write_catalog_table(table, file_format, uri, columns, exists=table in existing)
-        return {}
+            for table, uri in table_uris.items()
+        }
+        current = {table: _catalog_definition(found) for table, found in existing.items()}
+        manifests = self._upload_manifests()
+        if any(not current[table].matches(requested[table]) for table in current):
+            benchmark = benchmark or self._requested_benchmark(manifests, table_uris)
+        self._external_benchmark = benchmark or ""
+        marks = {
+            table: found["Parameters"].get("benchbox_benchmark", self._external_benchmark)
+            for table, found in existing.items()
+            if found.get("Parameters", {}).get("benchbox_managed") == "true"
+        }
+        return self.plan_external_tables(
+            requested, current, benchmark=self._external_benchmark, manifests=manifests, marks=marks
+        )
 
     def execute_query(
         self,
@@ -480,7 +516,13 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             elapsed = elapsed_seconds(start_time)
             with outside_query_timer():
                 self._query_count += 1
-                timing_fields = self.timing_fields_for(connection, ledger, rows=results, elapsed_seconds=elapsed)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=results,
+                    elapsed_seconds=elapsed,
+                    is_throughput=is_throughput_stream_active(),
+                )
             return {
                 "query_id": query_id,
                 "stream_id": stream_id,

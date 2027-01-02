@@ -23,6 +23,7 @@ from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_Q5_QUERY_ID,
     VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN,
     VECTOR_SEARCH_Q5_REVISION_HNSW,
+    bundle_query_workload_tag,
     current_query_revisions,
     effective_query_revisions,
     find_query_revision_transitions,
@@ -642,3 +643,45 @@ def test_detect_regressions_separates_transitioned_q43(tmp_path: Path):
     assert len(result["separated_queries"]) == 1
     assert result["separated_queries"][0]["baseline_revision"] == CLICKBENCH_Q43_REVISION_UNPAGINATED
     assert result["separated_queries"][0]["current_revision"] == CLICKBENCH_Q43_REVISION_LIMIT_OFFSET
+
+
+def _unit_price_run(platform: str, mode: str, version: str | None) -> dict:
+    revisions = None if version else current_query_revisions("read_primitives", platform=platform, mode=mode)
+    return {
+        "benchmark": {"id": "read_primitives", "query_revisions": revisions},
+        "platform": {"name": platform},
+        "config": {"mode": mode},
+        "export": {"benchbox_version": version or "0.6.1"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("baseline", "current", "separated"),
+    [
+        (("Polars", "dataframe", "0.6.1"), ("Polars", "dataframe", None), True),
+        (("Polars", "dataframe", "0.6.0"), ("Polars", "dataframe", None), False),
+        (("Polars", "dataframe", None), ("DataFusion", "sql", None), False),
+        (("Pandas", "dataframe", "0.6.1"), ("Pandas", "dataframe", None), False),
+        (("DataFusion", "sql", "0.6.1"), ("DataFusion", "sql", None), False),
+    ],
+    ids=["0.6.1-polars-new", "0.6.0-polars-new", "new-polars-new-sql", "old-pandas-new", "old-sql-new"],
+)
+def test_only_released_fixed_quotient_results_are_kept_apart(baseline, current, separated) -> None:
+    runs = [_unit_price_run(*run) for run in (baseline, current)]
+    results = [SimpleNamespace(benchmark_id="read_primitives", _corpus_rule_data=run) for run in runs]
+    expected = ["decimal_arithmetic"] if separated else []
+
+    assert list(find_query_revision_transitions(*runs)) == expected
+    assert list(find_results_query_revision_transitions(results)) == expected
+    assert [bundle_query_workload_tag(run) for run in runs] == [None, None]
+
+
+@pytest.mark.parametrize(("run_date", "separated"), [("2026-12-20", False), ("2026-12-31", True), ("2027-01-02", True)])
+def test_a_result_without_a_version_is_placed_by_its_run_date(run_date: str, separated: bool) -> None:
+    unversioned = _unit_price_run("Polars", "dataframe", "0.6.1")
+    del unversioned["export"]
+    unversioned["run"] = {"timestamp": f"{run_date}T10:00:00"}
+
+    transitions = find_query_revision_transitions(unversioned, _unit_price_run("Polars", "dataframe", None))
+
+    assert list(transitions) == (["decimal_arithmetic"] if separated else [])

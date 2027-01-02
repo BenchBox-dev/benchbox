@@ -868,6 +868,7 @@ def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
         getattr(result, "vector_search", None),
         platform=getattr(result, "platform", None),
         hnsw_settings=optimizations.get("hnsw_settings"),
+        mode=(result.execution_metadata or {}).get("mode"),
     )
     if revisions and result.benchmark_id == "tpchavoc":
         from benchbox.core.results.query_normalizer import normalize_query_id
@@ -1587,6 +1588,7 @@ def _build_run_config_from_options(
         analyze_plans=getattr(benchmark_config, "analyze_plans", None),
         strict_plan_capture=benchmark_config.strict_plan_capture,
         plan_capture_scope=getattr(benchmark_config, "plan_capture_scope", None),
+        plan_queries=getattr(benchmark_config, "plan_queries", None),
         normalize_plan_literals=bool(options.get("normalize_plan_literals", False)),
         gather_statistics=gather_statistics,
         stats_reset=getattr(benchmark_config, "stats_reset", None),

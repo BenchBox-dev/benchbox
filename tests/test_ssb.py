@@ -215,16 +215,6 @@ class TestSSB:
         flight4_queries = [q for q in queries if q.startswith("Q4")]
         assert len(flight4_queries) == 3
 
-    def test_query_complexity_progression(self, ssb: SSB) -> None:
-        queries = ssb.get_queries()
-
-        q1_1 = queries["Q1.1"].upper()
-
-        q4_1 = queries["Q4.1"].upper()
-
-        q1_1.count("JOIN") + q1_1.count("WHERE")
-        q4_1.count("JOIN") + q4_1.count("WHERE")
-
 
 @pytest.mark.ssb
 class TestSSBBenchmarkCoverage(BenchmarkTestMixin):
