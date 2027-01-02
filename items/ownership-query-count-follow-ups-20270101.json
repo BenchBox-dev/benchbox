@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "With no expected tables, the check returns without calling _get_existing_tables, shown by a test that fails on the current order.",
+    "Behaviour with expected tables is unchanged.",
+    "A test for PostgreSQL and each DuckDB-family adapter fails if a load lists the tables once per table."
+  ],
+  "context": "Source: independent review on 2027-01-01 of #5704. Correction: the closing note on adapter-ownership-centralization-and-n-plus-one-20261231 is wrong on this point. Waits for share-duckdb-dialect-ownership-checks-20261231 (#5701), which reorganises the same checks. #5740 also changes validation.py and goes first. If #5701 is closed without merging, the coverage applies to the code from #5704 instead.",
+  "description": "## Problem\nIn `benchbox/platforms/base/validation.py` (lines 103-104 at 017f2c7e56), `_get_existing_tables` queries the database before the code returns early for an empty list of expected tables. The query is wasted. adapter-ownership-centralization-and-n-plus-one-20261231 asked for the early return to come first, and its closing note wrongly says that it does.\n\n## Outcome\nAn empty list of expected tables returns without a query.\n\n## Second gap\nThe test for the number of ownership queries per load does not cover PostgreSQL, DuckDB, MotherDuck, GizmoSQL or Hardcharger. A change that lists the tables once per table again would go unnoticed there. After #5701, the shared DuckDB-family check is in `benchbox/platforms/base/duckdb_dialect.py`.",
+  "sessions": [
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T00:01:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1155679492b84c20ad0712e4b67b2b21",
+      "session_id": "50dc1db52eca4e4d9ff2767c7ba15c43"
+    }
+  ]
+}
