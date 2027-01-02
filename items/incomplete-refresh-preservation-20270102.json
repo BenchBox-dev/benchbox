@@ -3,6 +3,17 @@
     "Missing region with excess orders and refresh evidence stops before deletion in the output directory and keeps data on disk.",
     "Complete disposable refreshed files retain the existing rule. Keep outside-root protection, unreadable marker refusal, and explicit force policy."
   ],
+  "decisions": [
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:30:37Z",
+      "session": "69a62e1faeba4481967414a7019a4f23",
+      "source": "Owner selected all seven workstreams in the 2027-01-02 deliver confirmation after the independent counterreview.",
+      "text": "Protect incomplete refreshed targets, preserving complete-file disposal policy. Bounded local or hosted Linux engine checks, no live cloud databases."
+    }
+  ],
   "description": "Extend the shared lifecycle refusal without removing refresh detection or changing the approved complete refreshed-file disposal rule.",
   "links": [
     "benchbox/platforms/base/connection_lifecycle.py",
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "45f8131df2014642b1c16c9a4d7b3bc5",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
+    },
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:30:37Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "83775df3bf7546e088095e03188ba9b0",
       "session_id": "69a62e1faeba4481967414a7019a4f23"
     }
   ]
