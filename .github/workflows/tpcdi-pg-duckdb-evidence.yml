@@ -17,7 +17,7 @@ jobs:
     strategy:
       max-parallel: 1
       matrix:
-        scale: ['0.01']
+        scale: ['3']
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:
@@ -74,7 +74,7 @@ jobs:
       - name: Check the audit and compare the warehouse with DuckDB
         run: |
           set -euo pipefail
-          true
+          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" "$ENGINE"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/$ENGINE/export"
           jq -c '.platform? | select(.) | .execution_engine' "$EVIDENCE/$ENGINE/results"/*.json
           jq -c '{queries, phases}' "$EVIDENCE/$ENGINE/results"/*.json
