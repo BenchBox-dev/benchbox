@@ -5,6 +5,7 @@
     "The failure message names the rate limit and its reset time.",
     "Tests cover a limited 403, a plain 403, and a limited 403 whose reset is too late."
   ],
+  "closing_note": "Merged in #5783 (9514fa55d5), hosted review and CI green. A 403 or 429 with x-ratelimit-remaining: 0 or Retry-After is retried anonymously, then after the stated reset when it fits the step; any other 403 fails at once; the check passes only on a verified commit; the refusal names the limit and reset time. Tests cover limited, plain and reset-too-late 403. Reusing one verification per run across shards was left out: about 4 to 10 calls per shard is minor. Root cause of the exhaustion was SQLGlot delivery planning (about 448 calls per execution), handled in a separate change.",
   "description": "scripts/theseus_release_check.py retries HTTP 5xx and 429 but treats every 403 as final, and falls back to an anonymous request only after a 5xx. GitHub answers 403 when the hourly API allowance is used up, so each medium shard then fails in about a minute without running a test, and the message names neither the limit nor the reset time. Seen 2 January 2027, 06:54-06:57 UTC: all four shards of CI run 53262353163 (#5772) and of the run for feat/verify-stored-loads. In the same minutes other jobs logged: API rate limit exceeded for installation (pr-hold, Site Inputs, Release v2 probe, review-gate, review-verdict). That the two script failures had the same cause is inferred from the timing; the script does not print the response headers or body.",
   "sessions": [
     {
@@ -22,6 +23,15 @@
       "generation": "adf48bed792b4f70af719f28d99f4588",
       "op": "take",
       "op_id": "a61beb2916da46fabe7a944140412d43",
+      "session_id": "de03f84c52bb4461818dfe45ad2a930f"
+    },
+    {
+      "actor": "ApiAllowance-20270102",
+      "at": "2027-01-02T11:49:45Z",
+      "client": "omp-coding-agent",
+      "generation": "adf48bed792b4f70af719f28d99f4588",
+      "op": "finish",
+      "op_id": "490c589c756547b296ebc1bdcb31fb90",
       "session_id": "de03f84c52bb4461818dfe45ad2a930f"
     }
   ]
