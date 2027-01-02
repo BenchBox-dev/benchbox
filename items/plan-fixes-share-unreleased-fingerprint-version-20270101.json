@@ -3,6 +3,10 @@
     "With version 4 unreleased, a second change can be recorded under version 4; under the released version it is refused (test).",
     "The release steps name who updates the released version, or a check does it."
   ],
+  "acceptance_met": [
+    "With version 4 unreleased, a second change can be recorded under version 4; under the released version it is refused (test).",
+    "The release steps name who updates the released version, or a check does it."
+  ],
   "context": "Waiting fixes that may change fingerprints: cedardb-set-operation-columns-not-compared-20261230, redshift-plan-annotation-counted-as-step-20261230, firebolt-plan-limit-and-window-fields-unverified-20261230.",
   "description": "## Problem\nThe fingerprint guard (#5665) compares with the last recorded values, not with the last release. Once one fix raises the version, the next fix that changes a recorded fingerprint must raise it again, even when no release has used the new version. Each extra version is a number users never saw, and the guidance was to group such fixes.\n\n## Evidence\nupdated_record() in tests/utilities/plan_fingerprints.py refuses changed values whenever the recorded version equals FINGERPRINT_VERSION. #5718 moves the version from 3 to 4; 0.6.1 was released with 3.\n\n## Change\nRecord which version the latest release used. Allow changed values while the current version is higher than that, and refuse them when it is equal.\n\n## Limits\nKeep it to one small value in the recorded file, set when a release is prepared. If nobody would maintain it, close this item and accept one version per fix.",
   "links": [
@@ -33,6 +37,14 @@
       "generation": "dd5ec753284c4775b72472e674381a79",
       "op": "take",
       "op_id": "046ddd9a75d14fbe89f97860b040899e",
+      "session_id": "154a1556d790436fa984cefb7b93fb3e"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-parsers",
+      "at": "2027-01-02T14:49:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bfb8d68a02354896b8039614f19810ca",
       "session_id": "154a1556d790436fa984cefb7b93fb3e"
     }
   ]
