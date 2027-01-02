@@ -89,8 +89,8 @@ class FakeGitHub:
         if match := re.fullmatch(rf"repos/{PRODUCER}/actions/runs/(\d+)/attempts/(\d+)/jobs", path):
             jobs = self.jobs.get((int(match[1]), int(match[2])), [])
             return {"total_count": len(jobs), "jobs": self.page(jobs, params)}
-        if match := re.fullmatch(rf"repos/{PRODUCER}/actions/runs/(\d+)/artifacts", path):
-            artifacts = self.artifacts.get(int(match[1]), [])
+        if match := re.fullmatch(rf"repos/{PRODUCER}/actions(?:/runs/(\d+))?/artifacts", path):
+            artifacts = self.listed_artifacts(match[1], params.get("name"))
             return {"total_count": len(artifacts), "artifacts": self.page(artifacts, params)}
         if path == f"repos/{CONSUMER}/pulls" and method == "GET":
             return self.page(self.filtered(params), params)
@@ -122,6 +122,11 @@ class FakeGitHub:
         if match := re.fullmatch(rf"repos/{CONSUMER}/issues/(\d+)/(?:comments|labels)", path):
             return self.annotate(int(match[1]), (body or {}).get("labels", []))
         raise AssertionError(f"unexpected request {method} {path}")
+
+    def listed_artifacts(self, run_id: str | None, name: str | None) -> list[dict[str, Any]]:
+        if run_id is not None:
+            return self.artifacts.get(int(run_id), [])
+        return [item for items in self.artifacts.values() for item in items if item["name"] == name]
 
     def annotate(self, number: int, labels: Sequence[str]) -> dict[str, Any]:
         for name in labels:

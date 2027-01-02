@@ -75,8 +75,18 @@ class DeliveryError(Exception):
     pass
 
 
+class RateLimited(DeliveryError):
+    pass
+
+
 class ProducerException(DeliveryError):
     pass
+
+
+def request_failure(message: str, detail: str) -> DeliveryError:
+    transient = gh_transient.classify(detail)
+    limited = transient is not None and transient.kind == gh_transient.RATE_LIMIT
+    return (RateLimited if limited else DeliveryError)(message)
 
 
 class Api(Protocol):
@@ -141,7 +151,7 @@ class GhApi:
         )
         code, detail = retrying(command)
         if code:
-            raise DeliveryError(f"{method} {path} failed: {detail.strip()[-400:]}")
+            raise request_failure(f"{method} {path} failed: {detail.strip()[-400:]}", detail)
         return json.loads(captured[0]) if captured[0].strip() else None
 
     def download(self, path: str) -> bytes:
@@ -154,7 +164,7 @@ class GhApi:
 
         code, detail = gh_transient.RetryingRunner(run, self.new_budget())(["gh", "api", path])
         if code:
-            raise DeliveryError(f"GET {path} failed: {detail.strip()[:400]}")
+            raise request_failure(f"GET {path} failed: {detail.strip()[:400]}", detail)
         return captured[0]
 
 
@@ -289,21 +299,36 @@ class Receipt:
         return (int(self.run["id"]), self.attempt)
 
 
+def delivered_attempts(api: Api, config: Config, last_attempt: int) -> set[tuple[int, int]]:
+    delivered: set[tuple[int, int]] = set()
+    for attempt in range(1, last_attempt + 1):
+        artifacts = paged(
+            api,
+            f"repos/{config.producer}/actions/artifacts",
+            "artifacts",
+            {"name": f"{config.artifact_prefix}{attempt}"},
+        )
+        delivered.update((int(item["workflow_run"]["id"]), attempt) for item in artifacts)
+    return delivered
+
+
 def collect_receipts(api: Api, config: Config) -> tuple[list[Receipt], int]:
     runs = paged(api, f"repos/{config.producer}/actions/workflows/{config.workflow_file}/runs", "workflow_runs")
+    trusted = [run for run in runs if trusted_run(run, config)]
+    delivered = delivered_attempts(api, config, max((int(run["run_attempt"]) for run in trusted), default=0))
+    delivering_runs = {run_id for run_id, _ in delivered}
+    newest_delivering = max((int(run["id"]) for run in trusted if int(run["id"]) in delivering_runs), default=0)
     receipts: list[Receipt] = []
-    untrusted = 0
-    for run in runs:
-        if not trusted_run(run, config):
-            untrusted += 1
-            continue
+    for run in trusted:
         for attempt in range(1, int(run["run_attempt"]) + 1):
+            if int(run["id"]) <= newest_delivering and (int(run["id"]), attempt) not in delivered:
+                continue
             jobs = paged(api, f"repos/{config.producer}/actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")
             for job in jobs:
                 match = RECEIPT_RE.fullmatch(str(job.get("name")))
                 if match and job.get("status") == "completed" and job.get("conclusion") == "success":
                     receipts.append(Receipt(match.group(1), match.group(2), run, attempt, job["name"]))
-    return receipts, untrusted
+    return receipts, len(runs) - len(trusted)
 
 
 def sums_table(text: str) -> dict[str, str]:
@@ -516,7 +541,12 @@ def write_output(name: str, value: str) -> None:
 def run_plan(api: Api, config: Config, root: Path, out_dir: Path) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     pin = json.loads((root / PIN).read_text(encoding="utf-8"))
-    plan = build_plan(api, config, pin, out_dir)
+    try:
+        plan = build_plan(api, config, pin, out_dir)
+    except RateLimited as error:
+        write_output("state", "deferred")
+        print(f"::warning::SQLGlot delivery: nothing was checked or proposed; try again later. {error}")
+        return 0
     (out_dir / PLAN_FILE).write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
     write_output("plan_digest", plan_digest(out_dir, git(root, "rev-parse", "HEAD")))
     write_output("state", plan["state"])

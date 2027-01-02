@@ -1392,16 +1392,21 @@ state `current` in about a minute.
   repository, workflow path, branch `main`, allowed events, artifact prefix and
   record schema and kind. A delivery record can never change it; every field
   the record repeats must equal what the trusted producer run says.
-- **Plan.** `plan` lists every producer run (it refuses a listing whose count
-  differs from `total_count`), keeps only trusted runs, reads every attempt's
-  jobs, and collects the successful receipt jobs
+- **Plan.** `plan` lists every producer run and every
+  `benchbox-sqlglot-delivery-a<attempt>` artifact (it refuses a listing whose
+  count differs from `total_count`), keeps only trusted runs, reads the jobs of
+  each attempt that has such an artifact and of every run newer than the newest
+  one that does, and collects the successful receipt jobs
   (`delivered benchbox-sqlglot <version> sha256:<digest>`). It picks the newest
   receipt above the pin, finds the newest run and attempt that still has an
   unexpired `benchbox-sqlglot-delivery-a<attempt>` artifact, and verifies the
   record, `SHA256SUMS` and wheel bytes against the receipt. A run that only
   changes the producer's tooling, with the same version and hash, is not a new
   adoption. A delivery that fails verification fails the run; it is never
-  skipped for an older one.
+  skipped for an older one. A receipt older than the newest delivery artifact
+  whose own artifact record is gone is not seen. When GitHub answers with a
+  rate limit, `plan` ends with state `deferred`, proposes nothing and leaves the
+  check to the next run.
 - **Prepare** has no credentials. It runs the adopter
   (`scripts/adopt_sqlglot_wheel.py`) with the version, fork SHA, upstream SHA
   and hash from the verified record, requires that only the pin, the wheel
