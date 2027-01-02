@@ -5,6 +5,8 @@
     "A scheduled Windows job runs these medium tests, its report shows they ran, and a failure raises the existing nightly Windows incident. State the added run time before choosing how much to include."
   ],
   "acceptance_met": [
+    "First: test_publication_refuses_redirected_partition_ancestors[orders/o_orderstatus=F] creates its junction and passes on Windows, proving that publication refuses a redirected partition subfolder. If it shows a real fault, fix the product. The [orders] case already passes there.",
+    "The other 16 tests pass on Windows with their checks intact, and still pass on Linux. The 12 Iceberg tests use the BenchBox reader or give PyIceberg a path it can open on Windows.",
     "A scheduled Windows job runs these medium tests, its report shows they ran, and a failure raises the existing nightly Windows incident. State the added run time before choosing how much to include."
   ],
   "context": "Causes. mklink: the test passes a path containing = to cmd.exe unquoted, which is the likely reason the command fails; not proven. Iceberg (12): plain PyIceberg cannot open file:///C:/ paths; benchbox/utils/iceberg_layout.py handles them. test_converted_iceberg_data_is_reused_unchanged hashes the writer lock file, which Windows locks. DuckLake test_convert_single_file expects an empty data folder. test_session_isolation compares / with \\ in paths. test_run_deadline refers to os.killpg. Files: test_organized_table_repair.py (8), test_native_organization_all_benchmarks.py (5), test_session_isolation.py, test_ducklake_converter.py, test_hive_partitioned_parquet.py, test_run_deadline.py (1 each).\n\n2027-01-01: all 17 tests are changed on branch fix/windows-medium-tests (059970b39d, not pushed); 312 tests in the six files pass on macOS. A second step in the nightly Windows job is drafted. Windows is not proven yet: run 53167940468 lost its runner with four test workers and gave no results. Run 53174465062 uses two workers, records free memory and uploads in two stages.\n\nWider gap: the nightly Windows job runs no medium tests outside tests/unit/utils and tests/unit/test_session_isolation.py either, for example about 7,400 in tests/unit/scripts and 2,800 in tests/unit/platforms. Probe: run tests/unit/cli and tests/unit/platforms medium tests once on Windows and list the failures; then decide whether to include more.\n\n2027-01-01, later: run 53174465062 lost its runner too, with two workers and only the six edited files, and no results were uploaded. So the worker count is not the cause; one of those files freezes the machine. Next run: one job per file, one process, posting the current test and free memory as a commit status every 10 seconds. Do not add the nightly step until the cause is known and fixed.\n\n2027-01-01: proven on Windows at 127850351f. Run 53181140658: all 17 tests pass, including the redirected partition subfolder. Run 53182303671: the nightly command passes, 1,230 passed, 0 failed, 131 skipped, 10 min 51 s in one process. Head 60c5e9798b adds a separate nightly domain, t3:windows-medium, because the fast job would pass the 60-minute cap. Its failures open their own nightly incident instead of sharing the fast one. Left: merge, then one scheduled nightly run that shows the domain ran.\n\n#5736 merged as 18b6395d54: the 17 failing medium tests and three newer ones pass on Windows (run 53182303671: 1230 passed, 0 failed, about 11 min, one process). New nightly job windows-medium runs that selection; its first scheduled run is still to be read. Running the same files in parallel lost the machine twice; cause unknown.",
@@ -83,6 +85,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "170d4680634c420983de7bd4e6a7c9c2",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-02T02:51:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "030d9ba8e8754af0b0bcbae78475a025",
       "session_id": "17332786293e4ca7acdea4da9b4ebd67"
     }
   ]
