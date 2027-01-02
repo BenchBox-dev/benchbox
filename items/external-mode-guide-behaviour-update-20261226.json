@@ -3,6 +3,10 @@
     "Every rule changed by the listed items is described correctly.",
     "The site checks pass."
   ],
+  "acceptance_met": [
+    "Every rule changed by the listed items is described correctly.",
+    "The site checks pass."
+  ],
   "context": "2026-12-27: a draft is ready on local branch docs/external-tables-behaviour in benchbox-site (a995f316cc), checked against the code of each branch. Publish only after the described changes merge, and check it again against merged develop.\n\n2026-12-30, owner decision recorded on external-table-replacement-rule-20261226: --force may still replace benchmark-named external tables that BenchBox cannot show it made. State this in the guide, next to the rule that an ordinary run refuses them. The table definition is lost; the data files are not deleted.\n\n2026-12-30, correction to the --force note: --force replaces such tables only where BenchBox supports it. It does not replace external tables on Redshift, and managed Spark services reject it. Take the wording and the one-time upgrade steps from changelog.d/fix-external-table-replacement-rule.json on fix/external-table-replacement-rule (6b5d0ec7d6), which was checked against the code.\n\n2026-12-30: also state this limit of the replacement rule: column types are not compared for BigQuery gs:// sources or Databricks cloud-URI sources, because reading them would mean reading the data.\n\n2026-12-30, owner decision on forced-external-rebuild-checks-staging-first-20261227: state that Trino and Presto do not check the staging folder before a forced external rebuild drops the schema, so native tables in it can be lost; recommend a separate schema. Snowflake does check (PR 5613).\n\n2027-01-01: published as draft pull request benchbox-site #622 into next; all its checks pass. It stays a draft until BenchBox PR 5674 merges, then is checked against merged develop. One correction is still needed in it: the table that says what BenchBox compares lists partitioning for every platform, but on BigQuery the partitioning options of an existing table are not read. State that next to the Databricks limit. benchbox-site main will also receive a small correction of two 0.6.1 statements on the same page; keep this pull request's text when the two conflict.\n\n2027-01-01: the small correction is merged to main as benchbox-site #624 (782e791f) and is live: user views, and Snowflake Parquet columns. It reaches next through benchbox-site issue 626; keep the #622 text on conflict. Parts of #622 describe behaviour that 0.6.1 already has (BenchBox 5395, 5408, 5409, 5410, 5413), so they need not wait for 5674 if that takes long.\n\n2027-01-01, finding for #622: The Databricks row of the platform table says 'BenchBox uploads them'. At v0.6.1 BenchBox uploads only when staging_root is a dbfs:/Volumes/... path (benchbox/platforms/databricks/adapter.py:2110). With s3://... it uploads nothing. Not checked on develop.",
   "description": "## Problem\ndocs/guides/external-tables.md on benchbox-site `next` describes behaviour that the planned fixes change: view replacement, table replacement, upload reuse, cleanup, Synapse credentials and how external results are ranked.\n\n## Change\nUpdate the page once those fixes are merged. Describe only merged behaviour.\n\nAlso state these limits found by the 2027-01-01 review:\n- Snowflake compares the mark BenchBox stored, not the table's current settings.\n- On Databricks `hive_metastore`, a second external run always refuses the tables of the first.\n- Use a separate schema for each scale factor too: an SF1 run can replace SF1000 tables.\n- What a forced run does to external tables on Databricks, after that fix merges.\n\n## Decision gates\n- Follow benchbox-site's AGENTS.md; target `next` while the behaviour is unreleased.\n- Keep every cloud platform marked not verified live.\n\n## Verification rubric\nPass: each changed statement matches a merged PR, and the site's documentation checks pass against the newest core bundle.\nFail: the page describes unmerged behaviour or claims a live check.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "links": [
@@ -96,6 +100,14 @@
       "generation": "ed003f79e0e44d52961273db20dbd13f",
       "op": "take",
       "op_id": "2a900a54fa5646f2ad8ff5d546d57a86",
+      "session_id": "0595801b979e4b6186a7011a25fa0fa8"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2027-01-02T15:42:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f10305faf15d4d3394be805f40398cbe",
       "session_id": "0595801b979e4b6186a7011a25fa0fa8"
     }
   ]
