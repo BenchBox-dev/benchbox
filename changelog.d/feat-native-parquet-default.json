@@ -23,7 +23,7 @@
       "details": [
         "Python code that calls `run_with_platform` or `adapter.run_benchmark`, and `benchbox compare --run` on DataFrame engines, do not use the new default yet.",
         "External-table results from text and from Parquet stay separate in rankings and in `benchbox compare`. A TPC-DS OBT run generated with `output_format=dat` also still compares with a Parquet run as different data.",
-        "A run without `--table-format` reuses an existing database as before, including one loaded from text. Its result records the input as Parquet only when the database is recorded as loaded from that data.",
+        "On platforms that now default to Parquet, a run without `--table-format` reuses an existing database whatever files it was loaded from, and warns when the recorded files differ. Its result records the input as Parquet only when the database is recorded as loaded from that data.",
         "Join Order and TPC-DS OBT already use Parquet and keep their existing folders.",
         "DataFusion SQL now keeps an empty text field as an empty string when the dataset declares no null marker, as native Parquet does, and refuses an empty number or date there.",
         "cuDF keeps its previous default. Polars, pandas and cuDF now accept `--table-format parquet`.",

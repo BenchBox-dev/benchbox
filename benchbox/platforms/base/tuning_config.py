@@ -250,11 +250,15 @@ class TuningConfigMixin:
         if self._can_store_load_layout():
             recorded = TuningMetadataManager(self, connection=connection).loaded_layouts()
         self.loaded_layout_confirmed = recorded == {self.load_file_layout}
-        if (
-            self.loaded_layout_confirmed
-            or not self.load_layout_checked
-            or (recorded == unrecorded and (allow_unrecorded or not self.load_layout_requested))
+        if self.loaded_layout_confirmed or (
+            recorded == unrecorded and (allow_unrecorded or not self.load_layout_requested)
         ):
+            return
+        if not self.load_layout_checked:
+            self.logger.warning(
+                "Reusing a database that was loaded from different files than this run's default Parquet data. "
+                "The result will not record an input format. " + self._reload_remedy()
+            )
             return
         raise FileLayoutMismatchError(
             "Refusing to reuse the existing database: it was not recorded as loaded with the current file layout "

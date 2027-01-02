@@ -63,13 +63,14 @@ def loaded(tmp_path):
 
 @pytest.mark.parametrize("load", [False, True], ids=["query_only", "load_and_power"])
 @pytest.mark.parametrize("identity", ["layout-of-a-text-load", None], ids=["text", "unrecorded"])
-def test_a_run_without_a_format_reuses_a_database_it_cannot_verify(loaded, identity, load):
+def test_a_run_without_a_format_reuses_a_database_it_cannot_verify(loaded, identity, load, caplog):
     _record_layout(loaded, identity)
 
     result = _run(loaded, reused=True, load=load)
 
     assert result.successful_queries > 0 and result.failed_queries == 0
     assert result.execution_metadata["run_config"]["table_format"] is None
+    assert ("loaded from different files" in caplog.text) is (identity is not None)
 
 
 @pytest.mark.parametrize("load", [False, True], ids=["query_only", "load_and_power"])
