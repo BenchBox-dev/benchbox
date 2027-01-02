@@ -47,7 +47,7 @@ from benchbox.platforms.dataframe.shared_loading import (
     decimal_text_pattern,
     dialect_preserves_empty_strings,
 )
-from benchbox.utils.file_format import detect_compression
+from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, delimited_width, detect_compression
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -229,13 +229,14 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
                 builder = builder.with_fair_spill_pool(memory_bytes)
                 self._log_verbose(f"Configured fair spill pool: {self._memory_limit} ({memory_bytes:,} bytes)")
 
-            builder = builder.with_disk_manager_os()
             if self._temp_dir:
+                builder = builder.with_disk_manager_specified(str(self._temp_dir))
                 self._log_verbose(f"Enabled disk spilling (temp dir: {self._temp_dir})")
             else:
+                builder = builder.with_disk_manager_os()
                 self._log_verbose("Enabled disk spilling (using system temp dir)")
 
-            return builder.build()
+            return builder.build() if hasattr(builder, "build") else builder
 
         except Exception as e:
             self._log_verbose(f"Could not configure RuntimeEnv: {e}, using defaults")
@@ -306,6 +307,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
         column_types: dict[str, pa.DataType] | None = None,
+        amounts_as_text: bool = False,
     ) -> DataFusionLazyDF:
         path = Path(path)
         uri = path.absolute().as_uri()
@@ -315,19 +317,25 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
             "file_extension": "",
             "file_compression_type": detect_compression(path),
         }
-        sampled = self.session_ctx.read_csv(uri, **options)
-        inferred = sampled.schema()
-        if not len(inferred):
-            return sampled
-
         declared_names = list(column_names or [])
-        names = declared_names[: len(inferred)] + inferred.names[len(declared_names) :]
         strings = set(string_columns or [])
         declared_types = column_types or {}
-        targets = [
-            pa.string() if name in strings or pa.types.is_null(field.type) else declared_types.get(name, field.type)
-            for name, field in zip(names, inferred)
-        ]
+        width = delimited_width(path, delimiter) if declared_names else 0
+        typed_names = declared_names[:width]
+        if width and all(name in declared_types or name in strings for name in typed_names):
+            extra_names = [f"{TRAILING_DUMMY_COLUMN}{i}" for i in range(width - len(typed_names))]
+            names = typed_names + extra_names
+            targets = [pa.string() if name in strings else declared_types.get(name, pa.string()) for name in names]
+        else:
+            sampled = self.session_ctx.read_csv(uri, **options)
+            inferred = sampled.schema()
+            if not len(inferred):
+                return sampled
+            names = declared_names[: len(inferred)] + inferred.names[len(declared_names) :]
+            targets = [
+                pa.string() if name in strings or pa.types.is_null(field.type) else declared_types.get(name, field.type)
+                for name, field in zip(names, inferred)
+            ]
         read_as_text = [bool(null_marker) or pa.types.is_decimal(target) for target in targets]
         schema = pa.schema(
             [(name, pa.string() if text else target) for name, target, text in zip(names, targets, read_as_text)]
@@ -342,14 +350,30 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
                 value = f.coalesce(value, lit(""))
             if null_marker:
                 value = f.nullif(value, lit(null_marker))
-            if pa.types.is_decimal(target):
-                accepted = f.regexp_like(value, lit(decimal_text_pattern(target.scale)))
-                refused = f.concat(lit("invalid decimal: "), value)
-                value = f.when(~accepted, refused).otherwise(value)
-            if text and not pa.types.is_string(target):
+            if text and not pa.types.is_string(target) and not pa.types.is_decimal(target):
                 value = value.cast(target)
             columns.append(value.alias(name))
-        return source.select(*columns)
+        frame = source.select(*columns)
+        amounts = {name: target for name, target in zip(names, targets) if pa.types.is_decimal(target)}
+        if amounts_as_text or not amounts:
+            return frame
+        return self._type_amounts(frame, amounts, checked=True)
+
+    def _type_amounts(
+        self, df: DataFusionLazyDF, decimal_columns: Mapping[str, pa.DataType], *, checked: bool
+    ) -> DataFusionLazyDF:
+        columns = []
+        for name in df.schema().names:
+            value = col(name)
+            target = decimal_columns.get(name)
+            if target is not None:
+                if checked:
+                    accepted = f.regexp_like(value, lit(decimal_text_pattern(target.scale)))
+                    refused = f.concat(lit("invalid decimal: "), value)
+                    value = f.when(~accepted, refused).otherwise(value)
+                value = value.cast(target).alias(name)
+            columns.append(value)
+        return df.select(*columns)
 
     def read_parquet(self, path: Path) -> DataFusionLazyDF:
         return self.session_ctx.read_parquet(path.absolute().as_uri(), file_extension="")
@@ -367,10 +391,13 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
 
         return df.count()
 
-    def _count_loaded_text_rows(self, df: DataFusionLazyDF, decimal_columns: tuple[str, ...]) -> int:
-        session = SessionContext(SessionConfig().with_batch_size(_VALIDATION_BATCH_ROWS))
+    def _count_loaded_text_rows(self, df: DataFusionLazyDF, decimal_columns: Mapping[str, pa.DataType]) -> int:
+        config = SessionConfig().with_target_partitions(self._target_partitions)
+        config = config.with_batch_size(_VALIDATION_BATCH_ROWS)
+        session = SessionContext(config, self._configure_runtime_environment())
         amounts = [f.count(col(name)).alias(f"amount_count_{i}") for i, name in enumerate(decimal_columns)]
-        text = session.create_dataframe_from_logical_plan(df.logical_plan())
+        checked = self._type_amounts(df, decimal_columns, checked=True)
+        text = session.create_dataframe_from_logical_plan(checked.logical_plan())
         counts = text.aggregate([], [f.count(lit(1)).alias("row_count"), *amounts])
         return pa.Table.from_batches(counts.collect()).column("row_count")[0].as_py()
 

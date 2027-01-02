@@ -320,6 +320,7 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
         column_types: dict[str, pa.DataType] | None = None,
+        amounts_as_text: bool = False,
     ) -> PolarsLazyDF:
         decimal_columns = decimal_arrow_types(column_types or {})
         scan_kwargs: dict[str, Any] = {
@@ -346,13 +347,20 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         if not decimal_columns:
             return frame
         missing = dict.fromkeys(("", null_marker or ""))
+        frame = frame.with_columns(pl.col(name).replace(missing) for name in decimal_columns)
+        return frame if amounts_as_text else self._type_amounts(frame, decimal_columns, checked=True)
+
+    def _type_amounts(
+        self, df: PolarsLazyDF, decimal_columns: Mapping[str, pa.DataType], *, checked: bool
+    ) -> PolarsLazyDF:
         amounts = []
         for name, kind in decimal_columns.items():
-            text = pl.col(name).replace(missing)
-            refused = pl.lit("invalid decimal: ") + text
-            checked = pl.when(~text.str.contains(decimal_text_pattern(kind.scale))).then(refused).otherwise(text)
-            amounts.append(checked.cast(pl.Decimal(kind.precision, kind.scale)).alias(name))
-        return widen_decimals(frame.with_columns(amounts))
+            value = pl.col(name)
+            if checked:
+                refused = pl.lit("invalid decimal: ") + value
+                value = pl.when(~value.str.contains(decimal_text_pattern(kind.scale))).then(refused).otherwise(value)
+            amounts.append(value.cast(pl.Decimal(kind.precision, kind.scale)).alias(name))
+        return widen_decimals(df.with_columns(amounts))
 
     def read_parquet(self, path: Path) -> PolarsLazyDF:
         scan_kwargs: dict[str, Any] = reader_rechunk_option("scan_parquet", self.rechunk)
@@ -385,9 +393,9 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
             return self.materialize(df.select(pl.len())).item()
         return len(df)
 
-    def _count_loaded_text_rows(self, df: PolarsLazyDF, decimal_columns: tuple[str, ...]) -> int:
+    def _count_loaded_text_rows(self, df: PolarsLazyDF, decimal_columns: Mapping[str, pa.DataType]) -> int:
         amount_counts = (pl.col(name).count().alias(f"amount_count_{i}") for i, name in enumerate(decimal_columns))
-        counts = df.select(pl.len(), *amount_counts)
+        counts = self._type_amounts(df, decimal_columns, checked=True).select(pl.len(), *amount_counts)
         return self.materialize(counts).item(0, 0)
 
     def scalar(self, df: PolarsDF | PolarsLazyDF, column: str | None = None) -> Any:

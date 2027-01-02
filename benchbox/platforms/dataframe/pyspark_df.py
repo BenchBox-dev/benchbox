@@ -293,6 +293,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
         column_types: dict[str, pa.DataType] | None = None,
+        amounts_as_text: bool = False,
     ) -> PySparkLazyDF:
         path_str = _spark_path(path)
 
@@ -313,15 +314,26 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         if present:
             df = df.fillna("", subset=present)
 
+        decimal_columns = decimal_arrow_types(column_types or {})
+        if not decimal_columns:
+            return df
+        df = df.withColumns({name: F.when(F.col(name) != (null_marker or ""), F.col(name)) for name in decimal_columns})
+        return df if amounts_as_text else self._type_amounts(df, decimal_columns, checked=True)
+
+    def _type_amounts(
+        self, df: PySparkLazyDF, decimal_columns: Mapping[str, pa.DataType], *, checked: bool
+    ) -> PySparkLazyDF:
         amounts = {}
-        for name, kind in decimal_arrow_types(column_types or {}).items():
+        for name, kind in decimal_columns.items():
             declared = f"decimal({kind.precision},{kind.scale})"
-            text = F.when(F.col(name) != (null_marker or ""), F.col(name))
+            text = F.col(name)
             amount = text.cast(declared)
-            refused = text.isNotNull() & (~text.rlike(decimal_text_pattern(kind.scale)) | amount.isNull())
-            problem = F.raise_error(F.concat(F.lit(f"column {name} is not a {declared}: "), text))
-            amounts[name] = F.when(refused, problem).otherwise(amount)
-        return df.withColumns(amounts) if amounts else df
+            if checked:
+                refused = text.isNotNull() & (~text.rlike(decimal_text_pattern(kind.scale)) | amount.isNull())
+                problem = F.raise_error(F.concat(F.lit(f"column {name} is not a {declared}: "), text))
+                amount = F.when(refused, problem).otherwise(amount)
+            amounts[name] = amount
+        return df.withColumns(amounts)
 
     def _build_schema(self, column_names: list[str]) -> StructType:
         return StructType([StructField(name, StringType(), nullable=True) for name in column_names])
@@ -339,8 +351,9 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def get_row_count(self, df: PySparkLazyDF | pa.Table) -> int:
         return df.count() if hasattr(df, "count") else df.num_rows
 
-    def _count_loaded_text_rows(self, df: PySparkLazyDF, decimal_columns: tuple[str, ...]) -> int:
-        counts = df.agg(F.count("*"), *(F.count(df[name]) for name in decimal_columns))
+    def _count_loaded_text_rows(self, df: PySparkLazyDF, decimal_columns: Mapping[str, pa.DataType]) -> int:
+        checked = self._type_amounts(df, decimal_columns, checked=True)
+        counts = checked.agg(F.count("*"), *(F.count(checked[name]) for name in decimal_columns))
         return counts.collect()[0][0]
 
     def scalar(self, df: PySparkDF, column: str | None = None) -> Any:

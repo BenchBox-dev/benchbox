@@ -154,6 +154,21 @@ def count_delimited_fields(line: str, delimiter: str, quotechar: str = '"') -> i
         return len(stripped.split(delimiter))
 
 
+def delimited_width(
+    path: Union[str, Path],
+    delimiter: str,
+    *,
+    quotechar: str = '"',
+    encoding: str = "utf-8",
+) -> int:
+    from benchbox.utils.compression import CompressionError, CompressionManager
+
+    def width(line: str) -> int:
+        return count_delimited_fields(line, delimiter, quotechar)
+
+    return int(_check_first_nonempty_line(Path(path), width, CompressionError, CompressionManager, encoding))
+
+
 def has_trailing_delimiter(
     path: Union[str, Path],
     delimiter: str,
