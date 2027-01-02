@@ -17,6 +17,14 @@
       "session": "e9455dec911a46d4a37ac91f5eb5705e",
       "source": "Joe Harris, 0.6.1 release session, 2027-01-02 00:00 UTC, answer to a blocking question form",
       "text": "Add a separate, clearer table in a later release, and keep reading older records."
+    },
+    {
+      "actor": "release-session-061",
+      "id": 2,
+      "kind": "question",
+      "recorded_at": "2027-01-02T14:53:00Z",
+      "session": "e9455dec911a46d4a37ac91f5eb5705e",
+      "text": "The plan had three not-ready reviews and was partly wrong about 0.6.0. Wait with the separate table and batch the inserts of the current one (recommended), go ahead with the table, or do neither? The owner asked on 2 January 2027 why it was deferred and why it is needed now."
     }
   ],
   "deferrals": [
@@ -105,6 +113,14 @@
       "op": "update",
       "op_id": "3ed054d27a764bbfa24216162cc2e832",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T14:53:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "11ffbce6c3d927e57fb0fa3a86a2f032",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
 }
