@@ -74653,17 +74653,12 @@
       "title": "Verify tuned metadata inserts on Databricks and Databend"
     },
     "tuning-metadata-schema-design-20261229": {
-      "claim": {
-        "expires_at": "2027-01-03T00:05:05Z",
-        "generation": "9c6cfa12eccf49e79424bd465667e28b",
-        "renewals": 0,
-        "worker": "release-session-061"
-      },
+      "claim": null,
       "needs": [
         "release-v0-6-1-decision-20261220"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Decide whether tuning metadata needs an explicit state schema"
     },
     "tuning-mode-explicit-notuning-recording-20260801": {
