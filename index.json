@@ -62133,9 +62133,9 @@
     },
     "results-policy-quiet-and-merge-gates-20270102": {
       "claim": {
-        "expires_at": "2027-01-03T14:00:40Z",
-        "generation": "8d41a13aef68411c8b3f35889503e77d",
-        "renewals": 0,
+        "expires_at": "2027-01-03T15:02:46Z",
+        "generation": "de3aead520a64679b7bd7642907a5f39",
+        "renewals": 1,
         "worker": "results-policy-delivery"
       },
       "needs": [],
