@@ -5,7 +5,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CURRENT_SCHEMA_VERSION = "2.17"
+CURRENT_SCHEMA_VERSION = "2.18"
+MAINTENANCE_TEST_END = "maintenance_test_end"
 KNOWN_SCHEMA_V2_VERSIONS = (
     "2.0",
     "2.1",
@@ -25,6 +26,7 @@ KNOWN_SCHEMA_V2_VERSIONS = (
     "2.15",
     "2.16",
     "2.17",
+    "2.18",
 )
 _KNOWN_SCHEMA_V2_DESCRIPTION = (
     "schema versions " + ", ".join(KNOWN_SCHEMA_V2_VERSIONS[:-1]) + f", and {CURRENT_SCHEMA_VERSION}"
@@ -193,7 +195,24 @@ def supports_two_run_tpch(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 9)
 
 
-def two_run_field_problem(data: dict[str, Any], version: Any) -> str | None:
+def tpc_field_problem(data: dict[str, Any], version: Any) -> str | None:
+    return _two_run_field_problem(data, version) or _throughput_test_2_start_problem(data, version)
+
+
+def _throughput_test_2_start_problem(data: dict[str, Any], version: Any) -> str | None:
+    summary = data.get("summary")
+    metrics = summary.get("tpc_metrics") if isinstance(summary, dict) else None
+    if not isinstance(metrics, dict) or "throughput_test_2_start" not in metrics:
+        return None
+    field = "summary.tpc_metrics.throughput_test_2_start"
+    if not supports_throughput_test_2_start(version):
+        return f"{field} requires schema version 2.18 or later, got {version!r}"
+    if metrics["throughput_test_2_start"] != MAINTENANCE_TEST_END:
+        return f"{field} must be {MAINTENANCE_TEST_END!r}, got {metrics['throughput_test_2_start']!r}"
+    return None
+
+
+def _two_run_field_problem(data: dict[str, Any], version: Any) -> str | None:
     phases = data.get("phases")
     summary = data.get("summary")
     metrics = summary.get("tpc_metrics") if isinstance(summary, dict) else None
@@ -253,6 +272,10 @@ def supports_hnsw_settings_revision(version: Any) -> bool:
 
 def supports_benchbox_build(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 17)
+
+
+def supports_throughput_test_2_start(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 18)
 
 
 def supports_tpcdi_executed_audit(version: Any) -> bool:

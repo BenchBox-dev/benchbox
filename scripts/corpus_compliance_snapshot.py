@@ -609,9 +609,11 @@ def compare(recorded: Snapshot, computed: Snapshot) -> list[str]:
             f"generator and regenerate the rule data (uv run -- python scripts/generate_corpus_rule_data.py --write): "
             f"{unreferenced}"
         )
-    for section in ("identity", "today", "rule"):
+    for section in ("identity", "today", "rule", "known_defect_reason"):
         changed = sorted(
-            name for name in recorded.keys() & computed.keys() if recorded[name][section] != computed[name][section]
+            name
+            for name in recorded.keys() & computed.keys()
+            if recorded[name].get(section) != computed[name].get(section)
         )
         if not changed:
             continue
@@ -620,7 +622,7 @@ def compare(recorded: Snapshot, computed: Snapshot) -> list[str]:
             "results. If that is intended, regenerate the snapshot in the same pull request so the change is "
             f"reviewed: {REGENERATE_COMMAND}"
         )
-        problems.extend(f"  {name}: {recorded[name][section]} -> {computed[name][section]}" for name in changed)
+        problems.extend(f"  {name}: {recorded[name].get(section)} -> {computed[name].get(section)}" for name in changed)
     missing = sorted(computed.keys() - recorded.keys())
     stale = sorted(recorded.keys() - computed.keys())
     if missing:
