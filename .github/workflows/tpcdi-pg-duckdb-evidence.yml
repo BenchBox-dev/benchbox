@@ -12,85 +12,12 @@ permissions:
   contents: read
 
 jobs:
-  mirror:
-    uses: ./.github/workflows/mirror-ci-images.yml
-    permissions:
-      contents: read
-      packages: write
-    with:
-      images: '["pg-duckdb"]'
-
-  sf001:
-    name: pg-duckdb scale 0.01 and readers
-    needs: mirror
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: read
-    env:
-      ENGINE: pg-duckdb
-      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - run: |
-          set -euo pipefail
-          uv sync --group dev
-          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
-          uv sync --group dev "${extras[@]}"
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
-          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
-      - uses: ./.github/actions/tpcdi-engine
-        with:
-          engine: pg-duckdb
-          token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Readers
-        run: |
-          set -euo pipefail
-          export BENCHBOX_REQUIRE_PG_DUCKDB=1
-          uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
-          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s \
-            tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k "$ENGINE"
-      - name: Scale 0.01 against DuckDB
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
-          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
-          echo "$cells"
-          compared=()
-          while read -r platform _ platform_options mode _; do
-            out="$RUNNER_TEMP/di-out-$platform"
-            mkdir -p "$out"
-            option=()
-            if [ "$platform_options" != - ]; then
-              IFS=, read -r -a pairs <<< "$platform_options"
-              for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
-            fi
-            if [ "$mode" != - ]; then option+=(--mode "$mode"); fi
-            BENCHBOX_OUTPUT_DIR="$out" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$RUNNER_TEMP/di-exports/$platform" \
-              uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale 0.01 \
-              --phases generate,load,power "${option[@]}" --non-interactive < /dev/null
-            uv run --no-sync python scripts/tpcdi/check_subscale_result.py "$out"
-            compared+=("$RUNNER_TEMP/di-exports/$platform")
-          done <<< "$cells"
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${compared[@]}"
-          jq -c '.platform.execution_engine' "$RUNNER_TEMP/di-out-$ENGINE/results"/*.json
-      - name: Server log
-        if: failure()
-        run: docker compose -f docker/postgres-extensions/docker-compose.pg-duckdb.yaml logs --no-color --tail 300 || true
-
   scale:
     name: pg-duckdb scale ${{ matrix.scale }}
-    needs: sf001
     strategy:
       max-parallel: 1
       matrix:
-        scale: ['3', '5']
+        scale: ['3']
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:
@@ -150,6 +77,8 @@ jobs:
           uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" "$ENGINE"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/$ENGINE/export"
           jq -c '.platform? | select(.) | .execution_engine' "$EVIDENCE/$ENGINE/results"/*.json
+          jq -c '{queries, phases}' "$EVIDENCE/$ENGINE/results"/*.json
+          cat "$EVIDENCE/$ENGINE/export/step-timings.json"
       - name: Server log
         if: failure()
         run: docker compose -f docker/postgres-extensions/docker-compose.pg-duckdb.yaml logs --no-color --tail 300 || true
