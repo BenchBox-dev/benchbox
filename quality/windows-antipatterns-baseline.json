@@ -139,15 +139,6 @@
     "tests/integration/worktree/test_worktree_release_dirty_guard.py": {
       "WA007": 4
     },
-    "tests/performance/test_compression_performance.py": {
-      "WA003": 2
-    },
-    "tests/performance/test_dataframe_comparison.py": {
-      "WA003": 2
-    },
-    "tests/performance/test_tpcds_regression.py": {
-      "WA003": 1
-    },
     "tests/system/test_ci_lint_parity.py": {
       "WA007": 1
     },

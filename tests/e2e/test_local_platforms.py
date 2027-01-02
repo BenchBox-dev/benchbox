@@ -105,7 +105,6 @@ class TestSQLiteE2E:
     @pytest.mark.e2e
     @pytest.mark.e2e_local
     @pytest.mark.slow
-    @pytest.mark.stress
     @pytest.mark.sqlite
     @pytest.mark.ssb
     def test_ssb_full_execution(self, tmp_path: Path) -> None:

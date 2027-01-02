@@ -56,7 +56,6 @@ class TestDaskDataFrameE2E:
     @pytest.mark.e2e
     @pytest.mark.e2e_dataframe
     @pytest.mark.slow
-    @pytest.mark.stress
     def test_tpch_full_execution(self, tmp_path: Path) -> None:
         if not is_dataframe_available("dask-df"):
             pytest.skip("Dask not available")
@@ -103,7 +102,6 @@ class TestPySparkDataFrameE2E:
     @pytest.mark.e2e
     @pytest.mark.e2e_dataframe
     @pytest.mark.slow
-    @pytest.mark.stress
     def test_tpch_full_execution(self, tmp_path: Path) -> None:
         if not is_dataframe_available("pyspark-df"):
             pytest.skip("PySpark not available")

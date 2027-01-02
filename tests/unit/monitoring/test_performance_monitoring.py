@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import tempfile
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -94,6 +94,24 @@ def test_performance_history_detects_regressions(temp_history_path: Path) -> Non
     alert = alerts[0]
     assert alert.metric == "execution_time"
     assert alert.change_percent > 0.25
+
+
+def test_performance_tracker_reports_a_rising_metric_as_degrading(temp_history_path: Path) -> None:
+    tracker = PerformanceTracker(temp_history_path)
+    for value in [1.0, 1.05, 1.1, 1.3, 1.35, 1.4]:
+        tracker.record_metric("rising", value)
+
+    assert tracker.get_trend("rising")["trend"] == "degrading"
+
+
+def test_performance_tracker_trend_uses_only_the_requested_days(temp_history_path: Path) -> None:
+    tracker = PerformanceTracker(temp_history_path)
+    now = datetime.now(timezone.utc)
+    for age, value in ((20, 9.0), (10, 8.0), (3, 1.0), (1, 2.0)):
+        tracker.record_metric("windowed", value, now - timedelta(days=age))
+
+    assert tracker.get_trend("windowed", days=7)["recent_values"] == [1.0, 2.0]
+    assert tracker.get_trend("windowed", days=30)["recent_values"] == [9.0, 8.0, 1.0, 2.0]
 
 
 def test_performance_tracker_trend_and_anomaly_detection() -> None:

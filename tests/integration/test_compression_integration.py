@@ -10,6 +10,7 @@ import pytest
 
 from benchbox.cli.benchmarks import BenchmarkConfig
 from benchbox.core.ssb.benchmark import SSBBenchmark
+from benchbox.core.tpcds.generator import TPCDSDataGenerator
 from benchbox.utils.compression import ZSTD_AVAILABLE, CompressionManager
 from benchbox.utils.native_datagen import bind_datagen_backend
 
@@ -199,6 +200,32 @@ class TestCompressionIntegration:
                 assert zstd_data == test_data
             except Exception:
                 pytest.skip("zstd not available for this test")
+
+    @pytest.mark.skipif(not ZSTD_AVAILABLE, reason="zstd is not installed")
+    def test_tpcds_compressed_generation_writes_the_same_rows(self, tmp_path):
+        def generate(compress: bool) -> dict[str, Path]:
+            files = TPCDSDataGenerator(
+                scale_factor=0.01,
+                output_dir=tmp_path / ("compressed" if compress else "plain"),
+                parallel=1,
+                force_regenerate=True,
+                compress_data=compress,
+                compression_type="zstd" if compress else "none",
+            ).generate()
+            return {table: Path(paths[0]) for table, paths in files.items() if table != "dbgen_version"}
+
+        plain, compressed = generate(False), generate(True)
+        decompressor = CompressionManager().get_compressor("zstd")
+
+        assert len(plain) == 24
+        assert compressed.keys() == plain.keys()
+        assert {path.suffix for path in compressed.values()} == {".zst"}
+        differing = [
+            table
+            for table, path in compressed.items()
+            if decompressor.decompress_file(path, tmp_path / f"{table}.dat").read_bytes() != plain[table].read_bytes()
+        ]
+        assert differing == []
 
     def test_compression_with_different_scale_factors(self):
 

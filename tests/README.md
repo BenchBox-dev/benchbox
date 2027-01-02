@@ -19,7 +19,6 @@ tests/
 ├── fixtures/                 # Shared test fixtures
 ├── integration/              # Integration tests
 ├── parity/                   # Parity fixtures and generators
-├── performance/              # Performance tests
 ├── system/                   # Repository and CI system checks
 ├── uat/                      # User acceptance checks and support code
 ├── unit/                     # Unit tests
@@ -106,17 +105,11 @@ Tests that verify component interactions:
 Integration tests may use local services; live network tests use the
 `live_integration` marker and are excluded from the default local lanes.
 
-### Performance Tests (`performance/`)
-Tests focused on performance characteristics:
-- Query execution benchmarks
-- Data generation performance
-- Memory usage analysis
-- Scalability testing
-
-This directory includes resource monitoring, statistical analysis, and
-baseline comparisons. Use the `fast`, `medium`, `slow`, `stress`, and
-`resource_heavy` markers to select tests by execution cost rather than by
-directory name.
+### Execution cost
+Use the `fast`, `medium`, `slow`, `stress`, and `resource_heavy` markers to
+select tests by execution cost rather than by directory name. CI runs only one
+`stress` case, in the correctness gate, so keep that marker for tests that must
+be started by hand.
 
 ## Test Execution
 
@@ -258,7 +251,7 @@ uv run -- python -m pytest tests/e2e/test_cli_options.py -v
 
 ### Comprehensive Testing
 Each `make` target is equivalent to the `pytest` command after it. The commands run all tests, run tests in parallel,
-and run integration tests. The performance tests have no `make` target.
+and run integration tests.
 ```bash
 make test-all
 uv run -- python -m pytest
@@ -267,8 +260,6 @@ uv run -- python -m pytest -n auto
 
 make test-integration
 uv run -- python -m pytest -m "integration and not live_integration and not stress"
-
-uv run -- python -m pytest tests/performance/ -m performance
 ```
 
 ### Using the Unified Test Runner
