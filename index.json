@@ -64974,6 +64974,13 @@
       "status": "done",
       "title": "Site docs: document execution.translation.runtime and the sql_translator_version attestation"
     },
+    "site-result-page-says-ranked-when-alone-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Result pages say Ranked for results whose group has fewer than two platforms"
+    },
     "site-revert-tpcds-3000-limit-text-on-main-20261120": {
       "claim": null,
       "needs": [],

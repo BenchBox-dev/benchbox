@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "A result whose group is below the platform minimum says Not ranked on its page and in its page description, with the same reason the Explorer shows.",
+    "A result in a ranked group still says Ranked.",
+    "A test covers both cases, and a count of affected published results is recorded before and after."
+  ],
+  "description": "A static result page (/results/r/<id>) says \"Ranked. Included in the rankings for its benchmark, scale factor and phase\" when the result itself passes the corpus rule. It does not check the group summary, which leaves a group with one platform unranked (ranking_exclusion_reason below_cohort_minimum). Seen live on 2027-01-02 on the three BigQuery TPC-Havoc results from #5662 and on the Coffeeshop SF 0.01 SQLite result of 2026-10-26. The label comes from website/src/lib/result-receipts.ts:108 in benchbox-site.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5662",
+    "https://benchbox.dev/results/r/tpchavoc-bigquery-sf10.0-20261227-80a1f094"
+  ],
+  "sessions": [
+    {
+      "actor": "bigquery-publication-20270102",
+      "at": "2027-01-02T09:17:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "123f9f26baac4cde9f8ba5a92ba2f09c",
+      "session_id": "4ffee87a28214f348f3d9e0e3b2ba4cf"
+    }
+  ]
+}
