@@ -78602,17 +78602,12 @@
       "title": "Shared .git/hooks/pre-commit points at a removed worktree's venv, silently degrading every commit in every worktree"
     },
     "worktree-retention-triage-20261231": {
-      "claim": {
-        "expires_at": "2027-01-03T04:17:52Z",
-        "generation": "deea858632ef4cd2875e41e84415ae43",
-        "renewals": 0,
-        "worker": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16"
-      },
+      "claim": null,
       "needs": [
         "worktree-and-primary-clone-guard-residual-gaps-20261118"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Classify retained worktrees and unpublished refs without expanding cleanup authority"
     },
     "worktree-scoped-git-identity-at-claim": {
