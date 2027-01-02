@@ -2,7 +2,7 @@
   "acceptance": [
     "Replacement bundles (ids listed) for the engines chosen under G1, each run on the current wheel, generated with the fixed TPC-H dbgen (manifest generator hash not in the known-defective set), with per-query results for all 22 queries compared to the DuckDB reference on the same data and to the TPC expected row counts (record counts, any difference listed); Q15 returns 1 row on every engine.",
     "Each replacement passes the ingest gate as decided under flagged-local-bundles-compliance-class-gate-20261025 (`uv run -- python scripts/validate_submission.py --require-manifest <bundle>` exit code recorded).",
-    "AFTER OWNER APPROVAL G2: bundles ingested; `python results-data/validate_corpus.py` exits 0 with the TPC-H cohorts (SF0.01, SF0.1, SF1.0) at >=3 ranked identities each; the output lists the remaining waivers (coffeeshop/tpcdi SF0.01 unless G4 widened the scope).",
+    "Replacements that pass validation and CI are ingested and `python results-data/validate_corpus.py` exits 0. No minimum number of platforms or owner approval applies (results policy, rules 6 and 8).",
     "DOCUMENTED_SHALLOW_COHORTS in results-data/validate_corpus.py and the matching test pin are reduced to the cohorts still below the floor; the test file is run via `uv run -- python -m pytest <paths> -n 4` (path and exit code recorded).",
     "Explorer-ranked identities for those cohorts equal validate_corpus counts (command used by the results-data-check CI job recorded; exit code 0).",
     "CORPUS_NOTES.md records the new bundles; flagged predecessors untouched (`git diff --stat`)."
@@ -41,6 +41,14 @@
       "op": "update",
       "op_id": "c15c0f131ceb4827ac0253e7d52ab4c2",
       "session_id": "ac67b069b7864c4699843546272d3701"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T06:50:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ab9c1fbb9d4de33120cb9ca3f7c9f878",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
 }
