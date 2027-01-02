@@ -5,7 +5,7 @@
     "Trunk failures in the window caused by clashes between merged PRs are counted.",
     "The owner decision is recorded."
   ],
-  "context": "Cases for the count, 31 December to 1 January. Refused for overlap after CI, or refreshed because a refusal was certain: PR #5651 at 62345d6f26 (CI run 53052640929 passed; overlap 52de482a2f, c397180e4e, 418529177c, d8ae846741), at 904f94f600 (#5669) and at cf23c822f2 (#5663, run 53083878494, cancelled); PR #5701 at 4275bc9768 (#5698). Every merge was clean, and no CI failure came from the combined code. From 62345d6f26 on, #5651 had four CI rounds: one passed, two were cancelled after an overlap made them useless, and the last one passed and merged, after other sessions held their pull requests for it. #5701 then needed more refreshes: for #5704, which changed the same code, and for #5674, at d5e7f75f3d, where its CI had passed.\nA clash the check did not catch: #5675 and #5683 broke develop together (trunk runs 53099042166 and 53101416359, eight tests in test_execution_lifecycle_conformance.py, fixed by #5702). The stub that #5683 added lacked a field that #5675 started to read.",
+  "context": "Cases for the count, 31 December to 1 January. Refused for overlap after CI, or refreshed because a refusal was certain: PR #5651 at 62345d6f26 (CI run 53052640929 passed; overlap 52de482a2f, c397180e4e, 418529177c, d8ae846741), at 904f94f600 (#5669) and at cf23c822f2 (#5663, run 53083878494, cancelled); PR #5701 at 4275bc9768 (#5698). Every merge was clean, and no CI failure came from the combined code. From 62345d6f26 on, #5651 had four CI rounds: one passed, two were cancelled after an overlap made them useless, and the last one passed and merged, after other sessions held their pull requests for it. #5701 then needed more refreshes: for #5704, which changed the same code, and for #5674, at d5e7f75f3d, where its CI had passed.\nA clash the check did not catch: #5675 and #5683 broke develop together (trunk runs 53099042166 and 53101416359, eight tests in test_execution_lifecycle_conformance.py, fixed by #5702). The stub that #5683 added lacked a field that #5675 started to read.\n\n2027-01-02, #5717: hosted CI passed twice and pr-arm refused both times. At 7f34c21d5d (run 53199274037) the overlap was fc1e65dfdc in make/help.mk and make/pr-landing.mk. At 43275509e2 (run 53208239439) it was 96cb863164 in make/help.mk and f2be77c836 in tests/README.md. Both merges of develop were clean and no CI failure came from the combined code. The third round merged as 4f236999d8, about 3.5 hours after the first refusal.",
   "description": "After #5419, pr-arm refuses a pull request whose CI missed an overlapping develop change, and the branch owner merges develop in. That costs new CI and a new review. In the 102 PRs merged 24 to 26 December about 1 in 6 would have been refused, and no develop break was traced to them. The check was added after three breaks in three days around 1 November.\n\nMeasure four weeks of normal development from Git and CI history. Add no new recording.\n\nGate: if updates often followed a refusal but CI on the updated branch never failed because of the combined code, recommend deleting the check. If it caught a real clash, keep it. Too few cases to judge: say so and set one later date.\n\nGuardrails: read-only. A failed or incomplete lookup stops the count. The owner decides on deletion.",
   "not_before": "2027-01-26T00:00:00Z",
   "sessions": [
@@ -32,6 +32,14 @@
       "op": "update",
       "op_id": "1823a658ba2e4223adba296dde8c9a70",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-02T03:02:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3cb71f5f73d04403b52d4156b35fdb9e",
+      "session_id": "1732ce599341435aa2fd4f335e4928ba"
     }
   ]
 }
