@@ -1056,7 +1056,7 @@ def aggregation_materialize_subquery_pandas_impl(ctx: DataFrameContext) -> Any:
     merged = merged.merge(ctx.get_table("lineitem"), left_on="o_orderkey", right_on="l_orderkey")
     merged["order_total"] = merged["l_extendedprice"] * (1 - merged["l_discount"])
     totals = merged.groupby(["c_mktsegment", "o_orderkey"], as_index=False).agg(order_total=("order_total", "sum"))
-    return totals.groupby("c_mktsegment", as_index=False).agg(avg_segment_order=("order_total", "mean"))
+    return grouped_agg(totals, ["c_mktsegment"], avg_segment_order=("order_total", "mean"))
 
 
 def aggregation_selective_expression_impl(ctx: DataFrameContext) -> Any:
@@ -2750,7 +2750,9 @@ def optimizer_aggregate_pushdown_pandas_impl(ctx: DataFrameContext) -> Any:
         & (merged["o_orderdate"] >= date(1995, 1, 1))
         & (merged["o_orderdate"] < date(1996, 1, 1))
     ]
-    grouped = filtered.groupby(["c_custkey", "c_name", "c_mktsegment", "c_nationkey"], as_index=False).agg(
+    grouped = grouped_agg(
+        filtered,
+        ["c_custkey", "c_name", "c_mktsegment", "c_nationkey"],
         order_count=("o_orderkey", "count"),
         total_spent=("o_totalprice", "sum"),
         avg_order_value=("o_totalprice", "mean"),
@@ -3718,7 +3720,9 @@ def timeseries_trend_analysis_pandas_impl(ctx: DataFrameContext) -> Any:
         return frame
 
     df = per_partition(df, add_month)
-    monthly = df.groupby("order_month", as_index=False).agg(
+    monthly = grouped_agg(
+        df,
+        ["order_month"],
         order_count=("o_orderkey", "count"),
         monthly_revenue=("o_totalprice", "sum"),
         avg_order_value=("o_totalprice", "mean"),

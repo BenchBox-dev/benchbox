@@ -17,7 +17,7 @@ from typing import Any
 from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.engine import SPARK_ENGINES, DataFrameEngine
-from benchbox.core.dataframe.pandas_ops import is_top_revenue, mean, ratio
+from benchbox.core.dataframe.pandas_ops import grouped_agg, is_top_revenue, mean, ratio
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
 
 TPCH_DEFAULT_PARAMS: dict[int, dict[str, Any]] = {
@@ -1451,7 +1451,7 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
 
     filtered_parts = part[(part["p_brand"] == brand) & (part["p_container"] == container)]
 
-    avg_qty = lineitem.groupby("l_partkey", as_index=False).agg(avg_qty=("l_quantity", "mean"))
+    avg_qty = grouped_agg(lineitem, ["l_partkey"], avg_qty=("l_quantity", "mean"))
     avg_qty["avg_qty"] = avg_qty["avg_qty"] * 0.2
 
     joined = filtered_parts.merge(lineitem, left_on="p_partkey", right_on="l_partkey")

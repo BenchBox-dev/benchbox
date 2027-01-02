@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import operator
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from functools import cache, partial
+from itertools import repeat
 from typing import Any
 
 import numpy as np
@@ -10,8 +12,13 @@ import numpy as np
 _DIGITS_FOR_LARGE_SUMS = 12
 _PRODUCT_SAFE_DIGITS = 17
 _SQL_DECIMAL_DIGITS = 38
-_FLOAT_EXACT_DIGITS = 15
-_FLOAT_NOISE_DIGITS = 6
+_WIDEST_DECIMAL_DIGITS = 76
+_EXACT_FLOAT_POWER_OF_TEN = 22
+_EXACT_FLOAT_INTEGERS = 2**53
+_HALF_NOISE_UNITS = 1e-8
+_HALF_NOISE_RELATIVE = 2.0**-51
+_HALF_NOISE_CEILING = 0.005
+_VELTKAMP_SPLITTER = float(2**27 + 1)
 _HALF_REVENUE_UNIT = 0.00005
 _EXACT_REDUCTIONS = ("sum", "min", "max")
 
@@ -65,8 +72,10 @@ def materialize_result(result: Any) -> Any:
     from dask.base import is_dask_collection
 
     if isinstance(result, pd.Series):
+        if result.dtype != object:
+            return result
         (values,) = dask.compute(result.tolist())
-        return pd.Series(values, index=result.index, name=result.name) if result.dtype == object else result
+        return pd.Series(values, index=result.index, name=result.name)
     if not isinstance(result, pd.DataFrame):
         return dask.compute(result)[0]
     lazy = {
@@ -101,13 +110,31 @@ def is_decimal(values: Any) -> bool:
     return pa.types.is_decimal(arrow_type)
 
 
-def to_float(value: Any) -> Any:
-    if is_decimal(value):
-        import pandas as pd
-        import pyarrow as pa
+def _arrow_floats(amounts: Any) -> Any:
+    import pyarrow as pa
+    import pyarrow.compute as pc
 
-        return value.astype(pd.ArrowDtype(pa.string())).astype("float64[pyarrow]")
-    return float(value) if isinstance(value, Decimal) else value
+    kind = amounts.type
+    decimal_of_width = {128: pa.decimal128, 256: pa.decimal256}.get(kind.bit_width)
+    if decimal_of_width and 0 <= kind.scale <= _EXACT_FLOAT_POWER_OF_TEN:
+        whole = decimal_of_width(kind.precision, 0)
+        chunks = pa.chunked_array([chunk.view(whole) for chunk in amounts.chunks], whole)
+        units = pc.cast(chunks, pa.float64(), safe=False)
+        peak = pc.max(pc.abs(units)).as_py()
+        if peak is None or peak < _EXACT_FLOAT_INTEGERS:
+            return pc.divide(units, float(10**kind.scale))
+    return pc.cast(pc.cast(amounts, pa.string()), pa.float64())
+
+
+def to_float(value: Any) -> Any:
+    if not is_decimal(value):
+        return float(value) if isinstance(value, Decimal) else value
+    if is_lazy_frame(value):
+        return value.map_partitions(to_float, meta=(value.name, "float64[pyarrow]"))
+    import pandas as pd
+
+    floats = _arrow_floats(value.array.__arrow_array__())
+    return pd.Series(pd.arrays.ArrowExtensionArray(floats), index=value.index, name=value.name)
 
 
 def ratio(numerator: Any, denominator: Any) -> Any:
@@ -116,10 +143,30 @@ def ratio(numerator: Any, denominator: Any) -> Any:
     return numerator / denominator
 
 
+def stored_value_below_scaled_half(value: Any, scaled: Any, nearest: Any, decimals: int) -> Any:
+    half = nearest - 0.5
+    shifted = value * 2**decimals
+    spread = shifted * _VELTKAMP_SPLITTER
+    high = spread - (spread - shifted)
+    low = shifted - high
+    return (scaled == half) & ((high * 5**decimals - half) + low * 5**decimals < 0)
+
+
+def round_double_half_up(values: Any, decimals: int) -> Any:
+    scale = 10**decimals
+    scaled = values * scale
+    nearest = (scaled + 0.5) // 1
+    below = stored_value_below_scaled_half(values, scaled, nearest, decimals).astype(nearest.dtype)
+    return (nearest - below) / scale
+
+
 def round_half_up(values: Any, decimals: int) -> Any:
     if not is_decimal(values):
-        units = (values * 10**decimals).round(_FLOAT_NOISE_DIGITS)
-        magnitude = (units.abs() + 0.5) // 1
+        units = values * 10**decimals
+        size = units.abs()
+        noise = (size * _HALF_NOISE_RELATIVE).clip(lower=_HALF_NOISE_UNITS, upper=_HALF_NOISE_CEILING)
+        whole = size // 1
+        magnitude = whole + (size - whole >= 0.5 - noise).astype(size.dtype)
         return magnitude.where(units.fillna(0) >= 0, -magnitude) / 10**decimals
     if is_lazy_frame(values):
         return values.map_partitions(round_half_up, decimals)
@@ -204,7 +251,8 @@ def _named_aggregates(agg_spec: dict[str, Any]) -> dict[str, tuple[str, Any]]:
 
 
 def single_group_output(frame: Any) -> dict[str, int]:
-    return {"split_out": 1} if is_lazy_frame(frame) else {}
+    native_dask = type(frame).__module__.partition(".")[0] == "dask"
+    return {"split_out": 1} if native_dask else {}
 
 
 def aggregate_groups(frame: Any, by: str | list[str], agg_spec: dict[str, Any], **kwargs: Any) -> Any:
@@ -280,7 +328,17 @@ def aggregate_exactly(frame: Any, agg_spec: dict[str, Any], aggregate: Callable[
 def to_units(values: Any) -> Any:
     if not is_decimal(values):
         return values
-    return (values * 10**values.dtype.pyarrow_dtype.scale).astype("int64[pyarrow]")
+    if is_lazy_frame(values):
+        return values.map_partitions(to_units, meta=(values.name, "int64[pyarrow]"))
+    import pandas as pd
+    import pyarrow as pa
+
+    units = values * 10**values.dtype.pyarrow_dtype.scale
+    try:
+        return units.astype("int64[pyarrow]")
+    except pa.ArrowInvalid:
+        wide = [pd.NA if unit is pd.NA else int(unit) for unit in units.array]
+        return pd.Series(wide, index=units.index, name=units.name, dtype=object)
 
 
 def float_cents(amounts: Any) -> Any:
@@ -295,7 +353,7 @@ def from_units(units: Any, dtype: Any) -> Any:
     import pandas as pd
     import pyarrow as pa
 
-    wide = units.astype(pd.ArrowDtype(pa.decimal256(19, 0)))
+    wide = units.astype(pd.ArrowDtype(pa.decimal256(_SQL_DECIMAL_DIGITS, 0)))
     return (wide * Decimal(1).scaleb(-dtype.pyarrow_dtype.scale)).astype(dtype)
 
 
@@ -305,11 +363,52 @@ def _accumulate(values: Any, keys: Any, how: str) -> Any:
     return getattr(values.groupby(keys, sort=False), how)()
 
 
+def _wide_accumulate(values: Any, codes: Any, present: Any, how: str) -> Any:
+    import pandas as pd
+    import pyarrow as pa
+
+    step = operator.add if how == "cumsum" else max
+    latest: dict[int, Decimal] = {}
+    accumulated = []
+    with localcontext(prec=_WIDEST_DECIMAL_DIGITS):
+        for code, value, kept in zip(repeat(0) if codes is None else codes, values.array, present):
+            if not kept:
+                accumulated.append(None)
+                continue
+            latest[code] = step(latest[code], value) if code in latest else value
+            accumulated.append(latest[code])
+    exact = pa.array(accumulated, values.dtype.pyarrow_dtype)
+    return pd.Series(pd.arrays.ArrowExtensionArray(exact), index=values.index, name=values.name)
+
+
+def _fits_int64(units: Any, how: str) -> bool:
+    import pandas as pd
+
+    if units.dtype == object:
+        return False
+    if how == "cummax":
+        return True
+    lowest, highest = units.min(), units.max()
+    return lowest is pd.NA or max(-int(lowest), int(highest)) * len(units) < 2**63
+
+
 def _exact_accumulate(values: Any, keys: Any, how: str) -> Any:
     if not is_decimal(values):
         return _accumulate(values, keys, how)
-    totals = _accumulate(to_units(values.fillna(Decimal(0))), keys, how)
-    return from_units(totals, values.dtype).where(values.notna())
+    if is_lazy_frame(values):
+        import dask.dataframe as dd
+
+        single = [part if part is None else part.repartition(npartitions=1) for part in (values, keys)]
+        return dd.map_partitions(_exact_accumulate, *single, how, meta=values._meta)
+    units = to_units(values)
+    present = values.notna()
+    codes = None
+    if keys is not None:
+        codes = _group_codes(values.groupby(keys, sort=False))
+        present = present & (codes >= 0)
+    if not _fits_int64(units, how):
+        return _wide_accumulate(values, codes, present, how)
+    return from_units(_accumulate(units, codes, how), values.dtype).where(present)
 
 
 def running_total(values: Any, keys: Any = None) -> Any:
@@ -334,9 +433,9 @@ def is_top_revenue(revenue: Any, top: Any) -> Any:
     return revenue > top - _HALF_REVENUE_UNIT
 
 
-def grouped_agg(frame: Any, keys: list[str], **aggregates: tuple[str, Any]) -> Any:
+def grouped_agg(frame: Any, keys: list[str], *, dropna: bool = True, **aggregates: tuple[str, Any]) -> Any:
     return aggregate_exactly(
-        frame, aggregates, lambda source, spec: aggregate_groups(source, keys, spec, as_index=False)
+        frame, aggregates, lambda source, spec: aggregate_groups(source, keys, spec, as_index=False, dropna=dropna)
     )
 
 
@@ -348,13 +447,6 @@ def loaded_decimal(kind: Any) -> Any:
     return pd.ArrowDtype(pa.decimal256(digits, kind.scale))
 
 
-def _nearest_float(values: Any) -> Any:
-    kind = values.dtype.pyarrow_dtype
-    if kind.precision > _FLOAT_EXACT_DIGITS:
-        return to_float(values).astype("float64")
-    return (to_units(values).astype("float64[pyarrow]") / float(10**kind.scale)).astype("float64")
-
-
 def decimals_to_float(frame: Any) -> Any:
-    floats = {name: _nearest_float(frame[name]) for name in frame.columns if is_decimal(frame[name])}
+    floats = {name: to_float(frame[name]).astype("float64") for name in frame.columns if is_decimal(frame[name])}
     return frame.assign(**floats) if floats else frame

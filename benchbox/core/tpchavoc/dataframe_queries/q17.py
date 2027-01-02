@@ -5,7 +5,7 @@ from typing import Any
 
 from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import ratio
+from benchbox.core.dataframe.pandas_ops import grouped_agg, ratio
 from benchbox.core.tpch.dataframe_queries import (
     get_query as get_tpch_query,
     get_tpch_parameters,
@@ -149,7 +149,7 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
 
 
 def _q17_pandas_avg(lineitem: Any) -> Any:
-    avg_qty = lineitem.groupby("l_partkey", as_index=False).agg(avg_qty=("l_quantity", "mean"))
+    avg_qty = grouped_agg(lineitem, ["l_partkey"], avg_qty=("l_quantity", "mean"))
     avg_qty["avg_qty"] = avg_qty["avg_qty"] * 0.2
     return avg_qty
 
@@ -182,7 +182,7 @@ def _make_q17_pandas_impl(variant: int) -> VariantImpl:
 
         if variant == 3:
             merged = part[mask].merge(lineitem, left_on="p_partkey", right_on="l_partkey")
-            avg_table = merged.groupby("p_partkey", as_index=False).agg(avg_qty=("l_quantity", "mean"))
+            avg_table = grouped_agg(merged, ["p_partkey"], avg_qty=("l_quantity", "mean"))
             avg_table["avg_qty"] = avg_table["avg_qty"] * 0.2
             joined = merged.merge(avg_table, left_on="p_partkey", right_on="p_partkey")
             return _q17_pandas_sum(joined[joined["l_quantity"] < joined["avg_qty"]])

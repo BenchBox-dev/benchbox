@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "pandas and Dask decimal calculations now keep negative running maximums across missing values, handle running totals and TPC-DS Q78 totals beyond 64-bit integers, and average grouped amounts without rounding to their stored scale."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Rounding floating-point money on pandas and Dask no longer rounds a value such as 1.004999999 up to 1.01."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "pandas and Dask convert decimals to floating point about six times faster and no longer recompute results that are already computed."
+    }
+  ]
+}

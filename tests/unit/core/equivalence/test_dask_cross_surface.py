@@ -11,10 +11,23 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 _SCALAR_ONLY = {"single-day-summary"}
 
 
-@pytest.mark.parametrize(("name", "query_ids"), [("nyctaxi", None), ("tpcds", {"24", "24b"}), ("tpch", None)])
-def test_dask_matches_duckdb(name, query_ids, tmp_path):
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize(
+    ("name", "query_ids"),
+    [
+        ("nyctaxi", None),
+        (
+            "read_primitives",
+            {"aggregation_materialize_subquery", "optimizer_aggregate_pushdown", "timeseries_trend_analysis"},
+        ),
+        ("tpcds", {"1", "6", "24", "24b", "30", "44", "65", "78", "81"}),
+        ("tpch", None),
+    ],
+)
+def test_dataframe_family_matches_duckdb(name, query_ids, engine, tmp_path):
     pytest.importorskip("dask")
     from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
     gate = get_gate(name)
     data = gate.build(0.01, tmp_path / "data")
@@ -23,8 +36,9 @@ def test_dask_matches_duckdb(name, query_ids, tmp_path):
     statuses = {}
     with (
         closing(data.connection) as connection,
-        closing(DaskDataFrameAdapter(working_dir=tmp_path / "work", execution_engine="threaded")) as adapter,
+        closing(DaskDataFrameAdapter(working_dir=tmp_path / "dask", execution_engine="threaded")) as dask_adapter,
     ):
+        adapter = dask_adapter if engine == "dask" else PandasDataFrameAdapter(working_dir=tmp_path / "work")
         context = adapter.load_benchmark_into_context(data.benchmark, data.data_dir, scale_factor=0.01)
         differences = find_cross_surface_divergences(
             connection,

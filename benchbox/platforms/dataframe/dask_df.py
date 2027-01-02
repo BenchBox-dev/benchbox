@@ -184,7 +184,11 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         self._decimal_support = DecimalSupport()
         self._decimal_support.setup(None)
         if self._client is not None:
-            self._client.register_plugin(self._decimal_support)
+            try:
+                self._client.register_plugin(self._decimal_support)
+            except BaseException:
+                self.close()
+                raise
 
     def _warn_cluster_only_options(self) -> None:
         from benchbox.core.option_notices import warn_option_not_applied
