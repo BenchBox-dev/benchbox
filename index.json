@@ -56514,6 +56514,16 @@
       "status": "dropped",
       "title": "Find why TPC-Havoc 1_v7 hangs on a Presto C++ worker at SF1 once the REDUCE cap is raised"
     },
+    "presto-ratio-translation-options-20270102": {
+      "claim": null,
+      "needs": [
+        "q75-presto-filter-rounding-20270102",
+        "q49-close-currency-ranks-20270102"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Evaluate Presto translation options for Q49 ranks and the Q75 threshold"
+    },
     "presto-trino-bounded-varchar-load-cast-20261203": {
       "claim": null,
       "needs": [

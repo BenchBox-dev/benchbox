@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Evaluate the full translated queries with the decimal boundary probe. Preserve true ties and compare all three channels, both layouts and the Q75 boundary controls. Separate ordinary amounts from widened stress cases.",
+    "Document supported precision, overflow, version and comparison tradeoffs, and submit the proposed compatibility policy for owner approval before any change to formulas, translations or results."
+  ],
+  "description": "Presto 0.297 lost ordinary Q75 rows and created false Q49 ties in both layouts. Compare candidate translations against exact fractions and assess the impact on comparability. This is an options review, not permission to change arithmetic or published results.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5809",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/53320974163"
+  ],
+  "sessions": [
+    {
+      "actor": "filtercheck-20270102",
+      "at": "2027-01-02T16:13:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "751e5151bc8241e386b55925f939ec8f",
+      "session_id": "d518027aeafe41a69e6b59f6f709dcf2"
+    }
+  ]
+}
