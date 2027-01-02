@@ -99,7 +99,7 @@ owner decision and is tracked separately.
 | `results-data/README.md` | Corpus-flow guidance distinct from the develop README. |
 | `results-data/CORPUS_NOTES.md` | Per-cohort curation notes accumulated over time. |
 | `results-data/SEED_CORPUS_SPEC.md` | Maintainer-run seed lane spec. |
-| `results-data/validate_corpus.py` | The cohort-depth gate enforced by CI. |
+| `results-data/validate_corpus.py` | The corpus check enforced by CI. |
 | `results-data/.gitignore` | Local-clone hygiene for the corpus directory. |
 | Validation and inventory runtime (`scripts/validate_submission.py`, `scripts/generate_corpus_inventory.py`, `scripts/publication/validator_parity.py`, plus mirrored stdlib modules/data under `benchbox/validation/` and `benchbox/core/results/`) | Exact mirrored file set is defined in `.github/workflows/sync-results-data-to-published.yml` (and guarded by `.github/workflows/validate-submission.yml`) so submission CI runs the shared validator without installing BenchBox. |
 | `.github/workflows/validate-submission.yml` | The submission CI gate. |
@@ -375,4 +375,4 @@ Re-review this ADR when:
 - Sync workflow (authoritative mirror list): `.github/workflows/sync-results-data-to-published.yml`
 - Submission validator: `scripts/validate_submission.py`
 - Inventory generator: `scripts/generate_corpus_inventory.py`
-- Corpus depth gate: `results-data/validate_corpus.py`
+- Corpus check: `results-data/validate_corpus.py`

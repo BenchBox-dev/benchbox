@@ -57,8 +57,8 @@ from benchbox.core.results.schema_policy import (
     supports_stream_checks,
     supports_tpcdi_block,
     supports_vector_search_metrics,
+    tpc_field_problem,
     tpcdi_version_problem,
-    two_run_field_problem,
     unique_result_fields,
     validate_vector_generation_fields,
 )
@@ -215,9 +215,9 @@ def _validate_vector_search_block(data: dict[str, Any], version: str) -> None:
 
 def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     version = str(result_schema_version_value(data) or "")
-    two_run_problem = two_run_field_problem(data, version)
-    if two_run_problem:
-        raise ValueError(two_run_problem)
+    tpc_problem = tpc_field_problem(data, version)
+    if tpc_problem:
+        raise ValueError(tpc_problem)
     if not supports_round_trip_timing_fields(version):
         timing_paths = bundle_timing_field_paths(data)
         if timing_paths:
@@ -392,15 +392,7 @@ def reconstruct_benchmark_results(
         data_loading_time=timing["data_loading_time"],
         total_rows_loaded=timing["total_rows_loaded"],
         table_statistics=table_statistics,
-        power_at_size=tpc["power_at_size"],
-        throughput_at_size=tpc["throughput_at_size"],
-        qph_at_size=tpc["qph_at_size"],
-        refresh_included=tpc["refresh_included"],
-        qphh_unavailable=tpc["qphh_unavailable"],
-        reported_run=tpc["reported_run"],
-        qphds_unavailable=tpc["qphds_unavailable"],
-        qphds_terms=tpc["qphds_terms"],
-        geometric_mean_execution_time=tpc["geometric_mean_execution_time"],
+        **tpc,
         test_execution_type=benchmark_section.get("test_type", benchmark_section.get("mode", "standard")),
         validation_status=validation_status,
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
@@ -606,6 +598,7 @@ def _extract_tpc_metrics(summary_section: dict[str, Any]) -> dict[str, Any]:
         "reported_run": tpc.get("reported_run"),
         "qphds_unavailable": tpc.get("qphds_unavailable"),
         "qphds_terms": tpc.get("qphds_terms"),
+        "throughput_test_2_start": tpc.get("throughput_test_2_start"),
         "geometric_mean_execution_time": geometric_mean_ms / 1000.0 if geometric_mean_ms else None,
     }
 

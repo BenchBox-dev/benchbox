@@ -89,6 +89,63 @@ def _spark_adapter(benchmark: Any, config: BenchmarkConfig, work: Path) -> Itera
         spark.stop()
 
 
+@pytest.mark.usefixtures("spark_runtime_environment", "pyspark_test_environment")
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_restart_counts_only_the_current_snapshot(tmp_path: Path, table_format: str) -> None:
+    from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+
+    config = _config({"table_format": table_format})
+    benchmark = _benchmark(config, tmp_path / "data")
+    warehouse = tmp_path / "warehouse"
+    orders = warehouse / "orders"
+    with _spark_adapter(benchmark, config, tmp_path) as (adapter, spark):
+        (warehouse / DATABASE_MARKER).mkdir(parents=True)
+        if table_format == "iceberg":
+            spark.conf.set("spark.sql.catalog.original", "org.apache.iceberg.spark.SparkCatalog")
+            spark.conf.set("spark.sql.catalog.original.type", "hadoop")
+            spark.conf.set("spark.sql.catalog.original.warehouse", tmp_path.as_uri())
+            spark.range(15_001).writeTo("original.warehouse.orders").using("iceberg").create()
+        else:
+            spark.range(15_001).write.format("delta").save(orders.as_uri())
+        with pytest.raises(RuntimeError, match="15,001 rows, at most 15,000 expected"):
+            adapter._clear_own_orphaned_tables(spark, ["orders"], benchmark)
+        assert spark.read.format(table_format).load(orders.as_uri()).count() == 15_001
+
+        if table_format == "iceberg":
+            spark.range(2).writeTo("original.warehouse.orders").overwritePartitions()
+        else:
+            spark.range(2).write.format("delta").mode("overwrite").save(orders.as_uri())
+        adapter._clear_own_orphaned_tables(spark, ["orders"], benchmark)
+        assert not orders.exists()
+
+
+@pytest.mark.usefixtures("spark_runtime_environment", "pyspark_test_environment")
+def test_restart_reads_catalog_iceberg_metadata_without_a_hadoop_version_hint(tmp_path: Path) -> None:
+    import pyarrow as pa
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+
+    config = _config({"table_format": "iceberg"})
+    benchmark = _benchmark(config, tmp_path / "data")
+    warehouse = tmp_path / "warehouse"
+    orders = warehouse / "orders"
+    (warehouse / DATABASE_MARKER).mkdir(parents=True)
+    catalog = SqlCatalog("original", uri=f"sqlite:///{tmp_path / 'catalog.db'}")
+    try:
+        catalog.create_namespace("bench")
+        rows = pa.table({"id": range(15_001)})
+        table = catalog.create_table("bench.orders", schema=rows.schema, location=orders.as_uri())
+        table.append(rows)
+    finally:
+        catalog.engine.dispose()
+
+    with _spark_adapter(benchmark, config, tmp_path) as (adapter, spark):
+        with pytest.raises(RuntimeError, match="15,001 rows, at most 15,000 expected"):
+            adapter._clear_own_orphaned_tables(spark, ["orders"], benchmark)
+        assert orders.is_dir()
+
+
 def _load(directory: Path, config: BenchmarkConfig, work: Path) -> dict[str, tuple[int, int]]:
     from pyspark.sql import functions
 

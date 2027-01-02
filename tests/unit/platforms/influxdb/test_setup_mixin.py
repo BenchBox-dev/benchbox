@@ -115,6 +115,23 @@ def test_handle_existing_database_delegates_to_base_without_force_recreate():
     adapter.handle_existing_database(database="benchbox_test")
 
 
+def test_influxdb_checks_the_generated_measurement_count_before_reuse(monkeypatch):
+    from benchbox.tsbs_devops import TSBSDevOps
+
+    adapter = _Adapter()
+    adapter.benchmark = MagicMock(spec=TSBSDevOps)
+    adapter.benchmark.get_generation_stats.return_value = {"rows": {"cpu": 10}}
+    adapter._get_expected_tables = MagicMock(return_value=["cpu", "mem"])
+    adapter.get_tables = MagicMock(return_value=["cpu"])
+    adapter.get_table_row_count = MagicMock(return_value=11)
+    connection = MagicMock()
+    monkeypatch.setattr("benchbox.platforms.influxdb.setup.InfluxDBConnection", lambda **kwargs: connection)
+
+    with pytest.raises(RuntimeError, match=r"cpu \(11 rows, at most 10 expected"):
+        adapter.check_benchmark_tables_exist()
+    connection.close.assert_called_once_with()
+
+
 def test_check_benchmark_tables_exist_returns_true_when_all_tables_present(monkeypatch):
     adapter = _Adapter()
     adapter.benchmark = MagicMock()

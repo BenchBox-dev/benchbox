@@ -177,6 +177,18 @@ class RunConfigInput:
         return data
 
 
+_TPC_METRIC_RESULT_FIELDS = (
+    "power_at_size",
+    "throughput_at_size",
+    "refresh_included",
+    "qphh_unavailable",
+    "reported_run",
+    "qphds_unavailable",
+    "qphds_terms",
+    "throughput_test_2_start",
+)
+
+
 class ResultBuilder:
     def __init__(
         self,
@@ -517,14 +529,8 @@ class ResultBuilder:
             execution_phases=execution_phases,
             test_execution_type=self._benchmark.test_type,
             query_subset=self._run_config.query_subset if self._run_config else None,
-            power_at_size=tpc_metrics.get("power_at_size"),
-            throughput_at_size=tpc_metrics.get("throughput_at_size"),
             qph_at_size=tpc_metrics.get("qphh_at_size", tpc_metrics.get("qphds_at_size")),
-            refresh_included=tpc_metrics.get("refresh_included"),
-            qphh_unavailable=tpc_metrics.get("qphh_unavailable"),
-            reported_run=tpc_metrics.get("reported_run"),
-            qphds_unavailable=tpc_metrics.get("qphds_unavailable"),
-            qphds_terms=tpc_metrics.get("qphds_terms"),
+            **{name: tpc_metrics.get(name) for name in _TPC_METRIC_RESULT_FIELDS},
             geometric_mean_execution_time=geometric_mean or None,
             validation_status=validation_status,
             validation_details=self._validation_details,
@@ -646,6 +652,7 @@ class ResultBuilder:
         if evaluation.qphds_at_size is not None:
             metrics["qphds_at_size"] = evaluation.qphds_at_size
             metrics["qphds_terms"] = evaluation.terms
+            metrics["throughput_test_2_start"] = evaluation.throughput_test_2_start
         else:
             metrics["qphds_unavailable"] = evaluation.unavailable
 

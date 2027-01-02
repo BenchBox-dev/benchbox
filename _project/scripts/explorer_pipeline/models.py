@@ -72,6 +72,21 @@ class CohortKey(NamedTuple):
     table_mode: str = NATIVE_TABLE_MODE
 
 
+def cohort_slug(key: CohortKey) -> str:
+    parts = [key.benchmark, f"sf{key.scale_factor:g}", key.phase]
+    if key.stream_count is not None:
+        parts.append(f"{key.stream_count}streams")
+    if key.power_sequence is not None:
+        parts.append(key.power_sequence)
+    if key.workload_revision is not None:
+        parts.append(key.workload_revision)
+    if key.money_arithmetic is not None:
+        parts.append(f"{key.money_arithmetic}-money")
+    if key.table_mode != NATIVE_TABLE_MODE:
+        parts.append(key.table_mode)
+    return "-".join(parts)
+
+
 MODE_LABELS = {"dataframe": "DataFrame", "sql": "SQL"}
 _PROVENANCE_SUFFIX_RE = re.compile(
     r"[-_]trust[-_](?:ci|community|local|unknown)",
