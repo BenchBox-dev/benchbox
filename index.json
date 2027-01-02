@@ -42887,9 +42887,7 @@
     },
     "execution-adapter-safety-20261228": {
       "claim": null,
-      "needs": [
-        "execution-ready-delivery-20261231"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "Fix ClickHouse direct dry-run, Athena Spark error swallowing, and adapter SQL literal corruption"
