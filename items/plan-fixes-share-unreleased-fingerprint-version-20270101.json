@@ -25,6 +25,15 @@
       "op": "take",
       "op_id": "42103781fa5b46c28892ce143edfd190",
       "session_id": "43fcd01da17e4916b909252824957601"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-parsers",
+      "at": "2027-01-02T14:49:27Z",
+      "client": "omp-coding-agent",
+      "generation": "dd5ec753284c4775b72472e674381a79",
+      "op": "take",
+      "op_id": "046ddd9a75d14fbe89f97860b040899e",
+      "session_id": "154a1556d790436fa984cefb7b93fb3e"
     }
   ]
 }
