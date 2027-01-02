@@ -4,6 +4,7 @@
     "A genuinely stale candidate release and a wrong schema for that release still fail. Keep the guard exercised in required CI.",
     "Record passing release content validation on the corrected integration base and notify affected PRs."
   ],
+  "context": "Still fails at https://github.com/BenchBox-dev/benchbox/actions/runs/53328357905/job/165152883172 on #5810 head 4d7624b8cf. Makefile is an enforcement input. The mismatch is already present on develop, not created by the caller. Do not change the retirement PR to skip the gate.",
   "description": "Develop c29aa11d53 advanced CURRENT_SCHEMA_VERSION to 2.18 after 0.6.1 release notes named 2.17. PR #5810 touches the Makefile and triggers release validation, which compares that published entry with current development. The failure is independent of retirement code. Release maintainers must resolve it separately, preserving the stale-schema guard and accurate historical notes. No release, manual CHANGELOG edit or check bypass.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/53323208801/job/165136528365",
@@ -18,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0627712e860c4f91bb504b8718752a37",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T17:11:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4aef298cd375470a88f64c73a3c7cd41",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
