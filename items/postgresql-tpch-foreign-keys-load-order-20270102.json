@@ -3,6 +3,7 @@
     "TPC-H SF0.01 loads on PostgreSQL with --tuning tuned and full row counts",
     "A live test covers a PostgreSQL load with foreign keys"
   ],
+  "closing_note": "Merged PR #5778 as 1f9bc4bd67c33e4d5bbc161ef9aa1f6cc8d370b0 after green required CI and hosted review. Hosted run 53251591689 verified tuned TPC-H on PostgreSQL with all eight row counts matching untuned, nine enforced foreign keys, and successful queries. The live test is checked in. Run 53255887459 demonstrated the load-order and load-failure regressions on develop. Released behavior: runs 53244316471, 53247335502, 53247818707, and 53248447604. The v0.6.1 patch requires two import conflict resolutions and an adjustment to the test for COPY identifier quoting; the focused suite passed after those adjustments. The FK-off YAML fully loaded TPC-DS SF1 in 53281121509.",
   "description": "Foreign keys are on by default: PostgreSQL has no tuning template, so --tuning tuned uses a fallback with primary and foreign keys, and a tuning YAML that omits foreign_keys also enables them. Tables load in manifest order (nation before region), so nation_n_regionkey_fkey and the other foreign keys are violated. Current develop exits 1 and leaves the tables empty. Released 0.6.1 prints Data loading completed: SUCCESS and exits 0 with nation, supplier, partsupp, customer, orders and lineitem empty. Evidence: https://github.com/BenchBox-dev/BenchBox/actions/runs/53240573964 (0.6.1 and develop with a foreign-key YAML, develop with --tuning tuned).",
   "sessions": [
     {
@@ -29,6 +30,15 @@
       "generation": "ec975fcbceff491eb2f2d2587a0ff18e",
       "op": "renew",
       "op_id": "d4bd8effc9844ec6b675b9995233dc08",
+      "session_id": "c9c6917555a9405596ecd9665bb908f3"
+    },
+    {
+      "actor": "ForeignKeyLoad-20270101",
+      "at": "2027-01-02T13:12:45Z",
+      "client": "omp-coding-agent",
+      "generation": "ec975fcbceff491eb2f2d2587a0ff18e",
+      "op": "finish",
+      "op_id": "347f3e7c68124181ae83422b107e3aa0",
       "session_id": "c9c6917555a9405596ecd9665bb908f3"
     }
   ]
