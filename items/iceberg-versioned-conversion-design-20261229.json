@@ -25,6 +25,14 @@
       "session": "e9455dec911a46d4a37ac91f5eb5705e",
       "source": "Joe Harris, 0.6.1 follow-up session, 2027-01-02, answer to a blocking question form",
       "text": "Before choosing a layout or a fix, investigate whether table-format conversion should be deprecated or removed in v0.7.0, now that benchbox-datagen writes table formats directly."
+    },
+    {
+      "actor": "release-session-061",
+      "id": 3,
+      "kind": "question",
+      "recorded_at": "2027-01-02T15:24:17Z",
+      "session": "e9455dec911a46d4a37ac91f5eb5705e",
+      "text": "What should happen to table-format conversion in v0.7.0? A (recommended): deprecate benchbox convert, remove it in v0.8.0, keep the internal converter. B: deprecate all conversion. C: remove all of it in v0.7.0. D: keep everything."
     }
   ],
   "description": "## Question\nConverted open tables are replaced in place, which needs recovery and locking code and refuses to convert while a reader is active. Would writing each Iceberg conversion to a new directory be simpler and safer?\n\n## Known limits\n- Delta is out of scope: conversion appends to the existing _delta_log, so new directories would lose or have to copy its history.\n- Iceberg metadata holds the final table path, so each version must be written for its own path.\n- 0.6.0 folders must still be recognised.\n- Conversion-only code is 383 lines. The other helpers also serve native Parquet and NYC Taxi files, so expect a small saving.",
@@ -104,6 +112,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d9ec6b484c5dbbf458fbb08aa5dd5f3f",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T15:24:18Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1e38aecfa67ee85f30fdab76897c11dd",
       "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
