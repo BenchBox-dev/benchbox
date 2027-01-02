@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A ready pull request shows the long jobs waiting for review-gate and starting after it passes, on a real run.",
+    "A blocked review leaves the long jobs unrun and core failing; a rerun after the block clears runs them.",
+    "Tests cover pass, block, no verdict within the limit, draft, ungated base, off switch and an unreadable status.",
+    "One week after merge, superseded runner-hours, queue wait and time from ready to merge are compared with the 2026-12-25 week and reported; if runner time does not fall or p90 time to merge rises, the off switch is used and the owner is told."
+  ],
+  "description": "Problem: in the week from 2026-12-25, 34% of full CI runs were replaced by a newer push, and in 52% of those the hosted review had posted a finding while CI ran (see the measurement item). Long jobs then ran for commits that were about to change.\n\nOutcome: for a ready pull request into a gated base, lint, fast tests and path checks start at once; medium tests, Windows, correctness, UAT, data generation and TPC-DI jobs start when review-gate passes on that head. Every job stays required.\n\nConstraints\n- Fail closed on findings: if the review blocks, the long jobs do not run and core does not pass. Rerunning failed jobs on the same head must work after a dispute is settled.\n- Fail open on silence: with no verdict after a fixed limit the long jobs start, so a review outage cannot stop CI.\n- Drafts, fork pull requests and bases the review does not gate start everything at once.\n- Off switch: a repository variable restores the old order without a code change.\n- No required check is removed, renamed or reported as passed without running.\n- No new service, daemon or standing agent work.",
+  "links": [
+    ".github/workflows/ci.yml",
+    "ci-queue-throughput-delays-arming-20261101"
+  ],
+  "sessions": [
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T03:03:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8acec188cc7d41d5a3326f5e0f64c472",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    }
+  ]
+}
