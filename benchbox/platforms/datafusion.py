@@ -51,6 +51,7 @@ from benchbox.utils.file_format import (
     detect_data_format,
     get_data_extension,
     has_trailing_delimiter,
+    is_tpc_format,
 )
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.format_converters.parquet_converter import ParquetConverter
@@ -1152,12 +1153,15 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         bm = benchmark if benchmark is not None else NO_BENCHMARK
         dialect = resolve_csv_dialect(source, table_name, file_paths[0], bm)
         headers = path_header_flags(source, table_name, file_paths, bm)
+        null_marker = dialect.null_marker
+        if null_marker is None and is_tpc_format(file_paths[0]):
+            null_marker = ""
         self.working_dir.mkdir(exist_ok=True)
         options = ConversionOptions(
             output_dir=self.working_dir,
             delimiter=dialect.delimiter,
             file_headers={path.name: header for path, header in zip(file_paths, headers, strict=True)},
-            null_marker="" if dialect.null_marker is None else dialect.null_marker,
+            null_marker=null_marker,
             quote=dialect.quote,
         )
         schema = {"columns": [{**column, "name": column["name"].lower()} for column in columns]}
