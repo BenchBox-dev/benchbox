@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Each change above is reported as different on a recorded plan (tests; fail before the fix). The Doris predicate case is labelled constructed.",
+    "PROVENANCE.md is corrected if the recorded Databend and SingleStore results no longer hold.",
+    "Repeated plans stay identical."
+  ],
+  "description": "## Problem\nChanging one printed value in a recorded plan compares as identical:\n- SingleStore: every Project [..], so no output column is compared (singlestore.py, about line 129).\n- Doris VERBOSE: the whole window step, meaning function, partition, order and frame (doris.py, about line 151).\n- Databend: keys is null equal, which separates an ordinary from a null-safe join key (databend.py, about line 151).\n- Databend and Doris: which side a semi or anti join keeps.\nThe first three were reproduced separately on 2027-01-02.\nDoris non-equality join predicates are also unread, shown only with constructed text whose labels come from the Doris source.\n\n## Limits\n- A fix changes fingerprints. Version 4 is not released, so use it; the guard in tests/utilities/plan_fingerprints.py allows that once its released-version change is merged. After a release, raise the version.\n- Generated ids must not enter the fingerprint. No paid engine runs.\n- Full evidence: local finding result 2027-01-02-034500-plan-detail-audit-result.",
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T03:41:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b9c3d8a8637249deab3e0426845e548c",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    }
+  ]
+}
