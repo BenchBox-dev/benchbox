@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from benchbox.core.config_inheritance import (
     resolve_dialect_for_query_translation,
 )
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.external_objects import duckdb_relation_kinds
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -257,7 +258,9 @@ class MotherDuckAdapter(DuckDBConnectionMixin, PlatformAdapter):
                 "rows_returned": len(rows),
                 "first_row": rows[0] if rows else None,
                 "error": None,
-                **self.timing_fields_for(conn, ledger, rows=rows, elapsed_seconds=execution_time),
+                **self.timing_fields_for(
+                    conn, ledger, rows=rows, elapsed_seconds=execution_time, is_throughput=is_throughput_stream_active()
+                ),
             }
         except Exception as e:
             execution_time = elapsed_seconds(start_time)

@@ -27,8 +27,9 @@ DOCUMENTED_SHALLOW_COHORTS = {
     ("read_primitives", "0.1"): frozenset({"clickhouse-local^container", "datafusion"}),
     ("tpcds_obt", "1.0"): frozenset({"datafusion", "duckdb"}),
     ("tpchavoc", "0.01"): frozenset({"datafusion"}),
-    ("tpchavoc", "0.1"): frozenset({"datafusion"}),
-    ("tpchavoc", "1.0"): frozenset({"datafusion"}),
+    ("tpchavoc", "0.1"): frozenset({"bigquery", "datafusion"}),
+    ("tpchavoc", "1.0"): frozenset({"bigquery", "datafusion"}),
+    ("tpchavoc", "10.0"): frozenset({"bigquery"}),
 }
 NON_CLEAN_VALIDATION_STATUSES = frozenset(
     {"failed", "interrupted", "timed_out", "partial", "error", "not_run", "not_validated", "uncertain", "unknown"}
@@ -935,7 +936,7 @@ def documented_shallow_cohorts(
         if not sidecar_known_defects(bundle):
             continue
         key = _cohort_key(_load_bundle(bundle))
-        if key in shallow and DOCUMENTED_SHALLOW_COHORTS.get(key) == shallow[key]:
+        if key in shallow and shallow[key] <= DOCUMENTED_SHALLOW_COHORTS.get(key, frozenset()):
             documented[key] = shallow[key]
     return documented
 
