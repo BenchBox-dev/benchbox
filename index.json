@@ -53940,9 +53940,9 @@
     },
     "ownership-query-count-follow-ups-20270101": {
       "claim": {
-        "expires_at": "2027-01-03T02:07:47Z",
-        "generation": "4237a6de9d124975b7033b9a03934213",
-        "renewals": 0,
+        "expires_at": "2027-01-03T13:54:09Z",
+        "generation": "daf1e124eef348aaa34e0f4704a78f0e",
+        "renewals": 1,
         "worker": "ownership-count-20270102"
       },
       "needs": [
