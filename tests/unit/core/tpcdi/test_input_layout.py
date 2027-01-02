@@ -273,6 +273,7 @@ def test_generate_then_load_in_another_command_with_the_same_layout(
     results = [json.loads(path.read_text(encoding="utf-8")) for path in (tmp_path / "runs" / "results").glob("*.json")]
     (result,) = [result for result in results if "tpcdi" in result["benchmark"]]
     assert result["benchmark"]["tpcdi"]["source"]["input_layout"]["request"] == "sort=Trade.t_id,parts=2"
+    assert result["config"]["queried_file_layout"]
     assert "tpc_di_rps" not in result["summary"].get("tpc_metrics", {})
     assert result["summary"]["validation"] == "not_validated"
     assert loaded_from == [layout.directory for layout in prepared]
@@ -302,7 +303,10 @@ def test_every_offered_engine_passes_the_audit_on_converted_inputs(
 
     assert loaded.exit_code == 0, loaded.output
     results = [json.loads(path.read_text(encoding="utf-8")) for path in (tmp_path / "runs" / "results").glob("*.json")]
-    (block,) = [result["benchmark"]["tpcdi"] for result in results if "tpcdi" in result["benchmark"]]
+    (result,) = [result for result in results if "tpcdi" in result["benchmark"]]
+    block = result["benchmark"]["tpcdi"]
+    formats = {table["format"] for table in result["config"]["queried_file_layout"].values()}
+    assert ("parquet" in formats) == ("format=parquet" in record)
     assert block["source"]["input_layout"]["request"] == f"parts=2,{record}"
     assert block["source"]["staging_unchanged"]
     audit = block["audit"]

@@ -527,9 +527,13 @@ def _timed_out_streams(
 class ResultCaptureMixin:
     logger: logging.Logger
     _queried_files: Mapping[str, Any] = MappingProxyType({})
+    _queried_layout: Mapping[str, dict[str, Any]] = MappingProxyType({})
+
+    def read_queried_files_before_removal(self) -> None:
+        self._queried_layout = queried_file_layout(self._queried_files)
 
     def collect_queried_file_layout(self) -> dict[str, dict[str, Any]]:
-        return queried_file_layout(self._queried_files)
+        return dict(self._queried_layout) or queried_file_layout(self._queried_files)
 
     def _reset_plan_capture_stats(self) -> None:
         self.query_plans_captured = 0

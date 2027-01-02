@@ -189,6 +189,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
         self._prepare_input_layout()
         adapter.record_queried_files(self.source_files())
+        if self._input_layout:
+            adapter.read_queried_files_before_removal()
         self._initialization = run_initialization(connection, runtime=runtime)
         return {}
 

@@ -268,6 +268,7 @@ class ExternalObjectGuardMixin:
     external_format: str | None
     external_refusal_error: type[Exception] = RuntimeError
     requested_table_format: str | None
+    external_tables_read_load_source: bool = True
     _queried_files: Mapping[str, Any]
 
     def record_queried_files(self, tables: Mapping[str, Any]) -> None:

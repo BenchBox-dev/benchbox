@@ -6,7 +6,7 @@
       "breaking": false,
       "text": "Results from every engine whose queries scan generated files now record config.queried_file_layout: external table mode, managed Spark, Polars SQL, Athena with data_format=text, TPC-DI, and the Write Primitives DataFrame aggregate-state operations.",
       "details": [
-        "The record is read from the local source files. A table whose source is not a local file, such as a cloud URI or a Delta directory, is left out, and engines that import the data into their own tables record nothing.",
+        "The record is read from the local source files. A table whose source is not a local file, such as a cloud URI or a Delta directory, is left out, and engines that import the data into their own tables record nothing. Redshift in attach mode, Trino, Presto and Starburst also record nothing, because their queries read files that were staged earlier.",
         "TPC-DI records the staging files its load reads. TPC-DI text, XML and fixed-width sources without a known extension are reported as text or xml."
       ]
     }

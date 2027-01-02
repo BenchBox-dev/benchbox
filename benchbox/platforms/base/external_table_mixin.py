@@ -98,6 +98,8 @@ def external_columns(benchmark: Any, table_name: str, platform: str) -> list[tup
 
 
 class HiveExternalTableMixin(ExternalObjectGuardMixin):
+    external_tables_read_load_source = False
+
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return {name: kind for name, (kind, _) in self._hive_relations(connection, names).items()}
 

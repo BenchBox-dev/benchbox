@@ -361,6 +361,7 @@ class PlatformAdapter(
         self._existing_db_decided = False
         self._load_source = None
         self._queried_files = {}
+        self._queried_layout = {}
         self._last_power_test_result = None
         self._last_throughput_test_result = None
         self._last_maintenance_test_result = None
@@ -1327,7 +1328,8 @@ class PlatformAdapter(
         quiet_console.print("Attaching external tables..." if attaches else "Creating external tables...")
         options = {"namespace_ready": True} if schema_time is not None else {}
         source = self._resolve_load_source(benchmark, data_dir)
-        self.record_queried_files({} if source is None else source.tables)
+        reads_source = source is not None and not attaches and self.external_tables_read_load_source
+        self.record_queried_files(source.tables if reads_source else {})
         table_stats, loading_time, per_table_timings = self.create_external_tables(
             benchmark, connection, data_dir, **options
         )

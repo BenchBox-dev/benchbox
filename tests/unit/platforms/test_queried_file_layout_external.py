@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from benchbox import TPCH
@@ -10,6 +14,9 @@ from benchbox.core.results.schema import build_result_payload
 from benchbox.core.runner.runner import run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.platforms.presto import PrestoAdapter
+from benchbox.platforms.redshift import RedshiftAdapter
+from benchbox.platforms.trino import TrinoAdapter
 
 pytest.importorskip("duckdb", reason="DuckDB not installed")
 
@@ -49,6 +56,34 @@ def _run(tmp_path: Path, name: str, **options):
         },
         output_root=str(tmp_path / "data"),
     )
+
+
+@pytest.mark.parametrize(
+    ("adapter_class", "attributes", "recorded"),
+    [
+        pytest.param(RedshiftAdapter, {"external_table_action": "attach"}, False, id="redshift-attach"),
+        pytest.param(RedshiftAdapter, {"external_table_action": "create"}, True, id="redshift-create"),
+        pytest.param(TrinoAdapter, {"staging_root": "s3://bucket/stage"}, False, id="trino"),
+        pytest.param(PrestoAdapter, {"staging_root": "s3://bucket/stage"}, False, id="presto"),
+    ],
+)
+def test_only_engines_that_read_the_local_files_record_them(
+    adapter_class: type, attributes: dict, recorded: bool, tmp_path: Path
+) -> None:
+    source = tmp_path / "lineitem.parquet"
+    pq.write_table(pa.table({"l_orderkey": [1]}), source)
+    adapter = adapter_class.__new__(adapter_class)
+    vars(adapter).update(table_mode="external", external_format="parquet", **attributes)
+    with (
+        patch.object(adapter, "_create_enhanced_schema_creation_phase", return_value=SimpleNamespace()),
+        patch.object(adapter, "_create_enhanced_data_loading_phase", return_value=SimpleNamespace()),
+        patch.object(adapter, "_resolve_load_source", return_value=SimpleNamespace(tables={"lineitem": [source]})),
+        patch.object(adapter, "create_external_tables", return_value=({"lineitem": 1}, 0.1, None)),
+        patch("benchbox.platforms.base.adapter.require_loaded_tables"),
+    ):
+        adapter._register_external_tables(SimpleNamespace(), object(), 0.1, tmp_path)
+
+    assert set(adapter.collect_queried_file_layout()) == ({"lineitem"} if recorded else set())
 
 
 def test_duckdb_external_parquet_records_the_scanned_footers(tmp_path: Path) -> None:
