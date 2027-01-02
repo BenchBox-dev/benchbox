@@ -9,6 +9,7 @@
     "A plan whose version differs from its producer commit is still refused (test).",
     "The item records whether any other value in verify_seed_intake.py is compared with current develop in the same way. TPC-DI digests were checked on 2027-01-01: they are an accepted list, so they are not exposed."
   ],
+  "closing_note": "Merged in PR #5762 (75608d75a8). Intake judges each plan by the fingerprint version of its producer commit, and still refuses a plan whose version differs from that commit. Other values compared with current develop: the result schema version policy and the TPC-DI digests. Both are accepted lists, so adding an entry cannot refuse an open PR.",
   "description": "## Problem\nA seed PR cannot be rebased, and its intake check runs the code of the current develop. verify_seed_intake.py refuses every plan whose fingerprint version differs from FINGERPRINT_VERSION there. If a version change merges while a seed PR is open, all plans in that PR are refused and the whole run must be repeated.\n\n## Evidence\nverify-seed-intake.yml checks out pull_request.base.sha; _check_serialized_dag compares with the imported FINGERPRINT_VERSION (develop 2027-01-01). #5723 held 16 version 3 plan files while #5718, which sets version 4, was open. Only an agreed merge order avoided the refusal; no check warns about it.\n\n## Change\nCompare the plan version with the version at the producer commit, which the workflow already resolves as SOURCE_PARENT. Keep refusing any other version.\n\n## Guardrails\n- Recomputed fingerprints must still match; do not weaken that check. If a later parser change makes recomputing with new code differ, say how it is handled.\n- This is a publication trust path: normal hosted review, no bypass.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5718",
@@ -47,6 +48,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "39ff1457e422402a92c392f998889389",
+      "session_id": "be186a19d4794e899c1127e71828c3db"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-intake",
+      "at": "2027-01-02T14:50:11Z",
+      "client": "omp-coding-agent",
+      "generation": "7688a84905a143a7951e5e105ed8110f",
+      "op": "finish",
+      "op_id": "409e6e73386e492583e67bd6863d1783",
       "session_id": "be186a19d4794e899c1127e71828c3db"
     }
   ]
