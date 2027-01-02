@@ -34,6 +34,24 @@ def snapshot(connection: duckdb.DuckDBPyConnection, staging: Path, target: Path)
     print(target.name, "answer-key corrections", corrections, "dvalues not stored", len(not_stored), flush=True)
 
 
+NUMBER_LIKE_REFERENCES = """
+SELECT
+  rectype,
+  count(*) AS references,
+  count(*) FILTER (WHERE regexp_full_match(reference, '[0-9]{1,18}')) AS digits_only,
+  count(*) FILTER (
+    WHERE TRY_CAST(reference AS BIGINT) IS NOT NULL AND NOT regexp_full_match(reference, '[0-9]{1,18}')
+  ) AS matched_differently_before_5655
+FROM (
+  SELECT rectype, trim(substring(value, CASE rectype WHEN 'SEC' THEN 143 ELSE 169 END, 60)) AS reference
+  FROM FinWire
+  WHERE rectype IN ('SEC', 'FIN')
+)
+GROUP BY rectype
+ORDER BY rectype
+"""
+
+
 def observe(visibility: VisibilityRunner, kind: str) -> None:
     execution = visibility._run(kind, "comparison")
     if not execution.ok:
@@ -58,6 +76,7 @@ def main(run: Path, scale: int) -> None:
     connection = duckdb.connect(str(run / "benchbox.duckdb"))
     run_initialization(connection)
     run_historical_load(connection, staging, allow_third_party_extensions=True)
+    print("company references", connection.execute(NUMBER_LIKE_REFERENCES).fetchall(), flush=True)
     visibility = VisibilityRunner(connection.cursor(), default_runtime())
     observe(visibility, VISIBILITY_1)
     snapshot(connection, staging, run / "export" / "benchbox_s1.duckdb")

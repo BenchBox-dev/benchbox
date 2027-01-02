@@ -1,7 +1,8 @@
 name: TPC-DI independent comparison
 
 on:
-  pull_request:
+  push:
+    branches: [chore/tpcdi-independent-comparison-2027]
     paths:
       - .github/workflows/tpcdi-independent-comparison.yml
       - scripts/tpcdi/independent/**
@@ -16,10 +17,9 @@ jobs:
     env:
       SCALE: '3'
       DJ_COMMIT: 5305b1e7f8cc15a4cb80c0633c859d03f8005acb
+      BASELINE_COMMIT: 88620e0eccfa667ce43267e8e5535d10e1839f64
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
       - name: BenchBox environment
         run: uv sync
@@ -68,6 +68,10 @@ jobs:
           echo "other implementation exit status $status"
           tail -80 "$run/export/other.log"
           (cd "$staging" && find . -type f -newer "$run/staging_path" | head)
+      - name: Expected differences as the earlier comparison started with them
+        run: |
+          git fetch -q --depth=1 origin "$BASELINE_COMMIT"
+          git show "$BASELINE_COMMIT:scripts/tpcdi/EXPECTED_DIFFERENCES.yaml" > "$RUNNER_TEMP/run/baseline_expected.yaml"
       - name: Compare every snapshot
         run: uv run --no-sync -- python scripts/tpcdi/independent/compare_snapshots.py "$RUNNER_TEMP/run"
       - name: Keep the reports and snapshots for one day
@@ -75,5 +79,15 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: tpcdi-independent
-          path: ${{ runner.temp }}/run/export
+          path: |
+            ${{ runner.temp }}/run/export/*.json
+            ${{ runner.temp }}/run/export/*.log
+            ${{ runner.temp }}/run/export/diff_s*.duckdb
+          retention-days: 1
+      - name: Keep the staging files to check differing rows against
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-staging
+          path: ${{ runner.temp }}/run/generated
           retention-days: 1
