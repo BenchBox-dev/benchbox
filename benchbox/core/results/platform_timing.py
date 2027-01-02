@@ -177,6 +177,7 @@ class StatementTiming:
     exec_ms: float | None = None
     cache_hit: bool | None = None
     unavailable_reason: str | None = None
+    scan_unavailable_reason: str | None = None
 
 
 def _request_entry(statement: StatementTiming) -> dict[str, Any]:
@@ -238,6 +239,10 @@ def build_platform_timing(
         timing["reason"] = "platform_ms exceeds the client-measured query time"
     else:
         timing["status"] = "valid"
+    scan_reasons = dict.fromkeys(s.scan_unavailable_reason for s in statements if s.scan_unavailable_reason)
+    if scan_reasons:
+        recorded = [timing["reason"]] if "reason" in timing else []
+        timing["reason"] = "; ".join([*recorded, *scan_reasons])
     return timing
 
 
