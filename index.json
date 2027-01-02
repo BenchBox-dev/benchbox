@@ -63547,10 +63547,15 @@
       "title": "Verify plan exemptions against the measurement and current policy"
     },
     "seed-intake-refuses-plans-after-version-change-20270101": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T03:26:02Z",
+        "generation": "0fe782c3d06d4915b3588fe638a0a1a9",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-intake"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Judge seed plans by the fingerprint version of the commit that made them"
     },
     "seed-intake-review-skips-verified-bundles-20261206": {
