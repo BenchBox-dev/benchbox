@@ -11,7 +11,7 @@ from benchbox.core.query_plans.comparison import (
     compare_query_plans,
     format_similarity,
     generate_plan_comparison_summary,
-    results_engines_differ,
+    results_report_rows_read,
     scan_information,
     scan_information_lines,
 )
@@ -142,7 +142,7 @@ def _build_comparisons(
                 _warn_if_explicit(explicit_query_id, f"Query '{qid}' missing plan in one or both runs")
             continue
         comparison = compare_query_plans(plan1, plan2)
-        if results_engines_differ(results1, results2):
+        if not results_report_rows_read(results1, results2):
             comparison.rows_read = None
         if (
             explicit_query_id

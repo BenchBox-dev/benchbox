@@ -16,6 +16,7 @@ from benchbox.core.results.query_plan_models import (
     get_join_type_str,
     get_operator_type_str,
     is_operator_type_match,
+    scan_rows,
 )
 from benchbox.core.results.query_workload_policy import (
     find_results_query_revision_transitions,
@@ -25,6 +26,7 @@ from benchbox.core.results.query_workload_policy import (
 logger = logging.getLogger(__name__)
 
 _ROWS_READ_PLATFORMS = ("duckdb", "postgresql")
+_BITMAP_INDEX_OPERATORS = ("BitmapAnd", "BitmapOr", "Bitmap Index Scan")
 
 
 @dataclass
@@ -116,13 +118,27 @@ def _compare_fields(left: LogicalOperator, right: LogicalOperator) -> dict[str, 
     return diffs
 
 
+def _index_names(node: LogicalOperator) -> list[str]:
+    names: list[str] = []
+    pending = [node]
+    while pending:
+        current = pending.pop()
+        if current.physical_operator and (name := current.physical_operator.properties.get("index_name")):
+            names.append(name)
+        pending.extend(
+            child
+            for child in current.children or []
+            if child.physical_operator and child.physical_operator.operator_type in _BITMAP_INDEX_OPERATORS
+        )
+    return sorted(names)
+
+
 def _scan_type(node: LogicalOperator) -> str | None:
     physical = node.physical_operator
     if node.operator_type != LogicalOperatorType.SCAN or not node.table_name or not physical:
         return None
-    index = physical.properties.get("index_name")
-    if index and physical.operator_type:
-        return f"{physical.operator_type} using index {index}"
+    if physical.operator_type and (names := _index_names(node)):
+        return f"{physical.operator_type} using index {', '.join(names)}"
     return physical.operator_type or None
 
 
@@ -146,13 +162,7 @@ def _scan_rows_read(node: LogicalOperator) -> int | None:
     physical = node.physical_operator
     if not physical or physical.operator_type == "Sample Scan":
         return None
-    properties = physical.properties
-    if "rows_scanned" in properties:
-        return int(properties["rows_scanned"])
-    if "actual_rows" not in properties:
-        return None
-    rows_per_loop = properties["actual_rows"] + properties.get("rows_removed_by_filter", 0)
-    return round(rows_per_loop * properties.get("actual_loops", 1))
+    return scan_rows(physical.properties)
 
 
 def _plan_rows_read(plan: QueryPlanDAG) -> int | None:
@@ -164,6 +174,8 @@ def _plan_rows_read(plan: QueryPlanDAG) -> int | None:
         node = pending.pop()
         pending.extend(node.children or [])
         physical = node.physical_operator
+        if physical and physical.operator_type.startswith("Custom Scan"):
+            return None
         reads_rows = node.table_name or (physical and "rows_scanned" in physical.properties)
         if node.operator_type != LogicalOperatorType.SCAN or not reads_rows:
             continue
@@ -184,6 +196,11 @@ def _rows_read(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> RowsRead | 
     if baseline is None or current is None:
         return None
     return RowsRead(baseline=baseline, current=current, approximate=platform == "postgresql")
+
+
+def results_report_rows_read(baseline_results: Any, current_results: Any) -> bool:
+    engine = _engine_name(baseline_results)
+    return engine == _engine_name(current_results) and engine in _ROWS_READ_PLATFORMS
 
 
 def scan_information(source: PlanComparison | QueryPlanChange) -> dict[str, Any]:
@@ -753,10 +770,6 @@ def _engine_name(results: Any) -> str:
     return str(getattr(results, "platform", None) or "").strip().lower()
 
 
-def results_engines_differ(baseline_results: Any, current_results: Any) -> bool:
-    return _engine_name(baseline_results) != _engine_name(current_results)
-
-
 def _plan_change(
     query_id: str, baseline_plan: Any, current_plan: Any, comparator: QueryPlanComparator
 ) -> QueryPlanChange:
@@ -805,7 +818,8 @@ def generate_plan_comparison_summary(
     baseline_map = build_execution_map(baseline_results)
     current_map = build_execution_map(current_results)
     baseline_times, current_times = _eligible_query_times(baseline_results, current_results)
-    engines_differ = results_engines_differ(baseline_results, current_results)
+    engines_differ = _engine_name(baseline_results) != _engine_name(current_results)
+    report_rows_read = results_report_rows_read(baseline_results, current_results)
 
     common_queries = set(baseline_map.keys()) & set(current_map.keys())
 
@@ -842,7 +856,7 @@ def generate_plan_comparison_summary(
 
         plans_compared += 1
         change = _plan_change(query_id, baseline_plan, current_plan, comparator)
-        if not engines_differ:
+        if report_rows_read:
             change.rows_read = _rows_read(baseline_plan, current_plan)
         plan_changed = change.change_type != "unchanged"
         if plan_changed:

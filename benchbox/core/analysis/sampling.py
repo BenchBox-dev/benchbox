@@ -13,6 +13,7 @@ from benchbox.core.read_primitives.sampling_sql import (
     NOMINAL_FRACTIONS,
     SAMPLING_QUERIES,
 )
+from benchbox.core.results.query_plan_models import scan_rows
 
 BENCHMARK_ID = "read_primitives"
 BASELINE_ID = "sampling_full_scan"
@@ -341,17 +342,6 @@ def _method(qid: str, obs: list[_Obs], tally: _Tally, base: _Baseline) -> Sampli
     )
 
 
-def _scan_rows(properties: Mapping[str, Any]) -> Optional[int]:
-    if properties.get("rows_scanned") is not None:
-        return int(properties["rows_scanned"])
-    rows, removed = properties.get("actual_rows"), properties.get("rows_removed_by_filter")
-    loops = properties.get("actual_loops") or 1
-    if rows is None:
-        return None
-    rounded_average = loops > 1 and (removed is not None or not isinstance(rows, float))
-    return None if rounded_average else round((rows + (removed or 0)) * loops)
-
-
 def _limit_operator(node: Any, name: str, properties: Mapping[str, Any]) -> tuple[int, str]:
     kind = str(getattr(node.operator_type, "value", node.operator_type))
     method = str(properties.get("sort_method") or "")
@@ -382,7 +372,7 @@ def plan_work(query_results: Iterable[Mapping[str, Any]]) -> dict[str, PlanWork]
             properties = physical.properties if physical else {}
             operator = max(operator, _limit_operator(node, name, properties), key=lambda found: found[0])
             if "scan" in name.lower() and node.table_name:
-                scans.append(None if name == "Sample Scan" else _scan_rows(properties))
+                scans.append(None if name == "Sample Scan" else scan_rows(properties))
         known = [rows for rows in scans if rows is not None]
         rows_read = sum(known) if known and len(known) == len(scans) else None
         work[result["query_id"]] = PlanWork(operator[1] or None, rows_read)

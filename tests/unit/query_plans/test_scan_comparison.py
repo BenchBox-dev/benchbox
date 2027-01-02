@@ -105,10 +105,10 @@ def _analyzed_postgres(rows: float, removed: int, loops: int) -> QueryPlanDAG:
     [
         (_duckdb(100), _duckdb(7), ("DuckDB", "DuckDB"), {"baseline": 100, "current": 7, "approximate": False}),
         (
-            _analyzed_postgres(10, 5, 3),
+            _analyzed_postgres(10, 5, 1),
             _analyzed_postgres(2, 0, 1),
             ("PostgreSQL", "PostgreSQL"),
-            {"baseline": 45, "current": 2, "approximate": True},
+            {"baseline": 15, "current": 2, "approximate": True},
         ),
         (_duckdb(None), _duckdb(None), ("DuckDB", "DuckDB"), None),
         (_duckdb(100), _duckdb(None), ("DuckDB", "DuckDB"), None),
@@ -133,24 +133,98 @@ def _save(directory: Path, plan: QueryPlanDAG, platform: str) -> str:
     return str(ResultExporter(output_dir=directory).export_result(_results(plan, platform), ["json"])["json"])
 
 
+def _postgres_tree(node: dict) -> QueryPlanDAG:
+    return _plan("postgresql", json.dumps([{"Plan": node}]))
+
+
+def _pg_scan(node_type: str = "Seq Scan", table: str | None = "orders", **fields: object) -> dict:
+    return {"Node Type": node_type, **({"Relation Name": table} if table else {}), **fields}
+
+
+def _analyzed_scan(rows: float, loops: int = 1, node_type: str = "Seq Scan", **fields: object) -> dict:
+    return _pg_scan(node_type, **{"Actual Rows": rows, "Actual Loops": loops, **fields})
+
+
+def test_postgresql_rows_read_is_counted_once_or_withheld() -> None:
+    recheck = {"Rows Removed by Filter": 1, "Rows Removed by Index Recheck": 100}
+    child = _analyzed_scan(5)
+    cases = (
+        (_analyzed_scan(10, node_type="Bitmap Heap Scan", **recheck), "PostgreSQL", 111),
+        (_analyzed_scan(0, 1_000_000), "PostgreSQL", None),
+        (_analyzed_scan(10.0, 3, **{"Rows Removed by Filter": 0}), "PostgreSQL", None),
+        (_analyzed_scan(10.5, 2), "PostgreSQL", 21),
+        ({"Node Type": "Append", "Plans": [child, child]}, "PostgreSQL", 10),
+        (_analyzed_scan(5, node_type="Custom Scan", Plans=[child]), "PostgreSQL", None),
+        ({"Node Type": "Custom Scan", "Plans": [child]}, "PostgreSQL", None),
+        (child, "TimescaleDB", None),
+        (child, "pg_duckdb", None),
+    )
+    for node, platform, expected in cases:
+        results = _results(_postgres_tree(node), platform)
+        summary = generate_plan_comparison_summary(results, results)
+        rows = scan_information(summary.structural_differences[0]).get("rows_read")
+        assert (rows and rows["baseline"]) == expected, (node, platform)
+
+
+def _bitmap(*indexes: str) -> QueryPlanDAG:
+    scans = [_pg_scan("Bitmap Index Scan", None, **{"Index Name": index}) for index in indexes]
+    inner = scans[0] if len(scans) == 1 else {"Node Type": "BitmapAnd", "Plans": scans}
+    return _postgres_tree(_pg_scan("Bitmap Heap Scan", Plans=[inner]))
+
+
+def _singlestore(key: str) -> QueryPlanDAG:
+    return _plan("singlestore", f"Project [o.id]\n    IndexRangeScan db.orders, KEY {key} (id) scan:[id > 1]")
+
+
+def _doris(index: str) -> QueryPlanDAG:
+    return _plan("doris", f"PLAN FRAGMENT 0\n  0:VOlapScanNode(1)\n     TABLE: db.orders({index}), PREAGGREGATION: ON")
+
+
+def _questdb(access: str) -> QueryPlanDAG:
+    return _plan("questdb", f"PageFrame\n    {access}\n    Frame forward scan on: orders")
+
+
+def test_index_names_are_noted_without_changing_the_verdict() -> None:
+    def indexed(name: str) -> QueryPlanDAG:
+        return _postgres_tree(_pg_scan("Index Scan", **{"Index Name": name}))
+
+    cases = (
+        (indexed("a"), indexed("b"), "Index Scan using index a", "Index Scan using index b"),
+        (_bitmap("a"), _bitmap("b"), "Bitmap Heap Scan using index a", "Bitmap Heap Scan using index b"),
+        (_bitmap("a", "c"), _bitmap("c", "b"), "using index a, c", "using index b, c"),
+        (_singlestore("a"), _singlestore("b"), "using index a", "using index b"),
+        (_doris("orders"), _doris("by_date"), "VOlapScanNode", "using index by_date"),
+        (
+            _questdb("Row forward scan"),
+            _questdb("Index forward scan on: sym"),
+            "PageFrame",
+            "PageFrame using index sym",
+        ),
+    )
+    for baseline, current, before, after in cases:
+        comparison = compare_query_plans(baseline, current)
+        assert comparison.plans_identical, (before, after)
+        [note] = scan_information(comparison)["access_path_differences"]
+        assert note["baseline"].endswith(before) and note["current"].endswith(after), note
+
+
 def test_saved_results_show_the_same_information_in_text_and_json(tmp_path: Path) -> None:
-    first = _save(tmp_path / "first", _analyzed_postgres(10, 5, 3), "PostgreSQL")
+    first = _save(tmp_path / "first", _analyzed_postgres(10, 5, 1), "PostgreSQL")
     index_scan = _postgres("Index Scan", **{"Actual Rows": 2, "Actual Loops": 1})
     second = _save(tmp_path / "second", index_scan, "PostgreSQL")
     note = "1: access path differs on orders: Seq Scan (baseline) vs Index Scan (current)"
-    rows = "1: rows read by scans: approximately 45 (baseline), approximately 2 (current)"
+    rows = "1: rows read by scans: approximately 15 (baseline), approximately 2 (current)"
     runs = ["--run1", first, "--run2", second]
 
-    page = tmp_path / "plans.html"
-    html = ["--output", "html", "--output-file", str(page)]
     for arguments in (runs, [*runs, "--query-id", "1"], [*runs, "--summary"]):
         output = CliRunner().invoke(compare_plans, arguments).output
         assert note in output, arguments
         assert rows in output, arguments
-    for arguments in ([*runs, *html], [*runs, "--summary", *html]):
-        CliRunner().invoke(compare_plans, arguments)
-        assert note in page.read_text(encoding="utf-8"), arguments
-        assert rows in page.read_text(encoding="utf-8"), arguments
+    for name, extra in (("queries.html", []), ("summary.html", ["--summary"])):
+        page = tmp_path / name
+        CliRunner().invoke(compare_plans, [*runs, *extra, "--output", "html", "--output-file", str(page)])
+        assert note in page.read_text(encoding="utf-8"), name
+        assert rows in page.read_text(encoding="utf-8"), name
 
     for output_format in ("text", "markdown", "html"):
         output = CliRunner().invoke(compare, [first, second, "--include-plans", "--format", output_format]).output
@@ -163,4 +237,4 @@ def test_saved_results_show_the_same_information_in_text_and_json(tmp_path: Path
     entry = json.loads(report.read_text(encoding="utf-8"))[0]
     assert entry["plans_identical"]
     assert entry["access_path_differences"] == [{"table": "orders", "baseline": "Seq Scan", "current": "Index Scan"}]
-    assert entry["rows_read"] == {"baseline": 45, "current": 2, "approximate": True}
+    assert entry["rows_read"] == {"baseline": 15, "current": 2, "approximate": True}

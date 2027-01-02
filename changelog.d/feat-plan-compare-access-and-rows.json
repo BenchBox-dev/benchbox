@@ -9,7 +9,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "When two DuckDB runs or two PostgreSQL runs were captured with `--analyze-plans`, plan comparisons now show the rows read by table scans in each run. PostgreSQL values are approximate."
+      "text": "When two DuckDB runs or two PostgreSQL runs were captured with `--analyze-plans`, plan comparisons now show the rows read by table scans in each run. PostgreSQL values are approximate, and are left out when the plan does not record enough to work them out."
     }
   ]
 }
