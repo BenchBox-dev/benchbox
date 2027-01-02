@@ -74,7 +74,7 @@ def test_committed_corpus_matches_the_snapshot(recorded, computed) -> None:
 def test_every_stored_result_has_identity_today_and_rule_outcomes(recorded) -> None:
     assert recorded
     for entry in recorded.values():
-        assert set(entry) == {"identity", "today", "rule"}
+        assert set(entry) - {"known_defect_reason"} == {"identity", "today", "rule"}
         if "skipped" in entry["today"]:
             continue
         assert {"class", "score_source", "ranks"} <= set(entry["today"])
@@ -95,6 +95,13 @@ def test_the_published_outcome_is_the_rule_outcome_for_every_stored_result(recor
         if rule["lanes"]:
             assert today["ranks"].keys() == rule["ranks"].keys(), name
         assert not script.differences({name: entry}), name
+
+
+def test_every_result_with_a_known_defect_records_the_reason_readers_see(recorded) -> None:
+    held = {name for name, result in recorded.items() if result["rule"].get("held_reason") == "known_defect"}
+
+    assert held
+    assert held == {name for name, result in recorded.items() if result.get("known_defect_reason")}
 
 
 def test_a_drifted_today_outcome_fails_and_names_the_result(recorded, computed) -> None:

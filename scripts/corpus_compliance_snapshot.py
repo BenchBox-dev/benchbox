@@ -312,6 +312,8 @@ def _compute(bundles_dir: Path) -> tuple[Snapshot, IdentityMedians]:
             "today": _today(item, ranks, keys[item.name]),
             "rule": _rule(item, outcomes[item.name], rule_ranks, rule_keys[item.name]),
         }
+        if item.entry.known_defect_reason:
+            snapshot[item.name]["known_defect_reason"] = item.entry.known_defect_reason
     for name, problem in skipped.items():
         snapshot[name] = {"identity": None, "today": {"skipped": problem}, "rule": {"skipped": problem}}
     medians = {

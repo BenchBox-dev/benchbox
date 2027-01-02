@@ -702,7 +702,12 @@ def test_a_known_defect_covers_no_other_change_to_a_ci_manifest(
     assert _claims_after(tmp_path, manifest, deleted=deleted, edited=edited) == [SIBLING]
 
 
-IDENTITY = {"bundle_file": f"{Path(BUNDLE).name}.json", "bundle_hash": "a" * 64, "manifest_version": "1.0"}
+IDENTITY = {
+    "bundle_file": f"{Path(BUNDLE).name}.json",
+    "bundle_hash": "a" * 64,
+    "manifest_version": "1.0",
+    "result_source": "internal",
+}
 UNRANKING = {**IDENTITY, "known_defects": ["superseded-measurement-method"]}
 OUTCOMES = {"results-data/compliance-classes.json": '{"results": {"changed": 1}}\n'}
 
@@ -713,10 +718,11 @@ OUTCOMES = {"results-data/compliance-classes.json": '{"results": {"changed": 1}}
         pytest.param(UNRANKING, OUTCOMES, 0, id="only-unranks"),
         pytest.param(UNRANKING, {}, 1, id="reviewed-outcomes-unchanged"),
         pytest.param(IDENTITY, OUTCOMES, 1, id="names-no-defect"),
-        pytest.param({**UNRANKING, "known_defect_reason": "Free text."}, OUTCOMES, 1, id="free-text"),
+        pytest.param({**UNRANKING, "known_defect_reason": "Measured with an old reader."}, OUTCOMES, 0, id="reason"),
         pytest.param({**UNRANKING, "producer": "manual"}, OUTCOMES, 1, id="claims-manual"),
         pytest.param({**UNRANKING, "producer": "ci"}, OUTCOMES, 1, id="claims-ci"),
-        pytest.param({**UNRANKING, "result_source": "community"}, OUTCOMES, 1, id="claims-source"),
+        pytest.param({**UNRANKING, "result_source": "community"}, OUTCOMES, 1, id="relabels-origin"),
+        pytest.param({k: v for k, v in UNRANKING.items() if k != "result_source"}, OUTCOMES, 1, id="drops-origin"),
         pytest.param({**UNRANKING, "funding": "personal"}, OUTCOMES, 1, id="claims-funding"),
         pytest.param(UNRANKING, {**OUTCOMES, f"{BUNDLE}.json": '{"changed": 1}\n'}, 1, id="bundle-changed"),
     ],
