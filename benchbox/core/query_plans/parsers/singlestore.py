@@ -162,9 +162,10 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
         if scan_condition:
             kwargs["filter_expressions"] = [scan_condition]
 
+        index = re.search(r"\bKEY\s+`?([\w$]+)", content)
         physical_op = self._create_physical_operator(
             name,
-            properties={},
+            properties={"index_name": index.group(1)} if index and logical_type == LogicalOperatorType.SCAN else {},
             platform_metadata={"details": content},
         )
         return self._create_logical_operator(

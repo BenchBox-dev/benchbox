@@ -8,8 +8,9 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.app import cli
-from benchbox.core.results.environment import build_host_load_block, host_load_sample
+from benchbox.core.results.environment import host_load_sample
 from benchbox.core.results.integrity_validator import ResultIntegrityValidator
+from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.models import BenchmarkResults, QueryExecution
 from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
 
@@ -79,18 +80,35 @@ def test_bundle_carries_start_and_end_samples():
     assert host_load["end"]["load_average"] == [7.5, 6.25, 4.0]
 
 
-def test_bundle_without_any_snapshot_has_null_samples():
-    payload = build_result_payload(_result(None))
-
-    assert payload["environment"]["host_load"] == build_host_load_block(None, None)
-    assert payload["environment"]["host_load"]["start"]["load_average"] is None
+def test_bundle_without_any_snapshot_has_no_host_load():
+    assert "host_load" not in build_result_payload(_result(None))["environment"]
 
 
 def test_json_round_trip_keeps_the_nulls():
-    payload = json.loads(json.dumps(build_result_payload(_result(None)), default=str))
+    payload = json.loads(json.dumps(build_result_payload(_result({"resource_utilization_start": QUIET})), default=str))
 
     assert "load_average" in payload["environment"]["host_load"]["end"]
     assert payload["environment"]["host_load"]["end"]["load_average"] is None
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"resource_utilization_start": QUIET, "resource_utilization": LOADED},
+        {"resource_utilization_start": QUIET},
+        None,
+    ],
+    ids=["both-samples", "start-only", "never-sampled"],
+)
+def test_loading_and_exporting_again_keeps_the_recorded_load(tmp_path, metadata):
+    first = build_result_payload(_result(metadata))
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps(first, default=str), encoding="utf-8")
+
+    loaded, _ = load_result_file(path)
+    second = build_result_payload(loaded)
+
+    assert second["environment"].get("host_load") == first["environment"].get("host_load")
 
 
 def test_integrity_validator_reports_host_load_as_info():
@@ -105,7 +123,7 @@ def test_integrity_validator_reports_host_load_as_info():
 
 
 def test_integrity_validator_accepts_bundles_without_the_fields():
-    payload = build_result_payload(_result(None))
+    payload = build_result_payload(_result({"resource_utilization_start": QUIET, "resource_utilization": LOADED}))
     with_fields = ResultIntegrityValidator().validate(payload)
     payload["environment"].pop("host_load")
 
@@ -131,7 +149,7 @@ def test_compare_and_validate_accept_bundles_with_and_without_the_fields(tmp_pat
 
 @pytest.mark.parametrize("bad", ["1.0, 2.0", ["a", "b"], 3, {"x": 1}])
 def test_integrity_validator_tolerates_malformed_load_average(bad):
-    payload = build_result_payload(_result(None))
+    payload = build_result_payload(_result({"resource_utilization_start": QUIET}))
     payload["environment"]["host_load"]["start"]["load_average"] = bad
 
     report = ResultIntegrityValidator().validate(payload)

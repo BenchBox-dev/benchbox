@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import struct
+from collections import Counter
+from collections.abc import Iterator
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
@@ -63,6 +65,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
 
     def __init__(self):
         super().__init__("cedardb")
+        self._columns: dict[str, str] = {}
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
         if not explain_output or not explain_output.strip():
@@ -72,6 +75,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         if not isinstance(plan, dict) or "operator" not in plan:
             raise ValueError("No 'plan' operator tree in CedarDB EXPLAIN output")
 
+        self._columns = self._column_names(plan)
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
@@ -109,6 +113,105 @@ class CedarDBQueryPlanParser(QueryPlanParser):
                 found.extend(self._child_nodes(item))
         return found
 
+    def _nodes(self, node: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        yield node
+        for child in self._child_nodes(node):
+            yield from self._nodes(child)
+
+    def _column_names(self, plan: dict[str, Any]) -> dict[str, str]:
+        nodes = list(self._nodes(plan))
+        names = self._scanned_columns([node for node in nodes if node["operator"] == "tablescan"])
+        definitions = self._derived_columns(nodes)
+        taken = set(names.values())
+
+        def resolve(iu: str) -> str:
+            if iu in names or iu not in definitions:
+                return names.get(iu, iu)
+            source, template, same_column = definitions[iu]
+            name = template if source is None else template.format(resolve(source))
+            if not same_column:
+                base, copy = name, 1
+                while name in taken:
+                    copy += 1
+                    name = f"{base}#{copy}"
+                taken.add(name)
+            names[iu] = name
+            return name
+
+        for iu in definitions:
+            resolve(iu)
+        return names
+
+    @staticmethod
+    def _scanned_columns(scans: list[dict[str, Any]]) -> dict[str, str]:
+        columns = [
+            [(attribute["iu"], attribute["name"]) for attribute in scan.get("attributes", [])]
+            + [(scan[key], key) for key in ("tid", "tableoid", "rowstate") if key in scan]
+            for scan in scans
+        ]
+        exposed = Counter(name for scanned in columns for _, name in scanned)
+        occurrences: Counter[str] = Counter()
+        names: dict[str, str] = {}
+        for scan, scanned in zip(scans, columns):
+            table = scan.get("tablename")
+            occurrences[table] += 1
+            label = table if occurrences[table] == 1 else f"{table}#{occurrences[table]}"
+            for iu, name in scanned:
+                names[iu] = f"{label}.{name}" if exposed[name] > 1 else name
+        return names
+
+    def _derived_columns(self, nodes: list[dict[str, Any]]) -> dict[str, tuple[str | None, str, bool]]:
+        definitions: dict[str, tuple[str | None, str, bool]] = {}
+        reads: Counter[int] = Counter()
+        for node in nodes:
+            if node["operator"] == "pipelinebreakerscan":
+                reads[node["scannedOperator"]] += 1
+                for column in node.get("output", []):
+                    template = f"{{}}#read{reads[node['scannedOperator']]}"
+                    definitions[column["iu"]] = (column["originalIU"], template, False)
+            passed: set[str] = set()
+            for iu, value in self._passed_columns(node):
+                if value.get("expression") == "iuref" and value["iu"] != iu:
+                    definitions[iu] = (value["iu"], "{}", value["iu"] not in passed)
+                    passed.add(value["iu"])
+            for iu, op, value in self._aggregate_columns(node):
+                if value is None:
+                    definitions[iu] = (None, f"{op}(*)", False)
+                elif value.get("expression") == "iuref":
+                    definitions[iu] = (value["iu"], f"{op}({{}})", False)
+                else:
+                    definitions[iu] = (None, f"{op}(expr)", False)
+            for column in self._declared_columns(node):
+                definitions.setdefault(column["iu"], (None, column.get("name", "expr"), False))
+        return definitions
+
+    def _passed_columns(self, node: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+        name = node["operator"]
+        if name in ("groupby", "groupjoin"):
+            for side in ("",) if name == "groupby" else ("Left", "Right"):
+                for key in node.get(f"key{side}", []):
+                    yield key["iu"], node[f"values{side}"][key["arg"]]
+        elif name == "setoperation":
+            for column, value in zip(node["columns"], node["arguments"][0]["columns"]):
+                yield column["iu"], value
+
+    def _aggregate_columns(self, node: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any] | None]]:
+        name = node["operator"]
+        if name in ("groupby", "groupjoin"):
+            for side in ("",) if name == "groupby" else ("Left", "Right"):
+                for aggregate in node.get(f"aggregates{side}", []):
+                    value = node[f"values{side}"][aggregate["arg"]] if "arg" in aggregate else None
+                    yield aggregate["iu"], aggregate["op"], value
+
+    def _declared_columns(self, value: Any) -> Iterator[dict[str, Any]]:
+        for item in value.values() if isinstance(value, dict) else value:
+            if isinstance(item, dict) and "operator" in item:
+                continue
+            if isinstance(item, dict) and isinstance(item.get("iu"), str) and item.get("expression") != "iuref":
+                yield item
+            if isinstance(item, (dict, list)):
+                yield from self._declared_columns(item)
+
     def _describe(self, node: dict[str, Any]) -> str:
         printed = {
             key: value
@@ -128,7 +231,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         if kind is None and "value" in value and isinstance(value.get("type"), dict):
             return self._render_constant(value)
         if kind == "iuref":
-            return value["iu"]
+            return self._columns.get(value["iu"], value["iu"])
         if kind == "const":
             return self._render_constant(value["value"])
         if kind == "compare":
@@ -136,7 +239,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         if kind in ("and", "or"):
             return "(" + f" {kind} ".join(self._render(item) for item in value["input"]) + ")"
         body = ", ".join(
-            f"{key}={self._render(item)}"
+            f"{key}={self._columns.get(item, item) if key == 'iu' else self._render(item)}"
             for key, item in value.items()
             if key != "expression" and not (key == "collate" and not item)
         )
@@ -180,7 +283,11 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         return {"projection_expressions": [self._render(column["value"]) for column in node.get("output", [])]}
 
     def _extract_map(self, node: dict[str, Any]) -> dict[str, Any]:
-        return {"projection_expressions": [f"{item['iu']} = {self._render(item['exp'])}" for item in node["values"]]}
+        return {
+            "projection_expressions": [
+                f"{self._columns.get(item['iu'], item['iu'])} = {self._render(item['exp'])}" for item in node["values"]
+            ]
+        }
 
     def _extract_tablescan(self, node: dict[str, Any]) -> dict[str, Any]:
         fields: dict[str, Any] = {"table_name": node.get("tablename")}
@@ -299,7 +406,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         return {}
 
     def _extract_setoperation(self, node: dict[str, Any]) -> dict[str, Any]:
-        return {}
+        return {"projection_expressions": [self._render(argument["columns"]) for argument in node["arguments"]]}
 
     def _extract_earlyprobe(self, node: dict[str, Any]) -> dict[str, Any]:
         return {}
