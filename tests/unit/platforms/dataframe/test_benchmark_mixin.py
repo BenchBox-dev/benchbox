@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from benchbox.core.dataframe.query import DataFrameQuery, QueryRegistry
+from benchbox.core.results.bundle_json_schema import render_result_bundle_schema
+from benchbox.core.results.loader import reconstruct_benchmark_results
 from benchbox.core.results.schema import build_result_payload
+from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.core.results.timing_fields import required_timing_problems
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.platforms.dataframe.benchmark_mixin import (
     BenchmarkExecutionMixin,
@@ -95,6 +101,13 @@ class TpchRowCountAdapter(DummyAdapter):
         result = super().execute_query(ctx, query, query_id)
         result["rows_returned"] = self.rows_returned
         return result
+
+
+class QueryOnlyTimingAdapter(DummyAdapter):
+    timing_method = TIMING_METHOD_QUERY_ONLY
+
+    def execute_query(self, ctx, query, query_id=None):
+        return {**super().execute_query(ctx, query, query_id), "request_count": 1, "result_bytes": 8}
 
 
 class DummyBenchmarkWithPlatformSkips:
@@ -260,15 +273,65 @@ def test_registry_queries_and_skip_summary_are_supported(tmp_path):
 
     query_ids = [q["query_id"] for q in result.query_results]
     assert "QOPTIMIZER_EXISTS_TO_SEMIJOIN" in query_ids
-    assert any(qid.endswith("DF_SKIP_SUMMARY") for qid in query_ids)
+    assert not any(qid.endswith("DF_SKIP_SUMMARY") for qid in query_ids)
     assert "optimizer_exists_to_semijoin" not in [q.lower() for q in adapter.executed_query_ids]
 
-    summary = next(q for q in result.query_results if q["query_id"].endswith("DF_SKIP_SUMMARY"))
-    skip_summary = summary["dataframe_skip_summary"]
-    assert "row_count_validation" not in summary
-    assert skip_summary["executed_total"] == 2
-    assert skip_summary["skipped_total"] == 1
-    assert skip_summary["skipped_by_category"]["optimizer"] == 1
+    assert result.execution_metadata["dataframe_skip_summary"] == {
+        "executed_total": 2,
+        "skipped_total": 1,
+        "executed_by_category": {"aggregation": 1, "filter": 1},
+        "skipped_by_category": {"optimizer": 1},
+    }
+
+
+def _run_query_only_timing(benchmark):
+    return QueryOnlyTimingAdapter().run_benchmark(
+        benchmark,
+        benchmark_config=BenchmarkConfig(name="read_primitives", display_name="Read Primitives", scale_factor=1.0),
+        phases=DataFramePhases(load=False, execute=True),
+        options=DataFrameRunOptions(prefer_parquet=False),
+    )
+
+
+def test_partly_skipped_run_keeps_query_only_timing_method():
+    result = _run_query_only_timing(DummyRegistryBenchmark({}))
+
+    payload = build_result_payload(result)
+
+    assert result.timing_method == TIMING_METHOD_QUERY_ONLY
+    assert payload["run"]["timing_method"] == TIMING_METHOD_QUERY_ONLY
+    assert required_timing_problems(payload) == []
+    skipped = [query for query in payload["queries"] if query["status"] == "SKIPPED"]
+    assert [query["id"] for query in skipped] == ["QOPTIMIZER_EXISTS_TO_SEMIJOIN"]
+    assert not {"request_count", "result_bytes"} & skipped[0].keys()
+
+
+def test_all_skipped_run_reports_no_successful_queries(monkeypatch):
+    query_ids = ["aggregation_simple", "filter_selective", "optimizer_exists_to_semijoin"]
+    monkeypatch.setattr(DummyRegistryBenchmark, "get_dataframe_skip_queries", lambda _self: query_ids)
+
+    result = _run_query_only_timing(DummyRegistryBenchmark({}))
+    payload = build_result_payload(result)
+    summary = {
+        "executed_total": 0,
+        "skipped_total": 3,
+        "executed_by_category": {},
+        "skipped_by_category": {"aggregation": 1, "filter": 1, "optimizer": 1},
+    }
+
+    assert (result.total_queries, result.successful_queries, result.failed_queries) == (3, 0, 0)
+    assert payload["summary"]["queries"]["passed"] == 0
+    assert [(query["id"], query["status"]) for query in payload["queries"]] == [
+        (f"Q{query_id.upper()}", "SKIPPED") for query_id in query_ids
+    ]
+    assert payload["execution"]["dataframe_skip_summary"] == summary
+    assert reconstruct_benchmark_results(payload).execution_metadata["dataframe_skip_summary"] == summary
+    schema = Draft202012Validator(json.loads(render_result_bundle_schema()))
+    assert not list(schema.iter_errors(payload))
+    payload["execution"]["dataframe_skip_summary"]["skipped_total"] = 0
+    assert [error.json_path for error in schema.iter_errors(payload)] == [
+        "$.execution.dataframe_skip_summary.skipped_total"
+    ]
 
 
 def test_skip_summary_respects_query_filter(tmp_path):
@@ -288,7 +351,7 @@ def test_skip_summary_respects_query_filter(tmp_path):
 
     query_ids = [q["query_id"] for q in result.query_results]
     assert "QOPTIMIZER_EXISTS_TO_SEMIJOIN" not in query_ids
-    assert not any(qid.endswith("DF_SKIP_SUMMARY") for qid in query_ids)
+    assert "dataframe_skip_summary" not in result.execution_metadata
 
 
 def test_sharded_tables_use_prepared_paths_when_prefer_parquet(tmp_path):
@@ -804,7 +867,6 @@ class TestHandleNoQueries:
         with pytest.raises(ConfigurationError, match="no DataFrame query source"):
             adapter._handle_no_queries(
                 [],
-                set(),
                 benchmark_id="tpcds_obt",
                 query_filter=None,
             )

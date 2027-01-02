@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -761,7 +762,13 @@ class SQLiteAdapter(PlatformAdapter):
                         benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
 
-            timing_fields = self.timing_fields_for(connection, ledger, rows=results, elapsed_seconds=execution_time)
+            timing_fields = self.timing_fields_for(
+                connection,
+                ledger,
+                rows=results,
+                elapsed_seconds=execution_time,
+                is_throughput=is_throughput_stream_active(),
+            )
 
             result = self._build_query_result_with_validation(
                 query_id=query_id,

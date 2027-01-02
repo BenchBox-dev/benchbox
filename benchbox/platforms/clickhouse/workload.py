@@ -9,7 +9,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.expected_results.models import row_count_validation_record
-from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, RequestLedger, excluded_from_query_timer
+from benchbox.core.results.platform_timing import is_throughput_stream_active
+from benchbox.core.results.timer_scope import (
+    REQUEST_KIND_QUERY,
+    RequestLedger,
+    excluded_from_query_timer,
+    outside_query_timer,
+)
 from benchbox.core.tuning.introspection import has_order_by_clause
 from benchbox.platforms.base.arrow_result import fetch_result
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
@@ -17,7 +23,7 @@ from benchbox.platforms.base.result_capture import strip_leading_sql_comments
 from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
-from benchbox.utils.dialect_utils import translate_ddl
+from benchbox.utils.dialect_utils import mask_literals_and_comments, translate_ddl
 from benchbox.utils.printing import emit
 from benchbox.utils.sql_parsing import find_matching_parenthesis
 
@@ -41,6 +47,20 @@ logger = logging.getLogger(__name__)
 
 WIDE_TABLE_COLUMN_THRESHOLD = 500
 WIDE_TABLE_PART_SETTINGS = {"min_bytes_for_wide_part": 10_000_000_000, "min_rows_for_wide_part": 100_000_000}
+_RESULT_STATEMENT_RE = re.compile(
+    r"[\s(]*(?:SELECT|WITH|FROM|VALUES|SHOW|DESC|DESCRIBE|EXPLAIN|EXISTS|CHECK)\b", re.IGNORECASE
+)
+
+
+def _result_statement_index(statements: list[str]) -> int | None:
+    if len(statements) == 1:
+        return 0
+    producing = [
+        index
+        for index, statement in enumerate(statements)
+        if _RESULT_STATEMENT_RE.match(mask_literals_and_comments(statement, "clickhouse"))
+    ]
+    return producing[-1] if producing else None
 
 
 def _clickhouse_handler_for(file_path, adapter, benchmark_instance, table_name=None, data_source=None):
@@ -763,23 +783,34 @@ class ClickHouseWorkloadMixin:
     def prepare_sql_for_execution(self, sql: str) -> str:
         return rewrite_query_for_clickhouse(sql)
 
+    def _harness_settings(
+        self, benchmark_type: str | None, query_id: str, user_settings: dict[str, str | int | float]
+    ) -> dict[str, str | int]:
+        required = required_statement_settings(benchmark_type, query_id, self.deployment_mode)
+        return {name: value for name, value in required.items() if name not in user_settings}
+
     def _query_fetchers(self, connection: Any, statements: list[str], ledger: RequestLedger):
         statement_ids = [self.new_statement_id() for _ in statements]
         for stmt_id in statement_ids:
             ledger.add_request(REQUEST_KIND_QUERY, stmt_id)
+        result_index = _result_statement_index(statements)
 
         def rows() -> list[Any]:
             result = None
-            for stmt, stmt_id in zip(statements, statement_ids):
+            for index, (stmt, stmt_id) in enumerate(zip(statements, statement_ids)):
                 options = {"query_id": stmt_id} if stmt_id else {}
-                result = connection.execute(stmt, **options)
+                fetched = connection.execute(stmt, **options)
+                if index == result_index:
+                    result = fetched
             return result or []
 
         def arrow() -> Any:
             result = None
-            for stmt in statements:
-                result = connection.execute_arrow(stmt)
-            return result
+            for index, stmt in enumerate(statements):
+                fetched = connection.execute_arrow(stmt)
+                if index == result_index:
+                    result = fetched
+            return fetched.slice(length=0) if result is None else result
 
         return rows, arrow if hasattr(connection, "execute_arrow") and not any(statement_ids) else None
 
@@ -795,23 +826,21 @@ class ClickHouseWorkloadMixin:
     ) -> dict[str, Any]:
         start_time = None
         ledger_for_settings = getattr(self, "_applied_tuning_ledger", None)
-        user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
+        with outside_query_timer():
+            user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
         try:
-            harness_settings = {
-                name: value
-                for name, value in required_statement_settings(benchmark_type, query_id, self.deployment_mode).items()
-                if name not in user_settings
-            }
-            additional_settings = {**harness_settings, **user_settings}
-            transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
-            statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
-            session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
-            if getattr(self, "dry_run_mode", False):
-                for statement in statements:
-                    self.capture_sql(statement, "query", None)
-                return self._build_dry_run_result(query_id)
-            ledger = RequestLedger()
-            rows, arrow = self._query_fetchers(connection, statements, ledger)
+            with outside_query_timer():
+                harness_settings = self._harness_settings(benchmark_type, query_id, user_settings)
+                additional_settings = {**harness_settings, **user_settings}
+                transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
+                statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
+                session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
+                if getattr(self, "dry_run_mode", False):
+                    for statement in statements:
+                        self.capture_sql(statement, "query", None)
+                    return self._build_dry_run_result(query_id)
+                ledger = RequestLedger()
+                rows, arrow = self._query_fetchers(connection, statements, ledger)
             start_time = mono_time()
             fetched = fetch_result(self.fetch_mode, fetch_rows=rows, fetch_arrow=arrow)
             execution_time = elapsed_seconds(start_time)
@@ -857,11 +886,11 @@ class ClickHouseWorkloadMixin:
                 result_dict["row_count_validation"] = row_count_validation_record(validation_result, actual_row_count)
 
             self._apply_result_validation(result_dict, query_id, fetched.rows)
-            result_dict.update(
-                self.timing_fields_for(
-                    connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, stream_id=stream_id
-                )
+            in_stream = is_throughput_stream_active()
+            timing_fields = self.timing_fields_for(
+                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, is_throughput=in_stream
             )
+            result_dict.update(timing_fields)
 
         except Exception as e:
             execution_time = elapsed_seconds(start_time) if start_time is not None else 0.0

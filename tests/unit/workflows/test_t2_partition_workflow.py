@@ -115,7 +115,7 @@ def test_medium_selection_and_receipts_gate_core() -> None:
         "fail-fast": False,
         "matrix": {"shard_index": "${{ fromJSON(needs.ci-paths.outputs.medium-shards) }}"},
     }
-    assert medium["needs"] == ["ci-paths", "medium-collect"]
+    assert medium["needs"] == ["ci-paths", "medium-collect", "review-first"]
     for name in ("medium-collect", "correctness-gate"):
         assert jobs[name]["if"].endswith("needs.ci-paths.outputs.heavy-needed == 'true' }}")
         assert "unit-core" not in jobs[name]["if"]

@@ -209,8 +209,8 @@
       {
         "cohort_key": "tpch/sf1/power",
         "lane": "power_only",
-        "platform_id": "example-engine",
-        "variant_id": "example-engine-tuned",
+        "platform_id": "example-peer-engine",
+        "variant_id": "example-peer-engine",
         "tuning_mode": "notuning",
         "comparison_version": "1.2.0",
         "version_is_release": true,

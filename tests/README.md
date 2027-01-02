@@ -984,6 +984,10 @@ service certification or complete SQL compliance.
   `PRIMARY INDEX` clause in `distribute_by`. [ClickHouse DDL](unit/core/tuning/generators/test_clickhouse_ddl.py)
   stores a bare partition-column list but wraps it at rendering as a single
   partition expression for both single and multiple columns.
+- [Released tuning records](unit/core/tuning/test_released_tuning_records.py) open
+  records that benchbox 0.6.0 and 0.6.1 from PyPI wrote. Recreate the JSON files
+  with `uv run -- python tests/unit/core/tuning/fixtures/released_records/export_records.py`;
+  it installs each release in a temporary cache that it deletes afterwards.
 - Query-plan tests use recorded fixtures without their live services. Preserve
   Firebolt nested-parenthesis details, Synapse's RETURN root and linear chain,
   Snowflake's real Result root over stray parentless nodes, and Fabric's dedicated

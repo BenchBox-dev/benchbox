@@ -179,6 +179,7 @@ class TestDataLoaderTuningConfig:
 
         benchmark = Mock()
         del benchmark.get_table_loading_order
+        del benchmark.get_create_tables_sql
 
         loader = DataLoader(
             adapter=adapter,
@@ -205,6 +206,7 @@ class TestDataLoaderTuningConfig:
         mock_config = Mock()
         benchmark = Mock()
         del benchmark.get_table_loading_order
+        del benchmark.get_create_tables_sql
 
         loader = DataLoader(
             adapter=adapter,

@@ -916,6 +916,7 @@ DATABRICKS = Spec(
     scripted={
         r"SET use_cached_result\s*$": [("use_cached_result", "false")],
         r"SHOW TABLES IN": [(CATALOG_NAME, "region", False)],
+        r"FROM \S+\.information_schema\.tables": [("region", "MANAGED")],
     },
 )
 
@@ -931,7 +932,7 @@ SPECS: dict[str, Spec] = {
         patches={"_get_existing_tables": lambda *a, **k: []},
     ),
     "clickhouse-cloud": Spec(),
-    "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
+    "duckdb": Spec(scripted={r"SELECT table_schema \|\| '\.' \|\| table_name FROM information_schema\.tables": []}),
     "sqlite": Spec(scripted={r"type IN \('view', 'trigger'\)": []}),
     "databend": Spec(
         scripted={

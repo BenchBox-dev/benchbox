@@ -16,8 +16,14 @@ from urllib.parse import urlparse
 
 from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
+from benchbox.platforms.base.data_loading import (
+    ClickHouseNativeHandler,
+    FileFormatRegistry,
+    resolve_adapter_data_source,
+)
 from benchbox.platforms.base.dataset_upload import (
     dataset_identity,
     refuse_ignored_sources,
@@ -56,6 +62,35 @@ _FILE_VIEW_QUERY = re.compile(
     r"SELECT\s+\*\s+FROM\s+(s3|gcs|iceberg)\('((?:\\.|[^'\\])*)'((?:'(?:\\.|[^'\\])*'|[^()'])*)\)", re.IGNORECASE
 )
 _VIEW_ARGUMENT = re.compile(r"'(?:\\.|[^'\\])*'|[^,\s]+")
+
+
+def _staged_parquet_columns(table: str, files: list[Path]) -> list[str] | None:
+    parquet = [FileFormatRegistry.get_base_data_extension(path) == ".parquet" for path in files]
+    if not any(parquet):
+        return None
+    if not all(parquet):
+        raise ConfigurationError(
+            f"Table '{table}' mixes Parquet and text files, which ClickHouse Cloud staging cannot load "
+            "with one format. Regenerate the table as Parquet only or text only."
+        )
+    ClickHouseNativeHandler._expected_parquet_rows(table, files)
+    return ClickHouseNativeHandler._insert_columns(files[0], "Parquet", None)
+
+
+def _plan_staged_tables(data_files: Mapping[str, list[Path]]) -> dict[str, tuple[list[Path], list[str] | None]]:
+    planned = {}
+    for table, paths in data_files.items():
+        files = [path for path in paths if path.exists() and path.stat().st_size > 0]
+        planned[table] = files, _staged_parquet_columns(table, files) if files else None
+    return planned
+
+
+def _staged_insert_sql(table: str, columns: list[str] | None, sql_fn: str, url: str, key: str, secret: str) -> str:
+    source = f"{sql_fn}('{url}', '{key}', '{secret}', '{'Parquet' if columns else 'CSVWithNames'}')"
+    if not columns:
+        return f"INSERT INTO {table} SELECT * FROM {source}"
+    names = ", ".join(columns)
+    return f"INSERT INTO {table} ({names}) SELECT {names} FROM {source}"
 
 
 class ClickHouseCloudAdapter(ClickHouseAdapter):
@@ -689,8 +724,6 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         return self.requested_objects(objects, names)
 
     def _resolve_cloud_data_files(self, benchmark, data_dir: Path) -> dict[str, list[Path]]:
-        from benchbox.platforms.base.data_loading import resolve_adapter_data_source
-
         data_source = resolve_adapter_data_source(self, benchmark, data_dir)
         return {table: [Path(p) for p in paths] for table, paths in data_source.tables.items()}
 
@@ -698,13 +731,10 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         self,
         connection: Any,
         kind: str,
-        sql_fn: str,
-        safe_key: str,
-        safe_secret: str,
         table_name_lower: str,
         valid_files: list[Path],
         upload_fn: Any,
-        glob_url_fn: Any,
+        ingest_sql: str,
     ) -> int:
         for file_path in valid_files:
             upload_start = mono_time()
@@ -712,17 +742,6 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             upload_fn(file_path, table_name_lower, file_path.name)
             upload_time = elapsed_seconds(upload_start)
             self.log_verbose(f"Uploaded {file_path.name} in {upload_time:.2f}s")
-
-        glob_url = glob_url_fn(table_name_lower)
-        ingest_sql = (
-            f"INSERT INTO {table_name_lower} "
-            f"SELECT * FROM {sql_fn}("
-            f"'{glob_url}', "
-            f"'{safe_key}', "
-            f"'{safe_secret}', "
-            f"'CSVWithNames'"
-            f")"
-        )
 
         ingest_start = mono_time()
         connection.execute(ingest_sql)
@@ -756,13 +775,9 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         try:
             data_files = self._resolve_cloud_data_files(benchmark, data_dir)
             self.require_ownership_to_load(benchmark, connection, data_files)
+            staged = _plan_staged_tables(data_files)
 
-            for table_name, file_paths in data_files.items():
-                if not isinstance(file_paths, list):
-                    file_paths = [file_paths]
-
-                valid_files = [Path(fp) for fp in file_paths if Path(fp).exists() and Path(fp).stat().st_size > 0]
-
+            for table_name, (valid_files, columns) in staged.items():
                 if not valid_files:
                     self.logger.warning(f"Skipping {table_name} - no valid data files")
                     table_stats[table_name.lower()] = 0
@@ -779,16 +794,16 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                     if glob_url_fn is not None and not _names_contain_glob_syntax(
                         [table_name_lower, *(file_path.name for file_path in valid_files)]
                     ):
-                        total_rows_loaded = self._ingest_staged_glob(
-                            connection,
-                            kind,
+                        ingest_sql = _staged_insert_sql(
+                            table_name_lower,
+                            columns,
                             sql_fn,
+                            glob_url_fn(table_name_lower),
                             safe_key,
                             safe_secret,
-                            table_name_lower,
-                            valid_files,
-                            upload_fn,
-                            glob_url_fn,
+                        )
+                        total_rows_loaded = self._ingest_staged_glob(
+                            connection, kind, table_name_lower, valid_files, upload_fn, ingest_sql
                         )
                     else:
                         for file_path in valid_files:
@@ -798,14 +813,8 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                             upload_time = elapsed_seconds(upload_start)
                             self.log_verbose(f"Uploaded {file_path.name} in {upload_time:.2f}s")
 
-                            ingest_sql = (
-                                f"INSERT INTO {table_name_lower} "
-                                f"SELECT * FROM {sql_fn}("
-                                f"'{sql_url}', "
-                                f"'{safe_key}', "
-                                f"'{safe_secret}', "
-                                f"'CSVWithNames'"
-                                f")"
+                            ingest_sql = _staged_insert_sql(
+                                table_name_lower, columns, sql_fn, sql_url, safe_key, safe_secret
                             )
 
                             ingest_start = mono_time()
