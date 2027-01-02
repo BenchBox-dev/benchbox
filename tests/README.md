@@ -107,9 +107,9 @@ Integration tests may use local services; live network tests use the
 
 ### Execution cost
 Use the `fast`, `medium`, `slow`, `stress`, and `resource_heavy` markers to
-select tests by execution cost rather than by directory name. CI runs only one
-`stress` case, in the correctness gate, so keep that marker for tests that must
-be started by hand.
+select tests by execution cost rather than by directory name. CI runs only the
+`stress` cases listed in `tests/required_local_cases.py`. All others must be
+started by hand.
 
 ## Test Execution
 
