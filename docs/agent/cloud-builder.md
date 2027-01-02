@@ -268,12 +268,32 @@ aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
-When `omp` is installed, a Claude handoff checks `claude auth status --json` and
-`omp usage --provider anthropic --json --no-extensions` before pushing and
-every five minutes while a report is pending. Only a fresh report (at most
-15 minutes old) for the same Claude login and organization can stop the
-handoff. An exhausted shared five-hour or weekly limit prints its expected
-reset in UTC. Missing, unmatched or stale usage data is not a refusal.
+Claude remains the default. To compare subscription capacity before dispatch,
+use `make cloud-handoff PROVIDER=auto DRY_RUN=1`. Remove `DRY_RUN=1` to launch.
+The command compares each provider's lowest remaining percentage across its
+shared windows. At least 20% must remain. The higher percentage wins; Claude
+wins ties. If neither qualifies, only a signed-in Claude account with unknown
+usage and no known limit can run. Otherwise the command stops before pushing.
+It never switches providers after launch, even if a session fails.
+
+Use `PROVIDER=claude` or `PROVIDER=codex` to choose explicitly. Pins ignore
+the reserve, not exhaustion or payment checks. They never switch. Pin the
+provider before setting `MODEL` or `EFFORT`. Keep Claude extra usage and
+Codex automatic credit reload off, and remove API credential overrides.
+The probes check current usage, not future billing settings.
+
+- Claude uses `claude auth status --json` and, when installed,
+  `omp usage --provider anthropic --json --no-extensions`. Only a matching
+  login and organization, a sample at most 15 minutes old and unexpired
+  shared five-hour and weekly windows establish headroom. An explicitly
+  inactive window counts as unused. Missing or stale data cannot establish
+  capacity or cancel a known limit that has not reset. An extra-usage row
+  prevents dispatch. While waiting, the command checks every five minutes
+  for fresh evidence of exhaustion and prints the expected reset in UTC.
+- Codex uses the signed-in CLI's `app-server` to read the ChatGPT account
+  and current rate limits in one connection, including for recovery. A
+  weekly-only plan is supported. Missing limits, a rate limit, credits,
+  or unverified included usage rule out Codex. No reset credit is used.
 
 If usage runs out while waiting, the command checks for a final report again
 and otherwise returns the stalled status. This is a local account signal,

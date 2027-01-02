@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import replace
@@ -27,6 +28,7 @@ from time import monotonic, sleep
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cloud_progress as progress
+import cloud_usage as usage
 from pr_open_rest import published_attribution_line, without_cloud_proxy_footer
 
 REPORT_REF = "refs/heads/cloud-handoff/{sha}"
@@ -50,7 +52,6 @@ CREATE_TIMEOUT_SECONDS = progress.CREATION
 USAGE_TIMEOUT_SECONDS = 8
 USAGE_INTERVAL_SECONDS = 300
 CURSOR_COLUMN = re.compile(r"\x1b\[[0-9]*[CG]")
-USAGE_MAX_AGE_SECONDS = 900
 LIMIT_MESSAGE = re.compile(
     r"you['’]ve hit your (?:session |weekly |claude )?limit\b|"
     r"(?:claude (?:ai |code )?|weekly |session )?usage limit (?:reached|exceeded)\b",
@@ -542,42 +543,31 @@ def _usage_json(command: list[str], deadline: float) -> dict:
     return data
 
 
-def _usage_reset() -> str | None:
-    if not shutil.which("omp") or not shutil.which("claude"):
-        return None
-    deadline = monotonic() + USAGE_TIMEOUT_SECONDS
+def _claude_usage(login: dict, deadline: float) -> usage.Capacity:
+    email, org = login.get("email"), login.get("orgId")
+    if not isinstance(email, str) or not email or not isinstance(org, str) or not org or not shutil.which("omp"):
+        return usage.Capacity()
     try:
-        login = _usage_json(["claude", "auth", "status", "--json"], deadline)
-        if login.get("loggedIn") is not True or login.get("authMethod") != "claude.ai":
-            return None
-        email, org = login["email"], login["orgId"]
-        if not isinstance(email, str) or not email or not isinstance(org, str) or not org:
-            return None
-        usage = _usage_json(["omp", "usage", "--provider", "anthropic", "--json", "--no-extensions"], deadline)
+        data = _usage_json(["omp", "usage", "--provider", "anthropic", "--json", "--no-extensions"], deadline)
         (report,) = (
             row
-            for row in usage["reports"]
+            for row in data["reports"]
             if row["provider"] == "anthropic"
             and row["metadata"].get("email") == email
             and row["metadata"].get("orgId") == org
         )
-        now = datetime.now(UTC).timestamp() * 1000
-        if not 0 <= now - report["fetchedAt"] <= USAGE_MAX_AGE_SECONDS * 1000:
-            return None
-        resets = []
-        for limit in report["limits"]:
-            if limit["id"] not in {"anthropic:5h", "anthropic:7d"} or limit["scope"].get("shared") is not True:
-                continue
-            if limit["status"] != "exhausted" or limit["amount"]["remainingFraction"] != 0:
-                continue
-            reset = limit["window"]["resetsAt"]
-            if now < reset <= now + 7 * 86400 * 1000:
-                resets.append(reset)
-        if resets:
-            return datetime.fromtimestamp(max(resets) / 1000, UTC).strftime("%Y-%m-%d %H:%M UTC")
+        return usage.claude_capacity(report, datetime.now(UTC).timestamp() * 1000)
     except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        return usage.Capacity()
+
+
+def _usage_reset() -> str | None:
+    if not shutil.which("omp") or not shutil.which("claude"):
         return None
-    return None
+    try:
+        return _check_provider("claude", monotonic() + USAGE_TIMEOUT_SECONDS).reset or None
+    except HandoffError:
+        return None
 
 
 def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TIMEOUT_SECONDS) -> str:
@@ -729,29 +719,62 @@ def refuse_fork_branch(repo: str, branch: str, sha: str) -> None:
     )
 
 
-def _check_provider(provider: str, deadline: float) -> None:
+def _check_provider(provider: str, deadline: float) -> usage.Capacity:
     try:
         if provider == "claude":
+            if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+                raise HandoffError("remove Claude API credential overrides before dispatch")
             login = _usage_json(["claude", "auth", "status", "--json"], deadline)
             if login.get("loggedIn") is not True or login.get("authMethod") != "claude.ai":
                 raise HandoffError("sign in to Claude with a subscription before dispatch")
-        else:
-            status = subprocess.run(
-                ["codex", "login", "status"],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                timeout=max(0, deadline - monotonic()),
-                check=True,
-            )
-            if b"ChatGPT" not in status.stdout + status.stderr:
-                raise HandoffError("sign in to Codex with ChatGPT before dispatch")
-            help_text = subprocess.check_output(
-                ["codex", "exec", "--help"], stderr=subprocess.DEVNULL, timeout=max(0, deadline - monotonic())
-            )
-            if not all(option in help_text for option in (b"--cloud", b"--json", b"--env")):
-                raise HandoffError("the Codex CLI lacks cloud execution support")
-    except (OSError, subprocess.SubprocessError, ValueError, AttributeError) as exc:
+            return _claude_usage(login, min(deadline, monotonic() + USAGE_TIMEOUT_SECONDS))
+        _check_saved_environment()
+        if os.environ.get("CODEX_API_KEY") or os.environ.get("OPENAI_API_KEY"):
+            raise HandoffError("remove Codex API credential overrides before dispatch")
+        status = subprocess.run(
+            ["codex", "login", "status"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=max(0, deadline - monotonic()),
+            check=True,
+        )
+        if b"ChatGPT" not in status.stdout + status.stderr:
+            raise HandoffError("sign in to Codex with ChatGPT before dispatch")
+        help_text = subprocess.check_output(
+            ["codex", "exec", "--help"], stderr=subprocess.DEVNULL, timeout=max(0, deadline - monotonic())
+        )
+        if not all(option in help_text for option in (b"--cloud", b"--json", b"--env")):
+            raise HandoffError("the Codex CLI lacks cloud execution support")
+        return usage.codex_usage(min(deadline, monotonic() + USAGE_TIMEOUT_SECONDS))
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError) as exc:
         raise HandoffError(f"{provider} authentication or CLI readiness check failed before dispatch") from exc
+
+
+def _candidate(provider: str, deadline: float) -> usage.Capacity:
+    try:
+        return _check_provider(provider, deadline)
+    except HandoffError:
+        return usage.Capacity(blocked="unavailable")
+
+
+def _route(provider: str, deadline: float) -> str:
+    if provider != "auto":
+        capacity = _check_provider(provider, deadline)
+        if capacity.blocked or capacity.remaining == 0 or (provider == "codex" and capacity.remaining is None):
+            reset = f"; reset expected {capacity.reset}" if capacity.reset else ""
+            raise HandoffError(f"{provider} {capacity.summary()}{reset}. No session attempted.")
+        return provider
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = pool.submit(_candidate, "codex", deadline)
+        claude = _candidate("claude", deadline)
+        codex = pending.result()
+    reason = f"Claude: {claude.summary()}; Codex: {codex.summary()}"
+    try:
+        selected = usage.select_provider(claude, codex)
+    except ValueError as exc:
+        raise HandoffError(f"{exc} ({reason})") from exc
+    print(f"cloud-handoff: selected {selected} ({reason}; {usage.RESERVE}% reserve)", file=sys.stderr)
+    return selected
 
 
 def _matches(report: progress.Progress, initial: progress.Progress) -> bool:
@@ -829,7 +852,7 @@ def recover(sha: str) -> int:
     try:
         oid, state = _resume_target(sha)
         evidence = _recovery_pr(state)
-        _check_provider("codex", deadline)
+        _route("codex", deadline)
         help_text = _run(["codex", "exec", "resume", "--help"])
         if "--cloud" not in help_text or "--json" not in help_text:
             raise HandoffError("installed Codex does not support cloud resume")
@@ -861,6 +884,8 @@ def recover(sha: str) -> int:
 
 
 def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "claude") -> int:
+    if provider == "auto" and (model or effort):
+        raise HandoffError("pin PROVIDER=claude or PROVIDER=codex before setting MODEL or EFFORT")
     if provider == "codex" and effort:
         raise HandoffError("codex exec --cloud accepts no effort setting; omit EFFORT")
     branch = _run(["git", "branch", "--show-current"])
@@ -868,34 +893,24 @@ def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "cla
     repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
     sha = _run(["git", "rev-parse", "HEAD"])
     refuse_fork_branch(repo, branch, sha)
-    state = _initial(provider, sha, branch)
-    prompt = render_prompt(repo, branch, sha, provider, state.attempt)
-    if dry_run:
-        print(prompt)
-        return 0
-    if provider == "codex" and shutil.which("codex") is None:
-        raise HandoffError("the codex CLI is not on PATH")
-    if provider == "codex":
-        _check_saved_environment()
-    if remote_head(REPORT_REF.format(sha=sha)) is not None:
+    if not dry_run and remote_head(REPORT_REF.format(sha=sha)) is not None:
         raise HandoffError(
             f"a report already exists for {sha}; do not start a second session. "
             f"Read it first with: make cloud-handoff ACTION=wait SHA={sha}. "
             "If a pending session has ended without reporting, verify that it stopped and use a new commit."
         )
-    readiness = monotonic() + progress.READINESS
-    reset = _usage_reset() if provider == "claude" else None
-    if reset:
-        progress.failure("Claude usage exhausted", progress.timestamp() - state.started, retry_safe=True)
-        raise HandoffError(
-            f"Claude shared usage exhausted; reset expected {reset}. No push or session attempted. "
-            "Check /usage before retrying or run make pr-preflight locally."
-        )
-    try:
-        _check_provider(provider, readiness)
-    except HandoffError:
-        progress.failure("provider unavailable", progress.timestamp() - state.started, retry_safe=True)
-        raise
+    if not dry_run or provider == "auto":
+        started = monotonic()
+        try:
+            provider = _route(provider, started + progress.READINESS)
+        except HandoffError:
+            progress.failure("provider unavailable", monotonic() - started, retry_safe=True)
+            raise
+    state = _initial(provider, sha, branch)
+    prompt = render_prompt(repo, branch, sha, provider, state.attempt)
+    if dry_run:
+        print(prompt)
+        return 0
     push_branch(branch, sha)
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
     if not remote or remote[0] != sha:
@@ -1103,7 +1118,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     start_parser = commands.add_parser("start")
     start_parser.add_argument("--dry-run", action="store_true")
-    start_parser.add_argument("--provider", choices=tuple(PROMPT_PARTS), default="claude")
+    start_parser.add_argument("--provider", choices=(*PROMPT_PARTS, "auto"), default="claude")
     start_parser.add_argument("--model", default="")
     start_parser.add_argument("--effort", choices=EFFORTS, default=None)
     wait_parser = commands.add_parser("wait")
