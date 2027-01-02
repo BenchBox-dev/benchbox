@@ -77661,10 +77661,15 @@
       "title": "Verify seed-corpus workflow actually recovers after PR #1320"
     },
     "verify-stored-loads-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T05:13:39Z",
+        "generation": "62f4b93f0ccb4652839933139de95e03",
+        "renewals": 0,
+        "worker": "load-safety-20261229"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Stop unsafe loads, reuse and rebuilds at the actual storage target"
     },
     "verify-tpcds-sf1-scheduled-seed-20261207": {
