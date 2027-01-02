@@ -4475,6 +4475,25 @@ class TestTpcdiRequireManifest:
 
         assert main([str(bundle), "--require-manifest"]) == 0
 
+    def test_a_replaced_xml_reader_needs_the_recorded_defect(self, tmp_path: Path, monkeypatch):
+        from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
+
+        open_tpcdi_status(monkeypatch)
+        payload = complete_payload()
+        payload["benchmark"]["tpcdi"]["etl"]["strategies"]["xml"] = "webbed"
+        bundle = self._write(tmp_path, payload)
+
+        (refused,) = validate_bundles([bundle], require_manifest=True)
+        assert [error for error in refused.errors if "0.6.1 or later" in error] == refused.errors != []
+
+        sidecar = tmp_path / "result.manifest.json"
+        manifest = json.loads(sidecar.read_text(encoding="utf-8"))
+        manifest["known_defects"] = ["superseded-measurement-method"]
+        sidecar.write_text(json.dumps(manifest), encoding="utf-8")
+
+        (held,) = validate_bundles([bundle], require_manifest=True)
+        assert held.errors == []
+
     def test_an_altered_audit_status_is_rejected(self, tmp_path: Path, monkeypatch):
         from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
 

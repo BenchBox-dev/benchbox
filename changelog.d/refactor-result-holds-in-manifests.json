@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Thirteen TPC-DI results measured with a replaced method now say why they are not ranked in their published manifest. No rank or score changes."
+    }
+  ]
+}

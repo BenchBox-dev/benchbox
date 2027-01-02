@@ -47,6 +47,7 @@ RANKING_PATHS = frozenset(
         "_project/scripts/explorer_pipeline/corpus_outcome.py",
         "_project/scripts/explorer_pipeline/medians.py",
         "_project/scripts/explorer_pipeline/models.py",
+        "_project/scripts/explorer_pipeline/pipeline.py",
         "_project/scripts/explorer_pipeline/ranking.py",
     }
 )
