@@ -15,7 +15,12 @@ from typing import TYPE_CHECKING, Literal
 
 import psutil
 
-from benchbox.core.constants import MCP_DATA_ONLY_ALIASES, MCP_MODE_CHOICES, VALID_PHASES
+from benchbox.core.constants import (
+    MCP_DATA_ONLY_ALIASES,
+    MCP_MODE_CHOICES,
+    SQL_ONLY_PLATFORM_OPTIONS,
+    VALID_PHASES,
+)
 from benchbox.core.removed_options import removed_option_message
 
 if TYPE_CHECKING:
@@ -142,6 +147,7 @@ MCP_PLATFORM_OPTION_ALLOWLIST: dict[str, dict[str, MCPPlatformOptionSpec]] = {
         "n_rows": _MCP_OPTION("int", minimum=1, maximum=10_000_000),
         "rechunk": _MCP_OPTION("bool"),
     },
+    "pyspark": {"table_format": _MCP_OPTION("string", choices=("parquet", "orc", "delta", "iceberg"))},
     "spark": {"adaptive_enabled": _MCP_OPTION("bool")},
     "sqlite": {
         "check_same_thread": _MCP_OPTION("bool"),
@@ -231,6 +237,7 @@ MCP_PLATFORM_OPTION_CONTRACT: dict[str, dict[str, MCPPlatformOptionContract]] = 
         "n_rows": _contract("Polars input row limit", "resource"),
         "rechunk": _contract("Polars dataframe memory layout", "resource"),
     },
+    "pyspark": {"table_format": _contract("PySparkSQLAdapter.from_config table format of managed tables", "layout")},
     "spark": {"adaptive_enabled": _contract("Spark adaptive execution setting", "execution")},
     "sqlite": {
         "check_same_thread": _contract("SQLite connection safety setting", "execution"),
@@ -506,6 +513,18 @@ def _validate_cross_field_policy(platform_name: str, normalized: Mapping[str, ob
         _validate_dask_options(normalized)
     elif platform_name == "databricks":
         build_databricks_clustering_intent(normalized)
+
+
+def validate_option_mode(platform: str, mode: str | None, options: Mapping[str, object]) -> None:
+    from benchbox.core.run_service import resolve_mode_with_registry
+
+    sql_only = SQL_ONLY_PLATFORM_OPTIONS.get(resolve_platform_policy_key(platform), frozenset())
+    unused = sql_only.intersection(options)
+    if unused and resolve_mode_with_registry(validate_platform_selector(platform).platform, mode)[0] == "dataframe":
+        raise MCPValidationError(
+            f"Platform option '{', '.join(sorted(unused))}' applies to SQL mode only; "
+            "DataFrame mode does not use it. Remove it, or use mode 'sql'."
+        )
 
 
 def build_databricks_clustering_intent(normalized: Mapping[str, object]):

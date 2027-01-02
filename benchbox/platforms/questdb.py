@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import outside_query_timer
+from benchbox.platforms.base.phase_tracking import staging_tables_that_may_be_empty
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -277,6 +278,7 @@ def _http_post(url: str, **kwargs: Any) -> Any:
 
 class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
     marks_server_database = True
+    checks_rows_before_replacement = True
     stores_load_layout = False
     resets_tables_in_place = True
     plan_capture_phase_eligible = True
@@ -536,6 +538,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                     cursor.execute("SELECT table_name FROM tables()")
                     existing_tables = {str(row[0]).lower() for row in cursor.fetchall()}
 
+                self._check_stored_rows(test_conn, expected_tables & existing_tables)
                 missing_tables = expected_tables - existing_tables
                 if missing_tables:
                     self.log_verbose(
@@ -546,7 +549,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
                 empty_tables = []
                 with test_conn.cursor() as row_cursor:
-                    for tname in sorted(expected_tables):
+                    for tname in sorted(expected_tables - staging_tables_that_may_be_empty(benchmark)):
                         if not self._validate_identifier(tname.lower()):
                             continue
                         row_cursor.execute(f'SELECT 1 FROM "{tname}" LIMIT 1')

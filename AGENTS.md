@@ -13,7 +13,7 @@ Apply instructions in this order:
 4. loaded skills and mechanical tool output;
 5. recommendations, examples, and historical notes.
 
-Personal defaults apply only where this guide is silent; where behavior conflicts, this guide and the active protocol win.
+Personal defaults apply only where this guide and the active protocol are silent.
 
 `[AUTH-PROVENANCE-001]` Classify a requirement before acting: task authority, repository policy, mechanical constraint, or recommendation. State the source when it changes scope, identity, publication, or destructive behavior. Never turn a recommendation or earlier task instruction into a standing requirement.
 
@@ -25,7 +25,7 @@ Personal defaults apply only where this guide is silent; where behavior conflict
 
 `[MERGE-AUTHORITY-001]` A hold is the `no-auto-merge` label, applied in the turn the owner asks. Lift one or post a stand-in only when the owner names that PR now; never bypass a check (`docs/agent/merge-authority.md`).
 
-`[OWNER-DECISION-001]` Ask for an owner decision through the blocking question tool, one question per decision, and record the answer on the tracker item it governs. "Proceed" continues approved work; it never answers an open question. An open decision blocks the work it governs: set those items `blocked` (`docs/agent/owner-decisions.md`).
+`[OWNER-DECISION-001]` Apply a recorded rule without asking; results: `docs/internal/adr/adr-results-policy.md`. Else ask through the blocking question tool, one question per decision, and record the answer on the tracker item it governs. "Proceed" never answers an open question. An open decision blocks the work it governs: set those items `blocked` (`docs/agent/owner-decisions.md`).
 
 ## Code Review Rules
 
@@ -70,13 +70,13 @@ cd <the WORKTREE_PATH it prints>
 make agent-write-preflight
 ```
 
-`worktree-create` pins identity via `git config --worktree`, so later writes cannot reauthor it. It creates the worktree under `/Users/joe/Developer/worktrees/`, which backups exclude; keep every worktree there. `BASE=<ref>` (default `origin/develop`) sets the start ref. Integration worktrees are leader-only (`make batch-start`).
+`worktree-create` pins identity per worktree and creates it under `/Users/joe/Developer/worktrees/` (not backed up); keep all there. `BASE=<ref>` (default `origin/develop`) sets the start ref. Integration worktrees are leader-only (`make batch-start`). At close-out run `make worktree-reap IDLE=1 APPLY=1`; it keeps every branch, no approval needed.
 
 Stop if `git rev-parse --show-toplevel` is the primary clone; emergency writes there need explicit authorization plus `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1`. Preserve unrelated dirty work; never use destructive Git/filesystem commands without approval. Stage only authorized paths; never `git add -A`.
 
 `[REMOTE-CLOSEOUT-001]` A local closer of a cloud-built branch may skip the worktree: fetch the PR head in the primary clone, then run `make pr-arm-remote` and `pr-landing-remote` per `docs/agent/remote-closeout.md`, arming only on a stored reviewer record for that head and changing no repository file, local branch, or config. Feature, batch, stack, and soundness PRs use a worktree, as does every PR until cloud `pr-open` works.
 
-A disposable clone (remote session, CI runner) declares `BENCHBOX_EPHEMERAL_CLONE=1`. Local sessions must use linked worktrees, except under `[REMOTE-CLOSEOUT-001]`. Never run `git worktree prune` or `gc` inside a container mounting `.git` (pruning destroys host registrations); unlock only after confirming the mount is inactive.
+A disposable clone (remote, CI) declares `BENCHBOX_EPHEMERAL_CLONE=1`. Local sessions must use linked worktrees, except under `[REMOTE-CLOSEOUT-001]`. Never run `git worktree prune` or `gc` inside a container mounting `.git` (destroys host registrations); unlock only after confirming the mount is inactive.
 
 ## Tooling and implementation
 

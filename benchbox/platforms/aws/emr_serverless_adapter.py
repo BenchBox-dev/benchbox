@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -440,7 +441,13 @@ if __name__ == "__main__":
                 memory_gb_hours = resource_usage.get("memoryGBHour", 0)
                 self._total_vcpu_hours += vcpu_hours
                 self._total_memory_gb_hours += memory_gb_hours
-                timing_fields = self.timing_fields_for(connection, ledger, rows=results, elapsed_seconds=elapsed)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=results,
+                    elapsed_seconds=elapsed,
+                    is_throughput=is_throughput_stream_active(),
+                )
             return {
                 "query_id": query_id,
                 "stream_id": stream_id,

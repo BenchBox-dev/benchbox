@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import uuid
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,21 +22,23 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_READ_MODEL_VERSION,
     EXPLORER_TABLE_MODE_READ_MODEL_VERSION,
 )
-from _project.scripts.explorer_pipeline.duckdb_builder import DuckDBSnapshotBuilder
+from _project.scripts.explorer_pipeline.duckdb_builder import DuckDBSnapshotBuilder, RankedSummaries
 from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, build_identity_medians
 from _project.scripts.explorer_pipeline.models import (
     BenchmarkSummary,
+    CohortKey,
     DetailResult,
     ManifestEntry,
     PlatformRow,
     canonical_benchmark_slug,
     canonical_phase,
+    cohort_slug,
     get_ranking_config,
     is_ranking_eligible,
     primary_metric_value,
     ranking_exclusion_reason,
 )
-from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, RankedCohort, rank_platforms
+from _project.scripts.explorer_pipeline.ranking import RankedCohort, rank_platforms
 from _project.scripts.explorer_pipeline.transformer import (
     BundleTransformer,
     CompanionPrivacyError,
@@ -371,8 +373,7 @@ def _public_bundle_data_checked(
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None, str]
-_SummaryAccum = dict[_SummaryKey, list[tuple[ManifestEntry, DetailResult]]]
+_SummaryAccum = dict[CohortKey, list[tuple[ManifestEntry, DetailResult]]]
 
 
 def _sf_str(scale_factor: float) -> str:
@@ -410,10 +411,10 @@ def _platform_row_sort_key(benchmark: str, phase: str) -> Callable[[PlatformRow]
 
 def summary_key(
     entry: ManifestEntry, detail: DetailResult, *, read_model_version: int = EXPLORER_READ_MODEL_VERSION
-) -> _SummaryKey:
+) -> CohortKey:
     in_lane = entry.ranking_lane is not None
     split_table_modes = read_model_version >= EXPLORER_TABLE_MODE_READ_MODEL_VERSION
-    return (
+    return CohortKey(
         canonical_benchmark_slug(entry.benchmark),
         entry.scale_factor,
         canonical_phase(entry.test_type if in_lane else detail.test_type),
@@ -428,17 +429,17 @@ def summary_key(
 def _build_benchmark_summaries(
     accum: _SummaryAccum,
     full_to_short: dict[str, str],
-) -> list[tuple[_SummaryKey, BenchmarkSummary]]:
+) -> list[tuple[CohortKey, BenchmarkSummary]]:
     summaries = []
     for key, pairs in sorted(
         accum.items(),
         key=lambda item: (
             *item[0][:3],
-            item[0][3] or 0,
-            item[0][4] or "",
-            item[0][5] or "",
-            item[0][6] or "",
-            item[0][7],
+            item[0].stream_count or 0,
+            item[0].power_sequence or "",
+            item[0].workload_revision or "",
+            item[0].money_arithmetic or "",
+            item[0].table_mode,
         ),
     ):
         benchmark, scale_factor, phase, stream_count, *_ = key
@@ -552,17 +553,9 @@ def _humanize_benchmark(benchmark: str) -> str:
     return _BENCHMARK_LABELS.get(benchmark, benchmark.upper())
 
 
-def _cohort_label(
-    benchmark: str,
-    sf: str,
-    phase: str,
-    stream_count: int | None,
-    power_sequence: str | None,
-    workload_revision: str | None = None,
-    money_arithmetic: str | None = None,
-    table_mode: str = NATIVE_TABLE_MODE,
-) -> str:
-    label = f"{_humanize_benchmark(benchmark)} SF{sf}"
+def _cohort_label(key: CohortKey) -> str:
+    benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money_arithmetic, table_mode = key
+    label = f"{_humanize_benchmark(benchmark)} SF{_sf_str(scale_factor)}"
     if phase != "power":
         label = f"{label} {phase.capitalize()}"
         if stream_count is not None:
@@ -575,16 +568,8 @@ def _cohort_label(
     return label if table_mode == NATIVE_TABLE_MODE else f"{label} ({table_mode} tables)"
 
 
-def _cohort_href(
-    benchmark: str,
-    scale_factor: float,
-    phase: str,
-    stream_count: int | None,
-    power_sequence: str | None,
-    workload_revision: str | None = None,
-    money_arithmetic: str | None = None,
-    table_mode: str = NATIVE_TABLE_MODE,
-) -> str:
+def _cohort_href(key: CohortKey) -> str:
+    benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money_arithmetic, table_mode = key
     href = f"/results/{benchmark}/?sf={scale_factor}&phase={phase}"
     href = href if stream_count is None else f"{href}&streams={stream_count}"
     href = href if power_sequence is None else f"{href}&sequence={power_sequence}"
@@ -593,15 +578,7 @@ def _cohort_href(
     return href if table_mode == NATIVE_TABLE_MODE else f"{href}&tables={table_mode}"
 
 
-def _rank_platforms_in_cohort(
-    summary: BenchmarkSummary,
-    cohort_key: str,
-    full_to_short: dict[str, str],
-    ranked: RankedCohort | None = None,
-) -> tuple[list[dict[str, Any]], str, bool]:
-    if ranked is None:
-        ranked = rank_platforms(summary)
-
+def _cohort_platform_entries(ranked: RankedCohort, full_to_short: dict[str, str]) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     for ranked_row in ranked.rows:
         row = ranked_row.row
@@ -621,7 +598,7 @@ def _rank_platforms_in_cohort(
                 "speedup_vs_best": ranked_row.speedup_vs_best,
             }
         )
-    return entries, ranked.primary_metric, ranked.higher_is_better
+    return entries
 
 
 def _compute_average_ranks(platform_agg: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
@@ -646,7 +623,7 @@ def _compute_average_ranks(platform_agg: dict[str, dict[str, Any]]) -> list[dict
 
 
 def _leaderboard_ranks(
-    key: _SummaryKey, medians: list[IdentityMedian], higher_is_better: bool
+    key: CohortKey, medians: list[IdentityMedian], higher_is_better: bool
 ) -> dict[str, dict[str, Any]]:
     standing = [median for median in medians if median.key == key and median.rank is not None]
     scores = [median.median_score for median in standing if median.median_score is not None]
@@ -668,7 +645,8 @@ def _leaderboard_ranks(
 
 
 def _build_meta_leaderboard(
-    summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+    summaries: list[tuple[CohortKey, BenchmarkSummary]],
+    rankings: Mapping[CohortKey, RankedCohort],
     generated_at: str,
     full_to_short: dict[str, str] | None = None,
     medians: list[IdentityMedian] | None = None,
@@ -676,8 +654,7 @@ def _build_meta_leaderboard(
     if full_to_short is None:
         full_to_short = {}
     medians = medians or []
-    ranked_summaries = [(key, s, rank_platforms(s)) for key, s in summaries]
-    eligible = [(key, s, ranked) for key, s, ranked in ranked_summaries if ranked.total_ranked >= MINIMUM_RANKED_COHORT]
+    eligible = [(key, rankings[key]) for key, _ in summaries if rankings[key].exclusion_reason is None]
     if not eligible:
         return {"generated_at": generated_at, "cohorts": [], "platforms": []}
 
@@ -685,23 +662,10 @@ def _build_meta_leaderboard(
     platform_agg: dict[str, dict[str, Any]] = {}
     identities = {row.variant_id or row.platform_id: row for _, summary in summaries for row in summary.platforms}
 
-    for key, summary, ranked in eligible:
-        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money, table_mode = key
-        sf = _sf_str(scale_factor)
-        streams_suffix = "" if stream_count is None else f"-{stream_count}streams"
-        sequence_suffix = "" if power_sequence is None else f"-{power_sequence}"
-        workload_suffix = "" if workload_revision is None else f"-{workload_revision}"
-        money_suffix = "" if money is None else f"-{money}-money"
-        table_suffix = "" if table_mode == NATIVE_TABLE_MODE else f"-{table_mode}"
-        suffixes = f"{streams_suffix}{sequence_suffix}{workload_suffix}{money_suffix}{table_suffix}"
-        cohort_key = f"{benchmark}-sf{sf}-{phase}{suffixes}"
-        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision, money, table_mode)
+    for key, ranked in eligible:
+        cohort_key = cohort_slug(key)
 
-        platform_entries, primary_metric, higher_is_better = _rank_platforms_in_cohort(
-            summary, cohort_key, full_to_short, ranked
-        )
-
-        for variant_id, standing in _leaderboard_ranks(key, medians, higher_is_better).items():
+        for variant_id, standing in _leaderboard_ranks(key, medians, ranked.higher_is_better).items():
             identity = identities[variant_id]
             platform_agg.setdefault(
                 variant_id,
@@ -710,27 +674,27 @@ def _build_meta_leaderboard(
                     "variant_id": identity.variant_id,
                     "variant_label": identity.variant_label,
                     "platform": identity.platform,
-                    "table_mode": table_mode,
+                    "table_mode": key.table_mode,
                     "ranks": {},
                 },
             )["ranks"][cohort_key] = standing
 
-        cohort_platforms = [{k: v for k, v in e.items() if k != "total"} for e in platform_entries]
+        cohort_platforms = [
+            {k: v for k, v in e.items() if k != "total"} for e in _cohort_platform_entries(ranked, full_to_short)
+        ]
         cohort_records.append(
             {
                 "key": cohort_key,
-                "benchmark": benchmark,
-                "scale_factor": scale_factor,
-                "phase": phase,
-                "stream_count": stream_count,
-                "label": label,
-                "table_mode": table_mode,
-                "href": _cohort_href(
-                    benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money, table_mode
-                ),
+                "benchmark": key.benchmark,
+                "scale_factor": key.scale_factor,
+                "phase": key.phase,
+                "stream_count": key.stream_count,
+                "label": _cohort_label(key),
+                "table_mode": key.table_mode,
+                "href": _cohort_href(key),
                 "platform_count": ranked.total_ranked,
-                "primary_metric": primary_metric,
-                "primary_order": "desc" if higher_is_better else "asc",
+                "primary_metric": ranked.primary_metric,
+                "primary_order": ranked.primary_order,
                 "platforms": cohort_platforms,
             }
         )
@@ -776,7 +740,7 @@ def _rank_cohorts(
     details_map: dict[str, DetailResult],
     generated_at: str,
     full_to_short: dict[str, str],
-) -> tuple[list[tuple[_SummaryKey, BenchmarkSummary]], list[IdentityMedian], dict[str, Any]]:
+) -> RankedSummaries:
     summaries = _build_benchmark_summaries(accum, full_to_short)
     logger.info(
         "Built %d benchmark summary(ies) for DuckDB population",
@@ -784,13 +748,14 @@ def _rank_cohorts(
     )
 
     medians = build_identity_medians(summaries, data_by_result, details_map)
-    meta = _build_meta_leaderboard(summaries, generated_at, full_to_short, medians)
+    rankings = {key: rank_platforms(summary) for key, summary in summaries}
+    meta = _build_meta_leaderboard(summaries, rankings, generated_at, full_to_short, medians)
     logger.info(
         "Built meta-leaderboard (%d cohorts, %d platforms) for DuckDB population",
         len(meta["cohorts"]),
         len(meta["platforms"]),
     )
-    return summaries, medians, meta
+    return RankedSummaries(summaries=summaries, rankings=rankings, medians=medians, meta=meta)
 
 
 class ExplorerPipeline:
@@ -945,22 +910,18 @@ class ExplorerPipeline:
             short_id_map = _build_short_ids(all_result_ids)
             full_to_short = {v: k for k, v in short_id_map.items()}
 
-            summaries, medians, meta = _rank_cohorts(
-                summary_accum, data_by_result, details_map, generated_at, full_to_short
-            )
+            ranked = _rank_cohorts(summary_accum, data_by_result, details_map, generated_at, full_to_short)
 
             duckdb_path = staging_dir / "results.duckdb"
             self._duckdb_builder.build_full(
                 entries=manifest_entries,
                 details_map=details_map,
-                summaries=summaries,
+                ranked=ranked,
                 short_id_map=short_id_map,
                 full_to_short=full_to_short,
-                meta=meta,
                 bundle_url_prefix=bundle_url_prefix,
                 output_path=duckdb_path,
                 read_model_version=read_model_version,
-                medians=medians,
             )
             invariant_errors = check_snapshot(duckdb_path)
             if invariant_errors:
@@ -970,7 +931,7 @@ class ExplorerPipeline:
             return BuildStats(
                 processed=len(manifest_entries),
                 skipped=skipped_bundles,
-                cohorts=len(summaries),
+                cohorts=len(ranked.summaries),
                 output_dir=output_dir,
             )
         finally:

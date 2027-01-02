@@ -18,10 +18,11 @@ TPCDI_PLATFORM_REFUSAL = (
     "TPC-DI is unavailable while BenchBox reworks it to run the specification's workload "
     "(historical load, two incremental updates, automated audit). Earlier BenchBox TPC-DI results were withdrawn."
 )
-_CLICKHOUSE_SELECTORS = {
-    "clickhouse": "clickhouse-local",
-    "clickhouse:local": "clickhouse-local",
-    "clickhouse:server": "clickhouse-server",
+_SELECTORS: dict[str, tuple[str, str | None]] = {
+    "clickhouse": ("clickhouse-local", None),
+    "clickhouse:local": ("clickhouse-local", None),
+    "clickhouse:server": ("clickhouse-server", None),
+    "spark": ("pyspark", EXECUTION_SQL),
 }
 TPCDI_PHASES_REFUSAL = "TPC-DI supports only the generate, load and power phases."
 TPCDI_ITERATIONS_REFUSAL = "TPC-DI runs once per invocation. --iterations above 1 and warm-up runs are not supported."
@@ -84,10 +85,13 @@ def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
     return canonical, requested
 
 
-def tpcdi_platform(platform: str | None, benchmark: str | None) -> str | None:
+def tpcdi_target(platform: str | None, mode: str | None, benchmark: str | None) -> tuple[str | None, str | None]:
     if platform is None or normalize_tpc_benchmark_id(benchmark) != "tpcdi":
-        return platform
-    return _CLICKHOUSE_SELECTORS.get(platform.strip().lower(), platform)
+        return platform, mode
+    target, only_mode = _SELECTORS.get(platform.strip().lower(), (platform, None))
+    if only_mode and mode and mode.lower() != only_mode:
+        return platform, mode
+    return target, only_mode or mode
 
 
 def mode_selector(platform: str, execution_mode: str) -> str | None:
@@ -133,7 +137,7 @@ def scale_limit_warning(
 ) -> str | None:
     if not platform or normalize_tpc_benchmark_id(benchmark_id) != "tpcdi":
         return None
-    key, execution_mode = tpcdi_selector(tpcdi_platform(platform, benchmark_id), mode)
+    key, execution_mode = tpcdi_selector(*tpcdi_target(platform, mode, benchmark_id))
     profile = profile_for(key, execution_mode)
     if profile is None or not profile.admitted or profile.largest_scale_passed is None:
         return None

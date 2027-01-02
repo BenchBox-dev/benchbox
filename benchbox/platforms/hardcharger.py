@@ -21,8 +21,13 @@ from benchbox.core.execution_engine import (
 )
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.platform_options import sanitize_platform_options
-from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
-from benchbox.platforms.base.external_objects import DUCKDB_VIEWS_SQL, TABLE, VIEW
+from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, outside_query_timer
+from benchbox.platforms.base.external_objects import (
+    DUCKDB_TABLE_CATALOG,
+    DUCKDB_TABLE_SCHEMA,
+    DUCKDB_VIEWS_SQL,
+    named_relation_kinds,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import split_sql_statements
 from benchbox.utils.iceberg_layout import is_iceberg_directory, open_iceberg_directory
@@ -41,6 +46,7 @@ from .base.data_loading import (
     validate_sql_identifier,
 )
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
+from .base.duckdb_dialect import DuckDBServerMixin
 from .base.external_scan import (
     ExternalScan,
     detect_external_scan,
@@ -207,7 +213,7 @@ class HardchargerIngestHandler(FileFormatHandler):
                 self.adapter._rows(connection=connection, sql=f"DETACH IF EXISTS {alias}")
 
 
-class HardchargerAdapter(PlatformAdapter):
+class HardchargerAdapter(DuckDBServerMixin, PlatformAdapter):
     column_types_sql = "DESCRIBE {table}"
     _tuning_inventory_in_current_schema = True
     marks_server_database = True
@@ -380,8 +386,6 @@ class HardchargerAdapter(PlatformAdapter):
             cursor.execute(sql, parameters)
             return [] if cursor.description is None else cursor.fetchall()
 
-    _duckdb_rows = _rows
-
     def _server_identity(self, connection: Any) -> dict[str, Any]:
         try:
             ((server, engine),) = self._rows(connection=connection, sql="SELECT HARDCHARGER_VERSION(), version()")
@@ -452,14 +456,7 @@ class HardchargerAdapter(PlatformAdapter):
             for name in reversed(tables):
                 kind = "VIEW" if self._relation_type(connection=connection, name=name) == "VIEW" else "TABLE"
                 self._rows(connection=connection, sql=f"DROP {kind} IF EXISTS {_quoted(name=name)}")
-            existing = {
-                name
-                for (name,) in self._rows(
-                    connection=connection,
-                    sql="SELECT lower(table_name) FROM information_schema.tables "
-                    "WHERE table_catalog = current_database() AND table_schema = current_schema()",
-                )
-            }
+            existing = set(self._get_existing_tables(connection))
             metadata = "benchbox_tuning_metadata"
             if metadata in existing:
                 for sql in self._clear_tuning_records_statements(metadata, existing, reset_tables=set(tables)):
@@ -469,7 +466,7 @@ class HardchargerAdapter(PlatformAdapter):
         rows = self._rows(
             connection=connection,
             sql="SELECT table_type FROM information_schema.tables "
-            "WHERE table_catalog = current_database() AND table_schema = current_schema() AND lower(table_name) = ?",
+            f"WHERE {DUCKDB_TABLE_CATALOG} AND {DUCKDB_TABLE_SCHEMA} AND lower(table_name) = ?",
             parameters=(name,),
         )
         return rows[0][0] if rows else None
@@ -526,12 +523,7 @@ class HardchargerAdapter(PlatformAdapter):
         return scan
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
-        rows = self._rows(
-            connection=connection,
-            sql="SELECT lower(table_name), table_type FROM information_schema.tables "
-            "WHERE table_catalog = current_database() AND table_schema = current_schema()",
-        )
-        return {name: VIEW if table_type == "VIEW" else TABLE for name, table_type in rows if name in names}
+        return named_relation_kinds(self._current_schema_relations(connection), names)
 
     def _replace_view(self, connection: Any, table: str, scan_expression: str) -> int:
         existing = self._relation_type(connection=connection, name=table)
@@ -598,23 +590,11 @@ class HardchargerAdapter(PlatformAdapter):
     def _replacement_advice(self, action: str) -> str:
         return ", or re-run with --force datagen (force_recreate=true) to rebuild the benchmark tables."
 
-    creation_target_sql = "SELECT current_database(), current_schema()"
-    _refuse_loads_written_elsewhere = PlatformAdapter._refuse_duckdb_writes_elsewhere
-
-    def _table_kinds(self, connection: Any) -> dict[str, str]:
-        return dict(
-            self._rows(
-                connection=connection,
-                sql="SELECT lower(table_name), table_type FROM information_schema.tables "
-                "WHERE table_catalog = current_database() AND table_schema = current_schema()",
-            )
-        )
-
-    def _get_existing_tables(self, connection: Any) -> list[str]:
-        return list(self._table_kinds(connection))
+    def _dialect_rows(self, connection: Any, sql: str) -> list[Any]:
+        return self._rows(connection=connection, sql=sql)
 
     def _loaded_rows(self, connection: Any, tables: list[str], *, required_kind: str | None = None) -> dict[str, int]:
-        kinds = self._table_kinds(connection)
+        kinds = dict(self._current_schema_relations(connection))
         counts = {}
         for table in {name.lower() for name in tables} & kinds.keys():
             if required_kind is not None and kinds[table] != required_kind:
@@ -723,13 +703,14 @@ class HardchargerAdapter(PlatformAdapter):
         validate_row_count: bool = True,
         stream_id: int | None = None,
     ) -> dict[str, Any]:
-        timeout = limit_to_remaining(self.query_timeout or None)
-        limit = "0" if timeout is None else f"{max(timeout, 0.001):.3f}"
-        connection.adbc_connection.set_options(**{QUERY_TIMEOUT_OPTION: limit})
-        if self.engine_statements and connection not in self._engine_sessions:
-            for statement in self.engine_statements:
-                self._rows(connection=connection, sql=statement)
-            self._engine_sessions.add(connection)
+        with outside_query_timer():
+            timeout = limit_to_remaining(self.query_timeout or None)
+            limit = "0" if timeout is None else f"{max(timeout, 0.001):.3f}"
+            connection.adbc_connection.set_options(**{QUERY_TIMEOUT_OPTION: limit})
+            if self.engine_statements and connection not in self._engine_sessions:
+                for statement in self.engine_statements:
+                    self._rows(connection=connection, sql=statement)
+                self._engine_sessions.add(connection)
         return self.execute_query_with_plan_capture(
             self._execute_sql,
             connection=connection,

@@ -249,7 +249,9 @@ the cloud. It pushes the current branch, sets the local branch to track
 pushed SHA, and starts the
 session with `claude --cloud` from an ordinary clone under
 `~/.cache/benchbox/cloud-handoff/` (`BENCHBOX_CLOUD_HANDOFF_DIR`), because the
-CLI cannot attach the repository from a linked worktree. Creating a session is
+CLI cannot attach the repository from a linked worktree. Each launch has
+exclusive use of its checkout until the session starts. Overlapping launches
+use temporary clones, so neither can switch the other's branch. Creating a session is
 interactive only, so the target drives the CLI in a pseudo-terminal and
 answers the one-time folder trust prompt for that clone. The session starts
 from the pushed branch and runs in the account's default cloud environment
@@ -307,7 +309,17 @@ make cloud-handoff PROVIDER=codex
   background and leave it running. Stopping it can stop the session. The
   command reserves the report branch before starting Codex. If it drops the
   connection, check `ACTION=wait` before starting another session. It stops
-  waiting after three hours; the cloud session may still finish and report.
+  waiting at the handoff deadline. A terminal client error stops the local
+  client immediately. The cloud session may still finish and report.
+- For a lost terminal report, first check `ACTION=wait` and the original
+  thread. If the turn has stopped, run `make cloud-handoff ACTION=recover
+  SHA=<full-commit>` in the same clean worktree with the same saved
+  environment. Recovery checks the local session record, pending attempt,
+  remote branch, `develop` and any open PR before resuming only that thread.
+  It can reconcile a report, not repeat a preflight or publish a PR. If the
+  thread is active, the workspace is gone, evidence has changed or the
+  90-minute limit has passed, keep the reservation and inspect the original
+  session. Never start a second session to replace an unknown outcome.
 - `MODEL=` takes a Codex model ID. `EFFORT=` is refused, because
   `codex exec --cloud` accepts no effort setting.
 - Codex machines have a 32 GB disk, so the prompt lowers the free-disk floor to
@@ -336,6 +348,24 @@ preflight fails, `make pr-open` refuses, or the review reports findings, and
 session's full report. It uses a branch because the session's GitHub proxy
 refuses commit-status writes, while pushes work; no workflow runs on these
 branches.
+
+Both providers check subscription sign-in before pushing (30 seconds for
+readiness), then reserve the report before launching. Allow two minutes for a
+session ID, two minutes for checkout and push access, and ten minutes for
+bootstrap. Both providers can return a session ID before the workspace is
+ready. The five-minute silence limit applies while it starts. A single timed
+shell command covers fetch, checkout and push access. The stage runner
+reports completion and sends progress every minute during commands. Send
+a pulse each minute while working between stages, as the prompt directs.
+Give the preflight tool the full handoff timeout, keep its
+session open and run it once. Never restart it after a disconnect.
+
+A five-minute gap in these updates or a missed stage deadline stops the
+caller. A `failure_detail` JSON object gives the reason, phase, last completed
+step, elapsed seconds and `retry_safe`. When false, check the existing session
+and report rather than starting another handoff. A resumed wait does not
+reset stage deadlines or the 90-minute overall limit. Older pending reports
+without stage data retain the ordinary wait timeout.
 
 Run `make cloud-handoff ACTION=wait` from the branch that started the handoff.
 It prints the commit before polling. If the branch is missing for five minutes,

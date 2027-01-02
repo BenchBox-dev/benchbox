@@ -62,6 +62,26 @@ def test_classifies_pre_policy_evidence_backed_and_none(tmp_path):
     }
 
 
+def test_a_result_in_a_nested_folder_is_checked(tmp_path):
+    nested = tmp_path / "tpch" / "bigquery" / "sf1"
+    nested.mkdir(parents=True)
+    _write(nested, "new_bq", "BigQuery", "2026-12-27T00:00:00", {"plan_tier": "paid"})
+
+    assert _statuses(classify_corpus(tmp_path, frozenset())) == {"new_bq.json": "none"}
+
+
+def test_a_vendor_whose_terms_are_not_settled_fails(tmp_path):
+    _write(tmp_path, "redshift", "Redshift", "2026-12-27T00:00:00", {"plan_tier": "paid", "self_run": True})
+
+    assert _statuses(classify_corpus(tmp_path, frozenset())) == {"redshift.json": "none"}
+
+
+def test_an_unlisted_release_statement_fails_on_any_platform(tmp_path):
+    _write(tmp_path, "duck", "DuckDB", "2026-12-27T00:00:00", {"repeatable_with_benchbox_version": "0.6.1"})
+
+    assert _statuses(classify_corpus(tmp_path, frozenset())) == {"duck.json": "none"}
+
+
 def test_withdrawn_bundle_is_reported_withdrawn(tmp_path):
     _write(tmp_path, "new_db", "Databricks", "2026-11-18T00:00:00")
 

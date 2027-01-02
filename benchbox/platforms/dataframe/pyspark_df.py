@@ -41,8 +41,8 @@ else:
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
-from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
 from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
+from benchbox.platforms.base.spark_execution_mixin import spark_pandas_to_arrow
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
@@ -82,13 +82,19 @@ def _with_aligned_decimals(table: Any) -> Any:
     return table
 
 
+def _arrow_batches_to_table(df: Any) -> Any:
+    import pyarrow as pa
+    from pyspark.sql.pandas.types import to_arrow_schema
+
+    batches = df._collect_as_arrow()
+    return pa.Table.from_batches(batches, schema=batches[0].schema if batches else to_arrow_schema(df.schema))
+
+
 def _spark_path(path: Path) -> str:
     return re.sub(r"([*?\[\]{}])", r"\\\1", str(path))
 
 
 class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, PySparkExpr]):
-    timing_method = TIMING_METHOD_LEGACY
-
     def __init__(
         self,
         working_dir: str | Path | None = None,
@@ -287,6 +293,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
         column_types: dict[str, pa.DataType] | None = None,
+        amounts_as_text: bool = False,
     ) -> PySparkLazyDF:
         path_str = _spark_path(path)
 
@@ -307,15 +314,26 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         if present:
             df = df.fillna("", subset=present)
 
+        decimal_columns = decimal_arrow_types(column_types or {})
+        if not decimal_columns:
+            return df
+        df = df.withColumns({name: F.when(F.col(name) != (null_marker or ""), F.col(name)) for name in decimal_columns})
+        return df if amounts_as_text else self._type_amounts(df, decimal_columns, checked=True)
+
+    def _type_amounts(
+        self, df: PySparkLazyDF, decimal_columns: Mapping[str, pa.DataType], *, checked: bool
+    ) -> PySparkLazyDF:
         amounts = {}
-        for name, kind in decimal_arrow_types(column_types or {}).items():
+        for name, kind in decimal_columns.items():
             declared = f"decimal({kind.precision},{kind.scale})"
-            text = F.when(F.col(name) != (null_marker or ""), F.col(name))
+            text = F.col(name)
             amount = text.cast(declared)
-            refused = text.isNotNull() & (~text.rlike(decimal_text_pattern(kind.scale)) | amount.isNull())
-            problem = F.raise_error(F.concat(F.lit(f"column {name} is not a {declared}: "), text))
-            amounts[name] = F.when(refused, problem).otherwise(amount)
-        return df.withColumns(amounts) if amounts else df
+            if checked:
+                refused = text.isNotNull() & (~text.rlike(decimal_text_pattern(kind.scale)) | amount.isNull())
+                problem = F.raise_error(F.concat(F.lit(f"column {name} is not a {declared}: "), text))
+                amount = F.when(refused, problem).otherwise(amount)
+            amounts[name] = amount
+        return df.withColumns(amounts)
 
     def _build_schema(self, column_names: list[str]) -> StructType:
         return StructType([StructField(name, StringType(), nullable=True) for name in column_names])
@@ -323,15 +341,19 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def read_parquet(self, path: Path) -> PySparkLazyDF:
         return self.spark.read.parquet(_spark_path(path))
 
-    def collect(self, df: PySparkLazyDF) -> PySparkDF:
-        _ = df.count()
-        return df
+    def collect(self, df: PySparkLazyDF) -> pa.Table:
+        if hasattr(df, "toArrow"):
+            return df.toArrow()
+        if hasattr(df, "_collect_as_arrow"):
+            return _arrow_batches_to_table(df)
+        return spark_pandas_to_arrow(df)
 
-    def get_row_count(self, df: PySparkLazyDF | PySparkDF) -> int:
-        return df.count()
+    def get_row_count(self, df: PySparkLazyDF | pa.Table) -> int:
+        return df.count() if hasattr(df, "count") else df.num_rows
 
-    def _count_loaded_text_rows(self, df: PySparkLazyDF, decimal_columns: tuple[str, ...]) -> int:
-        counts = df.agg(F.count("*"), *(F.count(df[name]) for name in decimal_columns))
+    def _count_loaded_text_rows(self, df: PySparkLazyDF, decimal_columns: Mapping[str, pa.DataType]) -> int:
+        checked = self._type_amounts(df, decimal_columns, checked=True)
+        counts = checked.agg(F.count("*"), *(F.count(checked[name]) for name in decimal_columns))
         return counts.collect()[0][0]
 
     def scalar(self, df: PySparkDF, column: str | None = None) -> Any:
@@ -543,11 +565,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def native_to_arrow(self, df: PySparkLazyDF) -> Any:
         if hasattr(df, "toArrow"):
             return _with_aligned_decimals(df.toArrow())
-
-        import pyarrow as pa
-        from pyspark.sql.pandas.types import to_arrow_schema
-
-        return _with_aligned_decimals(pa.Table.from_batches(df._collect_as_arrow(), schema=to_arrow_schema(df.schema)))
+        return _with_aligned_decimals(_arrow_batches_to_table(df))
 
     def window_rank(
         self,
@@ -669,11 +687,10 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
             return dfs[0]
         return self.union_all(*dfs)
 
-    def _get_first_row(self, df: PySparkDF) -> tuple | None:
-        rows = df.take(1)
-        if not rows:
+    def _get_first_row(self, df: pa.Table) -> tuple | None:
+        if df.num_rows == 0:
             return None
-        return tuple(rows[0])
+        return tuple(column[0].as_py() for column in df.columns)
 
     def get_platform_info(self) -> dict[str, Any]:
         info = {

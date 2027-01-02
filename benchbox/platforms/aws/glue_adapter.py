@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -515,7 +516,13 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             elapsed = elapsed_seconds(start_time)
             with outside_query_timer():
                 self._query_count += 1
-                timing_fields = self.timing_fields_for(connection, ledger, rows=results, elapsed_seconds=elapsed)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=results,
+                    elapsed_seconds=elapsed,
+                    is_throughput=is_throughput_stream_active(),
+                )
             return {
                 "query_id": query_id,
                 "stream_id": stream_id,

@@ -7,7 +7,8 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Mapping, Sequence
-from functools import wraps
+from contextvars import ContextVar
+from functools import cached_property, wraps
 from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar
 
 from benchbox.platforms.dataframe.datafusion_identifiers import (
@@ -221,16 +222,101 @@ class _DeferredOperations:
                 setattr(cls, name, _defer_operation(member))
 
 
+class _FrameSchema:
+    def __init__(self, frame: Any) -> None:
+        self.frame = frame
+
+    @cached_property
+    def value(self) -> Any:
+        return _read_schema(self.frame)
+
+
+_BOUND_FRAME_SCHEMA: ContextVar[_FrameSchema | None] = ContextVar("bound_frame_schema", default=None)
+
+
 def _bind_arguments(operation: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(operation)
     def apply(self: Any, *args: Any, **kwargs: Any) -> Any:
         frame = self._source_df if isinstance(self, UnifiedGroupBy) else self._df
-        return operation(self, *_resolve_for_frame(args, frame), **_resolve_for_frame(kwargs, frame))
+        token = _BOUND_FRAME_SCHEMA.set(_FrameSchema(frame))
+        try:
+            args = _resolve_for_frame(args, frame)
+            kwargs = _resolve_for_frame(kwargs, frame)
+        finally:
+            _BOUND_FRAME_SCHEMA.reset(token)
+        return operation(self, *args, **kwargs)
 
     return apply
 
 
+def _read_schema(frame: Any) -> Any:
+    if _is_polars_df(frame):
+        return frame.collect_schema()
+    if _is_pyspark_df(frame):
+        return frame.schema
+    return frame.schema()
+
+
+def _bare_column_name(expr: Any) -> str | None:
+    if _is_polars_expr(expr):
+        return expr.meta.output_name() if expr.meta.is_column() else None
+    if _is_datafusion_expr(expr):
+        if not hasattr(expr, "variant_name") or expr.variant_name() != "Column":
+            return None
+        column = expr.to_variant()
+        return column.name() if column.relation() is None else None
+    return _bare_pyspark_column_name(expr)
+
+
+def _bare_pyspark_column_name(column: Any) -> str | None:
+    reference = getattr(column, "_expr", None)
+    if type(reference).__name__ == "ColumnReference":
+        try:
+            return _bare_connect_name(reference)
+        except AttributeError:
+            return None
+    if not _is_pyspark_column(column) or "classic" not in type(column).__module__:
+        return None
+    from py4j.protocol import Py4JError
+
+    try:
+        return _bare_classic_name(column._jc.node())
+    except (AttributeError, Py4JError):
+        return None
+
+
+def _bare_connect_name(reference: Any) -> str | None:
+    name = reference.name()
+    qualified = reference._plan_id is not None or reference._is_metadata_column or "." in name or "`" in name
+    return None if qualified else name
+
+
+def _bare_classic_name(node: Any) -> str | None:
+    if node.getClass().getSimpleName() != "UnresolvedAttribute":
+        return None
+    parts = node.nameParts()
+    if parts.size() != 1 or node.planId().isDefined() or node.isMetadataColumn():
+        return None
+    return parts.apply(0)
+
+
+def _column_type(frame: Any, name: str) -> Any:
+    bound = _BOUND_FRAME_SCHEMA.get()
+    schema = bound.value if bound is not None and bound.frame is frame else _read_schema(frame)
+    if _is_polars_df(frame):
+        return schema.get(name)
+    if _is_pyspark_df(frame):
+        return schema[name].dataType if schema.names.count(name) == 1 else None
+    index = schema.get_field_index(name)
+    return schema.field(index).type if index >= 0 else None
+
+
 def _native_type(frame: Any, expr: Any) -> Any:
+    name = _bare_column_name(expr)
+    if name is not None:
+        column_type = _column_type(frame, name)
+        if column_type is not None:
+            return column_type
     column = frame.select(expr.alias("__type__"))
     if _is_polars_df(frame):
         return column.collect_schema().dtypes()[0]
@@ -926,46 +1012,6 @@ class UnifiedExpr(_DeferredOperations):
             return _datafusion_division(self, other)
         divisor = other.cast_float64() if isinstance(other, UnifiedExpr) else other
         return UnifiedExpr(self.cast_float64()._expr / _null_for_zero(self._unwrap(divisor)))
-
-    def fixed_quotient(self, other: UnifiedExpr) -> UnifiedExpr:
-        result = self / other
-
-        def resolve(frame: Any) -> UnifiedExpr:
-            left, right = self.native, other.native
-            left_type, right_type = _native_type(frame, left), _native_type(frame, right)
-            if not any(str(kind).lower().startswith("decimal") for kind in (left_type, right_type)):
-                return _resolve_for_frame(self / other, frame)
-
-            from benchbox.core.dataframe.fixed_quotient import divide_fixed, fixed_quotient_type, spark_divide_fixed
-
-            if self._is_pyspark:
-                from pyspark.sql.types import DecimalType, IntegralType
-
-                if not all(isinstance(kind, (DecimalType, IntegralType)) for kind in (left_type, right_type)):
-                    raise TypeError("Fixed quotient requires exact decimal or integer operands")
-                return UnifiedExpr(spark_divide_fixed(left, right))
-
-            output_type = fixed_quotient_type()
-            if self._is_datafusion:
-                from datafusion import udf
-
-                quotient = udf(divide_fixed, [left_type, right_type], output_type, "immutable")
-                return UnifiedExpr(quotient(left, right))
-
-            import polars as pl
-
-            dtype = pl.Decimal(output_type.precision, output_type.scale)
-            return UnifiedExpr(
-                pl.map_batches(
-                    [left, right],
-                    lambda columns: pl.from_arrow(divide_fixed(*(column.to_arrow() for column in columns))),
-                    return_dtype=dtype,
-                    is_elementwise=True,
-                )
-            )
-
-        result._frame_resolver = resolve
-        return result
 
     def __rtruediv__(self, other: Any) -> UnifiedExpr:
         if self._is_datafusion:

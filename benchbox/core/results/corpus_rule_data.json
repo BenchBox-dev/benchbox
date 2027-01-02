@@ -390,6 +390,15 @@
             "decorrelate_aggregate_scalar_subqueries"
           ],
           "sql_sha256": "d019b8da64dc642a513de8a1a02b4c2ef8ed4bab434f29bda7c9473d0b5328b5"
+        },
+        {
+          "modifications": [
+            "flag_comparisons_to_boolean",
+            "cast_message_data_to_bigint",
+            "aggregate_correlated_scalar_subqueries",
+            "decorrelate_aggregate_scalar_subqueries_on_equal_keys"
+          ],
+          "sql_sha256": "a97ed26f07b96ef1e4386fc7efec6298783c5793b9731348ed3a846f3f98aca6"
         }
       ],
       "datafusion:dataframe": [
@@ -470,6 +479,17 @@
             "type_union_null_batch_column"
           ],
           "sql_sha256": "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
+        },
+        {
+          "modifications": [
+            "flag_comparisons_to_boolean",
+            "cast_message_data_to_bigint",
+            "aggregate_correlated_scalar_subqueries",
+            "decorrelate_aggregate_scalar_subqueries_on_equal_keys",
+            "type_union_null_batch_column",
+            "split_audit_union_branches"
+          ],
+          "sql_sha256": "3a6ad5b7bc87658522904b760434a2cd59a0f6b6253b26ca84d93f3bf495472f"
         }
       ],
       "pyspark:dataframe": [
@@ -551,7 +571,7 @@
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",
-        "decorrelate_aggregate_scalar_subqueries"
+        "decorrelate_aggregate_scalar_subqueries_on_equal_keys"
       ],
       "datafusion:dataframe": [],
       "datafusion:sql": [
@@ -575,8 +595,9 @@
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",
-        "decorrelate_aggregate_scalar_subqueries",
-        "type_union_null_batch_column"
+        "decorrelate_aggregate_scalar_subqueries_on_equal_keys",
+        "type_union_null_batch_column",
+        "split_audit_union_branches"
       ],
       "pyspark:dataframe": [],
       "pyspark:sql": [
@@ -1236,7 +1257,8 @@
         "a5fec864338d158d48af3dbc8e9ccbb9ef734db2ad511891d52fcf0023aa4282",
         "7d81e110d4e58e186542d5177932708dda76d24f9de712a280d5138ddf6814da",
         "fa0ee80b01a212d516657f3c2a5eaf8f6a181669c7339e1046cac777dab5ae6f",
-        "864267e8583a5c8348765f041a0e60e5965cbe4dcfaf0623dba5a28ce8543c6b"
+        "864267e8583a5c8348765f041a0e60e5965cbe4dcfaf0623dba5a28ce8543c6b",
+        "17353d4765c8f075d1882a93db56f2f3190f12f74c5116ba79233258df1acf31"
       ],
       "databend:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
@@ -1250,7 +1272,8 @@
         "6e9751ff97a6d37d41c74a4102f876708d47b4e4cb525bf9103cf838992e4ad3",
         "9b8460ecd3be6aba843ef62c5412efa374adead12e44b28286cd6bcde44f88c8",
         "6aa47364c3a0bd3be933289da79a02e128501e7b9f1194af8b72e65092dd2cfc",
-        "cd24b1e5ed52cd8a8ec45daa21a28fe017f85c7e54854631121c5af7cebdaf3d"
+        "cd24b1e5ed52cd8a8ec45daa21a28fe017f85c7e54854631121c5af7cebdaf3d",
+        "473c9686eebd3a1426d3da782362519c49538121aad48a0e9e374b4c648dafae"
       ],
       "datafusion:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
@@ -1281,7 +1304,8 @@
         "e00bc244b24e836c3b927a1ec68ae26090f20c9861cc96b85ca9c89e15f4014f",
         "cd258963d4ef005320639cf310295ec17deae443ee43003491c8061f0628ebd2",
         "6b371b191f9de92aacf62ba6189f1dad38273ed2461996c582fc1927217f2659",
-        "ecaafe5f7c51ea41a70496b6d3d5a9afe87005f6f3eedb69f0d341a8c671e3c0"
+        "ecaafe5f7c51ea41a70496b6d3d5a9afe87005f6f3eedb69f0d341a8c671e3c0",
+        "e306b339e2bc6dd31d2719d1da1d57f3fc0e20b26977bd9b82b435955549b486"
       ],
       "pandas:dataframe": [
         "d455d4df220b4e119b2dd93d42ab93a85c712b4e69148e9945f71f24cc478f5f",
@@ -1291,7 +1315,8 @@
         "fd5a9f2c92902ed3fba10618b90e46c27d84aa92eb7b7005716711c1f4257599",
         "824b783ae62a5ef065cdeb2e828684acd6b31217fe21da393cf8d24498415055",
         "70a0c7d82465878a9f1009cd9ea14fc13cb3eba76d9946c73da4566324588052",
-        "fa699bb978f5a18ccedddeaa88f2bdaf69c32c1364353cca1eef8c5acbe40c12"
+        "fa699bb978f5a18ccedddeaa88f2bdaf69c32c1364353cca1eef8c5acbe40c12",
+        "6e05c411d645fc537a7c2ee924156ead62456162ab092f369432d241ffcdd2ea"
       ],
       "polars:dataframe": [
         "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
@@ -1305,7 +1330,8 @@
         "55b97073cc890bdf64846a812708a6a28bb08b38bf733b531cd3f67f9e985944",
         "5e11ff64a6b8338dcfc4ce72f6fbd2a51e9d00a023bf33ac632e8f0e5f82f4a0",
         "8e72887636a0bfa9fc42069e14714e2e77e1ea9c384ccf858b008a05e2eba139",
-        "5c99d57636682c0aee77fcf1d18ca432b19c751ce7b655292cd9190703da2f21"
+        "5c99d57636682c0aee77fcf1d18ca432b19c751ce7b655292cd9190703da2f21",
+        "62c4b96164a46d611f90c24a6ee882c22ab789db39285c648e99bfe8635dcf0c"
       ],
       "postgresql:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
@@ -1320,7 +1346,8 @@
         "8ce60f35ea00cb9e2267ffe5726950b1107db3f75adfbf7bb70aa51d93454da9",
         "5fc52ac3a857984e7d6e305f95cc34a94b45b05b80c4114e9da4d262ff517977",
         "29c20472fa105f5a7203d28fbcf100414f5c455df4a0d4c2571017696805a44f",
-        "65eb96f5098e500cd8e637d6f1b5cbfd7419f929d7e2f0ecccb55c9722cd8016"
+        "65eb96f5098e500cd8e637d6f1b5cbfd7419f929d7e2f0ecccb55c9722cd8016",
+        "892089a948be0bf4733504b7f34d1cd5f858fbce64f1ff6b5040c20b302b903b"
       ],
       "pyspark:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",

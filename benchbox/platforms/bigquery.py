@@ -9,6 +9,7 @@ import importlib
 import json
 import logging
 import posixpath
+import re
 import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.errors import PlanCaptureError
-from benchbox.core.results.platform_timing import StatementTiming
+from benchbox.core.results.platform_timing import StatementTiming, is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -49,7 +50,7 @@ if TYPE_CHECKING:
     )
 
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
-from benchbox.utils.dialect_utils import translate_ddl
+from benchbox.utils.dialect_utils import mask_literals_and_comments, translate_ddl
 from benchbox.utils.file_format import detect_compression, detect_data_format
 from benchbox.utils.printing import emit
 
@@ -529,8 +530,6 @@ class BigQueryAdapter(PlatformAdapter):
         return "bigquery"
 
     def preprocess_operation_sql(self, query_id: str, operation: Any) -> str | None:
-        import re
-
         overrides = getattr(operation, "platform_overrides", None) or {}
         if "bigquery" in overrides:
             base = overrides["bigquery"]
@@ -538,19 +537,20 @@ class BigQueryAdapter(PlatformAdapter):
                 return None
         else:
             base = operation.write_sql
-        rewritten = re.sub(
-            r"\bCAST\(([^()]+?)\s+AS\s+VARCHAR\s*\)",
-            r"CAST(\1 AS STRING)",
+        from benchbox.utils.dialect_utils import apply_rewrites_or_original, is_unfiltered_update_or_delete
+
+        rewritten = apply_rewrites_or_original(
             base,
-            flags=re.IGNORECASE,
+            "bigquery",
+            [("unquote_interval_amounts", {}), ("decimal_literals_to_numeric", {})],
+            lambda error: self.log_very_verbose(f"Operation rewrite skipped (unparseable BigQuery SQL): {error}"),
+            keep_unchanged=False,
         )
-        rewritten = re.sub(r"\bINTERVAL\s+'(\d+)'\s+([A-Za-z]+)", r"INTERVAL \1 \2", rewritten)
-        rewritten = self._numeric_decimal_literals(rewritten)
         statements = split_sql_statements(rewritten)
         parts = []
         changed = False
         for statement in statements:
-            if re.match(r"(?i)^\s*(UPDATE|DELETE)\b", statement) and not re.search(r"(?i)\bWHERE\b", statement):
+            if is_unfiltered_update_or_delete(statement, "bigquery"):
                 statement = statement.rstrip() + "\nWHERE true"
                 changed = True
             parts.append(statement)
@@ -562,15 +562,6 @@ class BigQueryAdapter(PlatformAdapter):
         if bare_insert:
             rewritten = rewritten[: bare_insert.start()] + bare_insert.group(1) + "INSERT ROW" + bare_insert.group(2)
         return rewritten
-
-    @staticmethod
-    def _numeric_decimal_literals(sql: str) -> str:
-        import re
-
-        parts = re.split(r"('(?:[^'\\]|\\.|'')*')", sql)
-        for index in range(0, len(parts), 2):
-            parts[index] = re.sub(r"(?<![\w.'])(\d+\.\d+)(?![\w.])", r"NUMERIC '\1'", parts[index])
-        return "".join(parts)
 
     def _get_connection_params(self, **connection_config) -> dict[str, Any]:
         return {
@@ -1581,7 +1572,13 @@ class BigQueryAdapter(PlatformAdapter):
                         benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
 
-                timing_fields = self.timing_fields_for(connection, ledger, rows=result, elapsed_seconds=execution_time)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=result,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                )
 
             result_dict = self._build_query_result_with_validation(
                 query_id=query_id,
@@ -1704,8 +1701,6 @@ class BigQueryAdapter(PlatformAdapter):
     )
 
     def _qualify_single_statement(self, statement: str, allow_fallback: bool = True) -> str:
-        import re
-
         from benchbox.utils.dialect_utils import unqualified_table_names
 
         table_names = unqualified_table_names(statement, "bigquery")
@@ -1717,12 +1712,7 @@ class BigQueryAdapter(PlatformAdapter):
             table_names = [name for name in table_names if name not in self._batch_temp_tables]
         table_names = [name for name in table_names if not _is_project_scoped_information_schema_view(name)]
 
-        literal_pattern = r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.|\"\")*\"|--[^\n]*|/\*.*?\*/"
-
-        def _mask(text: str) -> str:
-            return re.sub(literal_pattern, lambda match: " " * len(match.group(0)), text, flags=re.DOTALL)
-
-        masked = _mask(statement)
+        masked = mask_literals_and_comments(statement, "bigquery")
 
         for table_name in table_names:
             qualified_name = f"`{self.project_id}.{self.dataset_id}.{table_name}`"
@@ -1755,7 +1745,7 @@ class BigQueryAdapter(PlatformAdapter):
                 last = name_end
             segments.append(statement[last:])
             statement = "".join(segments)
-            masked = _mask(statement)
+            masked = mask_literals_and_comments(statement, "bigquery")
 
         return statement
 
@@ -1766,8 +1756,6 @@ class BigQueryAdapter(PlatformAdapter):
         statements = split_sql_statements(query)
         if not statements:
             return query
-
-        import re
 
         temp_tables = {
             m.group(1).upper()
@@ -1797,8 +1785,6 @@ class BigQueryAdapter(PlatformAdapter):
 
     @staticmethod
     def _from_scan_token():
-        import re
-
         if BigQueryAdapter._FROM_SCAN_TOKEN is None:
             BigQueryAdapter._FROM_SCAN_TOKEN = re.compile(
                 r"(?P<lparen>\()|(?P<rparen>\))|(?P<kw>\bFROM\b|\bJOIN\b|\bWHERE\b|\bGROUP\s+BY\b"
@@ -1832,8 +1818,6 @@ class BigQueryAdapter(PlatformAdapter):
 
     @staticmethod
     def _in_from_clause(masked: str, pos: int) -> bool:
-        import re
-
         depth = 0
         stack: list[list] = []
         token = BigQueryAdapter._from_scan_token()
@@ -1864,8 +1848,6 @@ class BigQueryAdapter(PlatformAdapter):
 
     @staticmethod
     def _qualify_has_alias(after: str) -> bool:
-        import re
-
         scan = re.sub(r"/\*.*?\*/", " ", after, flags=re.DOTALL)
         as_match = re.match(r"\s+AS\s+(?:`([^`]+)`|([A-Za-z_]\w*))", scan, flags=re.IGNORECASE)
         if as_match:
@@ -1880,14 +1862,17 @@ class BigQueryAdapter(PlatformAdapter):
         return False
 
     def _normalize_table_names_case(self, query: str) -> str:
-        import re
+        if "`" not in query:
+            return query
 
-        pattern = r"`([A-Za-z_][A-Za-z0-9_]*)`"
+        from benchbox.utils.dialect_utils import apply_rewrites_or_original
 
-        def uppercase_table(match: re.Match[str]) -> str:
-            return f"`{match.group(1).upper()}`"
-
-        return re.sub(pattern, uppercase_table, query)
+        return apply_rewrites_or_original(
+            query,
+            "bigquery",
+            [("uppercase_quoted_table_names", {})],
+            lambda error: self.log_very_verbose(f"Table case rewrite skipped (unparseable BigQuery SQL): {error}"),
+        )
 
     def _apply_safe_division(self, query: str) -> str:
         if "/" not in query:

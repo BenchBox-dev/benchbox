@@ -104,7 +104,7 @@ class SparkQueryPlanParser(QueryPlanParser):
     _PART_FILE_RE = re.compile(r"^(?:part|chunk|data|file|\d+)(?:[-_.].*)?$|^[0-9a-f]{8}-[0-9a-f]{4}-", re.IGNORECASE)
     _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+)")
     _FILE_SCAN_RE = re.compile(r"^FileScan \w+ \[")
-    _SCAN_COLUMNS_RE = re.compile(r"^\w*Scan\b[^\[]*(?=\[)")
+    _SCAN_COLUMNS_RE = re.compile(r"^\w*Scan\b(?:(?!\b\w+: )[^\[])*(?=\[)")
     _LOCATION_RE = re.compile(r"Location: \w+(?: ?\([^)]*\))?\[([^\],]+)\]")
     _UUID_SUFFIX_RE = re.compile(r"-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
     _METADATA_FILTERS_RE = re.compile(

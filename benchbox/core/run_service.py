@@ -17,6 +17,7 @@ from benchbox.core.constants import (
     NO_COMPRESSION_ENV_VAR,
     QUERY_PHASES,
 )
+from benchbox.core.execution_variant import REFUSED_MONEY, engine_money_mode
 from benchbox.core.results.subscale_policy import normalize_tpc_benchmark_id
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
@@ -67,9 +68,9 @@ def _registered_decimal_schema(key: str) -> bool:
 
 
 def decimal_refusal(platform: str | None, benchmark: Any) -> str | None:
-    selector = str(platform or "").lower().removesuffix("-df")
-    if selector not in {"sqlite", "sqlite3", "cudf"}:
+    if engine_money_mode(platform) != REFUSED_MONEY:
         return None
+    selector = str(platform).lower().removesuffix("-df")
     if callable(getattr(benchmark, "get_schema", None)):
         declares = _schema_declares_decimals(benchmark.get_schema())
     else:

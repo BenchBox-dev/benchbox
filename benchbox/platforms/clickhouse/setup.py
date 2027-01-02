@@ -309,6 +309,12 @@ class ClickHouseSetupMixin:
             return client
 
         except Exception as e:
+            if getattr(e, "code", None) == 81 or "(UNKNOWN_DATABASE)" in str(e):
+                raise RuntimeError(
+                    f"ClickHouse Cloud database '{self.database}' does not exist. Check the name and endpoint. "
+                    "If a previous reset was interrupted, have an administrator recreate the database before "
+                    "running again. BenchBox will not create a missing database automatically."
+                ) from e
             self.logger.error(f"Failed to connect to ClickHouse Cloud: {e}")
             raise
 

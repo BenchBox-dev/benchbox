@@ -18,6 +18,10 @@ BenchBox conventions for the automated reviewer. They add to the review template
 
 A pull request whose only change is the omp version and build pin in `.github/review.yml` (the `omp.version` value and each build's URL and SHA-256) is judged on that diff alone. Check that every build URL is https, uses the same host as the base pin's builds (`build.stencil.so`) and the same build directory as the other builds, that each platform key matches its file name suffix, and that each SHA-256 is 64 lowercase hexadecimal characters; a changed host is a finding. The owner's `Omp candidate check:` evidence is enforced by the review gate's omp pin bump rule, which refuses the head until an unedited owner comment names the version, the darwin-arm64 SHA-256, the digest of the whole pin and the current head; its presence or absence is not a finding for this review. The bump process, the bump workflow design, gateway authorization and rollout ordering are out of scope for such a pull request and are not findings against it. This does not relax any check: a pull request that changes anything beyond the pin is reviewed in full.
 
+## Published benchmark results
+
+`docs/internal/adr/adr-results-policy.md` on the base branch decides whether results are ranked together, split, labelled, unranked, replaced or removed. Apply it. Do not ask for an owner decision, a split, a label, a removal or a rerun that it does not require. Report evidence of wrong data, or a change that breaks one of its rules, and name the rule. A pull request that edits that file changes the policy, so review the edit in full.
+
 ## Do not flag
 
 - A missing docstring or explanatory comment in Python or other first-party source. BenchBox has a no-source-docstring policy: contracts live in API docs, and the comment-policy registry lists the few directives, notices and fixtures that must stay.
@@ -26,4 +30,5 @@ A pull request whose only change is the omp version and build pin in `.github/re
 - Individual lines of `uv.lock` and of the generated documentation reference pages. Judge the change or generator that produced them, and still flag a dependency change with no matching source change.
 - Formatting, import order, line length and type-hint style that Ruff or the pre-commit hooks already enforce.
 - Commit author, committer or attribution trailers. Hooks and CI check actual commits.
+- A preference for splitting, labelling, unranking, deleting or rerunning published results beyond what "Published benchmark results" above requires.
 - PR size, branch layout, stack depth or tracker state.

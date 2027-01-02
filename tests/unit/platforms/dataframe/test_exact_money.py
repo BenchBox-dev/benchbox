@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 import json
 import subprocess
 import sys
@@ -17,6 +18,8 @@ import pytest
 from benchbox.core.dataframe.pandas_ops import decimals_to_float, materialize
 from benchbox.core.equivalence.cross_surface import find_cross_surface_divergences
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
+from benchbox.core.execution_variant import ENGINE_MONEY_MODES, EXACT_MONEY, FLOAT_MONEY, engine_money_mode
+from benchbox.core.loaded_data import dataframe_money_type
 from benchbox.core.tpch.dataframe_queries import exact_share
 from benchbox.core.tpchavoc.validation import ResultValidator
 from tests.utilities.optional_engines import pyspark_usable
@@ -135,6 +138,8 @@ def test_a_dask_money_frame_still_computes_after_its_adapter_is_collected(tmp_pa
     assert float(result.stdout.strip()) == 12.75
 
 
+_FLOAT_ENGINES = [engine for engine in _ADAPTERS if engine_money_mode(engine) == FLOAT_MONEY]
+
 _OPEN_ADAPTERS: list[Any] = []
 
 
@@ -163,6 +168,8 @@ def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
             frame = pytest.importorskip("polars").from_arrow(table).lazy()
         elif engine == "pandas":
             frame = decimals_to_float(table.to_pandas(types_mapper=pytest.importorskip("pandas").ArrowDtype))
+        elif engine == "pyspark":
+            frame = adapter.spark.createDataFrame(table)
         else:
             frame = adapter.session_ctx.from_arrow(table)
         ctx.register_table(name, frame)
@@ -361,7 +368,39 @@ def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
     return rows
 
 
-@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def _assert_loads_the_declared_money(engine: str, directory: Path) -> None:
+    amounts = {"id": pa.array([1], pa.int64()), "amount": pa.array([Decimal("1.25")], pa.decimal128(16, 2))}
+    pq.write_table(pa.table(amounts), directory / "sales.parquet")
+    (directory / "sales.tbl").write_text("1|1.25\n", encoding="utf-8")
+    expected = "float" if engine_money_mode(engine) == FLOAT_MONEY else "decimal"
+    for path in (directory / "sales.parquet", directory / "sales.tbl"):
+        adapter = _adapter(engine)
+        ctx = adapter.create_context()
+        adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
+        assert dataframe_money_type(_Sales(), "sales", ctx) == expected, (engine, path.name)
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", _TEXT_READERS)
+def test_each_engine_loads_money_as_its_declared_mode(engine: str, tmp_path: Path) -> None:
+    _assert_loads_the_declared_money(engine, tmp_path)
+
+
+@pytest.mark.parametrize("declared", [EXACT_MONEY, FLOAT_MONEY])
+def test_the_load_and_its_check_follow_the_declared_mode_alone(
+    declared: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "dask", declared)
+    _assert_loads_the_declared_money("dask", tmp_path)
+
+
+def test_a_float_engine_declared_exact_fails_the_check(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setitem(ENGINE_MONEY_MODES, "pandas", EXACT_MONEY)
+    with pytest.raises(AssertionError, match="sales.tbl"):
+        _assert_loads_the_declared_money("pandas", tmp_path)
+
+
+@pytest.mark.parametrize("engine", _FLOAT_ENGINES)
 @pytest.mark.parametrize("source", ["text", "parquet"])
 def test_the_pandas_family_loads_each_amount_as_the_nearest_float(
     engine: str, source: str, amounts_file: Path, tmp_path: Path
@@ -509,7 +548,7 @@ def test_text_load_validates_every_amount_before_registering(
 def test_an_amount_with_trailing_zeros_still_loads(engine: str, amounts_file: Path) -> None:
     amounts_file.write_text("1|+00012.3000\n2|-0.02\n3|\n", encoding="utf-8")
 
-    kind = float if engine in ("pandas", "dask") else Decimal
+    kind = float if engine_money_mode(engine) == FLOAT_MONEY else Decimal
 
     assert _read_amounts(engine, amounts_file) == [(1, kind("12.30")), (2, kind("-0.02")), (3, None)]
 
@@ -632,7 +671,7 @@ class _Lines:
         return {"lines": {"name": "lines", "columns": columns}}
 
 
-@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("engine", _FLOAT_ENGINES)
 @pytest.mark.parametrize("source", ["text", "parquet"])
 def test_a_missing_quantity_leaves_its_product_missing(engine: str, source: str, tmp_path: Path) -> None:
     path = tmp_path / "lines.tbl"
@@ -758,7 +797,7 @@ def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: 
     )
 
     top = Decimal("149103.1572")
-    expected = pytest.approx(float(top), abs=1e-6) if engine in ("pandas", "dask") else top
+    expected = pytest.approx(float(top), abs=1e-6) if engine_money_mode(engine) == FLOAT_MONEY else top
     assert [int(row[0]) for row in rows] == [1, 2]
     assert all(row[-1] == expected for row in rows)
 
@@ -773,7 +812,7 @@ def test_top_revenue_accepts_decimals_that_arrow_does_not_back() -> None:
     assert is_top_revenue(revenue, revenue.max()).tolist() == [True, True, False]
 
 
-@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("engine", _FLOAT_ENGINES)
 @pytest.mark.parametrize("variant", range(1, 11))
 def test_every_havoc_q15_variant_keeps_tied_top_suppliers(engine: str, variant: int, tmp_path: Path) -> None:
     from benchbox.core.tpchavoc.dataframe_queries import q15
@@ -785,3 +824,90 @@ def test_every_havoc_q15_variant_keeps_tied_top_suppliers(engine: str, variant: 
     native = native.compute() if hasattr(native, "compute") else native
 
     assert sorted(int(key) for key in native["s_suppkey"]) == [1, 2]
+
+
+def _count_schema_lookups(monkeypatch: pytest.MonkeyPatch, engine: str, frame: Any) -> list[None]:
+    name = "collect_schema" if engine == "polars" else "schema"
+    frame_class = type(frame.native)
+    original = inspect.getattr_static(frame_class, name)
+    accessor = getattr(original, "fget", None) or getattr(original, "func", None)
+    read = accessor or original
+    lookups: list[None] = []
+
+    def counted(native: Any) -> Any:
+        lookups.append(None)
+        return read(native)
+
+    monkeypatch.setattr(frame_class, name, property(counted) if accessor else counted)
+    return lookups
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pyspark"])
+def test_averages_of_one_frame_share_one_schema_lookup(engine: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    if engine == "pyspark" and not pyspark_usable():
+        pytest.skip("PySpark cannot run here")
+    table = pa.table(
+        {
+            "k": [1, 1],
+            "a": pa.array([Decimal("0.01"), Decimal("0.02")], MONEY),
+            "b": pa.array([Decimal("1.00"), Decimal("2.00")], MONEY),
+            "c": [1.0, 2.0],
+        }
+    )
+    ctx = _context(engine, {"t": table})
+    frame = ctx.get_table("t")
+    grouped = frame.group_by("k")
+    averages = [ctx.col(name).mean().alias(f"avg_{name}") for name in ("a", "b", "c")]
+    lookups = _count_schema_lookups(monkeypatch, engine, frame)
+
+    result = grouped.agg(*averages)
+
+    assert len(lookups) == 1
+    assert materialize_rows(result) == [(1, 0.015, 1.5, 1.5)]
+
+
+def test_a_column_replaced_in_place_is_typed_again() -> None:
+    pl = pytest.importorskip("polars")
+    from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame
+
+    ctx = _adapter("polars").create_context()
+    native = pl.DataFrame({"v": [Decimal("1.00")]})
+    frame = UnifiedLazyFrame(native, ctx._adapter)
+    percentile = ctx.col("v").quantile(0.5)
+
+    assert frame.select(percentile).native.dtypes == [pl.Decimal(38, 4)]
+    native.replace_column(0, pl.Series("v", [1.0]))
+    assert frame.select(percentile).native.dtypes == [pl.Float64]
+
+
+def _connect_reference(**members: Any) -> Any:
+    reference = type("ColumnReference", (), {"name": lambda self: "amount"})()
+    for name, value in members.items():
+        setattr(reference, name, value)
+    return type("Column", (), {"_expr": reference})()
+
+
+@pytest.mark.parametrize(
+    ("members", "name"),
+    [
+        ({"_plan_id": None, "_is_metadata_column": False}, "amount"),
+        ({"_plan_id": 7, "_is_metadata_column": False}, None),
+        ({"_plan_id": None, "_is_metadata_column": True}, None),
+        ({"_plan_id": None}, None),
+        ({}, None),
+    ],
+)
+def test_a_connect_reference_is_bare_only_when_every_detail_says_so(members: dict[str, Any], name: str | None) -> None:
+    from benchbox.platforms.dataframe.unified_frame import _bare_pyspark_column_name
+
+    assert _bare_pyspark_column_name(_connect_reference(**members)) == name
+
+
+def test_a_classic_column_with_unfamiliar_internals_is_left_to_the_engine() -> None:
+    pytest.importorskip("py4j")
+    from benchbox.platforms.dataframe.unified_frame import _bare_pyspark_column_name
+
+    classic = type("Column", (), {"__module__": "pyspark.sql.classic.column", "_jc": object()})()
+
+    assert _bare_pyspark_column_name(classic) is None

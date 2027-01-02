@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Results written before 0.6.1 by DuckDB, MotherDuck or Hardcharger over external CSV or TBL files are now labelled as floating-point money. They were labelled exact, so compare could rank them against exact results."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFrame results loaded from an Iceberg table folder now record the table format as iceberg instead of parquet."
+    }
+  ]
+}

@@ -1,5 +1,26 @@
 # Corpus Generation Notes - 2026-04-03
 
+## TPC-Havoc BigQuery results, December 2026
+
+Three BigQuery results at SF0.1, SF1 and SF10 (`a5b8a692`, `80251edf`,
+`83658f4b`) follow the earlier ones flagged `defective-macdbgen-addresses`.
+They are added in a separate pull request that holds only results, because the
+review leaves result files unread only then. This note and the exceptions below
+have to be in place first, or that pull request fails the three-identity floor.
+Each has 219 passing variants and customer and supplier addresses that match
+the DuckDB generator. The earlier results are unchanged and keep their flag.
+
+The runs used a development build that reports 0.6.0. Release 0.6.1 generates
+the same SQL and byte-identical data files, so each manifest states
+`repeatable_with_benchbox_version: 0.6.1`.
+
+The corrected results arrive one platform at a time, so these cohorts are below
+the three-identity floor. The owner approved listing BigQuery in
+`DOCUMENTED_SHALLOW_COHORTS` on 2026-12-31: with DataFusion at SF0.1 and SF1, and
+alone at SF10. BigQuery runs 219 variants and DataFusion 209, so the Results
+Explorer can mark both as `mismatched_query_set` and rank neither. Corrected
+results from other platforms restore the cohorts.
+
 ## Wrong Trino and DataFusion query plans removed, December 2026
 
 Twelve plan companions showed wrong plans and are removed from `results-data/bundles`. Most

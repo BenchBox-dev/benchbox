@@ -22,6 +22,7 @@ class _SharedServerAdapter(PlatformAdapter):
     def __init__(self, server_tables: set[str]):
         super().__init__()
         self.server_tables = server_tables | {"benchbox_database_marker"}
+        self.row_counts = dict.fromkeys(server_tables, 0)
         self.dropped = 0
         self.force_recreate = False
 
@@ -76,12 +77,16 @@ class _SharedServerAdapter(PlatformAdapter):
     def _get_existing_tables(self, connection) -> list[str]:
         return sorted(self.server_tables)
 
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        return self.row_counts[table]
+
     def _validate_database_tunings(self, **connection_config):
         return SimpleNamespace(is_valid=True, errors=[], warnings=[])
 
     def drop_database(self, **connection_config) -> None:
         self.dropped += 1
         self.server_tables.clear()
+        self.row_counts.clear()
 
 
 def _benchmark(name: str, scale_factor: float):
@@ -133,6 +138,17 @@ def test_tpch_replaces_leftover_write_primitives_tables_when_its_own_data_is_unu
     _run_on(adapter, "tpch", 0.01)
 
     assert adapter.dropped == 1
+
+
+def test_tpch_keeps_extra_orders_even_when_a_sibling_left_the_database_incomplete():
+    adapter = _SharedServerAdapter(_tables_of("write_primitives") - {"lineitem"})
+    adapter.row_counts["orders"] = 15_001
+
+    with pytest.raises(RuntimeError, match=r"orders \(15,001 rows, at most 15,000 expected"):
+        _run_on(adapter, "tpch", 0.01)
+
+    assert adapter.dropped == 0
+    assert adapter.row_counts["orders"] == 15_001
 
 
 @pytest.mark.parametrize(

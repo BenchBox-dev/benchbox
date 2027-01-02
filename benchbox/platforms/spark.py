@@ -556,13 +556,12 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             if not self.may_replace_schema_tables(spark):
                 statements = self.schema_statements(statements)
             created = (extract_spark_table_name(normalize_spark_table_name_in_sql(sql)) for sql in statements)
-            self._clear_own_orphaned_tables(spark, filter(None, created))
+            self._clear_own_orphaned_tables(spark, filter(None, created), benchmark)
             run_spark_schema_creation_loop(
                 spark,
                 statements,
                 logger=self.logger,
                 require_ownership_to_drop=self.require_ownership_to_drop,
-                on_location_collision=self._remove_orphaned_table_location,
                 on_created=lambda statement: self._record_primitive_ddl(benchmark, spark, statement),
             )
             self.logger.info("Schema created")
@@ -599,15 +598,19 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         try:
             warehouse_dir = spark.conf.get("spark.sql.warehouse.dir", "spark-warehouse")
             warehouse_path = Path(warehouse_dir.removeprefix("file:")).resolve()
-            leaf_name = table_name.split(".")[-1].strip("`")
-            database = spark.catalog.currentDatabase()
+            *qualifier, leaf_name = (part.strip("`") for part in table_name.split("."))
+            if len(qualifier) == 2 and qualifier[0].lower() == "spark_catalog":
+                del qualifier[0]
+            if len(qualifier) > 1:
+                return None
+            database = qualifier[0] if qualifier else spark.catalog.currentDatabase()
+            if not (validate_spark_identifier(database) and validate_spark_identifier(leaf_name)):
+                return None
             if spark.conf.get("spark.sql.caseSensitive", "false") != "true":
                 leaf_name, database = leaf_name.lower(), database.lower()
             database_path = warehouse_path if database == "default" else warehouse_path / f"{database}.db"
-            table_dir = (database_path / leaf_name).resolve()
-            if table_dir.is_relative_to(warehouse_path):
-                return table_dir if table_dir.exists() else None
-            self.log_verbose(f"Ignoring {table_dir}: outside warehouse {warehouse_path}")
+            table_dir = database_path / leaf_name
+            return table_dir if table_dir.is_symlink() or table_dir.exists() else None
         except Exception as e:
             self.log_verbose(f"Could not locate the warehouse folder of {table_name}: {e}")
         return None
@@ -622,17 +625,109 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
     def _is_orphaned_location(self, spark: Any, table_name: str) -> bool:
         table_dir = self._warehouse_table_dir(spark, table_name)
-        if table_dir is None or (table_dir.is_dir() and not any(table_dir.iterdir())):
+        if table_dir is None or (not table_dir.is_symlink() and table_dir.is_dir() and not any(table_dir.iterdir())):
             return False
         return spark.catalog.tableExists(table_name) is False
 
-    def _clear_own_orphaned_tables(self, spark: Any, table_names: Iterable[str]) -> None:
-        orphaned = {name.strip("`") for name in table_names if self._is_orphaned_location(spark, name)}
-        if not orphaned or self.is_dry_run:
+    @staticmethod
+    def _stored_files(folder: Path) -> Iterable[Path]:
+        for entry in folder.iterdir():
+            if entry.is_symlink():
+                raise RuntimeError(f"Refusing to remove a link in the stored table: {entry}")
+            if entry.is_dir():
+                if entry.name != "_temporary":
+                    yield from SparkAdapter._stored_files(entry)
+            elif not entry.is_file():
+                raise ValueError(f"unsupported file {entry}")
+            elif entry.name != "_SUCCESS" and not (entry.name.startswith(".") and entry.suffix == ".crc"):
+                yield entry
+
+    @staticmethod
+    def _stored_rows(spark: Any, folder: Path) -> int:
+        import pyarrow.parquet as pq
+
+        snapshot = None
+        if os.path.lexists(folder / "_delta_log"):
+            snapshot = "delta"
+        elif os.path.lexists(folder / "metadata"):
+            snapshot = "iceberg"
+
+        total = 0
+        for entry in SparkAdapter._stored_files(folder):
+            if snapshot:
+                continue
+            if entry.suffix == ".parquet":
+                total += pq.read_metadata(entry).num_rows
+            elif entry.suffix == ".orc":
+                import pyarrow.orc as orc
+
+                total += orc.ORCFile(entry).nrows
+            else:
+                raise ValueError(f"unsupported file {entry}")
+        if not snapshot:
+            return total
+
+        from py4j.protocol import Py4JError
+        from pyspark.errors import PySparkException
+
+        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
+        target = folder
+        if snapshot == "iceberg" and not (folder / "metadata" / "version-hint.text").is_file():
+            metadata = resolve_iceberg_metadata_file(folder)
+            if metadata is None:
+                raise ValueError("missing Iceberg snapshot metadata")
+            target = metadata
+        try:
+            reader = spark.read.format(snapshot).options(ignoreMissingFiles=False, ignoreCorruptFiles=False)
+            return reader.load(target.as_uri()).count()
+        except (Py4JError, PySparkException) as exc:
+            raise ValueError(f"unreadable {snapshot} snapshot: {exc}") from exc
+
+    def _check_orphaned_tables(self, spark: Any, names: list[str], benchmark: Any) -> None:
+        from benchbox.platforms.base.validation import benchmark_scale, excess_rows, row_count_strategy
+
+        scale = benchmark_scale(benchmark, self)
+        strategy = row_count_strategy(benchmark, scale) if scale is not None else None
+        extra = []
+        for name in names:
+            table = name.rsplit(".", 1)[-1].strip("`").lower()
+            folder = self._warehouse_table_dir(spark, name)
+            if folder is None or table in BOOKKEEPING_TABLES:
+                continue
+            try:
+                count = self._stored_rows(spark, folder)
+            except (OSError, ValueError) as exc:
+                raise RuntimeError(
+                    f"Cannot check stored Spark table {table} in {folder}: {exc}. Nothing was removed. "
+                    "Use a different warehouse or --force datagen to rebuild."
+                ) from exc
+            bounds = strategy.get_expected_range(table) if strategy else None
+            if bounds and count > bounds[1]:
+                extra.append(excess_rows(table, count, bounds[1]))
+        self._refuse_excess_rows(tuple(extra), "the Spark warehouse")
+
+    def _clear_own_orphaned_tables(self, spark: Any, table_names: Iterable[str], benchmark: Any = None) -> None:
+        if (
+            self.is_dry_run
+            or getattr(self, "skip_database_management", False)
+            or getattr(self, "table_mode", "native") == "external"
+        ):
             return
-        if not self.force_recreate and self._warehouse_table_dir(spark, DATABASE_MARKER) is None:
-            self._refuse_to_replace(orphaned)
-        for name in sorted(orphaned):
+        names = (name.replace("`", "") for name in table_names)
+        orphaned = {name for name in names if self._is_orphaned_location(spark, name)}
+        if not orphaned:
+            return
+        self._refuse_linked_folders(spark, orphaned)
+        ordered = sorted(orphaned)
+        if not self.force_recreate:
+            if unmarked := {name for name in orphaned if not self._has_database_marker(spark, name)}:
+                self._refuse_to_replace(unmarked)
+            self._check_orphaned_tables(spark, ordered, benchmark or self._current_benchmark())
+        self._warn_before_rebuild(
+            "the Spark warehouse", f"stored tables are missing from the catalog: {', '.join(ordered)}"
+        )
+        for name in ordered:
             self._remove_orphaned_table_location(spark, name)
             if table_dir := self._warehouse_table_dir(spark, name):
                 raise RuntimeError(
@@ -640,9 +735,25 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                     "Remove that folder yourself or use another output folder; loading now could keep its old rows."
                 )
 
+    def _has_database_marker(self, spark: Any, table_name: str) -> bool:
+        qualifier, dot, _ = table_name.rpartition(".")
+        marker_dir = self._warehouse_table_dir(spark, f"{qualifier}{dot}{DATABASE_MARKER}")
+        return marker_dir is not None and marker_dir.resolve() == marker_dir and marker_dir.is_dir()
+
+    def _refuse_linked_folders(self, spark: Any, table_names: Iterable[str]) -> None:
+        folders = (self._warehouse_table_dir(spark, name) for name in sorted(table_names))
+        if linked := [str(folder) for folder in folders if folder and folder.resolve() != folder]:
+            raise RuntimeError(
+                f"refusing to load over {', '.join(linked)}: each is a link or is reached through one. BenchBox will "
+                "not delete through a link or load into the folder it points to. Nothing was removed. Remove the "
+                "link yourself, or use another database name or output folder."
+            )
+
     def _drop_leftover_records(self, connection: Any) -> None:
-        if not self.is_dry_run and not getattr(self, "skip_database_management", False):
-            self._clear_own_orphaned_tables(connection, BOOKKEEPING_TABLES - {DATABASE_MARKER})
+        from benchbox.core.validation.expected_tables import created_table_names
+
+        tables = created_table_names(self._current_benchmark()) or set()
+        self._clear_own_orphaned_tables(connection, tables | (BOOKKEEPING_TABLES - {DATABASE_MARKER}))
         super()._drop_leftover_records(connection)
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
@@ -650,12 +761,15 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         target = getattr(benchmark, "_impl", benchmark)
         if isinstance(target, TransactionalBenchmarkBase):
-            staging = STAGING_MANIFEST_TABLES.union(target._STAGING_TABLE_NAMES)
-            self._clear_own_orphaned_tables(self._raw_schema_connection(connection), staging)
+            from benchbox.core.validation.expected_tables import created_table_names
+
+            staging = STAGING_MANIFEST_TABLES.union(target._STAGING_TABLE_NAMES, created_table_names(benchmark))
+            self._clear_own_orphaned_tables(self._raw_schema_connection(connection), staging, benchmark)
         super()._staging_ownership_claim(benchmark, connection)
 
     def _publish_server_marker(self, connection: Any, should_commit: bool) -> None:
         if self._is_orphaned_location(connection, DATABASE_MARKER):
+            self._refuse_linked_folders(connection, [DATABASE_MARKER])
             self._remove_orphaned_table_location(connection, DATABASE_MARKER)
         super()._publish_server_marker(connection, should_commit)
 

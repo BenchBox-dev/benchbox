@@ -111,7 +111,7 @@ def test_athena_cost_tracking(monkeypatch, tmp_path):
         )
 
         assert result["status"] == "SUCCESS"
-        assert "data_scanned_bytes" in result
+        assert "data_scanned_bytes" in result["resource_usage"]
         assert "cost" in result
 
         cost_summary = adapter.get_cost_summary()

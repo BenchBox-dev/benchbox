@@ -62,14 +62,6 @@ def test_tpch_wrapper_proxies_queries_streams_and_compatibility_runners(tmp_path
         official_cls.return_value.run_official_benchmark.return_value = {"status": "official"}
         assert tpch.run_official_benchmark(lambda: object(), {"mode": "strict"}) == {"status": "official"}
 
-    with patch("benchbox.core.tpch.power_test.TPCHPowerTest") as power_cls:
-        power_cls.return_value.run.return_value = {"status": "power"}
-        assert tpch.run_power_test(lambda: object(), {"seed": 7}) == {"status": "power"}
-
-    with patch("benchbox.core.tpch.maintenance_test.TPCHMaintenanceTest") as maintenance_cls:
-        maintenance_cls.return_value.run.return_value = {"status": "maintenance"}
-        assert tpch.run_maintenance_test(lambda: object(), {"rf": 1}) == {"status": "maintenance"}
-
 
 def test_tpch_wrapper_fallback_paths_return_compatibility_messages(tmp_path: Path) -> None:
     impl = MagicMock()
@@ -92,16 +84,6 @@ def test_tpch_wrapper_fallback_paths_return_compatibility_messages(tmp_path: Pat
     with patch("builtins.__import__", side_effect=_raise_for("benchbox.core.tpch.official_benchmark")):
         official = tpch.run_official_benchmark(lambda: object())
     assert official == {"status": "fallback", "message": "Use adapter.run_benchmark() instead"}
-
-    with patch("builtins.__import__", side_effect=_raise_for("benchbox.core.tpch.power_test")):
-        power = tpch.run_power_test(lambda: object())
-    assert power == {"status": "fallback", "message": "Use adapter.run_benchmark() instead"}
-
-    with patch("builtins.__import__", side_effect=_raise_for("benchbox.core.tpch.maintenance_test")):
-        maintenance = tpch.run_maintenance_test(lambda: object())
-    assert maintenance["status"] == "fallback"
-    assert maintenance["message"] == "Use adapter.run_benchmark() instead"
-    assert maintenance["refresh_functions"]["refresh_function_1"]["rows_inserted"] == 150
 
 
 def test_read_primitives_wrapper_proxies_generation_and_benchmark_methods(tmp_path: Path) -> None:

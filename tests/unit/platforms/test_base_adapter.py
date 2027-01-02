@@ -2893,6 +2893,7 @@ class TestTPCHAndTPCDSExecutionHelpers:
         with patch("benchbox.core.tpcds.maintenance_test.TPCDSMaintenanceTest", FakeTPCDSMaintenanceTest):
             results = adapter._execute_tpcds_maintenance_test(benchmark, connection, run_config)
 
+        assert adapter._last_maintenance_test_result["query_row_count"] == len(results) == 2
         assert captured["init"]["output_dir"] == Path(run_config["output_dir"])
         assert captured["init"]["dialect"] == "mock_dialect"
         assert captured["wrapped_connection"].benchmark_type == "tpcds"

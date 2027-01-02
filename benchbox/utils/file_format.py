@@ -70,6 +70,14 @@ def detect_compression(path: Union[str, Path]) -> str | None:
     return _COMPRESSION_NAMES.get(suffix)
 
 
+def split_part_number(name: str) -> tuple[str, str] | None:
+    codec = Path(name).suffix
+    if codec not in COMPRESSION_EXTENSIONS:
+        codec = ""
+    base, dot, number = name.removesuffix(codec).rpartition(".")
+    return (base, codec) if dot and number.isdecimal() else None
+
+
 def shard_compression(path: Path) -> str | None:
     if path.suffix[1:].isdecimal():
         path = path.with_suffix("")

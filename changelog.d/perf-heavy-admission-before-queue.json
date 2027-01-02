@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "With the heavy-work guard on, a command checks that the host is ready before it takes the free host lock, so a command that is refused no longer delays others.",
+      "details": [
+        "If the host is still not ready after 30 seconds, the command exits 76 as before. When another command holds the lock, this first check is skipped and the command queues.",
+        "The full check still runs once the command has the lock, so nothing runs that was refused before."
+      ]
+    }
+  ]
+}

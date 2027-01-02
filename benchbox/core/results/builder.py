@@ -38,7 +38,7 @@ from benchbox.core.results.platform_info import (
 )
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.qphds import evaluate_qphds
-from benchbox.core.results.query_execution import query_execution_to_legacy_dict
+from benchbox.core.results.query_execution import PHASE_INSTRUMENTATION_FIELDS, query_execution_to_legacy_dict
 from benchbox.core.results.query_normalizer import (
     QueryResultInput,
     format_query_id,
@@ -137,6 +137,7 @@ class RunConfigInput:
     platform_option_sources: dict[str, str] | None = None
     table_mode: str | None = None
     external_format: str | None = None
+    queried_file_layout: dict[str, dict[str, Any]] | None = None
     table_format: str | None = None
     table_format_compression: str | None = None
     table_format_partition_cols: list[str] | None = None
@@ -166,7 +167,7 @@ class RunConfigInput:
         self._copy_set_fields(data, "platform_options", "platform_option_sources")
         if self.table_mode and self.table_mode != "native":
             data["table_mode"] = self.table_mode
-        self._copy_set_fields(data, "external_format")
+        self._copy_set_fields(data, "external_format", "queried_file_layout")
         if self.table_format:
             data["table_format"] = self.table_format
             self._copy_set_fields(data, "table_format_partition_cols")
@@ -174,6 +175,18 @@ class RunConfigInput:
             data, "table_format_compression", "money_type", "query_parameters", "query_generator", "execution_engine"
         )
         return data
+
+
+_TPC_METRIC_RESULT_FIELDS = (
+    "power_at_size",
+    "throughput_at_size",
+    "refresh_included",
+    "qphh_unavailable",
+    "reported_run",
+    "qphds_unavailable",
+    "qphds_terms",
+    "throughput_test_2_start",
+)
 
 
 class ResultBuilder:
@@ -200,7 +213,7 @@ class ResultBuilder:
         self._failed_task_attempts: int | str | None = None
         self._execution_metadata: dict[str, Any] = {}
         self._run_config: RunConfigInput | None = None
-        self._loaded_data: dict[str, str] = {}
+        self._loaded_data: dict[str, Any] = {}
         self._query_generator_source: Callable[[], dict[str, Any] | None] | None = None
         self._phase_status: dict[str, dict[str, Any]] = {}
         self._system_profile: dict[str, Any] | None = None
@@ -303,7 +316,7 @@ class ResultBuilder:
     def set_run_config(self, config: RunConfigInput) -> None:
         self._run_config = config
 
-    def set_loaded_data(self, record: Mapping[str, str]) -> None:
+    def set_loaded_data(self, record: Mapping[str, Any]) -> None:
         self._loaded_data.update(record)
 
     def set_query_generator_source(self, source: Callable[[], dict[str, Any] | None]) -> None:
@@ -516,14 +529,8 @@ class ResultBuilder:
             execution_phases=execution_phases,
             test_execution_type=self._benchmark.test_type,
             query_subset=self._run_config.query_subset if self._run_config else None,
-            power_at_size=tpc_metrics.get("power_at_size"),
-            throughput_at_size=tpc_metrics.get("throughput_at_size"),
             qph_at_size=tpc_metrics.get("qphh_at_size", tpc_metrics.get("qphds_at_size")),
-            refresh_included=tpc_metrics.get("refresh_included"),
-            qphh_unavailable=tpc_metrics.get("qphh_unavailable"),
-            reported_run=tpc_metrics.get("reported_run"),
-            qphds_unavailable=tpc_metrics.get("qphds_unavailable"),
-            qphds_terms=tpc_metrics.get("qphds_terms"),
+            **{name: tpc_metrics.get(name) for name in _TPC_METRIC_RESULT_FIELDS},
             geometric_mean_execution_time=geometric_mean or None,
             validation_status=validation_status,
             validation_details=self._validation_details,
@@ -645,6 +652,7 @@ class ResultBuilder:
         if evaluation.qphds_at_size is not None:
             metrics["qphds_at_size"] = evaluation.qphds_at_size
             metrics["qphds_terms"] = evaluation.terms
+            metrics["throughput_test_2_start"] = evaluation.throughput_test_2_start
         else:
             metrics["qphds_unavailable"] = evaluation.unavailable
 
@@ -924,8 +932,8 @@ class ResultBuilder:
                     error_message=result.error_message,
                     iteration=result.iteration,
                     run_type=result.run_type,
-                    row_count_validation=result.row_count_validation,
                     cost=result.cost,
+                    **{field: getattr(result, field) for field in PHASE_INSTRUMENTATION_FIELDS},
                 )
             )
 

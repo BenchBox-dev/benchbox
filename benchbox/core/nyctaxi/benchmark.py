@@ -261,9 +261,9 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             before_unlink=self._verify_retired_csv_variant,
         )
         written = {path for value in tables.values() for path in (value if isinstance(value, list) else [value])}
-        for path, digest in earlier.items():
+        for path in {*earlier, *pending}:
             if path in written or not path.exists():
-                self.downloader.discard_replaced_contract(path, digest)
+                self.downloader.discard_replaced_contract(path)
         for path, receipt in pending.items():
             self.downloader.clear_pending_download(path, receipt)
         row_counts = load_benchbox_datagen().row_counts("nyctaxi", float(self.scale_factor))

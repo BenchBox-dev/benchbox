@@ -1,7 +1,9 @@
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 
+from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms.base.models import DatabaseValidationResult
 from benchbox.platforms.base.validation import (
     ConnectionValidator,
@@ -584,6 +586,19 @@ class TestRowCountValidator:
 
         assert isinstance(strategy, GenericRowCountStrategy)
 
+    def test_public_joinorder_checks_the_generated_table_count(self, tmp_path):
+        from benchbox.joinorder import JoinOrder
+
+        benchmark = JoinOrder(scale_factor=1, output_dir=tmp_path)
+        expected = benchmark._impl.get_table_row_count("title")
+        adapter = Mock(benchmark_instance=benchmark)
+        adapter.get_table_row_count.side_effect = [expected, expected + 1]
+        validator = RowCountValidator(adapter, {})
+        assert validator.validate(Mock(), {"title"}).is_valid
+        result = validator.validate(Mock(), {"title"})
+        assert not result.is_valid
+        assert result.extra_rows == [f"title ({expected + 1:,} rows, at most {expected:,} expected)"]
+
     def test_get_strategy_joinorder(self):
 
         mock_adapter = Mock()
@@ -727,20 +742,18 @@ class TestRowCountValidator:
 
         mock_adapter = Mock()
         mock_adapter.scale_factor = 1.0
-        mock_benchmark = Mock()
-        mock_benchmark.__class__.__name__ = "UnknownBenchmark"
-        mock_adapter.benchmark_instance = mock_benchmark
+        mock_adapter.benchmark_instance = SimpleNamespace(
+            _STAGING_TABLE_NAMES=WritePrimitivesBenchmark._STAGING_TABLE_NAMES
+        )
 
         mock_adapter.get_table_row_count = Mock(return_value=0)
 
         mock_connection = Mock()
 
         validator = RowCountValidator(mock_adapter, {})
-        result = validator.validate(mock_connection, {"some_table"})
+        result = validator.validate(mock_connection, {"orders", "MERGE_OPS_TARGET"})
 
-        assert result.is_valid is False
-        assert len(result.errors) == 1
-        assert "empty" in result.errors[0].lower()
+        assert result.errors == ["Table orders is empty"]
 
 
 class TestDatabaseValidator:
@@ -940,7 +953,7 @@ class TestValidationCoverageGaps:
 
     def test_row_count_validator_exception_handling(self):
 
-        adapter = Mock()
+        adapter = Mock(scale_factor=1.0)
         adapter.get_table_row_count.side_effect = RuntimeError("Query failed")
         validator = RowCountValidator(adapter, {})
 

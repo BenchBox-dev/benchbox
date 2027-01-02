@@ -39,6 +39,7 @@ from .base.data_loading import (
     CsvDialect,
     DataLoadingError,
     DataSourceResolver,
+    foreign_key_load_order,
     normalize_table_paths,
     prepare_local_load_file,
     resolve_csv_dialect,
@@ -898,7 +899,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         self.require_ownership_to_load(benchmark, connection, data_source.tables)
         cursor = connection.cursor()
 
-        for table_name, table_path in data_source.tables.items():
+        for table_name in foreign_key_load_order(self, benchmark, data_source.tables):
+            table_path = data_source.tables[table_name]
             table_name_lower = table_name.lower()
 
             if not self._validate_identifier(table_name_lower):

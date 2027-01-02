@@ -10,6 +10,7 @@ import json
 import logging
 import lzma
 import os
+import shutil
 import tempfile
 import time
 import zlib
@@ -53,13 +54,14 @@ from benchbox.utils.datagen_manifest import (
     select_source_provenance,
 )
 from benchbox.utils.duckdb_paths import duckdb_path_list
-from benchbox.utils.file_format import detect_compression
+from benchbox.utils.file_format import shard_compression
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.hive_paths import hive_key_types, hive_parquet_select, hive_partition_keys, hive_table_root
 from benchbox.utils.native_datagen import (
     PARQUET_ROW_GROUP_ROWS,
     data_organization_in_effect,
     manifest_matches_plain_output,
+    release_parquet_dataset,
 )
 from benchbox.utils.open_table_files import live_table_files
 from benchbox.utils.organized_publication import (
@@ -73,6 +75,7 @@ from benchbox.utils.organized_publication import (
 from benchbox.utils.part_publication import publish_json
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
+from benchbox.utils.source_files import read_json_object
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 _SOURCE_PROVENANCE_KEYS = (
@@ -280,6 +283,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             record_replaceable_files(self.output_dir, owned)
 
         self.tpch_generator.output_dir = self.source_dir
+        release_parquet_dataset(self.tpch_generator, self.source_dir)
         tpch_tables = self.tpch_generator.generate()
         self.log_verbose(f"TPC-H base data available: {len(tpch_tables)} tables")
 
@@ -482,7 +486,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
     @contextlib.contextmanager
     def _open_tbl_binary(self, file_path: Path):
-        compression = detect_compression(file_path)
+        compression = shard_compression(file_path)
         if compression == "zstd":
             with open(file_path, "rb") as raw, zstd.ZstdDecompressor().stream_reader(raw) as reader:
                 yield io.BufferedReader(reader)
@@ -782,15 +786,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
     def _read_bulk_load_metadata(self, name: str = _BULK_METADATA) -> dict[str, Any]:
         path = self.files_dir / name
-        if path.is_symlink() or not path.is_file():
-            return {}
-        try:
-            metadata = json.loads(path.read_bytes())
-        except (OSError, ValueError):
-            return {}
+        metadata = read_json_object(path)
         if (
-            not isinstance(metadata, dict)
-            or metadata.get("format_version") not in (1, _BULK_FORMAT_VERSION)
+            metadata.get("format_version") not in (1, _BULK_FORMAT_VERSION)
             or not isinstance(metadata.get("files"), dict)
             or metadata["files"].keys() != _BULK_FILENAMES
         ):
@@ -1158,7 +1156,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if compression == "gzip":
             output_path = source_path.with_suffix(source_path.suffix + ".gz")
             with open(source_path, "rb") as f_in, gzip.open(output_path, "wb") as f_out:
-                f_out.writelines(f_in)
+                shutil.copyfileobj(f_in, f_out)
         elif compression == "zstd":
             output_path = source_path.with_suffix(source_path.suffix + ".zst")
             with open(source_path, "rb") as f_in, open(output_path, "wb") as f_out:
@@ -1166,7 +1164,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         elif compression == "bzip2":
             output_path = source_path.with_suffix(source_path.suffix + ".bz2")
             with open(source_path, "rb") as f_in, bz2.open(output_path, "wb") as f_out:
-                f_out.writelines(f_in)
+                shutil.copyfileobj(f_in, f_out)
         else:
             raise ValueError(f"Unsupported compression: {compression}")
 

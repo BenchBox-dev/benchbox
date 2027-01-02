@@ -211,9 +211,7 @@ class TestOfficialRun:
 
         assert phases.power_test.power_at_size == 1.0
         assert phases.power_test_2.power_at_size == 2.0
-        run_one_power = [e.execution_time_ms for e in phases.power_test.query_executions if e.test_type == "power"]
-        assert run_one_power == [500.0]
-        assert len(phases.power_test.query_executions) == 1 + STREAMS
+        assert [execution.execution_time_ms for execution in phases.power_test.query_executions] == [500.0]
         assert [execution.execution_time_ms for execution in phases.power_test_2.query_executions] == [1000.0]
         assert [stream.stream_id for stream in phases.throughput_test.streams] == [1, 2, 3]
         assert [stream.stream_id for stream in phases.throughput_test_2.streams] == [4, 5, 6]

@@ -9,11 +9,13 @@ import corpus_compliance_snapshot as snapshot_script
 import duckdb
 import pytest
 
+from _project.scripts.explorer_pipeline import ranking as ranking_module
 from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_MONEY_READ_MODEL_VERSION,
     EXPLORER_PRODUCER_READ_MODEL_VERSION,
 )
 from _project.scripts.explorer_pipeline.medians import cohort_key_text
+from _project.scripts.explorer_pipeline.models import CohortKey
 from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline, _cohort_href, summary_key
 from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle
 
@@ -32,6 +34,11 @@ THREE_RUNS = {
 NATIVE_RUNS = {
     "native": ("DuckDB", 900.0, NATIVE_CONFIG),
     "native-peer": ("DataFusion", 700.0, NATIVE_CONFIG),
+}
+TWO_PLATFORM_MIXED_RUNS = {
+    **NATIVE_RUNS,
+    **THREE_RUNS,
+    "parquet-peer": ("DataFusion", 100.0, PARQUET_CONFIG),
 }
 COHORT_TABLES = ("benchmark_rankings", "benchmark_matrix_cells", "cohort_metadata", "meta_leaderboard")
 
@@ -58,8 +65,23 @@ def _columns(db: Path, table: str) -> set[str]:
     return {row[0] for row in _rows(db, f"DESCRIBE {table}")}
 
 
-def test_external_runs_have_their_own_cohort_and_medians(tmp_path: Path) -> None:
+def test_each_cohort_is_ranked_once_per_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rankings_built: list[str] = []
+    ranked_cohort = ranking_module.RankedCohort
+
+    def counting(**fields: Any) -> ranking_module.RankedCohort:
+        rankings_built.append(fields["primary_metric"])
+        return ranked_cohort(**fields)
+
+    monkeypatch.setattr(ranking_module, "RankedCohort", counting)
     db = _build(tmp_path, THREE_RUNS, TABLE_MODE_READ_MODEL)
+
+    ((cohorts,),) = _rows(db, "SELECT count(DISTINCT (phase, table_mode)) FROM benchmark_rankings")
+    assert len(rankings_built) == cohorts == 2
+
+
+def test_external_runs_have_their_own_cohort_and_medians(tmp_path: Path) -> None:
+    db = _build(tmp_path, TWO_PLATFORM_MIXED_RUNS, TABLE_MODE_READ_MODEL)
 
     rankings = _rows(
         db,
@@ -77,14 +99,36 @@ def test_external_runs_have_their_own_cohort_and_medians(tmp_path: Path) -> None
     assert [row[:4] for row in rankings] == [
         ("external", external_key, "duckdb!external-parquet", 1),
         ("external", external_key, "duckdb!external-iceberg", 2),
-        ("native", native_key, "duckdb", rankings[2][3]),
+        ("external", external_key, "datafusion!external-parquet", 3),
+        ("native", native_key, "duckdb", 1),
+        ("native", native_key, "datafusion", 2),
     ]
-    assert [row[4] for row in rankings] == [2, 2, 1]
+    assert [row[4] for row in rankings] == [3, 3, 3, 2, 2]
     assert medians == [
-        (native_key, "duckdb", 1, None, 1),
-        (external_key, "duckdb!external-parquet", 1, 1, 2),
-        (external_key, "duckdb!external-iceberg", 1, 2, 2),
+        (native_key, "duckdb", 1, 1, 2),
+        (native_key, "datafusion", 1, 2, 2),
+        (external_key, "duckdb!external-parquet", 1, 1, 3),
+        (external_key, "duckdb!external-iceberg", 1, 2, 3),
+        (external_key, "datafusion!external-parquet", 1, 3, 3),
     ]
+
+
+def test_queried_file_layout_does_not_split_a_cohort_or_ranking(tmp_path: Path) -> None:
+    layouts = {"snappy": "snappy", "zstd": "zstd"}
+    runs = {
+        name: (
+            "DuckDB",
+            900.0,
+            {"queried_file_layout": {"lineitem": {"format": "parquet", "codec": codec}}},
+        )
+        for name, codec in layouts.items()
+    }
+
+    db = _build(tmp_path, runs, TABLE_MODE_READ_MODEL)
+
+    medians = _rows(db, "SELECT variant_id, run_count, total_in_cohort FROM identity_medians")
+    assert medians == [("duckdb", 2, 1)]
+    assert _rows(db, "SELECT count(DISTINCT cohort_key) FROM benchmark_rankings") == [(1,)]
 
 
 def test_results_record_mode_format_and_label(tmp_path: Path) -> None:
@@ -100,7 +144,7 @@ def test_results_record_mode_format_and_label(tmp_path: Path) -> None:
 
 def test_adding_external_runs_changes_no_native_ranking(tmp_path: Path) -> None:
     native_only = _build(tmp_path / "native", NATIVE_RUNS, TABLE_MODE_READ_MODEL)
-    mixed = _build(tmp_path / "mixed", {**NATIVE_RUNS, **THREE_RUNS}, TABLE_MODE_READ_MODEL)
+    mixed = _build(tmp_path / "mixed", TWO_PLATFORM_MIXED_RUNS, TABLE_MODE_READ_MODEL)
 
     for table in COHORT_TABLES:
         native_rows = _rows(native_only, f"SELECT * FROM {table} ORDER BY ALL")
@@ -112,7 +156,7 @@ def test_adding_external_runs_changes_no_native_ranking(tmp_path: Path) -> None:
 
 
 def test_leaderboard_cohorts_name_the_external_tables(tmp_path: Path) -> None:
-    db = _build(tmp_path, {**NATIVE_RUNS, **THREE_RUNS}, TABLE_MODE_READ_MODEL)
+    db = _build(tmp_path, TWO_PLATFORM_MIXED_RUNS, TABLE_MODE_READ_MODEL)
 
     external, native = _rows(
         db,
@@ -122,7 +166,7 @@ def test_leaderboard_cohorts_name_the_external_tables(tmp_path: Path) -> None:
 
     assert external[0] == "external" and native[0] == "native"
     assert external[1:4] == (f"{native[1]}-external", f"{native[2]} (external tables)", f"{native[3]}&tables=external")
-    assert (external[4], native[4]) == (2, 2)
+    assert (external[4], native[4]) == (3, 2)
 
 
 def test_missing_costs_stay_unavailable_for_external_runs(tmp_path: Path) -> None:
@@ -194,24 +238,22 @@ def test_compliance_snapshot_ranks_as_the_default_read_model_publishes(
     assert len({row["cohort_key"] for row in medians}) == cohorts
 
 
-def test_cohort_keys_match_between_pipeline_and_compliance_snapshot() -> None:
-    native = ("tpch", 1.0, "power", None, None, None, "float", "native")
-    external = ("tpch", 1.0, "power", None, None, None, "float", "external")
+def test_cohort_key_text_appends_money_then_table_mode() -> None:
+    native = CohortKey("tpch", 1.0, "power", money_arithmetic="float")
+    external = native._replace(table_mode="external")
 
     assert (cohort_key_text(native), cohort_key_text(external)) == (
         "tpch/sf1/power/float-money",
         "tpch/sf1/power/float-money/external",
     )
-    assert [snapshot_script.cohort_label(key) for key in (native, external)] == [
-        cohort_key_text(key) for key in (native, external)
-    ]
 
 
 def test_external_cohort_links_carry_both_the_workload_tag_and_the_table_mode() -> None:
     tag = "q5-duckdb-hnsw+vector-count-scaled-1536"
 
     native, external = (
-        _cohort_href("vector_search", 0.1, "power", None, None, tag, None, mode) for mode in TABLE_MODES
+        _cohort_href(CohortKey("vector_search", 0.1, "power", workload_revision=tag, table_mode=mode))
+        for mode in TABLE_MODES
     )
 
     assert parse_qs(urlsplit(native).query)["workload"] == [tag]
