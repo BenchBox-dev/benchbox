@@ -497,6 +497,33 @@ def test_losing_a_rank_is_refused(tmp_path: Path) -> None:
     failing(world, "gains or loses a rank")
 
 
+def test_a_second_platform_gives_a_waiting_list_its_first_ranks(tmp_path: Path) -> None:
+    waiting = REFERENCE_BUNDLES[1]
+    world = World(tmp_path)
+    world.build(reference_bundles=(waiting,))
+    git_reader = verifier.Git(world.repo)
+    before, after = (
+        json.loads(git_reader.blob(commit, verifier.COMPLIANCE_PATH))["results"][waiting]["today"]["ranks"]["subscale"]
+        for commit in (world.base, world.head)
+    )
+
+    assert (before["rank"], before["exclusion_reason"]) == (None, "below_cohort_minimum")
+    assert (after["total"], after["exclusion_reason"]) == (2, None)
+    code, report = world.run()
+    assert code == 0, report["errors"]
+    assert report["compliance"]["results_reranked"] == 1
+
+
+def test_a_waiting_list_without_a_new_result_gains_no_rank(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(
+        docs_tweak=lambda docs: docs["compliance"]["results"][REFERENCE_BUNDLES[2]]["today"]["ranks"][
+            "subscale"
+        ].update(rank=1, total=1, exclusion_reason=None)
+    )
+    failing(world, "gains or loses a rank")
+
+
 def test_compliance_result_removal_is_refused(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build(docs_tweak=lambda docs: docs["compliance"]["results"].pop(CELL_REL + LEGACY))
