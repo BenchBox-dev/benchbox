@@ -1,5 +1,5 @@
 {
- "fingerprint_version": 3,
+ "fingerprint_version": 4,
  "plans": {
   "athena_explain_sample.json@ec4fd0c9": ["c35271c2d2f9ff38", "a17e7e11b119980c"],
   "azure_synapse_explain_sample.xml@9b2e6047": ["1662d50d6315cb89", "1662d50d6315cb89"],
