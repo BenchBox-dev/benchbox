@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Exporting a result to JSON again no longer erases the machine load it recorded, and a result without that record no longer gains an empty one"
+    }
+  ]
+}

@@ -135,6 +135,12 @@ Databricks and Snowflake keep the database or schema and reset only this benchma
 If it holds other tables but none with this benchmark's names, the run loads into it and leaves the other tables alone.
 It is not marked then, so replacing that load needs `--force datagen`.
 
+Databricks checks the type of every table before it empties any, because emptying an external table can delete its data.
+A native run stops and changes nothing if a table it would empty is not a managed table, for example your own external
+`orders` table, or if the type cannot be read. An external run also stops, changing nothing, if a table with one of this
+benchmark's names is a managed table: drop it yourself or use another schema. It never empties an external table, and
+keeps or refuses it under the external-table rule. The only tables it clears are BenchBox's own bookkeeping tables.
+
 Do not keep your own tables or rows in a database or schema that holds the marker. BenchBox treats a marked database as
 its own, so a table you add later under a name a benchmark uses can be replaced or dropped without `--force`, and so can
 added rows that the check above does not notice.
@@ -182,6 +188,10 @@ such as one an earlier version loaded, is reused only by a run that names no lay
 reload. Athena, DataFusion, Polars, InfluxDB and QuestDB cannot store the record. On those platforms, BenchBox refuses
 reuse when you specify a layout and cannot detect a layout change you do not specify. For databases that BenchBox does
 not drop, including managed ones, follow the error message to remove or reset the database yourself.
+
+benchbox 0.6.0 recorded its tuning before it loaded data, so a database from it cannot show that the load finished. When
+a run requests table sorting, clustering, partitioning or distribution, BenchBox leaves such a database unchanged and
+stops. Reload it as the error message says. A run without these table tunings decides as it does for other databases.
 
 ## Generation time estimate
 

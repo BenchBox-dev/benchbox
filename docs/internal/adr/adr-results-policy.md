@@ -162,7 +162,6 @@ mode, and the median of all ranked runs.
 The rules apply now. These parts still need a code change, and the change that
 adds one removes its line here:
 
-- `corpus_rule.py` names platforms and runs to hold 13 TPC-DI results.
 - Nothing refuses a run that started on a busy host.
 - Nothing stops auto-merge on a pull request that changes a rule here. The
   person or agent who merges it must wait for every check and merge it directly.

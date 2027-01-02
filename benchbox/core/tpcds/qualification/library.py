@@ -10,7 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.expected_results.loader import TpcdsAnswerBlock, parse_tpcds_answer_values
-from benchbox.core.qualification.execution import Executor, infer_result_type
+from benchbox.core.qualification.execution import (
+    Executor,
+    Prepare,
+    infer_result_type,
+    prepared_submission,
+    submit_unchanged,
+)
 from benchbox.core.qualification.receipt import (
     QualificationReceipt,
     StatementResult,
@@ -703,6 +709,7 @@ def qualify_tpcds(
     database: dict[str, Any],
     identity: dict[str, Any],
     backend: str | None = None,
+    prepare: Prepare | None = submit_unchanged,
 ) -> QualificationReceipt:
     started_at = utc_now()
     inputs = prepare_inputs(answers_dir, dialect, backend)
@@ -710,17 +717,31 @@ def qualify_tpcds(
     for query in STATEMENTS:
         sql = inputs["sql"][query]
         sql_hash = sha256_text(sql)
+        submitted_hash = None
         started = mono_time()
         try:
             answers = inputs["answers"][query]
             if query == "17":
                 answers = [_unwrap_q17_answer(answer) for answer in answers]
-            columns, reference = execute(sql)
+            submitted, submitted_hash = prepared_submission(sql, prepare)
+            started = mono_time()
+            columns, reference = execute(submitted)
             evaluation = evaluate_statement(
                 query, sql, columns, reference, answers, dialect=dialect, order_sql=inputs["order_sql"][query]
             )
         except Exception as exc:
-            results.append(StatementResult(query, sql_hash, None, None, "error", elapsed_seconds(started), str(exc)))
+            results.append(
+                StatementResult(
+                    query,
+                    sql_hash,
+                    None,
+                    None,
+                    "error",
+                    elapsed_seconds(started),
+                    str(exc),
+                    submitted_sql_sha256=submitted_hash,
+                )
+            )
             continue
         failures = printed_verdict(query, evaluation["status"], evaluation["classification"], evaluation["nonempty"])
         results.append(
@@ -733,6 +754,7 @@ def qualify_tpcds(
                 elapsed_seconds(started),
                 "; ".join(failures) or None,
                 comparison_detail(evaluation) if failures else None,
+                submitted_hash,
             )
         )
     audit = inputs["specification_audit"]

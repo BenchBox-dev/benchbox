@@ -3,6 +3,10 @@
   "bundle_hash": "c9bd107e7b75cd234221f855741d3f99dbd3eff818f6e383896694f39f9d2766",
   "companion_hashes": {},
   "funding": "unspecified",
+  "known_defect_reason": "Measured with an earlier way of replacing tables that could briefly hide a table from other readers, so it is not ranked against current results.",
+  "known_defects": [
+    "superseded-measurement-method"
+  ],
   "manifest_version": "1.0",
   "producer": "ci",
   "result_source": "internal",

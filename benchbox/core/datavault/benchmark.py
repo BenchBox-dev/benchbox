@@ -33,8 +33,13 @@ from benchbox.utils.native_datagen import (
     data_organization_in_effect,
     inherit_datagen_binding,
     manifest_matches_plain_output,
+    release_parquet_dataset,
 )
-from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
+from benchbox.utils.path_utils import (
+    DATASET_FORMAT_MARKER,
+    dataset_format_path,
+    get_benchmark_runs_datagen_path,
+)
 from benchbox.utils.scale_factor import format_scale_factor
 
 logger = logging.getLogger(__name__)
@@ -100,6 +105,18 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         bind_default_datagen_backend(self, "datavault")
 
     @property
+    def output_dir(self) -> Any:
+        return BaseBenchmark.output_dir.fget(self)
+
+    @output_dir.setter
+    def output_dir(self, value: Optional[Union[str, Path]]) -> None:
+        BaseBenchmark.output_dir.fset(self, value)
+        self._tpch_source_dir = None
+        generator = self.__dict__.get("_tpch_generator")
+        if generator is not None:
+            generator.output_dir = self.tpch_source_dir
+
+    @property
     def tpch_source_dir(self) -> PathLike:
         if self._tpch_source_dir is None:
             sf_str = format_scale_factor(self.scale_factor)
@@ -108,12 +125,14 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
             else:
                 parent = Path.cwd() / "benchmark_runs" / "datagen"
             bound_backend = resolve_bound_backend(self)
-            self._tpch_source_dir = resolve_backend_output_dir(
+            source_dir = resolve_backend_output_dir(
                 parent / f"tpch_{sf_str}",
                 "tpch",
                 backend=bound_backend.name,
                 scale_factor=self.scale_factor,
             )
+            own_name = self.output_dir.name if self.output_dir is not None else ""
+            self._tpch_source_dir = dataset_format_path(source_dir, own_name.partition(DATASET_FORMAT_MARKER)[2])
         result = self._tpch_source_dir
         assert result is not None
         return result
@@ -268,6 +287,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         if not self.force_regenerate and resolve_bound_backend(self).is_native:
             source = read_source_manifest(self.tpch_source_dir)
             if not self._source_layout_is_current(source):
+                release_parquet_dataset(self.tpch_generator, self.tpch_source_dir)
                 self.tpch_generator.generate()
                 source_refreshed = True
 
@@ -289,6 +309,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         logger.info("Step 1/2: Generating TPC-H source data...")
         logger.info(f"  TPC-H source directory: {self.tpch_source_dir}")
         if not source_refreshed:
+            release_parquet_dataset(self.tpch_generator, self.tpch_source_dir)
             tpch_files = self.tpch_generator.generate()
             logger.info(f"Generated {len(tpch_files)} TPC-H source files")
 

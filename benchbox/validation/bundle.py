@@ -486,6 +486,7 @@ KNOWN_DEFECT_IDS = frozenset(
         "defective-variant-or-loader-wrong-result",
         "defective-windows-dsdgen-scale",
         "superseded-data-generator",
+        "superseded-measurement-method",
     }
 )
 
@@ -499,6 +500,7 @@ KNOWN_DEFECT_REASONS = {
     "defective-variant-or-loader-wrong-result": "A BenchBox query variant or data loader produced wrong values.",
     "defective-windows-dsdgen-scale": "Data came from a Windows dsdgen build with a wrong scale factor.",
     "superseded-data-generator": "Produced by a superseded data generator; not comparable with current bundles.",
+    "superseded-measurement-method": "Measured with a method BenchBox has since replaced; not comparable with current results.",
 }
 KNOWN_DEFECT_REASON_MAX_LEN = 200
 
@@ -1631,6 +1633,12 @@ def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None
         return
     for problem in _corpus_rule.tpcdi_evidence_problems(data):
         vr.error(problem)
+    replaced = _corpus_rule.replaced_tpcdi_methods(data)
+    if replaced and "superseded-measurement-method" not in _manifest_known_defects(vr.path):
+        vr.error(
+            f"This result was measured with {', '.join(replaced)}, which BenchBox has replaced on this platform. "
+            "Run the benchmark again with BenchBox 0.6.1 or later"
+        )
     if not _corpus_rule.tpcdi_open():
         vr.error(_corpus_rule.TPCDI_BUNDLE_REFUSAL)
 

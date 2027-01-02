@@ -36,7 +36,7 @@ from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
-from benchbox.platforms.base.arrow_result import ArrowRows, fetch_result
+from benchbox.platforms.base.arrow_result import fetch_result
 from benchbox.platforms.base.data_loading import (
     NO_BENCHMARK,
     DataSource,
@@ -45,6 +45,7 @@ from benchbox.platforms.base.data_loading import (
     prepare_local_load_file,
     resolve_csv_dialect,
 )
+from benchbox.platforms.base.execution import _throughput_benchmark_id
 from benchbox.platforms.base.local_sources import FILE_FORMATS, TABLE_FOLDER_FORMATS, exact_local_sources
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -561,8 +562,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         start_time = mono_time()
         lock_detected_logged = False
         wait_warning_emitted = False
+        last_attempt = False
 
-        while elapsed_seconds(start_time) < timeout_seconds:
+        while True:
             try:
                 with self._process_working_dir_lock_guard:
                     existing_depth = self._process_working_dir_lock_depth.get(lock_key, 0)
@@ -577,6 +579,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                     self._process_working_dir_lock_depth[lock_key] = 1
                     return True
             except FileExistsError:
+                if last_attempt:
+                    return False
+                last_attempt = elapsed_seconds(start_time) >= timeout_seconds
                 try:
                     age_seconds = time.time() - lock_file.stat().st_mtime
                     lock_pid = self._read_lock_pid(lock_file)
@@ -616,12 +621,12 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                         continue
                 except Exception:
                     pass
+                if last_attempt:
+                    return False
                 time.sleep(0.2)
             except Exception as e:
                 self.log_verbose(f"Failed to acquire DataFusion working-dir lock: {e}")
                 return False
-
-        return False
 
     def _release_working_dir_lock(self, **connection_config) -> None:
         lock_file = self._get_working_dir_lock_file(**connection_config)
@@ -1392,6 +1397,24 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         return DataFusionQueryPlanParser()
 
+    def _execute_single_query(
+        self,
+        benchmark: Any,
+        connection: Any,
+        query_id: str,
+        query_sql: str,
+        benchmark_type: str | None = None,
+        validate_row_count: bool = True,
+    ) -> dict[str, Any]:
+        return super()._execute_single_query(
+            benchmark,
+            connection,
+            query_id,
+            query_sql,
+            benchmark_type=benchmark_type or _throughput_benchmark_id(benchmark) or None,
+            validate_row_count=validate_row_count,
+        )
+
     def execute_query(
         self,
         connection: Any,
@@ -1405,8 +1428,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.log_verbose(f"Executing query {query_id}")
         self.log_very_verbose(f"Query SQL (first 200 chars): {query[:200]}{'...' if len(query) > 200 else ''}")
 
-        benchmark_slug = (benchmark_type or "").lower().replace("-", "")
-        if not benchmark_type or benchmark_slug == "tpch":
+        if (benchmark_type or "").lower().replace("-", "") == "tpch":
             from benchbox.platforms.datafusion_tpch_rewrites import rewrite_datafusion_tpch_query
 
             with outside_query_timer():
@@ -1437,11 +1459,10 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             ledger.add_request()
             df = connection.sql(query)
 
-            result_batches = df.collect()
             fetched = fetch_result(
                 self.fetch_mode,
-                fetch_rows=lambda: ArrowRows(_datafusion_batches_to_table(result_batches, df)),
-                fetch_arrow=lambda: _datafusion_batches_to_table(result_batches, df),
+                fetch_rows=DataFusionCursorCompat(df).fetchall,
+                fetch_arrow=lambda: _datafusion_batches_to_table(df.collect(), df),
             )
 
             actual_row_count = fetched.row_count
