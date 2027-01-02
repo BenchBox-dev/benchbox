@@ -4,6 +4,7 @@
     "Two partition sets are told apart without storing private file paths.",
     "Repeated plans stay identical."
   ],
+  "context": "Local only: fix/plan-details-not-compared at e73f43272c, using the unreleased v4 guard from #5789. The branch compares partition predicates by scan and strips directories from compared fields. Check the boundary with two ordinary string predicates ending in the same .parquet basename under different directories: user values must not silently collapse. Contrast with equivalent file-location changes and swapped partitions in a self-join. Check a physical-only DataFusion URL qualifier through public export; no private root may escape. DataFusion 55.0.0 does not print the series step; only printed bounds can be verified.",
   "decisions": [
     {
       "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "24dbcce560e44976acb20b436c9bf315",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T15:27:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9f6e7016968449f5b199ebef846e9fc7",
       "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
