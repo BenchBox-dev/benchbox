@@ -9,6 +9,7 @@
     "The outcome snapshot shows no changed rank or score.",
     "The guard fails on a fixture that adds a ranking field, a platform name or a run ID."
   ],
+  "closing_note": "Merged as #5782 (5db3772a89) on 2 January 2027, on top of #5770 (551ca3e23a). The same 13 TPC-DI results are unranked, each with a one-sentence reason in its manifest. Old and new rules compared over all 723 results: no rank, total or score changed. The ranking guard fails on fixtures that add a ranking field, a platform name in any spelling, or a run ID. Also: validation refuses a new result made with a replaced TPC-DI method, and a result file loaded directly now keeps its manifest's defects (236 results).",
   "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)",
   "description": "Thirteen TPC-DI results stay unranked because corpus_rule.py names platforms and three run IDs. The corpus rule ADR forbids rules that name a platform. Move each hold into that result's manifest with a one-sentence reason, then delete RETIRED_STRATEGIES, _SF3_MARKET_HISTORY_SELF_JOIN_RUNS and their labels.\n\nExtend scripts/check_corpus_rule_readers.py so a new ranking field, platform name or run ID in the ranking rule fails CI. Edit manifests only, never result files. No rank or score may change.",
   "sessions": [
@@ -35,6 +36,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b02ed9866ef43f41cd9a0c6e52fd9d0d",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T11:17:33Z",
+      "client": "omp-coding-agent",
+      "generation": "727dca097c48449ebc7fe952ba5b2bbc",
+      "op": "finish",
+      "op_id": "d39a47fc140b49d14e4609acbafa04fc",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
