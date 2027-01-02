@@ -3,7 +3,7 @@
     "A real or attributed Firebolt plan with a limit and a window step is recorded, or the item states why none can be obtained.",
     "If the plan prints the value, changing it is reported as different (test). If not, the limit is recorded in PROVENANCE.md."
   ],
-  "context": "Source: comparison with the Delphi project, 2026-12-29, one of its three suspicions.\n\nA parser fix here changes Firebolt fingerprints. After v0.6.1 is tagged, raise FINGERPRINT_VERSION; see plan-fingerprint-version-change-guard-20261231.",
+  "context": "Source: comparison with the Delphi project, 2026-12-29, one of its three suspicions.\n\nA parser fix here changes Firebolt fingerprints. After v0.6.1 is tagged, raise FINGERPRINT_VERSION; see plan-fingerprint-version-change-guard-20261231.\n\n2027-01-02: #5734 added a CI job that starts Firebolt Core 4.31.13 with TPC-H loaded. It contains no EXPLAIN plan, but one EXPLAIN of a LIMIT query and one of a window query in that job would answer this question without this Mac or paid access.",
   "description": "## Question\nDoes a real Firebolt plan print the limit count and the window definition, and does BenchBox drop them?\n\n## What is known\nWith made-up text, changing a limit or a window order compares as identical, and firebolt.py reads no fields for either step. The real format is not confirmed. Firebolt Core started locally on 2026-12-29 but answered every query with a server error.\n\n## Limits\nDo not guess the format. Use a real or attributed recorded plan. No paid Firebolt run without separate approval.",
   "links": [
     "benchbox/core/query_plans/parsers/firebolt.py"
@@ -24,6 +24,14 @@
       "op": "update",
       "op_id": "8fc9ca3ba7944ec29d1f0a01417969f3",
       "session_id": "95a95330ca76418193d0482036f67812"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T03:43:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3abf46a739e741979211d31f0b17f297",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
 }
