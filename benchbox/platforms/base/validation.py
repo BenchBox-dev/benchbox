@@ -106,10 +106,10 @@ class SchemaValidator(BaseValidator):
         existing_tables: set[str] = set()
         try:
             expected_tables = self._get_expected_tables()
+            existing_tables = self._get_existing_tables(connection)
             if not expected_tables:
                 result.check_error = "Its tables were not checked: the benchmark schema has no tables defined"
                 return result
-            existing_tables = self._get_existing_tables(connection)
 
             interrupted_before_tables = existing_tables <= BOOKKEEPING_TABLES - {DATABASE_MARKER} and not getattr(
                 self.adapter, "resets_tables_in_place", False
