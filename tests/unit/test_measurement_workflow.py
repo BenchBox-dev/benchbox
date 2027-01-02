@@ -63,7 +63,7 @@ def test_q5_version_comparison_is_pinned_and_takes_no_free_input() -> None:
     assert set(inputs) == {"cell", "seed", "rounds", "ref"}
 
     pins = dict(pin.split("=", 1) for pin in workflow["env"]["CLICKHOUSE_Q5_PINS"].split())
-    assert list(pins) == ["25.8.33.6", "26.8.46.6"]
+    assert list(pins) == ["25.8.33.6", "26.8.46.6", "26.10.30.10"]
     assert pins == Q5_PINS
     assert pins["26.8.46.6"] == workflow["env"]["CLICKHOUSE_IMAGE"].replace(":26.8@", "@")
 

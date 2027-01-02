@@ -184,6 +184,30 @@ def test_a_worktree_that_turns_dirty_between_the_check_and_the_delete_is_kept(
     assert fin.tip("zeta") == zeta_tip and (fin.worktrees["zeta"] / "scratch.txt").is_file()
 
 
+def test_member_cleanup_preserves_ignored_files_and_foreign_owners(fin: Finished, monkeypatch) -> None:
+    import os
+
+    from scripts.worktree_lifecycle_metadata import _write_owner, process_start
+
+    monkeypatch.delenv("BENCHBOX_WORKTREE_TAKEOVER", raising=False)
+    monkeypatch.delenv("BENCHBOX_HARNESS_PID", raising=False)
+    _write_owner(
+        fin.worktrees["alpha"], {"session": "other", "pid": os.getpid(), "start": process_start(os.getpid()) or ""}
+    )
+    before = fin.snapshot()
+    preview = fin.finish(execute=False)
+    assert _status(preview)["alpha"] == "refused"
+    entry = next(e for e in preview["members"] if e["member"] == "zeta")
+    assert entry["status"] == "would-delete"
+    private = fin.worktrees["zeta"] / ".todo-batch" / "private"
+    private.parent.mkdir(exist_ok=True)
+    private.write_text("unique", encoding="utf-8")
+    bi._execute_member_cleanup(fin.integration, entry)
+    assert entry["status"] == "refused" and "ignored data" in entry["reason"]
+    assert fin.snapshot() == before
+    assert private.read_text(encoding="utf-8") == "unique"
+
+
 def test_a_locked_member_worktree_is_refused_in_the_dry_run(fin: Finished) -> None:
     git(fin.integration, "worktree", "lock", str(fin.worktrees["zeta"]))
     report = fin.finish(execute=False)

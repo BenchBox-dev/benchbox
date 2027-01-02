@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 from benchbox.core.benchmark_mixins import CursorValidationQueryExecutionMixin
 from benchbox.core.deployment import deployment_class, select_adapter_deployment
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -1407,7 +1408,11 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     validation_result=validation_result,
                     materialized_rows=result,
                     timing_fields=self.timing_fields_for(
-                        connection, ledger, rows=result, elapsed_seconds=execution_time
+                        connection,
+                        ledger,
+                        rows=result,
+                        elapsed_seconds=execution_time,
+                        is_throughput=is_throughput_stream_active(),
                     ),
                 )
                 self._attach_query_stats(result_dict, query_stats)

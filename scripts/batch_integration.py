@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import fnmatch
 import hashlib
 import json
@@ -1930,18 +1931,11 @@ def _member_worktree_problem(repo: Path, batch_id: str, member: str, branch: str
         return worktree, f"member worktree {worktree} no longer holds branch {branch}"
     if not _is_clean(worktree):
         return worktree, f"member worktree {worktree} has uncommitted or untracked changes"
-    return worktree, None
+    _checkout_root_modules()
+    from scripts.worktree_lifecycle_metadata import removal_hold
 
-
-def _worktree_locked(repo: Path, worktree: Path) -> bool:
-    current: Path | None = None
-    for line in _git(repo, "worktree", "list", "--porcelain").splitlines():
-        if line.startswith("worktree "):
-            current = Path(line.removeprefix("worktree "))
-        elif (line == "locked" or line.startswith("locked ")) and current is not None:
-            if current.resolve() == worktree.resolve():
-                return True
-    return False
+    hold = removal_hold(worktree)
+    return worktree, hold[1] if hold else None
 
 
 def _plan_member_cleanup(repo: Path, batch_id: str, pull_head: str, member: str, receipts: dict[str, dict]) -> dict:
@@ -1979,8 +1973,6 @@ def _plan_member_cleanup(repo: Path, batch_id: str, pull_head: str, member: str,
         return entry
     worktree, problem = _member_worktree_problem(repo, batch_id, member, branch)
     entry["worktree"] = str(worktree) if worktree else None
-    if not problem and worktree is not None and _worktree_locked(repo, worktree):
-        problem = f"member worktree {worktree} is locked"
     if problem:
         entry["reason"] = problem
         return entry
@@ -2007,28 +1999,28 @@ def _recheck_before_removal(repo: Path, entry: dict) -> str | None:
         return problem
     if (str(worktree) if worktree else None) != entry["worktree"]:
         return "member worktree path changed since planning"
-    if worktree is not None and _worktree_locked(repo, worktree):
-        return f"member worktree {worktree} is locked"
     return None
 
 
 def _execute_member_cleanup(repo: Path, entry: dict) -> None:
     branch, accepted = entry["branch"], entry["accepted_head"]
     lease = f"--force-with-lease=refs/heads/{branch}:{accepted}"
-    problem = _recheck_before_removal(repo, entry)
-    if problem:
-        entry["status"] = "refused"
-        entry["reason"] = problem
-        return
+    _checkout_root_modules()
+    from scripts.worktree_lifecycle_metadata import MetadataError, worktree_lock
+
     try:
-        if entry["worktree"]:
-            _git(repo, "worktree", "remove", entry["worktree"])
-            entry["worktree_removed"] = True
+        with worktree_lock(Path(entry["worktree"])) if entry["worktree"] else contextlib.nullcontext():
+            problem = _recheck_before_removal(repo, entry)
+            if problem:
+                raise BatchError(problem)
+            if entry["worktree"]:
+                _git(repo, "worktree", "remove", entry["worktree"])
+                entry["worktree_removed"] = True
         if entry["delete_local"]:
             _git(repo, "update-ref", "-d", f"refs/heads/{branch}", accepted)
         if entry["delete_remote"]:
             _git(repo, "push", "--no-verify", lease, "origin", f":refs/heads/{branch}")
-    except BatchError as exc:
+    except (BatchError, MetadataError) as exc:
         entry["status"] = "refused"
         entry["reason"] = str(exc)
         return

@@ -32,6 +32,21 @@ def parser():
 
 
 class TestSparkPhysicalPlan:
+    @pytest.mark.parametrize(
+        ("scan", "columns", "filters"),
+        [
+            ("BatchScan t DataFilters: [(v#2 > 9)], Format: parquet", None, ["(v > 9)"]),
+            ("Scan ExistingRDD PushedFilters: [IsNotNull(x)], ReadSchema: struct<x:int>", None, ["IsNotNull(x)"]),
+            ("BatchScan t PartitionFilters: [(d#1 = 3)]", None, ["(d = 3)"]),
+            ("Scan parquet db.t Location: InMemoryFileIndex[file:/a]", None, None),
+            ("BatchScan parquet file:/tmp/t.parquet[k#2L] ParquetScan DataFilters: [(k#2L > 9)]", ["k"], ["(k > 9)"]),
+        ],
+    )
+    def test_only_a_bracket_list_before_named_scan_details_holds_columns(self, parser, scan, columns, filters):
+        root = parser.parse_explain_output("1", f"== Physical Plan ==\n{scan}").logical_root
+
+        assert (root.projection_expressions, root.filter_expressions) == (columns, filters)
+
     def test_photon_fields_are_semantic_but_attribute_ids_and_footer_are_not(self, parser):
         text = (
             "== Physical Plan ==\nPhotonTopK(limit=10, sortOrder=[k#1 DESC NULLS LAST])\n"

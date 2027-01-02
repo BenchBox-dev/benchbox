@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS Q8 on DataFrame engines counts each store sale once for every matching zip code, as its SQL does. Totals were too small when several matching zip codes started with the same two digits."
+    }
+  ]
+}

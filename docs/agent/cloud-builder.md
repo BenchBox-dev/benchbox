@@ -311,6 +311,15 @@ make cloud-handoff PROVIDER=codex
   connection, check `ACTION=wait` before starting another session. It stops
   waiting at the handoff deadline. A terminal client error stops the local
   client immediately. The cloud session may still finish and report.
+- For a lost terminal report, first check `ACTION=wait` and the original
+  thread. If the turn has stopped, run `make cloud-handoff ACTION=recover
+  SHA=<full-commit>` in the same clean worktree with the same saved
+  environment. Recovery checks the local session record, pending attempt,
+  remote branch, `develop` and any open PR before resuming only that thread.
+  It can reconcile a report, not repeat a preflight or publish a PR. If the
+  thread is active, the workspace is gone, evidence has changed or the
+  90-minute limit has passed, keep the reservation and inspect the original
+  session. Never start a second session to replace an unknown outcome.
 - `MODEL=` takes a Codex model ID. `EFFORT=` is refused, because
   `codex exec --cloud` accepts no effort setting.
 - Codex machines have a 32 GB disk, so the prompt lowers the free-disk floor to
