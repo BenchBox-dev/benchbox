@@ -76,7 +76,8 @@ changed on `develop` before the review started, so nothing was reviewed and
 
 - "Not reviewed yet … one automatic retry, then /review": wait. The next sweep
   (on a push to `develop` or the hourly schedule) starts one replacement review
-  of the same head. The held run is red.
+  of the same head. The held run is red. If a sweep cannot list the review runs,
+  it changes this status to the one below.
 - "Not reviewed … /review retries": no retry is coming, so comment `/review` on
   the pull request. The held run can be green. This happens when the
   replacement was held too, when the review was started by a `/review` comment
