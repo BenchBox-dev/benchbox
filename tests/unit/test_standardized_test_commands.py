@@ -524,7 +524,7 @@ class TestMakefileCommands:
         job = workflow["jobs"]["correctness-gate"]
         aggregate = workflow["jobs"]["core"]
 
-        assert job["needs"] == "ci-paths"
+        assert job["needs"] == ["ci-paths", "review-first"]
         assert "heavy-needed == 'true'" in job["if"]
         assert "make test-correctness-gate" in _workflow_job_run_text(
             repo_root / ".github" / "workflows" / "ci.yml",
