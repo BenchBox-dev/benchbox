@@ -54034,10 +54034,15 @@
       "title": "Repeat planning-time measurements before publishing claims from them"
     },
     "pair-plans-zero-rows-read-shown-as-unavailable-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T14:57:45Z",
+        "generation": "c16017d08fe74d6d9c50d4a6bea576b8",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Report zero rows read when DuckDB removes a scan"
     },
     "pandas-dask-ops-correctness-and-perf-20261231": {
