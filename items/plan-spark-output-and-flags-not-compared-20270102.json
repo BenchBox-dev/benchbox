@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Each of the five kinds of change above is reported as different on real recorded plans (tests; fail before the fix).",
+    "Repeated plans with other expression ids stay identical (test).",
+    "The recorded LakeSail plans still parse, and repeats match."
+  ],
+  "description": "## Problem\nOrdinary Spark query changes compare as identical. All were shown with real query pairs on PySpark 4.2.0:\n- a calculation after an aggregate (TPC-H Q17 /7.0 against /12.0; Q14 100.00 against 1.00), and the output= list of aggregate and top-N steps;\n- ROLLUP against CUBE (Expand arguments);\n- NOT IN against NOT EXISTS (null-aware anti join flag);\n- the same column from the two sides of a self join (#ids are removed; renumber them by first appearance instead);\n- Sample, Generate and Range arguments.\nDatabricks and LakeSail use this parser too.\n\n## Where\nspark.py, about lines 144, 215, 288-341 and 365 at develop 647ab348a4.\n\n## Limits\n- A fix changes fingerprints. Version 4 is not released, so use it; the guard in tests/utilities/plan_fingerprints.py allows that once its released-version change is merged. After a release, raise the version.\n- Generated ids must not enter the fingerprint. No paid engine runs.\n- Full evidence: local finding result 2027-01-02-034500-plan-detail-audit-result.",
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T03:41:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c959c251bc1d40e48c991fb05b2408a7",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    }
+  ]
+}
