@@ -343,9 +343,9 @@ class TestDriversMixin:
     def _throughput_start_boundary(self, run_config: dict) -> tuple[float, str] | None:
         if run_config.get("_phase_round", 1) != 2 or not self._last_maintenance_test_result:
             return None
-        maintenance = self._last_maintenance_test_result
-        ended = max((operation.end_time for operation in maintenance["operations"]), default=0.0)
-        return (ended, maintenance["end_time"]) if ended else None
+        operations = self._last_maintenance_test_result["operations"]
+        last = max(operations, key=lambda operation: operation.end_time, default=None)
+        return (last.end_time, last.ended_at) if last and last.end_time else None
 
     def _execute_tpcds_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         from benchbox.core.expected_results.tpcds_results import parse_validation_mode, set_config_validation_mode

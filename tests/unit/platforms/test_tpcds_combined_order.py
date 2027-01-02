@@ -114,6 +114,7 @@ class _FakeMaintenanceTest:
                 table_name="store_sales",
                 duration=1.0,
                 end_time=MAINTENANCE_END + refresh_set,
+                ended_at=f"2026-01-01T00:00:{refresh_set:02d}",
                 rows_affected=1,
                 success=True,
                 error=None,
@@ -222,7 +223,7 @@ def test_only_the_second_throughput_test_starts_when_the_first_maintenance_test_
 
     assert first is None
     assert second is not None
-    assert second[0] == MAINTENANCE_END + STREAMS // 2
+    assert second == (MAINTENANCE_END + STREAMS // 2, f"2026-01-01T00:00:{STREAMS // 2:02d}")
 
 
 @pytest.mark.parametrize("maintenance_result", [None, {"operations": []}])
@@ -236,12 +237,15 @@ def test_second_throughput_test_has_no_boundary_without_a_maintenance_end(
 
 @pytest.mark.parametrize(
     ("run_config", "expected"),
-    [({"_phase_round": 2}, (70.0, "2026-01-01T00:00:10")), ({"_phase_round": 1}, None), ({}, None)],
+    [({"_phase_round": 2}, (70.0, "2026-01-01T00:00:07")), ({"_phase_round": 1}, None), ({}, None)],
 )
-def test_boundary_of_the_second_round_uses_the_last_function_end_and_the_recorded_maintenance_end(
+def test_boundary_of_the_second_round_uses_both_clocks_of_the_last_function_end(
     run_config: dict[str, Any], expected: tuple[float, str] | None
 ) -> None:
-    operations = [SimpleNamespace(end_time=40.0), SimpleNamespace(end_time=70.0)]
+    operations = [
+        SimpleNamespace(end_time=40.0, ended_at="2026-01-01T00:00:04"),
+        SimpleNamespace(end_time=70.0, ended_at="2026-01-01T00:00:07"),
+    ]
 
     maintenance_result = {"operations": operations, "end_time": "2026-01-01T00:00:10"}
     driver = SimpleNamespace(_last_maintenance_test_result=maintenance_result)
