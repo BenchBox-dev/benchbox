@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.exceptions import FileLayoutMismatchError
+from benchbox.core.exceptions import ReuseRefusedError
 from benchbox.core.validation.expected_tables import created_table_names, expected_table_names
 from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from benchbox.platforms.base.external_objects import TABLE
@@ -26,6 +26,8 @@ class ValidationResult:
     object_type_issue: str | None = None
     object_type_check_error: str | None = None
     check_error: str | None = None
+    present_tables: set[str] = field(default_factory=set)
+    extra_rows: list[str] = field(default_factory=list)
 
     def add_error(self, error: str) -> None:
         self.errors.append(error)
@@ -114,6 +116,7 @@ class SchemaValidator(BaseValidator):
             )
             result.holds_tables = not interrupted_before_tables and bool(existing_tables - {DATABASE_MARKER})
 
+            result.present_tables = expected_tables & existing_tables
             missing_tables = expected_tables - existing_tables
             extra_tables = existing_tables - expected_tables
 
@@ -358,24 +361,33 @@ def row_count_strategy(benchmark: Any, scale: float) -> RowCountStrategy:
         return TPCDSRowCountStrategy(scale)
     if "ssb" in benchmark_name:
         return SSBRowCountStrategy(scale)
-    if benchmark_name == "joinorderbenchmark":
-        return JoinOrderRowCountStrategy(scale, benchmark)
+    if benchmark_name in {"joinorder", "joinorderbenchmark"}:
+        return JoinOrderRowCountStrategy(scale, benchmark._impl if benchmark_name == "joinorder" else benchmark)
     return GenericRowCountStrategy(scale)
+
+
+def benchmark_scale(benchmark: Any, adapter: Any) -> float | None:
+    scale = getattr(benchmark, "scale_factor", None)
+    if not isinstance(scale, (int, float)):
+        scale = getattr(adapter, "scale_factor", None)
+    return scale if isinstance(scale, (int, float)) and scale > 0 else None
+
+
+def excess_rows(table: str, actual: int, maximum: float) -> str:
+    return f"{table} ({actual:,} rows, at most {int(maximum):,} expected)"
 
 
 class RowCountValidator(BaseValidator):
     def validate(self, connection: Any, expected_tables: set[str]) -> ValidationResult:
         result = ValidationResult(is_valid=True)
 
-        getattr(self.adapter, "scale_factor", None)
-        if not (hasattr(self.adapter, "scale_factor") and self.adapter.scale_factor):
-            return result
-
-        if not expected_tables:
+        if not expected_tables or benchmark_scale(self._benchmark(), self.adapter) is None:
             return result
 
         try:
             strategy = self._get_strategy()
+            if isinstance(strategy, GenericRowCountStrategy) and not getattr(self.adapter, "scale_factor", None):
+                return result
 
             sample_tables = strategy.get_sample_tables(expected_tables)
             may_be_empty = staging_tables_that_may_be_empty(self._benchmark())
@@ -393,7 +405,10 @@ class RowCountValidator(BaseValidator):
         if not benchmark_instance:
             raise ValueError("benchmark_instance not set on adapter - cannot determine row count strategy")
 
-        return row_count_strategy(benchmark_instance, getattr(self.adapter, "scale_factor", 1.0))
+        scale = benchmark_scale(benchmark_instance, self.adapter)
+        if scale is None:
+            raise ValueError("benchmark scale is missing")
+        return row_count_strategy(benchmark_instance, scale)
 
     def _validate_table_row_count(
         self,
@@ -418,6 +433,8 @@ class RowCountValidator(BaseValidator):
 
             if expected_range:
                 min_rows, max_rows = expected_range
+                if actual_rows > max_rows:
+                    result.extra_rows.append(excess_rows(table, actual_rows, max_rows))
                 if not (min_rows <= actual_rows <= max_rows):
                     result.add_error(
                         f"Table {table}: expected ~{int(min_rows):,}-{int(max_rows):,} rows, found {actual_rows:,}"
@@ -468,12 +485,11 @@ class DatabaseValidator:
         else:
             self.adapter.log_very_verbose("benchmark_instance NOT SET - validation may fail")
 
-        issues = []
-        warnings = []
+        issues, warnings = [], []
         tuning_valid = tables_valid = row_counts_valid = None
-        database_empty = False
-        refreshed = False
+        database_empty = refreshed = False
         foreign_tables: set[str] = set()
+        row_count_result = ValidationResult(is_valid=True)
         holds_tables = True
         object_type_issue = object_type_check_error = check_error = None
 
@@ -496,26 +512,27 @@ class DatabaseValidator:
                 warnings.extend(schema_result.warnings)
 
                 check_layout = getattr(self.adapter, "require_loaded_file_layout", None)
-                if not check_error and not database_empty and callable(check_layout):
-                    check_layout(connection, allow_unrecorded=not tables_valid)
-                if tables_valid and not check_error:
-                    expected_tables = self.schema_validator._get_expected_tables()
-                    row_count_result = self.row_count_validator.validate(connection, expected_tables)
-                    row_counts_valid = row_count_result.is_valid
-                    check_error = row_count_result.check_error
-                    issues.extend(row_count_result.errors)
-                    warnings.extend(row_count_result.warnings)
+                if not check_error and not database_empty:
+                    if callable(check_layout):
+                        check_layout(connection, allow_unrecorded=not tables_valid)
                     refresh_issue = self._refresh_issue(connection)
                     if refresh_issue is not None:
                         refreshed = True
                         issues.append(refresh_issue)
                         if refresh_issue.startswith(UNREADABLE_REFRESH_STATE_ISSUE):
-                            check_error = check_error or refresh_issue
+                            check_error = refresh_issue
+                if not check_error and (tables_valid or schema_result.present_tables):
+                    row_count_result = self.row_count_validator.validate(connection, schema_result.present_tables)
+                    check_error = row_count_result.check_error
+                    if tables_valid:
+                        row_counts_valid = row_count_result.is_valid
+                        issues.extend(row_count_result.errors)
+                        warnings.extend(row_count_result.warnings)
 
                 if issues and not check_error:
                     foreign_tables = foreign_tables | unrelated_unlisted_objects(self.adapter, connection)
 
-        except FileLayoutMismatchError:
+        except ReuseRefusedError:
             raise
         except Exception as e:
             issues.append(f"Database validation failed: {str(e)}")
@@ -554,6 +571,7 @@ class DatabaseValidator:
             foreign_tables=tuple(sorted(foreign_tables)),
             refreshed=refreshed,
             check_error=check_error,
+            extra_rows=tuple(sorted(row_count_result.extra_rows)),
         )
 
     def _refresh_issue(self, connection: Any) -> str | None:

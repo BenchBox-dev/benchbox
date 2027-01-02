@@ -709,6 +709,40 @@ def test_detached_head_is_held_during_a_paused_interactive_rebase(tmp_path: Path
     _assert_held(repo, wt)
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "data/precious",
+        "__pycache__/notes",
+        "data/quoted\nname",
+        "benchbox.egg-info/key",
+        ".venv/notes",
+        ".import_linter_cache/local.json",
+        "quality/sqlglot-typing/benchbox/local.py",
+    ],
+)
+def test_merged_worktree_checks_individual_ignored_files_at_preview_and_apply(tmp_path: Path, name: str) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _feature_worktree(repo, "ignored")
+    lookup = _lookup({branch: [_merge(repo, branch, 85)]})
+    (repo / ".git/info/exclude").write_text(
+        "data/\n__pycache__/\nbenchbox.egg-info/\n.venv/\n.import_linter_cache/\nquality/sqlglot-typing/\n",
+        encoding="utf-8",
+    )
+    for generated in ("__pycache__/x.pyc", "benchbox.egg-info/PKG-INFO"):
+        path = wt / generated
+        path.parent.mkdir()
+        path.write_text("generated", encoding="utf-8")
+    candidate = _verdicts(repo, lookup)[wt.resolve()]
+    assert candidate.verdict == REMOVE
+    precious = wt / name
+    precious.parent.mkdir(parents=True, exist_ok=True)
+    precious.write_text("unique", encoding="utf-8")
+    assert _verdicts(repo, lookup)[wt.resolve()].verdict != REMOVE
+    assert remove_worktree(candidate, repo, SLUG, lookup).status == "failed"
+    assert precious.read_text(encoding="utf-8") == "unique"
+
+
 def test_detached_head_is_held_with_an_ignored_data_file(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path / "repo")
     (repo / ".gitignore").write_text("data/\n__pycache__/\n", encoding="utf-8")
@@ -886,6 +920,67 @@ def test_idle_mode_holds_a_file_added_or_edited_inside_a_generated_folder(
     assert (wt / stray).read_text(encoding="utf-8") == "mine\n"
 
 
+@pytest.mark.parametrize("edited", [None, "_vendor/sqlglot/time.py", "__init__.py"])
+def test_idle_mode_accepts_an_outdated_typing_copy_only_when_unedited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edited: str | None
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    vendor = repo / "benchbox" / "_vendor"
+    vendor.mkdir(parents=True)
+    for version in ("1", "2"):
+        for outdated in vendor.glob("*.zip"):
+            outdated.unlink()
+        with zipfile.ZipFile(vendor / f"benchbox_sqlglot-{version}-py3-none-any.whl.zip", "w") as bundle:
+            bundle.writestr("benchbox/_vendor/sqlglot/_version.py", f"__version__ = '{version}'\n")
+            bundle.writestr("benchbox/_vendor/sqlglot/time.py", f"source {version}\n")
+        (repo / "benchbox" / "__init__.py").write_text(f"release {version}\n", encoding="utf-8")
+        _git(["add", "--all", "benchbox"], repo)
+        _git(["commit", "-q", "-m", f"wheel {version}"], repo)
+    wt, _ = _idle_worktree(repo, "outdated")
+    (repo / ".git" / "info" / "exclude").write_text("/quality/\n", encoding="utf-8")
+    copy = wt / "quality" / "sqlglot-typing" / "benchbox"
+    (copy / "_vendor" / "sqlglot").mkdir(parents=True)
+    (copy / "_vendor" / "sqlglot" / "_version.py").write_text("__version__ = '1'\n", encoding="utf-8")
+    (copy / "_vendor" / "sqlglot" / "time.py").write_text("source 1\n", encoding="utf-8")
+    (copy / "__init__.py").write_text("release 1\n", encoding="utf-8")
+    if edited:
+        (copy / edited).write_text("mine\n", encoding="utf-8")
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.exists() is bool(edited)
+
+
+def test_idle_mode_accepts_a_typing_copy_of_a_file_that_a_merge_combined(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    package = repo / "benchbox" / "__init__.py"
+    package.parent.mkdir()
+    lines = [f"line {number}\n" for number in range(20)]
+
+    def commit(first: str, last: str) -> None:
+        package.write_text("".join([first, *lines, last]), encoding="utf-8")
+        _git(["add", "benchbox"], repo)
+        _git(["commit", "-q", "-m", "package"], repo)
+
+    commit("a\n", "a\n")
+    trunk = _git(["symbolic-ref", "--short", "HEAD"], repo)
+    _git(["checkout", "-q", "-b", "side"], repo)
+    commit("b\n", "a\n")
+    _git(["checkout", "-q", trunk], repo)
+    commit("a\n", "b\n")
+    _git(["merge", "-q", "--no-edit", "side"], repo)
+    wt, _ = _idle_worktree(repo, "merged-package")
+    (repo / ".git" / "info" / "exclude").write_text("/quality/\n", encoding="utf-8")
+    copy = wt / "quality" / "sqlglot-typing" / "benchbox" / "__init__.py"
+    copy.parent.mkdir(parents=True)
+    copy.write_bytes(package.read_bytes())
+
+    assert package.read_text(encoding="utf-8") == "".join(["b\n", *lines, "b\n"])
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert not wt.exists()
+
+
 def test_idle_mode_holds_an_installed_file_replaced_by_a_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _init_repo(tmp_path / "repo")
     wt = _with_generated_files(repo, "linked")
@@ -985,7 +1080,7 @@ def test_idle_removal_waits_for_a_session_that_is_claiming_the_worktree(tmp_path
     removal = threading.Thread(target=lambda: results.append(reap.remove_idle_worktree(preview, repo, None)))
     start = lifecycle.process_start(os.getpid())
 
-    with lifecycle._worktree_lock(wt):
+    with lifecycle.worktree_lock(wt):
         removal.start()
         removal.join(timeout=2)
         lifecycle._write_owner(wt, {"session": "claiming", "pid": os.getpid(), "start": start})

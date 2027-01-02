@@ -53,9 +53,15 @@ def test_native_data_survives_a_legacy_run_and_back(tmp_path, table_format):
     native(tmp_path, "o_orderstatus", table_format)
 
     legacy(tmp_path)
-    assert not list(tmp_path.glob("orders/**/*.*")) and not (tmp_path / "orders.parquet").exists()
+    assert not list(tmp_path.glob("orders/**/*.*"))
+    assert (tmp_path / "orders.parquet").exists() == (table_format == "parquet")
     assert list(tmp_path.glob("orders.tbl*"))
 
+    if table_format == "parquet":
+        with pytest.raises(DatagenBackendError, match="manifest does not list it"):
+            native(tmp_path, "o_orderpriority")
+        assert (tmp_path / "orders.parquet").exists()
+        return
     native(tmp_path, "o_orderpriority")
     assert all(name.startswith("orders/o_orderpriority=") for name in orders_files(tmp_path) if "/" in name)
 

@@ -244,6 +244,24 @@ benchmark clauses were read again on that day.
   its build are accepted when the submitter declares a released version. The
   recorded value shows how BenchBox was installed; it does not prove which code
   ran.
+- **Three BigQuery results run with a development build.** The TPC-Havoc results
+  of 2026-12-27 at scale factors 0.1, 1 and 10 are published as repeatable with
+  release 0.6.1 (owner decision, 2026-12-31). The released wheel generates the
+  same SQL for all 219 queries at each scale, and data files that are
+  byte-identical to the originals at all three scales. The validator lists the
+  three files by SHA-256, and each manifest states
+  `repeatable_with_benchbox_version`. No other file can use this. The result
+  files still record 0.6.0, which is the version the development build reported.
+  Timings vary between runs, so they support no claim of a speed-up over the
+  earlier results.
+- **Result files are not reviewed.** Owner decision, 2027-01-01. Result files
+  are too large for a reviewer. A pull request that adds only results under
+  `results-data/bundles/<benchmark>/<platform>/sf*/` leaves them and their
+  manifests unread, including the declarations `plan_tier`, `self_run` and
+  `repeatable_with_benchbox_version`. The required `results-data` job checks
+  those declarations with `scripts/vendor_condition_corpus_report.py`. It
+  cannot check whether a declared plan tier or self-run statement is true.
+  Other declarations still need a full review.
 - **Earlier results.** No new decision. The answer to question 3 above stands.
 
 ## Change on 2026-12-31

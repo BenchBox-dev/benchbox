@@ -57,21 +57,10 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 SQL_KEYS = sql_adapter_keys()
 REQUEST_COUNT_GAPS = {"snowpark-connect": "counts session.sql and collect as two requests for one statement"}
-ARROW_ONLY_ENGINES = {"datafusion"}
 NAMED_ROW_KEYS = set(managed_job_keys()) - {"fabric-spark", "synapse-spark"}
-NO_ROW_CHECK = "returns SUCCESS without checking rows"
-NORMALIZATION_GAPS = {
-    "athena": "adds data_scanned_bytes and query_execution_id, which the strict contract rejects",
-    "snowpark-connect": "adds benchmark_type, scale_factor and validation_enabled, which the strict contract rejects",
-}
-ROW_REJECTION_GAPS = {
-    **dict.fromkeys(["fabric-lakehouse", "fabric_dw", "motherduck", *managed_job_keys()], NO_ROW_CHECK),
-}
-ROW_COUNT_GAPS = {
-    **ROW_REJECTION_GAPS,
-    "fabric_dw": "execute_query does not accept the benchmark_type argument",
-    "snowpark-connect": "accepts validate_row_count but never counts rows",
-}
+ROW_CHECK_GAPS = dict.fromkeys(
+    ["fabric-lakehouse", "motherduck", *managed_job_keys()], "returns SUCCESS without checking rows"
+)
 FETCH_FAILURE_GAPS = {"quanton": "falls back to staged results, which the seam tests cover"}
 DATAFRAME_ONLY_KEYS = sorted(
     entry.key for entry in PLATFORM_MANIFEST if not entry.capabilities.get("supports_sql") and entry.adapter is None
@@ -89,7 +78,7 @@ LOOKUP_MS = 1_000.0
 def _expected_result_bytes(key: str, fetch_mode: str | None) -> int:
     if key in NAMED_ROW_KEYS:
         return NAMED_ROW_BYTES
-    if fetch_mode == FETCH_MODE_ARROW or key in ARROW_ONLY_ENGINES:
+    if fetch_mode == FETCH_MODE_ARROW:
         return ARROW_BYTES
     return ROW_BYTES
 
@@ -150,7 +139,7 @@ def _export(adapter: Any, rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def test_every_registered_sql_adapter_is_exercised() -> None:
     assert set(RECIPES) == set(SQL_KEYS)
-    for gaps in (REQUEST_COUNT_GAPS, NORMALIZATION_GAPS, ROW_COUNT_GAPS, ROW_REJECTION_GAPS, FETCH_FAILURE_GAPS):
+    for gaps in (REQUEST_COUNT_GAPS, ROW_CHECK_GAPS, FETCH_FAILURE_GAPS):
         assert set(gaps) <= set(SQL_KEYS)
 
 
@@ -170,7 +159,7 @@ def test_success_times_only_submission_and_fetch(key: str) -> None:
     assert lane.service.submitted == 1
 
 
-@pytest.mark.parametrize("key", [key for key in SQL_KEYS if key not in NORMALIZATION_GAPS])
+@pytest.mark.parametrize("key", SQL_KEYS)
 def test_success_survives_strict_normalization(key: str) -> None:
     with scripted_lane(key) as lane, deferred_platform_timing():
         result = lane.execute()
@@ -198,7 +187,7 @@ def test_failure_reports_the_cause_and_the_time_spent(key: str, stage: str) -> N
     assert lane.service.submitted == 1
 
 
-@pytest.mark.parametrize("key", [key for key in SQL_KEYS if key not in ROW_COUNT_GAPS])
+@pytest.mark.parametrize("key", [key for key in SQL_KEYS if key not in ROW_CHECK_GAPS])
 @pytest.mark.parametrize(("expected", "status"), [(len(ROWS), "SUCCESS"), (len(ROWS) + 1, "FAILED")])
 def test_row_count_check_decides_status_outside_the_timer(key: str, expected: int, status: str) -> None:
     with scripted_lane(key) as lane, deferred_platform_timing(), _expected_rows(lane, expected):
@@ -213,7 +202,7 @@ def test_row_count_check_decides_status_outside_the_timer(key: str, expected: in
         assert result["error"] == f"expected {expected} rows"
 
 
-@pytest.mark.parametrize("key", [key for key in SQL_KEYS if key not in ROW_REJECTION_GAPS])
+@pytest.mark.parametrize("key", [key for key in SQL_KEYS if key not in ROW_CHECK_GAPS])
 def test_rejected_rows_fail_the_query_outside_the_timer(key: str) -> None:
     def reject(_query_id: str, rows: Any) -> None:
         lane.service.clock.advance(VALIDATION_SECONDS)
@@ -240,7 +229,7 @@ def test_fetch_mode_is_honored_recorded_and_exported(key: str, mode: str) -> Non
 
     assert result["fetch_mode"] == mode
     assert result["result_bytes"] == _expected_result_bytes(key, mode)
-    assert delivered == [mode == FETCH_MODE_ARROW or key in ARROW_ONLY_ENGINES]
+    assert delivered == [mode == FETCH_MODE_ARROW]
     assert result["rows_returned"] == len(ROWS)
     assert result["execution_time_seconds"] == pytest.approx(MEASURED_SECONDS)
     payload = _export(lane.adapter, [result])
@@ -248,7 +237,7 @@ def test_fetch_mode_is_honored_recorded_and_exported(key: str, mode: str) -> Non
     assert payload["queries"][0]["fetch_mode"] == mode
 
 
-@pytest.mark.parametrize("key", [key for key in PLATFORM_TIMING_KEYS if key not in NORMALIZATION_GAPS])
+@pytest.mark.parametrize("key", PLATFORM_TIMING_KEYS)
 def test_deferred_platform_timing_resolves_into_the_export(key: str) -> None:
     with scripted_lane(key) as lane, _platform_history(lane) as lookups:
         with deferred_platform_timing() as deferred:

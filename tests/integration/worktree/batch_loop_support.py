@@ -25,6 +25,7 @@ TRACKED_COPY = (
     "scripts/worktree_lifecycle.sh",
     "scripts/make_timing_shell.sh",
     "scripts/set_worktree_identity.sh",
+    "scripts/worktree_ignored_files.py",
     "scripts/worktree_lifecycle_metadata.py",
     "scripts/changelog_fragments.py",
     "_project/scripts/pyproject.toml",

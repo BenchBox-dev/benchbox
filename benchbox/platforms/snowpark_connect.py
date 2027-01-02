@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -21,6 +22,7 @@ from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import SparkTuningMixin
 from benchbox.platforms.base.data_loading import manifest_parquet_files, parquet_loader_files
 from benchbox.platforms.base.dataset_upload import require_native_sources
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -47,6 +49,7 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
 
     marks_server_database = True
+    checks_rows_before_replacement = True
 
     def __init__(
         self,
@@ -218,6 +221,10 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
     def _replacement_advice(self, action: str) -> str:
         return " or an empty schema. --force datagen is refused on Snowpark Connect, so it cannot replace them."
 
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        rows = connection.sql(f"SELECT COUNT(*) FROM {table}").collect()
+        return require_count_result(rows, table)[0][0]
+
     def _get_existing_tables(self, connection: Any) -> list[str]:
         rows = connection.sql(
             "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = CURRENT_SCHEMA()"
@@ -338,20 +345,25 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
                 self._total_execution_time_seconds += elapsed
 
                 rows = self._rows_to_dicts(result)
-                timing_fields = self.timing_fields_for(session, ledger, rows=result, elapsed_seconds=elapsed)
+                validation_result = None
+                if validate_row_count and benchmark_type:
+                    validation_result = self._validate_row_count_and_log(
+                        benchmark_type, query_id, len(rows), scale_factor, stream_id
+                    )
+                timing_fields = self.timing_fields_for(
+                    session, ledger, rows=result, elapsed_seconds=elapsed, is_throughput=is_throughput_stream_active()
+                )
             result_dict = self._build_query_result_with_validation(
                 query_id=query_id,
                 execution_time=elapsed,
                 actual_row_count=len(rows),
                 first_row=rows[0] if rows else None,
+                validation_result=validation_result,
                 materialized_rows=result,
                 timing_fields=timing_fields,
             )
             result_dict["stream_id"] = stream_id
             result_dict["results"] = rows
-            result_dict["benchmark_type"] = benchmark_type
-            result_dict["scale_factor"] = scale_factor
-            result_dict["validation_enabled"] = validate_row_count
             return result_dict
 
         except SnowparkSQLException as e:

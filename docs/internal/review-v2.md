@@ -452,10 +452,23 @@ sweep and health jobs. Steps:
    included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
    the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
    Changing a manifest that claimed `ci`, deleting it while its bundle stays, or deleting a
-   `.plans.json` it still lists, needs the same proof. The one exception: a pull request may delete a `.plans.json` companion and remove
-   only that file's `companion_hashes` entry, with the primary bundle and every other manifest
-   field unchanged.
-   The guard also fails when an added manifest carries a field or value the stager does not stamp (for example
+   `.plans.json` it still lists, needs the same proof. There are two exceptions, and both leave the
+   primary bundle and every other manifest field unchanged. A pull request may delete a `.plans.json`
+   companion and remove only that file's `companion_hashes` entry. It may also add `known_defects`,
+   with an optional `known_defect_reason`, to a manifest that has neither, which takes the result out
+   of the rankings. Changing or removing a recorded defect still needs proof. A published bundle with
+   no manifest may gain one that holds only the file's identity, `known_defects`, an optional
+   `known_defect_reason` and `result_source` `internal`, which keeps the origin the result already
+   shows. The reviewer does not read added manifests, so the same pull request must also change
+   `results-data/compliance-classes.json`, which it does read. That file records the outcome and the
+   public reason of every result with a known defect.
+   A manifest may also declare `plan_tier: paid`, `self_run: true` and
+   `repeatable_with_benchbox_version`. The reviewer does not read them; the
+   `results-data` job checks them with `scripts/vendor_condition_corpus_report.py`,
+   which fails when a vendor condition is missing or a release does not match the
+   one listed for that file. Inside a result file, `provenance` may hold only `source`
+   and the first two of those declarations.
+   The guard also fails when an added manifest carries any other field or value the stager does not stamp (for example
    `cpu_attestation`, a `funding` other than `unspecified`, or `known_defects` without producer `ci`) or records a `result_source` other than `internal` or `community` (vendor results keep the full review, and any unread addition with a `vendor` path segment is refused), because those values change a published result and the reviewer does not read them.
    A `manual` bundle needs no proof, and its data is attested by the structural validators
    alone (the data review policy in `adr-develop-corpus-archive.md`). The check proves where

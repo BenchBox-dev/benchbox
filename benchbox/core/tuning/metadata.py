@@ -249,6 +249,7 @@ class _TuningSnapshot:
     tunings: BenchmarkTunings
     sections: dict[str, str]
     settings: str | None
+    completion_recorded: bool
 
 
 @dataclass
@@ -261,6 +262,7 @@ class MetadataValidationResult:
     extra_tables: set[str] = field(default_factory=set)
     configuration_mismatches: dict[str, str] = field(default_factory=dict)
     drifted_sections: set[str] = field(default_factory=set)
+    completion_unproven: bool = False
 
     def add_error(self, message: str) -> None:
         self.errors.append(message)
@@ -1197,6 +1199,10 @@ class TuningMetadataManager:
                     result.add_error(
                         "The saved tuning settings do not cover this benchmark's tables; database reuse is unsafe"
                     )
+                result.completion_unproven = not snapshot.completion_recorded and any(
+                    table.partitioning or table.clustering or table.distribution or table.sorting
+                    for table in unified_config.table_tunings.values()
+                )
             return result
         except Exception as e:
             result = MetadataValidationResult(is_valid=False)
@@ -1480,7 +1486,7 @@ class TuningMetadataManager:
             else:
                 results = [row for row in results if not row[4].startswith("g:")]
             tunings = self._rebuild_tunings_from_records(results, benchmark_name or "loaded")
-            return _TuningSnapshot(tunings, sections, settings if states else None)
+            return _TuningSnapshot(tunings, sections, settings if states else None, bool(generation))
 
         except Exception as e:
             self.last_load_error = str(e) or type(e).__name__

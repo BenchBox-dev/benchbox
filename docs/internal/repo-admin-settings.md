@@ -1146,6 +1146,13 @@ monthly, and 100 when the cron names a month. A newly registered workflow
 gets one window of grace before its first scheduled run, so a dead
 scheduled workflow cannot go unnoticed.
 
+The `CI_REVIEW_FIRST` repository variable controls when the long pull request
+jobs start. Unset, they wait for `review-gate` to pass on a ready pull request
+from this repository. If the review blocks the commit they do not run and `core`
+fails. After 30 minutes with no verdict they start anyway. Set the variable to
+`off` to start every job at once; new and rerun CI runs then pick it up. Every
+job stays required either way.
+
 The `RELEASE_READINESS_OVERRIDE_SHA` and `RELEASE_READINESS_OVERRIDE_REASON`
 repository variables remain inputs to the ruleset check in `release-canary.yml`.
 `release-v2.yml` explicitly unsets them before its ruleset check, so an override

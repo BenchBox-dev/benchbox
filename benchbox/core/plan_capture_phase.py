@@ -121,6 +121,9 @@ def propagate_row_count_validation(source: Mapping[str, Any], target: dict[str, 
     evidence = source.get("row_count_validation")
     if isinstance(evidence, dict):
         target["row_count_validation"] = evidence
+        actual = evidence.get("actual")
+        if actual is not None and "result_count" in target:
+            target["result_count"] = actual
 
 
 def raise_for_failed_query(source: Mapping[str, Any], target: dict[str, Any], default_error: str) -> None:

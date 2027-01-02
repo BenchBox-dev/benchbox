@@ -10,6 +10,33 @@ from tests.unit.platforms.test_clickhouse_cloud_existence_probe import _make_ada
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
+def test_new_process_explains_a_missing_cloud_target_without_creating_it() -> None:
+    adapter = _make_adapter(database="missing_orders")
+    admin = _StubAdminClient(["default"])
+    error = RuntimeError("Code: 81. Database missing_orders does not exist. (UNKNOWN_DATABASE)")
+    with (
+        patch.object(adapter, "_create_admin_client", return_value=admin),
+        patch.object(adapter, "_cloud_client", side_effect=error),
+        pytest.raises(RuntimeError, match="missing_orders.*administrator recreate") as refusal,
+    ):
+        adapter.create_connection()
+    assert refusal.value.__cause__ is error
+    assert not any(sql.startswith(("CREATE", "DROP")) for sql in admin.executed)
+
+
+def test_cloud_denial_is_not_reported_as_a_missing_database() -> None:
+    adapter = _make_adapter(database="private")
+    admin = _StubAdminClient(["default"])
+    denied = PermissionError("access denied")
+    with (
+        patch.object(adapter, "_create_admin_client", return_value=admin),
+        patch.object(adapter, "_cloud_client", side_effect=denied),
+        pytest.raises(PermissionError, match="access denied"),
+    ):
+        adapter.create_connection()
+    assert not any(sql.startswith(("CREATE", "DROP")) for sql in admin.executed)
+
+
 def test_cloud_reset_preserves_a_user_table_named_sqlite_sequence() -> None:
     adapter = _make_adapter(database="benchdb", force_recreate=True)
     adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})

@@ -415,6 +415,10 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Needs PySpark 4.1 over the locked version and Delta and Iceberg packages from Maven; run the file with "
         "`uv run --with 'pyspark==4.1.*'`."
     ),
+    ("ci.yml", "correctness-gate", "Rerun loads over a local Spark warehouse"): (
+        "Starts several Spark processes, which need Java and are too heavy for the local required lane; run the "
+        'file with `-m ""`.'
+    ),
     ("ci.yml", "correctness-gate", "Run bounded real-result correctness gate"): (
         "Covered by the local `test-correctness-gate` target."
     ),

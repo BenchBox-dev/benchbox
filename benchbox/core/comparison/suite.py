@@ -23,7 +23,7 @@ from benchbox.core.comparison.types import (
 from benchbox.core.results.comparison_modes import IncomparableModesError
 from benchbox.utils.datagen_backend import resolve_backend_output_dir
 from benchbox.utils.datagen_manifest import read_source_manifest
-from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
+from benchbox.utils.path_utils import dataset_format_path, get_benchmark_runs_datagen_path
 
 logger = logging.getLogger(__name__)
 
@@ -311,7 +311,8 @@ class UnifiedBenchmarkSuite:
         benchmark, scale_factor = self.config.benchmark, self.config.scale_factor
         base = get_benchmark_runs_datagen_path(benchmark, scale_factor)
         native = resolve_backend_output_dir(base, benchmark, backend="native", scale_factor=scale_factor)
-        return native if read_source_manifest(native) and not read_source_manifest(base) else base
+        candidates = (dataset_format_path(base, "parquet"), dataset_format_path(native, "parquet"), base, native)
+        return next((path for path in candidates if read_source_manifest(path)), base)
 
     def _build_platform_result(
         self,

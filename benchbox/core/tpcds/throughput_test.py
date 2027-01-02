@@ -49,6 +49,7 @@ class TPCDSThroughputTestConfig:
     official: bool = False
     min_success_rate: float = 0.70
     data_refreshed: bool = False
+    start_boundary: Optional[tuple[float, str]] = None
 
 
 TPCDSThroughputStreamResult = ThroughputStreamResult
@@ -175,7 +176,11 @@ class TPCDSThroughputTest:
             StreamRunner.execute(self._execute_stream, config, result, self.logger)
 
             result.success = StreamRunner.compute_metrics(
-                result, config, start_time, queries_per_stream=_scored_queries_per_stream(config)
+                result,
+                config,
+                start_time,
+                queries_per_stream=_scored_queries_per_stream(config),
+                start_boundary=config.start_boundary,
             )
 
             success_rate = result.streams_successful / max(config.num_streams, 1)
@@ -318,7 +323,7 @@ class TPCDSThroughputTest:
 
             query_result.update(
                 {
-                    "execution_time_seconds": max(0.0, elapsed_seconds(query_start) - conversion_clock.finish()),
+                    "execution_time_seconds": max(0.0, elapsed_seconds(query_start) - conversion_clock.seconds),
                     "success": True,
                     "result_count": row_count,
                 }
@@ -336,6 +341,8 @@ class TPCDSThroughputTest:
             stream_result.queries_failed += 1
             if "Template substitution error" not in str(e) and config.verbose:
                 self.logger.warning(f"Stream {stream_id} Query {query_id} failed: {e}")
+        finally:
+            conversion_clock.stop()
 
         stream_result.query_results.append(query_result)
         stream_result.queries_executed += 1

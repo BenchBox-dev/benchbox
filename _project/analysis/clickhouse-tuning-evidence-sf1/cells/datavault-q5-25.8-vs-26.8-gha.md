@@ -37,5 +37,5 @@ are in the run's uploaded artifact.
 ## Scope
 
 One runner shape and one query. ClickHouse reports a fix for this join-order
-behaviour in 26.10 and later; 26.10 is not measured here because its image is
-not mirrored to `ghcr.io/benchbox-dev/clickhouse`.
+behaviour in 26.10 and later. A later run measures 26.10 together with these two
+versions: `datavault-q5-25.8-26.8-26.10-gha.md`.

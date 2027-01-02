@@ -21,7 +21,9 @@ from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.joinorder import JoinOrder
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.write_primitives import WritePrimitives
 from tests.unit.platforms.test_base_adapter_database_management import _TrackingAdapter
 from tests.unit.platforms.test_snowflake_shared_database import _ExistingTablesAdapter
 
@@ -945,3 +947,27 @@ def test_every_platform_is_guarded_or_listed_with_the_reason_it_is_not() -> None
     }
 
     assert unguarded == NEVER_REPLACES_NATIVE_TABLES
+
+
+class _NestedSchemaAdapter(_ServerAdapter):
+    def create_schema(self, benchmark: Any, connection: sqlite3.Connection) -> float:
+        return super().create_schema(benchmark, connection)
+
+
+@pytest.mark.parametrize("primitives", [TransactionPrimitives, WritePrimitives])
+@pytest.mark.parametrize("unrelated", [(), ("ledger",)], ids=["new database", "holds another table"])
+def test_a_schema_built_in_two_steps_warns_only_about_other_tables(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, primitives: type, unrelated: tuple[str, ...]
+) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, *(f"CREATE TABLE {name} (id INTEGER)" for name in unrelated), "SELECT 1")
+    adapter = _NestedSchemaAdapter(storage)
+    adapter.benchmark_instance = primitives(scale_factor=0.01, output_dir=tmp_path / "data")
+
+    with closing(sqlite3.connect(storage)) as connection, caplog.at_level("WARNING"):
+        adapter.create_schema(adapter.benchmark_instance, connection)
+        connection.commit()
+
+    assert "benchbox_staging_manifest_v3" in _tables(storage)
+    assert (DATABASE_MARKER in _tables(storage)) is not bool(unrelated)
+    assert ("Could not mark this database" in caplog.text) is bool(unrelated)
