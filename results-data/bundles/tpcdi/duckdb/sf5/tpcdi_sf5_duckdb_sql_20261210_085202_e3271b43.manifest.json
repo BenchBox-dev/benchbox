@@ -2,12 +2,10 @@
   "bundle_file": "tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json",
   "bundle_hash": "1740c2fb37a24a6825b47c597ba186aecd14284e3c6006fd880d9a8da852d1f6",
   "companion_hashes": {},
-  "funding": "unspecified",
   "known_defect_reason": "Measured with an XML reader BenchBox no longer uses, so it is not ranked against current results.",
   "known_defects": [
     "superseded-measurement-method"
   ],
   "manifest_version": "1.0",
-  "result_source": "internal",
-  "submitted_by": "maintainer"
+  "result_source": "internal"
 }
