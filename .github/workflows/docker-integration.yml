@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: postgresql, mode: tests-on-develop, releases: "dev", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: timescaledb, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "timescale/timescaledb:latest-pg18" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
