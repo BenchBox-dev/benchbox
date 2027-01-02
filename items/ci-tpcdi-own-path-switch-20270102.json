@@ -14,6 +14,16 @@
       "recorded_at": "2027-01-02T05:29:18Z",
       "session": "c75318f04c374b48b59f6de3016e7916",
       "text": "The own switch saves 0.3-0.7% of runner time, not 2.7%. Drop it, or build it anyway? Recommendation: drop it and leave the jobs as they are."
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T13:49:16Z",
+      "session": "c75318f04c374b48b59f6de3016e7916",
+      "source": "Owner, chat reply 2027-01-02: Drop the TPC-DI switch? Drop it",
+      "text": "Drop the separate TPC-DI switch. Leave the TPC-DI job trigger as it is."
     }
   ],
   "description": "Owner decision, 2027-01-02: TPC-DI jobs get their own switch. Today native-datagen-parity-needed starts native-datagen-parity and every TPC-DI job from one list of 126 patterns, because the first TPC-DI check was added inside the data generation job.\n\nOutcome: a new ci-paths output starts tpcdi-proof, tpcdi-engine-list, tpcdi-engine and tpcdi-pyspark-readers. Files that belong only to another benchmark start the data generation job but no TPC-DI job.\n\nConstraints\n- Start after the review-first change to ci.yml has merged; both edit the same lines.\n- These jobs have no run after merge, so keep any path whose effect on TPC-DI is unclear. Check imports for each benchbox/core package before leaving it out; shared generator, validation, equivalence, adapter, dialect and dependency paths stay.\n- native-datagen-parity runs some TPC-DI checks of its own: say where each one runs afterwards.\n- No engine matching.",
@@ -44,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0f99cb3e23dc448e8b29cdcc9756d4a6",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T13:49:16Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b21280baf03a4fefa56f7c013ccafad8",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
