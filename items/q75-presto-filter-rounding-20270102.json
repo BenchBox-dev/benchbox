@@ -3,7 +3,11 @@
     "Pin the translated standard and OBT filters against exact arithmetic, including 897, 900, zero and null denominators; check supported Presto and Trino versions.",
     "Assess impact on existing results. Preserve the source template and follow the SQL compatibility and result approval policies for any change."
   ],
-  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.\n\nPublished inventory https://github.com/BenchBox-dev/benchbox/tree/3b8236e30ee91d8d30eeeaca789eaef42328262a/results-data/bundles. No Presto or Trino TPC-DS or OBT bundles found. This does not cover private runs.",
+  "acceptance_met": [
+    "Pin the translated standard and OBT filters against exact arithmetic, including 897, 900, zero and null denominators; check supported Presto and Trino versions.",
+    "Assess impact on existing results. Preserve the source template and follow the SQL compatibility and result approval policies for any change."
+  ],
+  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.\n\nPublished inventory https://github.com/BenchBox-dev/benchbox/tree/3b8236e30ee91d8d30eeeaca789eaef42328262a/results-data/bundles. No Presto or Trino TPC-DS or OBT bundles found. This does not cover private runs.\n\nPR #5809. Presto 0.297 dropped 897 and 899 out of 1,000 from Q75 in standard and OBT, unlike Trino 484. Both handled 894, 900, 901, and NULL correctly. Zero caused DIVISION_BY_ZERO in OBT on both engines; standard excluded it. No Presto or Trino bundles in the public inventory. https://github.com/BenchBox-dev/benchbox/actions/runs/53320974163. The comparison is test-only. Benchmark arithmetic and published results are unchanged.",
   "decisions": [
     {
       "actor": "stored-safety-delivery-20270102",
@@ -52,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5efad57054494d06a091016452da54a2",
+      "session_id": "d518027aeafe41a69e6b59f6f709dcf2"
+    },
+    {
+      "actor": "filtercheck-20270102",
+      "at": "2027-01-02T16:08:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f03501005c1d42188c258562b7fdb3d5",
       "session_id": "d518027aeafe41a69e6b59f6f709dcf2"
     }
   ]
