@@ -1,0 +1,103 @@
+{
+  "verified": true,
+  "problems": [],
+  "runs": {
+    "25.8.33.6": {
+      "server_version": "25.8.33.6",
+      "image_digest": "ghcr.io/benchbox-dev/clickhouse@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77",
+      "join_order_setting_available": false,
+      "join_order_setting_value": null,
+      "load_seconds": 41.29655400499999,
+      "load_plus_settle_seconds": 43.313619787999954,
+      "query_seconds": {
+        "n": 9,
+        "median": 5.5114302150000185,
+        "min": 5.153134816000033,
+        "max": 5.771333750999986
+      },
+      "load_over_query_median": 7.492892478726568,
+      "rows": [
+        5
+      ],
+      "checksums": [
+        "v2:md5:1fbd0d452753bfa2bd65c3c2996fac7a"
+      ],
+      "peak_memory_bytes": 2917240235,
+      "peak_memory_scope": "accepted timed rounds",
+      "plan_algorithms": [
+        "ConcurrentHashJoin",
+        "HashJoin"
+      ],
+      "join_order_plans": {
+        "10": "skipped: setting unavailable on this server: ['query_plan_optimize_join_order_limit']",
+        "0": "skipped: setting unavailable on this server: ['query_plan_optimize_join_order_limit']",
+        "16": "skipped: setting unavailable on this server: ['query_plan_optimize_join_order_limit']"
+      },
+      "data_manifest_sha256": "8fe39a3ecec892683416de5005c702203ca9ff937e6f6d2f35acec66faa572ad"
+    },
+    "26.8.46.6": {
+      "server_version": "26.8.46.6",
+      "image_digest": "ghcr.io/benchbox-dev/clickhouse@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9",
+      "join_order_setting_available": true,
+      "join_order_setting_value": "10",
+      "load_seconds": 34.52966327300004,
+      "load_plus_settle_seconds": 36.544199151999976,
+      "query_seconds": {
+        "n": 9,
+        "median": 74.13083160600013,
+        "min": 73.36120729499999,
+        "max": 83.44163553099997
+      },
+      "load_over_query_median": 0.46579355073908574,
+      "rows": [
+        5
+      ],
+      "checksums": [
+        "v2:md5:1fbd0d452753bfa2bd65c3c2996fac7a"
+      ],
+      "peak_memory_bytes": 2135945857,
+      "peak_memory_scope": "accepted timed rounds",
+      "plan_algorithms": [
+        "SpillingHashJoin"
+      ],
+      "join_order_plans": {
+        "10": "plan",
+        "0": "plan",
+        "16": "plan"
+      },
+      "data_manifest_sha256": "8fe39a3ecec892683416de5005c702203ca9ff937e6f6d2f35acec66faa572ad"
+    },
+    "26.10.30.10": {
+      "server_version": "26.10.30.10",
+      "image_digest": "ghcr.io/benchbox-dev/clickhouse@sha256:0423b6d76626fe2868e8bfbeda848131464d65507978264fbed2bebca3649005",
+      "join_order_setting_available": true,
+      "join_order_setting_value": "10",
+      "load_seconds": 40.50141460700024,
+      "load_plus_settle_seconds": 42.518659218000266,
+      "query_seconds": {
+        "n": 9,
+        "median": 0.8187904470000831,
+        "min": 0.807242517999839,
+        "max": 0.847576318999927
+      },
+      "load_over_query_median": 49.46493300623002,
+      "rows": [
+        5
+      ],
+      "checksums": [
+        "v2:md5:1fbd0d452753bfa2bd65c3c2996fac7a"
+      ],
+      "peak_memory_bytes": 106835623,
+      "peak_memory_scope": "accepted timed rounds",
+      "plan_algorithms": [
+        "SpillingHashJoin"
+      ],
+      "join_order_plans": {
+        "10": "plan",
+        "0": "plan",
+        "16": "plan"
+      },
+      "data_manifest_sha256": "8fe39a3ecec892683416de5005c702203ca9ff937e6f6d2f35acec66faa572ad"
+    }
+  }
+}
