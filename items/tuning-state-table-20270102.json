@@ -19,6 +19,16 @@
       "text": "Add a separate, clearer table in a later release, and keep reading older records."
     }
   ],
+  "deferrals": [
+    {
+      "created_at": "2027-01-02T00:48:23Z",
+      "from_item": "tuning-state-table-20270102",
+      "id": 1,
+      "reason": "The tables are dropped before the tuning records are cleared, and a managed fresh load does not check old records. Develop has this today. Read from the code, not reproduced; whether the drop survives a crash on Hardcharger is unchecked.",
+      "resolution": "open",
+      "summary": "Crash during a forced GizmoSQL or Hardcharger reload can let untuned tables later pass as tuned"
+    }
+  ],
   "description": "## Decision\nThe owner chose a separate, clearer state table for a later release, with older records still readable (tuning-metadata-schema-design-20261229, which holds the measurements and the case for and against).\n\n## Problem\nThe tuning metadata table packs ownership, progress and completion into columns meant for other values. column_order has five meanings. 29 methods, about a third of the manager class, work on these packed states, and they decide whether a database is safe to reuse.\n\n## Limits\n- Records written by 0.6.0 and 0.6.1 stay readable without a reload.\n- The completion record stays a separate, final insert, and the re-read that detects a competing writer stays.\n- Every ownership check must know the new bookkeeping table. 0.6.1 does not know it and would count it as a table of the user, so say what happens when 0.6.1 opens a database made by the new version.\n- StarRocks, Spark, LakeSail and Velox cannot delete selected rows.\n- Do not send more statements per load than today: 51 on cursor connections for 8 tables and 16 tuned columns.\n\n## Order\nA written plan with an independent review comes before any code.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/blob/develop/benchbox/core/tuning/metadata.py"
@@ -46,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5b9f6aa3e7b840d4953a902361f89593",
+      "session_id": "a5441a8a454a4af6b0b22464fb05b239"
+    },
+    {
+      "actor": "tuning-table-plan-20270102",
+      "at": "2027-01-02T00:48:23Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "7446099fb1eb4ea2828a035432a31107",
       "session_id": "a5441a8a454a4af6b0b22464fb05b239"
     }
   ]
