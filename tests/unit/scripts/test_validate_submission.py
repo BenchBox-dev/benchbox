@@ -2158,6 +2158,11 @@ class TestCacheControlGate:
         assert warnings == []
         assert self._scan_findings(data, allow_partial_validation=True) == ([], [])
 
+    def test_a_malformed_timing_request_does_not_stop_the_scan_figure_check(self):
+        data = self._external_bundle(figures={})
+        data["queries"][5]["platform_timing"]["requests"].insert(0, "not an object")
+        assert len(self._scan_findings(data)[0]) == 1
+
     @pytest.mark.parametrize(
         "options",
         [

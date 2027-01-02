@@ -2090,7 +2090,7 @@ def _has_external_scan_figures(timing: dict) -> bool:
     return all(
         type(fields.get(name)) in (int, float)
         for request in timing["requests"]
-        if request.get("kind") == "query"
+        if isinstance(request, dict) and request.get("kind") == "query"
         for fields in [request["fields"] if isinstance(request.get("fields"), dict) else {}]
         for name in EXTERNAL_SCAN_FIGURES
     )
