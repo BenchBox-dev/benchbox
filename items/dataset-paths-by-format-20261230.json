@@ -14,6 +14,7 @@
     "Suites that reuse TPC-H or TPC-DS data find the path for the requested format (tests).",
     "The ADR describes the new paths."
   ],
+  "closing_note": "Merged as PR #5648 (718e3210c0, 2027-01-02) with required CI and hosted review. Text and table-format datasets use separate folders in the CLI, MCP and Python API. Earlier Parquet files in a shared folder are kept, compare --data-dir works with one folder, and Snowpark Connect loads datasets that contain only text. Tests: test_dataset_format_paths.py, test_legacy_replacement.py, test_snowpark_connect_adapter.py. Partition columns applied to every table is tracked as table-format-partition-columns-every-table-20270101.",
   "context": "2026-12-30: implementation started on branch feat/dataset-paths-by-format.\n\n2026-12-30: implemented and reviewed on feat/dataset-paths-by-format at 0c1d329e97, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.\n\n2026-12-31: PR #5648 opened by cloud handoff (preflight passed). Four local-review findings (convert dropping tables, layout folder swap, partition columns, qualify phase) fixed with tests in 93a23e97a9; hosted checks and review pending. Unarmed. Noticed, not changed: --table-format partition columns apply to every table, so partition:l_returnflag on TPC-H fails converting customer.\n\n2027-01-01: criteria 0-4 proven by tests in test_dataset_format_paths.py. MCP has no table-format argument, so its test checks that a text run leaves the Parquet dataset unchanged (c48213cc15, local, goes up with the next refresh of PR #5648). No suite reuses TPC-DS data; tpcds_obt generates its own.\n\n2027-01-01: develop merged into feat/dataset-paths-by-format at 1d77d7ae34 (local; pushed after #5645 merges). The DataFrame comparison accepts generated text again, which #5687 had added, and benchbox compare now finds a dataset stored only as Parquet. The partition-column problem noted on 2026-12-31 is now table-format-partition-columns-every-table-20270101.",
   "decisions": [
     {
@@ -163,6 +164,15 @@
       "generation": "b0375eba5e7f403ab663c64e8fc14785",
       "op": "take",
       "op_id": "14dd438233ef44efa20213ad57a3e90b",
+      "session_id": "e406709404324ae499b714eb63957d33"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-02T13:47:11Z",
+      "client": "omp-coding-agent",
+      "generation": "b0375eba5e7f403ab663c64e8fc14785",
+      "op": "finish",
+      "op_id": "f2eb30f50e0d4d19a2944c50cdcd9197",
       "session_id": "e406709404324ae499b714eb63957d33"
     }
   ]
