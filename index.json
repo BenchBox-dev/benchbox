@@ -49307,17 +49307,12 @@
       "title": "Modularize build orchestration by domain after quality contracts stabilize"
     },
     "managed-load-count-guards-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T08:05:38Z",
-        "generation": "6e1f0d3ada84423eac89b3c2dab355ba",
-        "renewals": 0,
-        "worker": "load-safety-20261229"
-      },
+      "claim": null,
       "needs": [
         "verify-stored-loads-20270102"
       ],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Check existing managed tables before reuse, drops and overwrites"
     },
     "managed-spark-adapter-follow-up-items": {

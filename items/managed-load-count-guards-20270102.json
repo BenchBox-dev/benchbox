@@ -7,6 +7,7 @@
     "Exercise excess with complete and incomplete targets, count errors and healthy object handling. No destructive SQL, overwrite or silent reuse on excess.",
     "A normal destructive reload warns before removal. Honor existing mandatory refusals for unsupported force operations, permissions and unrelated objects."
   ],
+  "closing_note": "PR #5775 merged to develop at 5b32578ceced8139bba40e48b3a12535ad251d95. QuestDB, Fabric, Snowpark and TigerData checks and InfluxDB presence-check tests passed. The local DuckLake reopen refused 15,001 orders and left them intact: https://github.com/BenchBox-dev/benchbox/actions/runs/53248605842. No live cloud writes or changes to unsupported force modes.",
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
   "description": "Use the common excess decision on QuestDB, Fabric Warehouse, Snowpark Connect, TigerData, InfluxDB and DuckLake without changing the platform ownership and force rules. Depends logically on the public row count change in the same feature.",
   "links": [
@@ -37,6 +38,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ba900de9a6e247f7a43d26c0ccc68b88",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T08:05:47Z",
+      "client": "omp-coding-agent",
+      "generation": "6e1f0d3ada84423eac89b3c2dab355ba",
+      "op": "finish",
+      "op_id": "b7c0b7201eb34e0980cf539c3ac62c4c",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
