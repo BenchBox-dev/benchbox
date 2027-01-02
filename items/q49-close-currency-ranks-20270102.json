@@ -4,6 +4,17 @@
     "Assess scale and existing result exposure. Preserve source SQL and obtain the required approval before changing benchmark semantics or published results."
   ],
   "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.",
+  "decisions": [
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:31:03Z",
+      "session": "69a62e1faeba4481967414a7019a4f23",
+      "source": "Owner selected all seven workstreams in the 2027-01-02 deliver confirmation after the independent counterreview.",
+      "text": "Exercise Q49 standard and OBT at ranks 10 and 11 with nine lower ratios, both currency ranks above ten, all channels. Compare the same verified cases on remaining engines. No arithmetic or published result changes. Bounded local or hosted Linux engine checks, no live cloud databases."
+    }
+  ],
   "description": "For ascending RANK on DECIMAL(15,4) ratios 99999999999.98 / 99999999999.99 (item 10) and 99999999999.97 / 99999999999.98 (item 11), exact ranks are 2 and 1. Trino, Presto, Doris and StarRocks returned 1 and 1. This shows these engines round at this boundary; it does not prove a full benchmark mismatch. A double cast also loses the distinction.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/53244367282",
@@ -17,6 +28,14 @@
       "op": "create",
       "op_id": "c1423e04eee241c3b4f21623c200596f",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:31:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "651f0e1346b94a56b61a3b69fbad8811",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
     }
   ]
 }
