@@ -70,7 +70,7 @@ def _was_committed(root: Path, member: str, copy: Path) -> bool:
     blob = subprocess.run(
         ["git", "hash-object", "--no-filters", str(copy)], cwd=root, capture_output=True, encoding="utf-8"
     ).stdout.strip()
-    history = ["git", "log", "-1", "--format=%H", f"--find-object={blob}", "--", member]
+    history = ["git", "log", "-1", "-m", "--format=%H", f"--find-object={blob}", "--", member]
     return bool(blob) and bool(subprocess.run(history, cwd=root, capture_output=True, encoding="utf-8").stdout.strip())
 
 

@@ -950,6 +950,37 @@ def test_idle_mode_accepts_an_outdated_typing_copy_only_when_unedited(
     assert wt.exists() is bool(edited)
 
 
+def test_idle_mode_accepts_a_typing_copy_of_a_file_that_a_merge_combined(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    package = repo / "benchbox" / "__init__.py"
+    package.parent.mkdir()
+    lines = [f"line {number}\n" for number in range(20)]
+
+    def commit(first: str, last: str) -> None:
+        package.write_text("".join([first, *lines, last]), encoding="utf-8")
+        _git(["add", "benchbox"], repo)
+        _git(["commit", "-q", "-m", "package"], repo)
+
+    commit("a\n", "a\n")
+    trunk = _git(["symbolic-ref", "--short", "HEAD"], repo)
+    _git(["checkout", "-q", "-b", "side"], repo)
+    commit("b\n", "a\n")
+    _git(["checkout", "-q", trunk], repo)
+    commit("a\n", "b\n")
+    _git(["merge", "-q", "--no-edit", "side"], repo)
+    wt, _ = _idle_worktree(repo, "merged-package")
+    (repo / ".git" / "info" / "exclude").write_text("/quality/\n", encoding="utf-8")
+    copy = wt / "quality" / "sqlglot-typing" / "benchbox" / "__init__.py"
+    copy.parent.mkdir(parents=True)
+    copy.write_bytes(package.read_bytes())
+
+    assert package.read_text(encoding="utf-8") == "".join(["b\n", *lines, "b\n"])
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert not wt.exists()
+
+
 def test_idle_mode_holds_an_installed_file_replaced_by_a_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _init_repo(tmp_path / "repo")
     wt = _with_generated_files(repo, "linked")
