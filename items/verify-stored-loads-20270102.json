@@ -4,7 +4,10 @@
     "Run-safety guidance and upgrade notes match supported recovery options and explain detection limits.",
     "The feature PR passes required checks and review and merges on develop."
   ],
-  "context": "Member order on the feature branch: resolve-duckdb-load-target-20270102, public-row-count-inputs-20270102, managed-load-count-guards-20270102, protect-refresh-and-spark-files-20270102, cloud-reset-recovery-hint-20270102\n\nImplementation on feat/verify-stored-loads. Focused verification is queued under the shared heavy-work lock. Same session is also handling the separate Q49 test PR.",
+  "acceptance_met": [
+    "Run-safety guidance and upgrade notes match supported recovery options and explain detection limits."
+  ],
+  "context": "Member order on the feature branch: resolve-duckdb-load-target-20270102, public-row-count-inputs-20270102, managed-load-count-guards-20270102, protect-refresh-and-spark-files-20270102, cloud-reset-recovery-hint-20270102\n\nImplementation on feat/verify-stored-loads. Focused verification is queued under the shared heavy-work lock. Same session is also handling the separate Q49 test PR.\n\nLocal scoped tests passed: 432 checks for managed adapters, validation, partial reuse, cloud reset and Spark folders; 271 for direct loads, Python TPC-H, schemas and Spark (some overlap). Lint, formatting, complexity, duplicate, comment, docs and changelog checks passed; ty reported warnings only. Feature head cb770ddd7c. Hosted live checks: https://github.com/BenchBox-dev/benchbox/actions/runs/53246333685. Confirmed ClickHouse wrong-target handler write tracked separately in clickhouse-native-delta-temporary-shadow-20270102.",
   "decisions": [
     {
       "actor": "load-safety-20261229",
@@ -71,6 +74,14 @@
       "generation": "ae432bbf9dd142f8a377617669298ae1",
       "op": "take",
       "op_id": "a1aaac771417445bb6302b8bab915eb4",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T04:10:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d6efe368601a4de881f06f905c619c04",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
