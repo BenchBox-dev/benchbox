@@ -260,6 +260,23 @@
   "docs/internal/adr/adr-published-results-slim-corpus-branch.md": [
     "tests/unit/scripts/test_soundness_manifest.py"
   ],
+  "docs/internal/adr/adr-results-policy.md": [
+    "tests/integration/worktree/test_batch_loop_e2e.py",
+    "tests/integration/worktree/test_pr_process.py",
+    "tests/unit/scripts/test_batch_evidence.py",
+    "tests/unit/scripts/test_dev_loop_pr_metrics.py",
+    "tests/unit/scripts/test_pr_landing.py",
+    "tests/unit/scripts/test_pr_ready_make.py",
+    "tests/unit/scripts/test_pr_stale_base.py",
+    "tests/unit/scripts/test_preflight_targets.py",
+    "tests/unit/scripts/test_remote_closeout.py",
+    "tests/unit/scripts/test_review_policy_pin.py",
+    "tests/unit/scripts/test_soundness_manifest.py",
+    "tests/unit/workflows/test_batch_loop_e2e_workflow.py",
+    "tests/unit/workflows/test_ci_review_first.py",
+    "tests/unit/workflows/test_pr_hold_gates.py",
+    "tests/unit/workflows/test_pr_hold_workflow.py"
+  ],
   "docs/internal/dev-loop-property-ledger.md": [
     "tests/integration/worktree/test_batch_loop_e2e.py",
     "tests/unit/scripts/test_batch_integration.py",

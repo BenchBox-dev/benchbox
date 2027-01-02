@@ -34,6 +34,8 @@ VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT = {
     "scaled": VECTOR_SEARCH_COUNT_REVISION_SCALED,
     "unverified": VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED,
 }
+THROUGHPUT_TEST_2_START_KEY = "throughput_test_2_start"
+THROUGHPUT_TEST_2_START_TAGS = {"maintenance_test_end": "throughput-2-from-maintenance-end"}
 VECTOR_SEARCH_WIDTH_REVISION = "vector-width"
 VECTOR_SEARCH_WIDTH_UNKNOWN = "unknown"
 _VECTOR_COUNT_REVISION_PATTERN = re.compile(
@@ -315,20 +317,41 @@ def vector_width_unknown(workload_tag: str | None) -> bool:
     return (workload_tag or "").endswith(f"-{VECTOR_SEARCH_WIDTH_UNKNOWN}")
 
 
+def recorded_throughput_test_2_start(bundle: Mapping[str, Any]) -> object:
+    summary = bundle.get("summary")
+    metrics = summary.get("tpc_metrics") if isinstance(summary, Mapping) else None
+    return metrics.get(THROUGHPUT_TEST_2_START_KEY) if isinstance(metrics, Mapping) else None
+
+
+def _throughput_test_2_start_tag(start: object) -> str | None:
+    return THROUGHPUT_TEST_2_START_TAGS.get(start) if isinstance(start, str) else None
+
+
 def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark_id = _benchmark_id_from_bundle(bundle)
     revisions, _ = effective_query_revisions(bundle)
-    tags = (query_workload_cohort_tag(benchmark_id, revisions), vector_search_count_tag(bundle))
+    tags = (
+        query_workload_cohort_tag(benchmark_id, revisions),
+        vector_search_count_tag(bundle),
+        _throughput_test_2_start_tag(recorded_throughput_test_2_start(bundle)),
+    )
     return "+".join(tag for tag in tags if tag) or None
 
 
-def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str | None:
+def stored_query_workload_tag(
+    benchmark_id: str | None, metadata: Mapping[str, Any], metric: str | None = None
+) -> str | None:
     normalized = _normalize_benchmark_id(benchmark_id)
     revisions, _ = _effective_revisions_for(
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
     )
-    tags = (query_workload_cohort_tag(normalized, revisions), stored_vector_count_revision(metadata))
+    start = metadata.get(THROUGHPUT_TEST_2_START_KEY) if metric == "qph_at_size" else None
+    tags = (
+        query_workload_cohort_tag(normalized, revisions),
+        stored_vector_count_revision(metadata),
+        _throughput_test_2_start_tag(start),
+    )
     return "+".join(tag for tag in tags if tag) or None
 
 

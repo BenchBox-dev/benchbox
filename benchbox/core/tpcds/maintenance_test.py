@@ -59,6 +59,7 @@ class TPCDSMaintenanceOperation:
     statements_executed: int = 0
     transactional: bool = True
     timed_out: bool = False
+    ended_at: str = ""
 
 
 @dataclass
@@ -297,6 +298,7 @@ class TPCDSMaintenanceTest:
                     raise
             finally:
                 operation.end_time = mono_time()
+                operation.ended_at = datetime.now().isoformat()
                 operation.duration = elapsed_seconds(operation.start_time, operation.end_time)
 
             after = {table: self._count_rows(connection, table) for table in function.target_tables}

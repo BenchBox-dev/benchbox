@@ -600,6 +600,26 @@ class TPCHThroughputTest:
         with throughput_stream_context():
             return self._execute_stream_body(stream_id, seed, config)
 
+    def _record_query_failure(
+        self,
+        stream_result: TPCHThroughputStreamResult,
+        query_result: dict[str, Any],
+        error: Exception,
+        elapsed: float,
+        verbose: bool,
+    ) -> None:
+        query_result.setdefault("execution_time_seconds", elapsed)
+        query_result.update(
+            {
+                "success": False,
+                "timed_out": failed_query_status() == TIMED_OUT_QUERY_STATUS,
+                "error": str(error),
+            }
+        )
+        stream_result.queries_failed += 1
+        if verbose:
+            self.logger.error(f"Stream {stream_result.stream_id} Query {query_result['query_id']} failed: {error}")
+
     def _execute_stream_body(
         self, stream_id: int, seed: int, config: TPCHThroughputTestConfig
     ) -> TPCHThroughputStreamResult:
@@ -663,6 +683,7 @@ class TPCHThroughputTest:
                         if hasattr(connection, "set_query_context"):
                             connection.set_query_context(
                                 query_id,
+                                stream_id=stream_id,
                                 generation=QueryGeneration(
                                     seed=_derive_query_seed(seed, logical_id, position, official=config.official)
                                 ),
@@ -684,7 +705,7 @@ class TPCHThroughputTest:
                             self.captured_items.append((label, query_text))
 
                     result_count = cursor_result_count(cursor)
-                    execution_time = max(0.0, elapsed_seconds(query_start) - conversion_clock.finish())
+                    execution_time = max(0.0, elapsed_seconds(query_start) - conversion_clock.seconds)
 
                     query_result.update(
                         {
@@ -697,20 +718,12 @@ class TPCHThroughputTest:
                     stream_result.queries_successful += 1
 
                 except Exception as e:
-                    query_result.setdefault("execution_time_seconds", elapsed_seconds(query_start))
-                    timed_out = failed_query_status() == TIMED_OUT_QUERY_STATUS
-                    query_result.update(
-                        {
-                            "success": False,
-                            "timed_out": timed_out,
-                            "error": str(e),
-                        }
+                    self._record_query_failure(
+                        stream_result, query_result, e, elapsed_seconds(query_start), config.verbose
                     )
 
-                    stream_result.queries_failed += 1
-
-                    if config.verbose:
-                        self.logger.error(f"Stream {stream_id} Query {query_id} failed: {e}")
+                finally:
+                    conversion_clock.stop()
 
                 stream_result.query_results.append(query_result)
                 stream_result.queries_executed += 1

@@ -85,10 +85,11 @@ Five of these contexts are always-reporting result jobs in
 it passes at once for a change confined to inert paths (see Inert-path
 manifest in `docs/internal/review-v2.md`). `hold` comes from
 `.github/workflows/pr-hold.yml` and fails while the PR carries the
-`no-auto-merge` label, while its newest CI run did not use its current base, or
-while its title needs a changelog fragment it lacks. It reads all three live
-from the API on every run including a re-run, and re-runs when a label is added
-or removed or the title, description or base is edited.
+`no-auto-merge` label, while its newest CI run did not use its current base,
+while its title needs a changelog fragment it lacks, or while auto-merge is on
+and it changes the results policy. It reads all four live from the API on every
+run including a re-run, and re-runs when a label is added or removed, auto-merge
+is turned on or off, or the title, description or base is edited.
 `.github/workflows/review-request.yml` reports no check: it runs a no-op
 `review-event` job on review edited and dismissed events only, and its
 completion makes `review-gate` re-evaluate that head.
@@ -1145,6 +1146,13 @@ within a window set by its cron: 3 days for daily, 9 for weekly, 35 for
 monthly, and 100 when the cron names a month. A newly registered workflow
 gets one window of grace before its first scheduled run, so a dead
 scheduled workflow cannot go unnoticed.
+
+The `CI_REVIEW_FIRST` repository variable controls when the long pull request
+jobs start. Unset, they wait for `review-gate` to pass on a ready pull request
+from this repository. If the review blocks the commit they do not run and `core`
+fails. After 30 minutes with no verdict they start anyway. Set the variable to
+`off` to start every job at once; new and rerun CI runs then pick it up. Every
+job stays required either way.
 
 The `RELEASE_READINESS_OVERRIDE_SHA` and `RELEASE_READINESS_OVERRIDE_REASON`
 repository variables remain inputs to the ruleset check in `release-canary.yml`.

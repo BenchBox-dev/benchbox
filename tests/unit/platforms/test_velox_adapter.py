@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import gc
+import subprocess
+import sys
 import weakref
 from pathlib import Path
 from types import SimpleNamespace
@@ -865,14 +867,17 @@ class TestVeloxTableOptimization:
 
 class TestVeloxRegistration:
     def test_module_imports_without_pyspark(self):
+        code = """
+import sys
+sys.modules.update({"pyspark": None, "pyspark.sql": None, "pyspark.sql.types": None})
+import benchbox.platforms.velox as velox
+assert velox.SparkSession is None
+print(velox.VeloxAdapter.__name__)
+"""
+        completed = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
 
-        with patch.dict("sys.modules", {"pyspark": None, "pyspark.sql": None, "pyspark.sql.types": None}):
-            import importlib
-
-            import benchbox.platforms.velox as velox_mod
-
-            importlib.reload(velox_mod)
-            assert hasattr(velox_mod, "VeloxAdapter")
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.strip() == "VeloxAdapter"
 
     def test_dependency_info_registered(self):
         from benchbox.utils.dependencies import DEPENDENCY_GROUPS

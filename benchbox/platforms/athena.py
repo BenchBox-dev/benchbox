@@ -137,6 +137,7 @@ class AthenaAdapter(PlatformAdapter):
     load_staging_suffix = "_staging"
     guards_unmarked_tables = True
     stores_staging_ownership = False
+    external_name_mapped_formats = frozenset({"parquet", "iceberg"})
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "athena.get_query_execution"
     platform_timing_definition = "server_complete"
@@ -1249,7 +1250,8 @@ class AthenaAdapter(PlatformAdapter):
     ) -> dict[str, Any]:
         ledger = RequestLedger()
         start_time = mono_time()
-        cursor = connection.cursor()
+        with outside_query_timer():
+            cursor = connection.cursor()
 
         try:
             work_key = uuid.uuid4().hex

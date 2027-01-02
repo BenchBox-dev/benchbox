@@ -19,6 +19,7 @@ from benchbox.core.plan_capture_phase import (
 from benchbox.core.result_receipt import cursor_result_count
 from benchbox.core.results.fetch_mode import ConversionClock
 from benchbox.core.results.platform_timing import deferred_platform_timing
+from benchbox.core.tpcds.streams import MULTI_PART_QUERY_IDS
 from benchbox.core.validation.stream_checks import QueryGeneration
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.run_deadline import TIMED_OUT_QUERY_STATUS, failed_query_status, stop_requested_before_query
@@ -28,14 +29,18 @@ def power_parameter_seed(seed: Optional[int], stream_id: int) -> int:
     return (seed or 1) + stream_id + 1000
 
 
-def _parse_tpcds_query_id(qid: object) -> int:
-    text = str(qid).strip()
-    if text[:1] in ("Q", "q"):
-        text = text[1:]
+def _parse_tpcds_query_id(qid: object) -> tuple[int, Optional[str]]:
+    text = str(qid).strip().lower().removeprefix("q")
+    variant = text[-1:] if text[-1:] in ("a", "b") else None
     try:
-        return int(text)
+        query_id = int(text.removesuffix(variant or ""))
     except ValueError as exc:
-        raise ValueError(f"Invalid TPC-DS query id: {qid!r} (expected 1-99, optionally Q-prefixed)") from exc
+        raise ValueError(
+            f"Invalid TPC-DS query id: {qid!r} (expected 1-99, or a statement such as 14a, optionally Q-prefixed)"
+        ) from exc
+    if variant and query_id not in MULTI_PART_QUERY_IDS:
+        raise ValueError(f"Invalid TPC-DS query id: {qid!r} (query {query_id} has a single statement)")
+    return query_id, variant
 
 
 @dataclass
@@ -176,6 +181,7 @@ class TPCDSPowerTest:
             self._pregenerated_queries = {}
             self._preflight_validate_generation(available_query_ids)
 
+        connection = None
         try:
             connection = self.connection_factory()
             stream_param_seed = power_parameter_seed(self.config.seed, self.config.stream_id)
@@ -195,7 +201,6 @@ class TPCDSPowerTest:
                 self._finalize_power_metrics(result, start_time)
                 deferred.resolve()
 
-            connection.close()
             return result
         except Exception as e:
             result.total_time = elapsed_seconds(start_time)
@@ -205,6 +210,13 @@ class TPCDSPowerTest:
             if self.config.verbose:
                 self.logger.error(f"Power Test failed: {e}")
             return result
+        finally:
+            if connection is not None:
+                try:
+                    connection.close()
+                except Exception as e:
+                    result.success = False
+                    result.errors.append(f"Power Test connection close failed: {e}")
 
     def _determine_available_query_ids(self) -> list[int]:
         try:
@@ -216,9 +228,9 @@ class TPCDSPowerTest:
 
     def _build_queries_to_execute(self, available_query_ids: list[int]) -> list[tuple]:
         if self.config.query_subset:
-            queries = [(_parse_tpcds_query_id(qid), None) for qid in self.config.query_subset]
+            queries = [_parse_tpcds_query_id(qid) for qid in self.config.query_subset]
             if self.config.verbose:
-                self.logger.info(f"Using user-specified query subset: {[q[0] for q in queries]}")
+                self.logger.info(f"Using user-specified query subset: {[self._query_display_id(q) for q in queries]}")
             self.logger.warning(
                 "⚠️  query_subset overrides standard query sequence - results may not be compliant. "
                 "Official TPC-DS benchmarks require running all queries in the specified order."
@@ -312,10 +324,12 @@ class TPCDSPowerTest:
                 if hasattr(connection, "commit"):
                     connection.commit()
             finally:
+                conversion_clock.stop()
                 self.captured_items.append((label, query_text))
 
-            execution_time = max(0.0, elapsed_seconds(query_start) - conversion_clock.finish())
-            query_result["end_monotonic"] = query_start + execution_time
+            elapsed = elapsed_seconds(query_start)
+            execution_time = max(0.0, elapsed - conversion_clock.seconds)
+            query_result["end_monotonic"] = query_start + elapsed
             query_result.update(
                 {
                     "execution_time_seconds": execution_time,

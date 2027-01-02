@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFusion now takes a working-directory lock right after removing a stale one, instead of failing when the wait time had just run out."
+    }
+  ]
+}

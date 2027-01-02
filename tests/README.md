@@ -984,6 +984,10 @@ service certification or complete SQL compliance.
   `PRIMARY INDEX` clause in `distribute_by`. [ClickHouse DDL](unit/core/tuning/generators/test_clickhouse_ddl.py)
   stores a bare partition-column list but wraps it at rendering as a single
   partition expression for both single and multiple columns.
+- [Released tuning records](unit/core/tuning/test_released_tuning_records.py) open
+  records that benchbox 0.6.0 and 0.6.1 from PyPI wrote. Recreate the JSON files
+  with `uv run -- python tests/unit/core/tuning/fixtures/released_records/export_records.py`;
+  it installs each release in a temporary cache that it deletes afterwards.
 - Query-plan tests use recorded fixtures without their live services. Preserve
   Firebolt nested-parenthesis details, Synapse's RETURN root and linear chain,
   Snowflake's real Result root over stray parentless nodes, and Fabric's dedicated
@@ -1430,11 +1434,11 @@ asserted contracts; they do not certify live platforms or benchmark compliance.
   | Golden lookup | Provenance table and captured source |
   | --- | --- |
   | BigQuery US | bigquery_on_demand_prices; Google BigQuery pricing, retrieved 2026-12-18 |
-  | Firebolt FBU | firebolt_fbu_price; manual, retrieval unknown; Standard US checked on the Firebolt billing page on 2026-12-18, other regions and Enterprise unrepresented |
+  | Firebolt FBU | firebolt_fbu_price; manual, Firebolt billing page, retrieved 2026-12-31 |
   | Redshift rg.12xlarge | redshift_node_prices; AWS Price List API, published 2026-12-11T18:36:04Z, retrieved 2026-12-19 |
   | Synapse DW100c | synapse_dedicated_dwu_prices; Azure Retail Prices API, retrieved 2026-12-19 |
-  | Snowflake standard AWS US | snowflake_credit_prices; manual, retrieval unknown; US editions checked on the Snowflake pricing page on 2026-12-18, non-US unverified |
-  | Databricks premium AWS serverless SQL | databricks_dbu_prices; manual, retrieval unknown; Azure block from the eastus retail API evidence, AWS/GCP Premium and Enterprise checked on the Databricks pricing pages on 2026-12-18 |
+  | Snowflake standard AWS US | snowflake_credit_prices; manual, per-region price list of the Snowflake pricing page, retrieved 2026-12-31 |
+  | Databricks premium AWS serverless SQL | databricks_dbu_prices; manual, Databricks pricing page price list and Azure Retail Prices API, retrieved 2026-12-31 |
   | Athena regional rates | athena_price_per_tb; AWS Price List API, retrieved 2026-12-19 |
   | Synapse serverless regional rates | synapse_serverless_price_per_tb; Azure Retail Prices API, retrieved 2026-12-19 |
 

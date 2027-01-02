@@ -465,6 +465,7 @@ databricks|staging_root|Cloud storage path for staging data (e.g., dbfs:/Volumes
 databricks|databricks_clustering_strategy|Databricks SQL tuning strategy override (z_order, liquid_clustering, liquid_clustering_auto, none)|{'choices': ('z_order', 'liquid_clustering', 'liquid_clustering_auto', 'none')}
 databricks|liquid_clustering_columns|Comma-separated Databricks liquid clustering columns|{}
 databricks|disable_result_cache|Disable Databricks serverless result cache during benchmark execution|{'parser': 'parse_bool', 'default': True}
+databricks|tier|Databricks pricing tier used for cost estimates (standard, premium, enterprise)|{'choices': ('standard', 'premium', 'enterprise')}
 bigquery|staging_root|GCS path for staging data (e.g., gs://bucket/path)|{}
 bigquery|storage_bucket|GCS bucket name for data staging (alternative to staging_root)|{}
 bigquery|storage_prefix|GCS path prefix within bucket for data staging|{}
@@ -484,6 +485,8 @@ firebolt|database|Firebolt database name|{}
 firebolt|region|Firebolt Cloud region when known|{'aliases': ('cloud_region',)}
 firebolt|cloud_provider|Firebolt Cloud provider when known|{}
 firebolt|engine_type|Firebolt Cloud engine type when known|{}
+firebolt|node_family|Override the Firebolt engine node family used for cost estimates|{'choices': ('storage_optimized', 'compute_optimized')}
+firebolt|edition|Firebolt edition used for cost estimates (standard, enterprise)|{'choices': ('standard', 'enterprise')}
 firebolt|s3_staging_url|S3 URL for Firebolt Cloud data staging|{}
 firebolt|s3_region|AWS region for Firebolt S3 staging|{}
 firebolt|disable_result_cache|Disable Firebolt Cloud result cache during benchmark execution|{'parser': 'parse_bool', 'default': True}
@@ -799,6 +802,7 @@ redshift|external_table_action|With --table-mode external: attach reads tables t
 redshift|iam_role|IAM role ARN Redshift COPY assumes to read from S3|{}
 redshift|s3_bucket|S3 bucket for data staging|{}
 redshift|staging_root|S3 path for staging data (e.g., s3://bucket/path)|{}
+snowflake|edition|Snowflake edition used for cost estimates (standard, enterprise, business_critical)|{'choices': ('standard', 'enterprise', 'business_critical')}
 snowflake|staging_root|Cloud storage path for staging data|{}
 snowflake|iceberg_external_volume|Snowflake EXTERNAL VOLUME for Iceberg tables; STORAGE_BASE_URL must be the bucket or container root|{}
 snowflake|iceberg_catalog|Snowflake catalog integration for Iceberg files in object storage; required for Iceberg external mode|{}

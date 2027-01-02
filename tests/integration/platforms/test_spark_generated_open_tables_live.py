@@ -19,6 +19,7 @@ from benchbox.core.runner.runner import ValidationOptions, _configure_lifecycle_
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
+from benchbox.utils.path_utils import dataset_format_path
 from benchbox.utils.verbosity import VerbositySettings
 from tests.unit.platforms.test_managed_spark_upload_registration import _build, _local_staging
 from tests.utilities.optional_engines import pyspark_skip_reason
@@ -89,6 +90,63 @@ def _spark_adapter(benchmark: Any, config: BenchmarkConfig, work: Path) -> Itera
         spark.stop()
 
 
+@pytest.mark.usefixtures("spark_runtime_environment", "pyspark_test_environment")
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_restart_counts_only_the_current_snapshot(tmp_path: Path, table_format: str) -> None:
+    from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+
+    config = _config({"table_format": table_format})
+    benchmark = _benchmark(config, tmp_path / "data")
+    warehouse = tmp_path / "warehouse"
+    orders = warehouse / "orders"
+    with _spark_adapter(benchmark, config, tmp_path) as (adapter, spark):
+        (warehouse / DATABASE_MARKER).mkdir(parents=True)
+        if table_format == "iceberg":
+            spark.conf.set("spark.sql.catalog.original", "org.apache.iceberg.spark.SparkCatalog")
+            spark.conf.set("spark.sql.catalog.original.type", "hadoop")
+            spark.conf.set("spark.sql.catalog.original.warehouse", tmp_path.as_uri())
+            spark.range(15_001).writeTo("original.warehouse.orders").using("iceberg").create()
+        else:
+            spark.range(15_001).write.format("delta").save(orders.as_uri())
+        with pytest.raises(RuntimeError, match="15,001 rows, at most 15,000 expected"):
+            adapter._clear_own_orphaned_tables(spark, ["orders"], benchmark)
+        assert spark.read.format(table_format).load(orders.as_uri()).count() == 15_001
+
+        if table_format == "iceberg":
+            spark.range(2).writeTo("original.warehouse.orders").overwritePartitions()
+        else:
+            spark.range(2).write.format("delta").mode("overwrite").save(orders.as_uri())
+        adapter._clear_own_orphaned_tables(spark, ["orders"], benchmark)
+        assert not orders.exists()
+
+
+@pytest.mark.usefixtures("spark_runtime_environment", "pyspark_test_environment")
+def test_restart_reads_catalog_iceberg_metadata_without_a_hadoop_version_hint(tmp_path: Path) -> None:
+    import pyarrow as pa
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+
+    config = _config({"table_format": "iceberg"})
+    benchmark = _benchmark(config, tmp_path / "data")
+    warehouse = tmp_path / "warehouse"
+    orders = warehouse / "orders"
+    (warehouse / DATABASE_MARKER).mkdir(parents=True)
+    catalog = SqlCatalog("original", uri=f"sqlite:///{tmp_path / 'catalog.db'}")
+    try:
+        catalog.create_namespace("bench")
+        rows = pa.table({"id": range(15_001)})
+        table = catalog.create_table("bench.orders", schema=rows.schema, location=orders.as_uri())
+        table.append(rows)
+    finally:
+        catalog.engine.dispose()
+
+    with _spark_adapter(benchmark, config, tmp_path) as (adapter, spark):
+        with pytest.raises(RuntimeError, match="15,001 rows, at most 15,000 expected"):
+            adapter._clear_own_orphaned_tables(spark, ["orders"], benchmark)
+        assert orders.is_dir()
+
+
 def _load(directory: Path, config: BenchmarkConfig, work: Path) -> dict[str, tuple[int, int]]:
     from pyspark.sql import functions
 
@@ -116,14 +174,14 @@ def delimited(tmp_path_factory: pytest.TempPathFactory) -> dict[str, tuple[int, 
     return contents
 
 
-def _converted(directory: Path, table_format: str) -> BenchmarkConfig:
+def _converted(directory: Path, table_format: str) -> tuple[BenchmarkConfig, Path]:
     config = _config({})
     _ensure_data_generated(_benchmark(config, directory), config)
     result = CliRunner().invoke(
         cli, ["convert", "--input", str(directory), "--format", table_format, "--benchmark", "tpch"]
     )
     assert result.exit_code == 0, result.output
-    return _config({"table_format": table_format})
+    return _config({"table_format": table_format}), dataset_format_path(directory, table_format)
 
 
 def _sorted(directory: Path, monkeypatch: pytest.MonkeyPatch, table_format: str) -> BenchmarkConfig:
@@ -198,7 +256,7 @@ def test_spark_loads_the_same_rows_as_delimited_data(
 ) -> None:
     directory = tmp_path / "data"
     if route == "converted":
-        config = _converted(directory, table_format)
+        config, directory = _converted(directory, table_format)
     elif route == "sorted":
         config = _sorted(directory, monkeypatch, table_format)
     else:

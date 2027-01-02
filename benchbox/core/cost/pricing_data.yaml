@@ -1,5 +1,5 @@
 metadata:
-  version: '2026.09'
+  version: '2026.12'
   source: Cloud provider public pricing pages
   currency: USD
   note: >-
@@ -17,19 +17,27 @@ metadata:
 provenance:
   snowflake_credit_prices:
     source: 'https://www.snowflake.com/en/pricing-options/'
-    retrieved: unknown
+    retrieved: '2026-12-31'
     upstream_published: unknown
     method: manual
     note: >-
-      Partially verified on 2026-12-18 from the page's platform and region
-      selector, which loads prices client-side: Standard, Enterprise and
-      Business Critical credit prices match the us bucket on AWS US East
-      (Northern Virginia), Azure East US 2 and GCP US Central 1. The eu, ap,
-      ca and other buckets match no sampled region and VPS is quoted by sales
-      only, so retrieved stays unknown and normalized cost stays unavailable
-      until every bucket is verified.
-    verified_regions: [us-east-1, eastus2, us-central1]
-    manual_review_due: '2027-03-18'
+      Per published region, read on 2026-12-31 from the price list the page's
+      platform and region selector loads
+      (/content/dam/snowflake-site/general/technical/pricing/pricing.json).
+      Region names are tied to region IDs with
+      docs.snowflake.com/en/user-guide/intro-regions. Government regions publish
+      Business Critical only. Commercial Gov rows share a region ID with the
+      commercial region and are not served; VPS is not displayed on the page.
+    verified_regions: [af-south-1, ap-northeast-1, ap-northeast-2, ap-northeast-3, ap-south-1,
+      ap-southeast-1, ap-southeast-2, ap-southeast-3, ap-southeast-5, ap-southeast-6,
+      ap-southeast-7, australia-southeast2, australiaeast, ca-central-1, canadacentral,
+      centralindia, centralus, eastasia, eastus, eastus2, eu-central-1, eu-central-2, eu-north-1,
+      eu-west-1, eu-west-2, eu-west-3, europe-west2, europe-west3, europe-west4, japaneast,
+      koreacentral, me-central2, mexicocentral, northeurope, sa-east-1, southcentralus,
+      southeastasia, swedencentral, switzerlandnorth, uaenorth, uksouth, us-central1, us-east-1,
+      us-east-2, us-east4, us-gov-east-1, us-gov-west-1, us-west-2, usgovvirginia, westeurope,
+      westus2]
+    manual_review_due: '2027-03-31'
   athena_price_per_tb:
     source: 'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonAthena/current/{region}/index.json'
     retrieved: '2026-12-19'
@@ -73,20 +81,25 @@ provenance:
     verified_regions: [us-east-1, us-east-2, us-west-1, us-west-2, eu-west-1, eu-west-2, eu-central-1,
       ap-southeast-1, ap-southeast-2, ap-northeast-1, sa-east-1]
   databricks_dbu_prices:
-    source: 'https://prices.azure.com/api/retail/prices'
-    retrieved: unknown
+    source: 'https://www.databricks.com/product/pricing/databricks-sql'
+    retrieved: '2026-12-31'
     upstream_published: unknown
     method: manual
     note: >-
-      The azure cells come from the Azure Retail Prices API evidence. On
-      2026-12-18 the aws and gcp Premium and Enterprise cells were checked
-      against the default region of databricks.com/product/pricing/jobs,
-      /databricks-sql and /datascience-ml. The standard tier is no longer
-      listed there and no public line item corresponds to the enterprise
-      sql_warehouse cell, so retrieved stays unknown until those cells are
-      verified or removed.
-    verified_regions: [eastus]
-    manual_review_due: '2027-03-18'
+      Read on 2026-12-31. AWS and GCP Premium and Enterprise cells, and Azure
+      cells, against the per-region price list the Databricks pricing pages load
+      (databricks.com/en-pricing-assets/data/pricing/cards.json); Azure cells
+      also against eastus meters of the Azure Retail Prices API
+      (prices.azure.com/api/retail/prices). The ml cells apply the all-purpose
+      SKU (Azure: the tier's All-purpose Compute DBU meter) and sql_warehouse the
+      SQL Classic SKU (Azure: the tier's SQL Analytics DBU meter). Azure
+      publishes no Standard SQL Pro or Serverless SQL meter, so those cells are
+      absent. Prices differ outside the verified regions, so lookups for other
+      regions return no price.
+    verified_regions: [us-east-1, us-east-2, us-west-1, us-west-2, eastus, eastus2, centralus,
+      northcentralus, southcentralus, westus, westus2, westus3, westcentralus, us-central1,
+      us-east1, us-east4, us-west1, us-west4]
+    manual_review_due: '2027-03-31'
   synapse_serverless_price_per_tb:
     source: 'https://prices.azure.com/api/retail/prices'
     retrieved: '2026-12-19'
@@ -113,29 +126,25 @@ provenance:
     verified_regions: []
   firebolt_node_fbu_rates:
     source: 'https://docs.firebolt.io/managed-service/billing'
-    retrieved: unknown
+    retrieved: '2026-12-31'
     upstream_published: unknown
     method: manual
     note: >-
-      On 2026-12-18 the s, m, l and xl rates matched the storage-optimized
-      node sizing (8, 16, 32 and 64 FBU). Compute-optimized nodes use half
-      those sizes and the lookup cannot tell the families apart, so retrieved
-      stays unknown and normalized Firebolt cost stays unavailable.
-    verified_regions: []
-    manual_review_due: '2027-03-18'
+      FBU per node for both published node families and all four sizes, read on
+      2026-12-31.
+    verified_regions: [us-east-1, us-west-2, eu-central-1, eu-west-1, ap-southeast-1, ap-south-1]
+    manual_review_due: '2027-03-31'
   firebolt_fbu_price:
     source: 'https://docs.firebolt.io/managed-service/billing'
-    retrieved: unknown
+    retrieved: '2026-12-31'
     upstream_published: unknown
     method: manual
     note: >-
-      On 2026-12-18 the Standard edition US price matched $0.23 per FBU-hour.
-      The page also lists $0.28 outside the US and $0.35 (US) and $0.42
-      (non-US) for Enterprise, and the lookup applies this single value to
-      every region and edition, so retrieved stays unknown until the lookup
-      can tell them apart.
-    verified_regions: [us]
-    manual_review_due: '2027-03-18'
+      Standard and Enterprise USD per FBU-hour, read on 2026-12-31. Regions are
+      those of docs.firebolt.io/managed-service/available-regions; us-east-1 and
+      us-west-2 take the US price. Dedicated edition is quoted by sales.
+    verified_regions: [us-east-1, us-west-2, eu-central-1, eu-west-1, ap-southeast-1, ap-south-1]
+    manual_review_due: '2027-03-31'
 units:
   bigquery_on_demand_prices: tebibyte
   athena_price_per_tb: terabyte
@@ -143,80 +152,163 @@ units:
 snowflake_credit_prices:
   standard:
     aws:
-      us: 2.0
-      eu: 2.5
-      ap: 2.6
-      ca: 2.2
-      other: 2.7
+      af-south-1: 2.80
+      ap-northeast-1: 2.85
+      ap-northeast-2: 2.75
+      ap-northeast-3: 2.85
+      ap-south-1: 2.00
+      ap-southeast-1: 2.50
+      ap-southeast-2: 2.75
+      ap-southeast-3: 2.50
+      ap-southeast-5: 2.40
+      ap-southeast-6: 2.75
+      ap-southeast-7: 2.40
+      ca-central-1: 2.25
+      eu-central-1: 2.60
+      eu-central-2: 3.10
+      eu-north-1: 2.40
+      eu-west-1: 2.60
+      eu-west-2: 2.70
+      eu-west-3: 2.60
+      sa-east-1: 3.10
+      us-east-1: 2.00
+      us-east-2: 2.00
+      us-west-2: 2.00
     azure:
-      us: 2.0
-      eu: 2.5
-      ap: 2.6
-      ca: 2.2
-      other: 2.7
+      australiaeast: 2.75
+      canadacentral: 2.25
+      centralindia: 2.00
+      centralus: 2.00
+      eastasia: 3.00
+      eastus: 2.00
+      eastus2: 2.00
+      japaneast: 2.85
+      koreacentral: 2.75
+      mexicocentral: 2.00
+      northeurope: 2.60
+      southcentralus: 2.00
+      southeastasia: 2.50
+      swedencentral: 2.40
+      switzerlandnorth: 3.10
+      uaenorth: 2.70
+      uksouth: 2.70
+      westeurope: 2.60
+      westus2: 2.00
     gcp:
-      us: 2.0
-      eu: 2.5
-      ap: 2.6
-      ca: 2.2
-      other: 2.7
+      australia-southeast2: 2.75
+      europe-west2: 2.70
+      europe-west3: 2.60
+      europe-west4: 2.60
+      me-central2: 3.25
+      us-central1: 2.00
+      us-east4: 2.00
   enterprise:
     aws:
-      us: 3.0
-      eu: 3.75
-      ap: 3.9
-      ca: 3.3
-      other: 4.05
+      af-south-1: 4.20
+      ap-northeast-1: 4.30
+      ap-northeast-2: 4.05
+      ap-northeast-3: 4.30
+      ap-south-1: 3.00
+      ap-southeast-1: 3.70
+      ap-southeast-2: 4.05
+      ap-southeast-3: 3.70
+      ap-southeast-5: 3.60
+      ap-southeast-6: 4.05
+      ap-southeast-7: 3.60
+      ca-central-1: 3.50
+      eu-central-1: 3.90
+      eu-central-2: 4.65
+      eu-north-1: 3.60
+      eu-west-1: 3.90
+      eu-west-2: 4.00
+      eu-west-3: 3.90
+      sa-east-1: 4.65
+      us-east-1: 3.00
+      us-east-2: 3.00
+      us-west-2: 3.00
     azure:
-      us: 3.0
-      eu: 3.75
-      ap: 3.9
-      ca: 3.3
-      other: 4.05
+      australiaeast: 4.05
+      canadacentral: 3.50
+      centralindia: 3.00
+      centralus: 3.00
+      eastasia: 4.50
+      eastus: 3.00
+      eastus2: 3.00
+      japaneast: 4.30
+      koreacentral: 4.05
+      mexicocentral: 3.00
+      northeurope: 3.90
+      southcentralus: 3.00
+      southeastasia: 3.70
+      swedencentral: 3.60
+      switzerlandnorth: 4.65
+      uaenorth: 4.00
+      uksouth: 4.00
+      westeurope: 3.90
+      westus2: 3.00
     gcp:
-      us: 3.0
-      eu: 3.75
-      ap: 3.9
-      ca: 3.3
-      other: 4.05
+      australia-southeast2: 4.05
+      europe-west2: 4.00
+      europe-west3: 3.90
+      europe-west4: 3.90
+      me-central2: 4.90
+      us-central1: 3.00
+      us-east4: 3.00
   business_critical:
     aws:
-      us: 4.0
-      eu: 5.0
-      ap: 5.2
-      ca: 4.4
-      other: 5.4
+      af-south-1: 5.60
+      ap-northeast-1: 5.70
+      ap-northeast-2: 5.50
+      ap-northeast-3: 5.70
+      ap-south-1: 4.00
+      ap-southeast-1: 5.00
+      ap-southeast-2: 5.50
+      ap-southeast-3: 5.00
+      ap-southeast-5: 4.80
+      ap-southeast-6: 5.50
+      ap-southeast-7: 4.80
+      ca-central-1: 4.50
+      eu-central-1: 5.20
+      eu-central-2: 6.20
+      eu-north-1: 4.80
+      eu-west-1: 5.20
+      eu-west-2: 5.40
+      eu-west-3: 5.20
+      sa-east-1: 6.20
+      us-east-1: 4.00
+      us-east-2: 4.00
+      us-gov-east-1: 5.60
+      us-gov-west-1: 5.60
+      us-west-2: 4.00
     azure:
-      us: 4.0
-      eu: 5.0
-      ap: 5.2
-      ca: 4.4
-      other: 5.4
+      australiaeast: 5.50
+      canadacentral: 4.50
+      centralindia: 4.00
+      centralus: 4.00
+      eastasia: 6.00
+      eastus: 4.00
+      eastus2: 4.00
+      japaneast: 5.70
+      koreacentral: 5.50
+      mexicocentral: 4.00
+      northeurope: 5.20
+      southcentralus: 4.00
+      southeastasia: 5.00
+      swedencentral: 4.80
+      switzerlandnorth: 6.20
+      uaenorth: 5.40
+      uksouth: 5.40
+      usgovvirginia: 5.60
+      westeurope: 5.20
+      westus2: 4.00
     gcp:
-      us: 4.0
-      eu: 5.0
-      ap: 5.2
-      ca: 4.4
-      other: 5.4
-  vps:
-    aws:
-      us: 6.0
-      eu: 7.5
-      ap: 7.8
-      ca: 6.6
-      other: 8.1
-    azure:
-      us: 6.0
-      eu: 7.5
-      ap: 7.8
-      ca: 6.6
-      other: 8.1
-    gcp:
-      us: 6.0
-      eu: 7.5
-      ap: 7.8
-      ca: 6.6
-      other: 8.1
+      australia-southeast2: 5.50
+      europe-west2: 5.40
+      europe-west3: 5.20
+      europe-west4: 5.20
+      me-central2: 6.50
+      us-central1: 4.00
+      us-east4: 4.00
 athena_price_per_tb:
   us-east-1: 5.0
   eu-west-1: 5.0
@@ -402,14 +494,6 @@ redshift_node_prices:
     other: 14.546
 databricks_dbu_prices:
   aws:
-    standard:
-      all_purpose: 0.4
-      jobs: 0.15
-      sql_warehouse: 0.22
-      sql_classic: 0.22
-      sql_pro: 0.55
-      sql_serverless: 0.70
-      ml: 0.4
     premium:
       all_purpose: 0.55
       jobs: 0.15
@@ -421,7 +505,6 @@ databricks_dbu_prices:
     enterprise:
       all_purpose: 0.65
       jobs: 0.2
-      sql_warehouse: 0.3
       sql_classic: 0.22
       sql_pro: 0.55
       sql_serverless: 0.70
@@ -432,8 +515,6 @@ databricks_dbu_prices:
       jobs: 0.15
       sql_warehouse: 0.22
       sql_classic: 0.22
-      sql_pro: 0.55
-      sql_serverless: 0.70
       ml: 0.40
     premium:
       all_purpose: 0.55
@@ -444,14 +525,6 @@ databricks_dbu_prices:
       sql_serverless: 0.70
       ml: 0.55
   gcp:
-    standard:
-      all_purpose: 0.4
-      jobs: 0.15
-      sql_warehouse: 0.22
-      sql_classic: 0.22
-      sql_pro: 0.55
-      sql_serverless: 0.70
-      ml: 0.4
     premium:
       all_purpose: 0.55
       jobs: 0.15
@@ -463,7 +536,6 @@ databricks_dbu_prices:
     enterprise:
       all_purpose: 0.65
       jobs: 0.2
-      sql_warehouse: 0.3
       sql_classic: 0.22
       sql_pro: 0.55
       sql_serverless: 0.70
@@ -590,8 +662,28 @@ fabric_sku_cu_map:
   f1024: 1024
   f2048: 2048
 firebolt_node_fbu_rates:
-  s: 8.0
-  m: 16.0
-  l: 32.0
-  xl: 64.0
-firebolt_fbu_price: 0.23
+  storage_optimized:
+    s: 8.0
+    m: 16.0
+    l: 32.0
+    xl: 64.0
+  compute_optimized:
+    s: 4.0
+    m: 8.0
+    l: 16.0
+    xl: 32.0
+firebolt_fbu_price:
+  standard:
+    us-east-1: 0.23
+    us-west-2: 0.23
+    eu-central-1: 0.28
+    eu-west-1: 0.28
+    ap-southeast-1: 0.28
+    ap-south-1: 0.28
+  enterprise:
+    us-east-1: 0.35
+    us-west-2: 0.35
+    eu-central-1: 0.42
+    eu-west-1: 0.42
+    ap-southeast-1: 0.42
+    ap-south-1: 0.42

@@ -95,6 +95,16 @@ class TestSnowflakeTimingContract:
         assert timing["requests"][0]["fields"]["TOTAL_ELAPSED_TIME"] == 1200
         assert result["query_statistics"]["retrieval_attempts"] == 1 or "note" in result["query_statistics"]
 
+    def test_a_statement_without_an_id_withholds_the_query_statistics(self, snowflake_adapter):
+        history = [("id-2", 1200, 200, 900, 50, 0, 0, 0, 4096, 2)]
+        connection = Mock()
+        connection.cursor.return_value = _SnowflakeCursor({"SELECT 2": "id-2"}, history)
+
+        result = snowflake_adapter.execute_query(connection, "SELECT 1; SELECT 2", "Q1")
+
+        assert result["status"] == "SUCCESS"
+        assert result["query_statistics"] == {"statements_without_statistics": 1}
+
     def test_explicit_transaction_records_begin_statements_and_commit(self, snowflake_adapter):
         ids = {"BEGIN": "id-b", "SELECT 1": "id-1", "SELECT 2": "id-2", "COMMIT": "id-c"}
         cursor = _SnowflakeCursor(ids, history_rows=[])
@@ -659,6 +669,7 @@ class TestRedshiftTimingContract:
         assert fields["external_scan_bytes"] == scanned_bytes
         assert fields["external_scan_rows"] == rows
         assert fields["external_scan_files"] == files
+        assert ("external scan figures" in timing.get("reason", "")) is (None in (scanned_bytes, rows, files))
         assert (fields["returned_rows"], fields["returned_bytes"]) == (2, 100)
         assert platform_timing_problems(timing) == []
 
@@ -715,7 +726,7 @@ class TestRedshiftTimingContract:
         redshift_adapter.table_mode = "external"
         session = _RedshiftSession()
         session.scans = {507: [("S3", 4096, 10, 2, 3, 1)]}
-        scans = redshift_adapter._external_scans(session, [{"query_id": 507, "result_cache_hit": None}])
+        scans, _ = redshift_adapter._external_scans(session, [{"query_id": 507, "result_cache_hit": None}])
         assert scans[507]["external_scan_bytes"] == 4096
 
     def test_cached_and_native_queries_report_no_scan(self, redshift_adapter, caplog):

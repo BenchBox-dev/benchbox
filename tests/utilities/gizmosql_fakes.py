@@ -67,6 +67,8 @@ class FakeGizmoSQLServer:
             return [(1,)] if parameters[0] in self.schemas else []
         if "from duckdb_databases() where database_name" in normalized:
             return [(1,)]
+        if "in_search_path(" in normalized:
+            return [(name.lower(), False, True) for name in self.tables]
         if "from information_schema.tables" in normalized:
             return [(name,) for name in self.tables]
         if "from benchbox_tuning_metadata" in normalized and "benchbox_tuning_metadata" not in self.tables:

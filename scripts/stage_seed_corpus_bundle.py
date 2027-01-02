@@ -33,6 +33,7 @@ sys.path.insert(0, str(RESULTS_DATA))
 admission_reason = importlib.import_module("validate_corpus").admission_reason
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 verifier = importlib.import_module("verify_seed_intake")
+guard = importlib.import_module("seed_addition_guard")
 
 PLANS_SUFFIX = ".plans.json"
 TUNING_SUFFIX = ".tuning.json"
@@ -136,6 +137,12 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, producer: str = D
         _write_output(False)
         _warn_ineligible(reason, result_file)
         return False
+
+    if producer != verifier.CI_PRODUCER and (unquiet := guard.unproven_quiet_start(payload)):
+        raise StagingError(
+            f"{result_file.name} {unquiet}, so the results policy does not publish it. Run it again with "
+            f"{guard.QUIET_RUN}, which waits for a quiet machine"
+        )
 
     manager = _anonymization_manager()
     public = anonymize_bundle(payload, manager)

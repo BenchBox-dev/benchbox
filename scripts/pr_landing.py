@@ -60,6 +60,8 @@ CLI_DESCRIPTION = (
 )
 
 HOLD_LABEL = "no-auto-merge"
+RESULTS_POLICY = "docs/internal/adr/adr-results-policy.md"
+LISTED_FILES_LIMIT = 3000
 REQUIRED_CONTEXTS: tuple[str, ...] = (
     "core",
     "explorer",
@@ -688,7 +690,7 @@ def review_gate_waiting(description: str, head: str) -> bool:
     return description.startswith(REVIEW_GATE_WAITING_PREFIX) and f"Stand-in review: APPROVE {head}" in description
 
 
-def live_commit_statuses(run: Runner, repo_full: str, head: str) -> dict[str, str]:
+def _live_status_rows(run: Runner, repo_full: str, head: str) -> dict[str, tuple[str, str]]:
     rc, out = run(
         [
             "gh",
@@ -701,19 +703,38 @@ def live_commit_statuses(run: Runner, repo_full: str, head: str) -> dict[str, st
     )
     if rc != 0:
         raise LandingError(f"live status verification failed for {head[:12]}")
-    statuses: dict[str, str] = {}
+    rows: dict[str, tuple[str, str]] = {}
     for line in out.splitlines():
         parts = line.rstrip("\n").split("\t", 4)
-        if len(parts) < 2 or parts[0] in statuses:
+        if len(parts) < 2 or parts[0] in rows:
             continue
         name, state, login, account_type, description = [*parts, "", "", ""][:5]
-        if name == REVIEW_GATE_CONTEXT:
-            if login.removesuffix("[bot]") != REVIEW_APP_LOGIN or account_type != "Bot":
-                continue
-            if state == "failure" and review_gate_waiting(description, head):
-                state = "pending"
-        statuses[name] = state
+        if name == REVIEW_GATE_CONTEXT and (login.removesuffix("[bot]") != REVIEW_APP_LOGIN or account_type != "Bot"):
+            continue
+        rows[name] = (state, description)
+    return rows
+
+
+def live_commit_statuses(run: Runner, repo_full: str, head: str) -> dict[str, str]:
+    statuses: dict[str, str] = {}
+    for name, (state, description) in _live_status_rows(run, repo_full, head).items():
+        waiting = name == REVIEW_GATE_CONTEXT and state == "failure" and review_gate_waiting(description, head)
+        statuses[name] = "pending" if waiting else state
     return statuses
+
+
+def changes_results_policy(run: Runner, repo_full: str, number: int) -> bool:
+    names = ".[] | .filename, (.previous_filename // empty)"
+    endpoint = f"repos/{repo_full}/pulls/{number}/files?per_page=100"
+    rc, out = run(["gh", "api", "--paginate", "--jq", names, endpoint])
+    if rc != 0:
+        raise LandingError(f"cannot list the files changed by PR #{number}: {out.strip()[:200]}")
+    listed = out.splitlines()
+    return RESULTS_POLICY in listed or len(listed) >= LISTED_FILES_LIMIT
+
+
+def live_review_gate(run: Runner, repo_full: str, head: str) -> tuple[str, str]:
+    return _live_status_rows(run, repo_full, head).get(REVIEW_GATE_CONTEXT, ("", ""))
 
 
 def visible_required_failure_reasons(
@@ -1601,6 +1622,11 @@ def enqueue_pr(
         raise LandingError(str(exc)) from exc
     if refused:
         raise LandingError("; ".join(refused))
+    if changes_results_policy(run, repo_full, pr_number):
+        raise LandingError(
+            f"PR #{pr_number} changes the results policy, which auto-merge may not merge; "
+            f"make pr-arm PR={pr_number} WAIT=60 merges it once every check has finished"
+        )
     rc, out = run(
         [
             "gh",

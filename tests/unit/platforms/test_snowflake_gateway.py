@@ -588,7 +588,7 @@ def _connection(answers: dict[str, object], fail: set[str] | None = None) -> Moc
     return connection
 
 
-FULL_WAREHOUSE_ROW = tuple(f"c{i}" for i in range(len(SHOW_WAREHOUSES_COLUMNS)))
+FULL_WAREHOUSE_ROW = tuple("WH" if name == "name" else f"c_{name}" for name in SHOW_WAREHOUSES_COLUMNS)
 HEALTHY_ANSWERS = {
     "current_version()": [("8.1",)],
     "CURRENT_REGION()": [("AWS_US_EAST_1",)],
@@ -765,15 +765,15 @@ def test_platform_metadata_probe_healthy_rows_are_not_degraded() -> None:
     }
     metadata = _adapter()._get_platform_metadata(_connection(answers))
     assert "metadata_degraded" not in metadata
-    assert metadata["warehouse_info"]["name"] == "c0"
-    assert metadata["warehouse_info"]["scaling_policy"] == "c30"
-    assert metadata["warehouse_info"]["auto_suspend"] == "c11"
-    assert metadata["warehouse_info"]["comment"] == "c21"
+    assert metadata["warehouse_info"]["name"] == "WH"
+    assert metadata["warehouse_info"]["scaling_policy"] == "c_scaling_policy"
+    assert metadata["warehouse_info"]["auto_suspend"] == "c_auto_suspend"
+    assert metadata["warehouse_info"]["comment"] == "c_comment"
     assert metadata["tables"][0]["table_name"] == "T1"
 
 
 def _metadata_for_warehouse_columns(columns: tuple[str, ...]) -> dict:
-    row = tuple(f"v_{name}" for name in columns)
+    row = tuple("WH" if name == "name" else f"v_{name}" for name in columns)
     answers = {
         "CURRENT_VERSION()": [("8.1",)],
         "CURRENT_USER()": [tuple("abcdefg")],
@@ -793,7 +793,7 @@ def test_platform_metadata_warehouse_info_survives_inserted_column() -> None:
     metadata = _metadata_for_warehouse_columns(tuple(columns))
 
     assert "metadata_degraded" not in metadata
-    assert metadata["warehouse_info"]["name"] == "v_name"
+    assert metadata["warehouse_info"]["name"] == "WH"
     assert metadata["warehouse_info"]["size"] == "v_size"
     assert metadata["warehouse_info"]["auto_suspend"] == "v_auto_suspend"
     assert metadata["warehouse_info"]["comment"] == "v_comment"

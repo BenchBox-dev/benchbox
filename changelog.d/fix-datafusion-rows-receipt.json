@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFusion SQL runs with `--platform-option fetch_mode=rows` now build the Python rows inside the query timer. Earlier releases fetched Arrow in both modes and left the conversion to rows out of the timing, so do not compare new DataFusion rows-mode timings with older ones.",
+      "details": [
+        "Arrow remains the default fetch mode, and its timings keep their meaning.",
+        "In rows mode, result_bytes now counts the returned Python values instead of the Arrow buffers."
+      ],
+      "platforms": [
+        "datafusion"
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The DataFusion rewrites for TPC-H queries 11, 16, 18 and 20 now run only for TPC-H. Other SQL that shares those numbers runs as written.",
+      "details": [
+        "Python callers that pass TPC-H SQL straight to the adapter's execute_query need benchmark_type=\"tpch\" to get the rewrites. run_benchmark still applies them to TPC-H without extra arguments."
+      ],
+      "platforms": [
+        "datafusion"
+      ],
+      "benchmarks": [
+        "tpch"
+      ]
+    }
+  ]
+}

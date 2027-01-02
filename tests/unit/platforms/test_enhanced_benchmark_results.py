@@ -401,23 +401,6 @@ class TestPlatformAdapterEnhancedMethods:
         assert phase.validation_details is not None
         assert phase.validation_details["row_count_matches"] is True
 
-    def test_extract_query_definitions(self):
-        queries = {
-            "Q1": "SELECT COUNT(*) FROM test_table",
-            "Q2": "SELECT * FROM test_table LIMIT 10",
-        }
-        stream_id = "power_test"
-
-        query_defs = self.adapter._extract_query_definitions(self.mock_benchmark, queries, stream_id)
-
-        assert stream_id in query_defs
-        assert "Q1" in query_defs[stream_id]
-        assert "Q2" in query_defs[stream_id]
-
-        q1_def = query_defs[stream_id]["Q1"]
-        assert q1_def.sql == "SELECT COUNT(*) FROM test_table"
-        assert q1_def.parameters == {}
-
     def test_create_standard_execution_phase(self):
         query_results = [
             {

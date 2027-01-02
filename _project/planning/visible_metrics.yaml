@@ -410,7 +410,8 @@ metrics:
     display_surfaces: [home, benchmark_index, compare]
     notes: >
       Number of leaderboard-version medians with a score in the row's cohort and lane. Ranks run from 1
-      to this number; below ranking.MINIMUM_RANKED_COHORT (2) no row in the cohort and lane is ranked.
+      to this number; with fewer than ranking.MINIMUM_RANKED_PLATFORMS (2) platforms no row in the cohort
+      and lane is ranked.
 
   - table: identity_medians
     column: ranking_exclusion_reason
@@ -422,9 +423,9 @@ metrics:
       Null for a ranked row. Otherwise no_median_score (no ranked run behind the row),
       not_leaderboard_version (an older released version of the identity, any pre-release or development build,
       which never stands, or an unrecorded version once a released version stands), or below_cohort_minimum
-      (fewer leaderboard-version medians in the cohort and lane than the minimum). An identity with no recorded
-      version at all stands on its unrecorded-version median; an identity with only pre-release or development
-      versions has no leaderboard version.
+      (fewer platforms with a leaderboard-version median in the cohort and lane than the minimum). An identity
+      with no recorded version at all stands on its unrecorded-version median; an identity with only pre-release
+      or development versions has no leaderboard version.
 
   - table: benchmark_rankings
     column: cohort_key

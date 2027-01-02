@@ -36,6 +36,8 @@ VIEW_FIELDS = (
     "title,body"
 )
 
+REVIEW_VERDICT_CONTEXT = "review-verdict"
+POLICY_CHECKS_UNFINISHED = "a change to the results policy merges only after every check has finished"
 BASELINE_DIRECTORY = "tests/fixtures/fast_tier_baseline"
 VERDICT_ARTIFACT_PREFIX = "fast-duration-verdict"
 VERDICT_FILE = "fast-duration-verdict.json"
@@ -46,6 +48,7 @@ WAITING_MARKERS = (
     "waiting for required checks of CI run",
     "has not finished for",
     "has not computed whether",
+    POLICY_CHECKS_UNFINISHED,
 )
 CONFLICT_EXIT = 3
 TRANSIENT_EXIT = 4
@@ -218,6 +221,33 @@ def _changes_baseline(run: Runner, repo: str, number: int) -> bool:
     if code != 0:
         raise pr_landing.LandingError(f"cannot list the files changed by PR #{number}: {out.strip()[:200]}")
     return any(line.startswith(f"{BASELINE_DIRECTORY}/") for line in out.splitlines())
+
+
+def _unfinished_check_reasons(run: AttemptReads, repo: str, head: str) -> list[str]:
+    run.start_attempt()
+    records, open_run = pr_stale_base.current_checks(run, repo, head)
+    statuses = pr_landing.live_commit_statuses(run, repo, head)
+    names = {str(record.get("name")) for record in records if record.get("status") != "completed"}
+    names |= {name for name, state in statuses.items() if state == "pending" and name != REVIEW_VERDICT_CONTEXT}
+    if open_run is not None:
+        names.add(f"CI run {open_run}")
+    return [f"{POLICY_CHECKS_UNFINISHED}; still running: {', '.join(sorted(names))}"] if names else []
+
+
+def _merge(run: Runner, repo: str, number: object, head: str, *, directly: bool) -> int:
+    merge = ["gh", "pr", "merge", str(number), "--repo", repo, "--squash"]
+    if not directly:
+        code, out = run([*merge, "--auto", "--match-head-commit", head])
+        print(out.strip())
+        if code == 0:
+            return _outcome(f"armed: PR #{number} at head {head}", 0)
+        if ALREADY_CLEAN not in out:
+            return _outcome(f"refused: gh pr merge exited {code} for PR #{number}: {out.strip()[:200]}", code)
+    code, out = run([*merge, "--match-head-commit", head])
+    print(out.strip())
+    if code != 0:
+        return _outcome(f"refused: gh pr merge exited {code} for PR #{number}: {out.strip()[:200]}", code)
+    return _outcome(f"merged: PR #{number} was already mergeable and merged at head {head}", 0)
 
 
 def _ratio(value: object) -> str:
@@ -481,20 +511,11 @@ def arm(
         combined = pr_combined_tree.combined_tree_refusals(run, repo, int(view["number"]), local_head, base)
         if combined:
             return _blocked(view["number"], combined, local_head, wait_on_pending_review, "was not armed")
-        merge = ["gh", "pr", "merge", str(view["number"]), "--repo", repo, "--squash"]
-        code, out = run([*merge, "--auto", "--match-head-commit", local_head])
-        print(out.strip())
-        if code != 0 and ALREADY_CLEAN in out:
-            code, out = run([*merge, "--match-head-commit", local_head])
-            print(out.strip())
-            if code != 0:
-                return _outcome(
-                    f"refused: gh pr merge exited {code} for PR #{view['number']}: {out.strip()[:200]}", code
-                )
-            return _outcome(f"merged: PR #{view['number']} was already mergeable and merged at head {local_head}", 0)
-        if code != 0:
-            return _outcome(f"refused: gh pr merge exited {code} for PR #{view['number']}: {out.strip()[:200]}", code)
-        return _outcome(f"armed: PR #{view['number']} at head {local_head}", 0)
+        changes_policy = pr_landing.changes_results_policy(run, repo, int(view["number"]))
+        unfinished = _unfinished_check_reasons(run, repo, local_head) if changes_policy else []
+        if unfinished:
+            return _blocked(view["number"], unfinished, local_head, wait_on_pending_review, "is not armed yet")
+        return _merge(run, repo, view["number"], local_head, directly=changes_policy)
     except (pr_landing.LandingError, subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as exc:
         cause = transient_cause(str(exc))
         if cause is not None:

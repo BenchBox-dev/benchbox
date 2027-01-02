@@ -42,8 +42,10 @@ from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
 from benchbox.core.results.query_execution import iter_phase_query_executions
 from benchbox.core.results.query_workload_policy import (
+    THROUGHPUT_TEST_2_START_KEY,
     VECTOR_SEARCH_COUNT_METADATA_KEY,
     effective_results_query_revisions,
+    recorded_throughput_test_2_start,
     stored_comparison_metadata,
     stored_query_revisions_key,
     stored_query_workload_tag,
@@ -305,6 +307,8 @@ def _workload_metadata(result: Any, payload: Mapping[str, Any]) -> dict[str, Any
     count_tag = vector_search_count_tag({"benchmark": _build_benchmark_section(result, None)})
     if count_tag:
         metadata[VECTOR_SEARCH_COUNT_METADATA_KEY] = count_tag
+    if start := recorded_throughput_test_2_start(payload):
+        metadata[THROUGHPUT_TEST_2_START_KEY] = start
     if benchbox_version := payload.get("export", {}).get("benchbox_version"):
         metadata["benchbox_version"] = benchbox_version
     return metadata
@@ -849,7 +853,7 @@ class ResultDatabase:
                 variant = _stored_variant(row, metadata, _stored_benchmark(benchmark, facts))
                 variant_id = json.dumps([row["platform"], *variant.comparison_key()])
                 version = metadata.get("comparison_version", row["platform_version"])
-                workload_tag = stored_query_workload_tag(benchmark, metadata)
+                workload_tag = stored_query_workload_tag(benchmark, metadata, config.metric)
                 lanes = _ranking_lanes(outcome, config.metric, workload_tag, variant.table_mode)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)

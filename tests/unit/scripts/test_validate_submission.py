@@ -2116,6 +2116,71 @@ class TestCacheControlGate:
         assert "1 measured Redshift queries have no query ID" in warnings[0] and "does not look up" in warnings[0]
         assert self._id_findings(data, allow_partial_validation=True) == ([], [])
 
+    @classmethod
+    def _external_bundle(cls, *, table_mode="external", figures=None, cache_hit=False, platform_name="Redshift"):
+        data = cls._redshift_bundle()
+        data["platform"]["name"] = platform_name
+        if table_mode:
+            data["config"] = {**data.get("config", {}), "table_mode": table_mode}
+        measured = dict.fromkeys(("external_scan_bytes", "external_scan_rows", "external_scan_files"), 0)
+        for query in data["queries"]:
+            query["platform_timing"]["requests"][0]["fields"] = dict(measured)
+        timing = data["queries"][5]["platform_timing"]
+        timing["cache_hit"] = cache_hit
+        if figures is not None:
+            timing["requests"][0]["fields"] = figures
+        return data
+
+    @staticmethod
+    def _scan_findings(data, **options):
+        vr = ValidationResult("test")
+        _validate_bundle(data, vr, **options)
+        return [m for m in vr.errors if "scan figures" in m], [m for m in vr.warnings if "scan figures" in m]
+
+    @pytest.mark.parametrize(
+        "figures",
+        [
+            pytest.param({}, id="old-bundle-without-scan-fields"),
+            pytest.param(
+                {"external_scan_bytes": None, "external_scan_rows": 1, "external_scan_files": 1}, id="no-bytes"
+            ),
+            pytest.param({"external_scan_bytes": 1, "external_scan_files": 1}, id="no-rows"),
+            pytest.param({"external_scan_bytes": 1, "external_scan_rows": 1}, id="no-files"),
+        ],
+    )
+    def test_external_redshift_query_without_scan_figures_is_refused(self, figures):
+        data = self._external_bundle(figures=figures)
+        data["queries"][5]["platform_timing"]["reason"] = "the history view had no rows"
+        (message,), warnings = self._scan_findings(data)
+        assert message.startswith("1 measured Redshift queries on external tables have no scan figures")
+        assert "(Q6: the history view had no rows)" in message
+        assert warnings == []
+        assert self._scan_findings(data, allow_partial_validation=True) == ([], [])
+
+    def test_a_malformed_timing_request_does_not_stop_the_scan_figure_check(self):
+        data = self._external_bundle(figures={})
+        data["queries"][5]["platform_timing"]["requests"].insert(0, "not an object")
+        assert len(self._scan_findings(data)[0]) == 1
+
+    @pytest.mark.parametrize(
+        "options",
+        [
+            pytest.param({"figures": {}, "cache_hit": True}, id="only-cache-hits-lack-figures"),
+            pytest.param({}, id="measured-zero"),
+            pytest.param({"figures": {}, "table_mode": "native"}, id="native"),
+            pytest.param({"figures": {}, "table_mode": None}, id="old-bundle-without-table-mode"),
+            pytest.param({"figures": {}, "platform_name": "Snowflake"}, id="other-platform"),
+        ],
+    )
+    def test_scan_figures_are_required_only_for_external_redshift_cache_misses(self, options):
+        assert self._scan_findings(self._external_bundle(**options)) == ([], [])
+
+    @pytest.mark.parametrize("exemption", [{"test_type": "throughput"}, {"test_type": "maintenance"}])
+    def test_queries_without_a_history_lookup_need_no_scan_figures(self, exemption):
+        data = self._external_bundle(figures={})
+        data["queries"][5].update(exemption)
+        assert self._scan_findings(data) == ([], [])
+
     @staticmethod
     def _cache_findings(data, **options):
         vr = ValidationResult("test")
@@ -4474,6 +4539,25 @@ class TestTpcdiRequireManifest:
         open_tpcdi_status(monkeypatch)
 
         assert main([str(bundle), "--require-manifest"]) == 0
+
+    def test_a_replaced_method_needs_the_recorded_defect(self, tmp_path: Path, monkeypatch):
+        from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
+
+        open_tpcdi_status(monkeypatch)
+        payload = complete_payload()
+        payload["benchmark"]["tpcdi"]["etl"]["strategies"]["xml"] = "webbed"
+        bundle = self._write(tmp_path, payload)
+
+        (refused,) = validate_bundles([bundle], require_manifest=True)
+        assert [error for error in refused.errors if "0.6.1 or later" in error] == refused.errors != []
+
+        sidecar = tmp_path / "result.manifest.json"
+        manifest = json.loads(sidecar.read_text(encoding="utf-8"))
+        manifest["known_defects"] = ["superseded-measurement-method"]
+        sidecar.write_text(json.dumps(manifest), encoding="utf-8")
+
+        (held,) = validate_bundles([bundle], require_manifest=True)
+        assert held.errors == []
 
     def test_an_altered_audit_status_is_rejected(self, tmp_path: Path, monkeypatch):
         from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
