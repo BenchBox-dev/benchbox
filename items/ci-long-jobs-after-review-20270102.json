@@ -15,6 +15,7 @@
     ".github/workflows/ci.yml",
     "ci-queue-throughput-delays-arming-20261101"
   ],
+  "not_before": "2027-01-09T07:00:00Z",
   "sessions": [
     {
       "actor": "omp:workspace-review-20270101",
@@ -57,6 +58,14 @@
       "generation": "fecf9cc3fb274dffbb87e817b2b308a1",
       "op": "release",
       "op_id": "cb2ae032cdeb4e9a9374685e9429624f",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T06:46:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3c145bdb38094ad3a3ba555aeb686a30",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
