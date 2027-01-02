@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Data Vault Q16 and Q20 now run on Dask. Both failed with an unsupported isin error when supplier keys were filtered.",
+      "platforms": ["dask-df"],
+      "benchmarks": ["datavault"]
+    }
+  ]
+}
