@@ -29,8 +29,10 @@ needs the dataset finds the missing files and uploads it again. Do not delete a 
 
 External tables may still use a folder. BenchBox does not check or change catalogs or databases, so drop or repoint
 those tables yourself. If you leave such a table in place, BenchBox can no longer show that it made it: a later external
-run that needs a different table stops until you drop it. The exception is an AWS Glue table marked `benchbox_managed`,
-which can still be replaced unless it records another benchmark.
+run that needs a different table stops until you drop it. The exception is an AWS Glue table marked `benchbox_managed`
+that records the current benchmark's name, which can still be replaced. Older versions wrote the mark without a
+benchmark name: such a table needs a manifest in its folder that names the current benchmark, so drop it once if that
+folder is gone.
 
 ## How BenchBox detects a changed file
 

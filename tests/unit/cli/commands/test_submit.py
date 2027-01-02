@@ -13,6 +13,7 @@ from click.testing import CliRunner
 from benchbox.core.results.anonymization import public_pseudonym_salt_path
 from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
 from benchbox.core.results.models import QueryExecution
+from benchbox.core.results.platform_timing import StatementTiming, build_platform_timing
 from tests.fixtures.result_dict_fixtures import make_power_only_phases
 
 sub = importlib.import_module("benchbox.cli.commands.submit")
@@ -476,6 +477,29 @@ def test_submit_shows_validation_warnings_when_the_result_is_accepted(
 
     assert result.exit_code == 0, result.output
     assert "22 measured Snowflake queries have no cache information" in " ".join(result.output.split())
+
+
+def test_submit_refuses_external_redshift_result_without_scan_figures(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    src = tmp_path / "tpch_redshift.json"
+    bundle = _valid_submission_bundle()
+    bundle["platform"] = {"name": "Redshift", "version": "1.0"}
+    bundle["config"] = {**bundle.get("config", {}), "table_mode": "external"}
+    for number, query in enumerate(bundle["queries"]):
+        query["platform_timing"] = build_platform_timing(
+            "redshift.sys_query_history",
+            [StatementTiming(str(500 + number), platform_ms=1.0, cache_hit=False)],
+            client_ms=100.0,
+        )
+    src.write_text(json.dumps(bundle), encoding="utf-8")
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (_fake_result(), {}))
+
+    result = CliRunner().invoke(sub.submit, [str(src), "--dry-run", "--output", str(tmp_path / "submission")])
+
+    assert result.exit_code == 1, result.output
+    assert "measured Redshift queries on external tables have no scan figures" in " ".join(result.output.split())
+    assert not (tmp_path / "submission").exists()
 
 
 def _write_flat_plateau_bundle(path: Path) -> None:

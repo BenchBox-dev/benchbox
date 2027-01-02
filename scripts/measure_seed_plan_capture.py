@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from scripts.seed_addition_guard import CI_PRODUCER
 from scripts.stage_seed_corpus_bundle import StagingError, stage_seed_bundle
 from scripts.verify_seed_intake import Refusal, check_plans
 
@@ -79,7 +80,7 @@ def measure_sample(results_dir: Path, staged: Path) -> dict[str, Any]:
         return sample
     source = companion.with_name(companion.name.removesuffix(PLANS_SUFFIX) + ".json")
     try:
-        admitted = stage_seed_bundle(source, staged)
+        admitted = stage_seed_bundle(source, staged, producer=CI_PRODUCER)
     except (StagingError, OSError, ValueError) as error:
         sample["verification_error"] = f"staging failed: {error}"
         return sample

@@ -24,6 +24,7 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
+from benchbox.core.results.timing_fields import EXTERNAL_SCAN_FIGURES
 from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.dataset_upload import (
     dataset_identity,
@@ -42,7 +43,11 @@ from benchbox.platforms.base.validation import row_count_strategy
 from benchbox.platforms.redshift_history import (
     HISTORY_SQL,
     ROWS_READ_SQL,
+    SCAN_FIGURES_CHANGING,
+    SCAN_FIGURES_NOT_RECORDED,
     SCAN_MEASURES,
+    SCAN_ROWS_NOT_ARRIVED,
+    SCAN_VIEW_UNREADABLE,
     SessionHistory,
     SessionStatements,
     SubmittedStatement,
@@ -154,6 +159,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    external_name_mapped_formats = frozenset({"iceberg"})
     plan_capture_phase_eligible = True
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -2164,24 +2170,29 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         status = getattr(connection, "get_transaction_status", None)
         return callable(status) and status() == 0
 
-    def _external_scans(self, cursor: Any, rows: Iterable[Mapping[str, Any] | str]) -> dict[int, dict[str, int | None]]:
+    def _external_scans(
+        self, cursor: Any, rows: Iterable[Mapping[str, Any] | str]
+    ) -> tuple[dict[int, dict[str, int | None]], dict[int, str]]:
         if self.table_mode != "external":
-            return {}
+            return {}, {}
         scans: dict[int, dict[str, int | None]] = {
             row["query_id"]: dict.fromkeys(SCAN_MEASURES)
             for row in rows
             if not isinstance(row, str) and row["result_cache_hit"] is not True
         }
         if not scans:
-            return scans
+            return scans, {}
+        previous: dict[int, dict[str, int | None]] = {}
+        settled: dict[int, dict[str, int | None]] = {}
+        arrived: set[int] = set()
+        unreadable = None
         try:
-            previous: dict[int, dict[str, int | None]] = {}
-            settled: dict[int, dict[str, int | None]] = {}
             for attempt in range(REDSHIFT_HISTORY_ATTEMPTS):
                 if attempt:
                     time.sleep(REDSHIFT_HISTORY_RETRY_DELAY_SECONDS * attempt)
                 cursor.execute(scan_sql(scans))
                 found = {row[0]: scan_fields(row) for row in cursor.fetchall()}
+                arrived.update(found)
                 settled = {query_id: fields for query_id, fields in found.items() if previous.get(query_id) == fields}
                 if len(settled) == len(scans):
                     break
@@ -2189,11 +2200,22 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             scans.update(settled)
         except Exception as exc:
             self.logger.warning(f"Redshift external scan figures are unavailable: {type(exc).__name__}: {exc}")
-        return scans
+            unreadable = f"{SCAN_VIEW_UNREADABLE} ({type(exc).__name__})"
+        gaps: dict[int, str] = {}
+        for query_id, fields in scans.items():
+            if unreadable:
+                gaps[query_id] = unreadable
+            elif query_id not in settled:
+                gaps[query_id] = SCAN_FIGURES_CHANGING if query_id in arrived else SCAN_ROWS_NOT_ARRIVED
+            elif any(fields[name] is None for name in EXTERNAL_SCAN_FIGURES):
+                gaps[query_id] = SCAN_FIGURES_NOT_RECORDED
+        return scans, gaps
 
     @staticmethod
     def _statement_timing(
-        row: Mapping[str, Any] | str, scans: Mapping[int, Mapping[str, int | None]]
+        row: Mapping[str, Any] | str,
+        scans: Mapping[int, Mapping[str, int | None]],
+        scan_gaps: Mapping[int, str],
     ) -> StatementTiming:
         if isinstance(row, str):
             return StatementTiming(None, unavailable_reason=row)
@@ -2212,6 +2234,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             compile_ms=millis.get("compile_time"),
             exec_ms=millis.get("execution_time"),
             cache_hit=cache_hit if isinstance(cache_hit, bool) else None,
+            scan_unavailable_reason=scan_gaps.get(row["query_id"]),
         )
 
     def _rows_read(self, cursor: Any, query_ids: Sequence[int]) -> dict[int, int]:
@@ -2251,7 +2274,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 history.row_for(request.evidence) if isinstance(request.evidence, SubmittedStatement) else None
                 for request in requests
             ]
-            scans = self._external_scans(cursor, [row for row in rows if row is not None])
+            scans, scan_gaps = self._external_scans(cursor, [row for row in rows if row is not None])
             rows_read = self._rows_read(cursor, [row["query_id"] for row in rows if isinstance(row, Mapping)])
         finally:
             cursor.close()
@@ -2259,7 +2282,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             None
             if row is None
             else self._statement_timing(
-                {**row, "read_rows": rows_read.get(row["query_id"])} if isinstance(row, Mapping) else row, scans
+                {**row, "read_rows": rows_read.get(row["query_id"])} if isinstance(row, Mapping) else row,
+                scans,
+                scan_gaps,
             )
             for row in rows
         ]
