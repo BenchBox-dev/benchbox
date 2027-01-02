@@ -67,6 +67,15 @@
       "op": "decide",
       "op_id": "b3393a49dd52cfc5b531ca2cc030e2e5",
       "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T00:04:28Z",
+      "client": "omp-coding-agent",
+      "generation": "4e7d9a0996b54fef9b712cd0789755c6",
+      "op": "take",
+      "op_id": "5d0977920637c3d59a99490690ddc25d",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
 }
