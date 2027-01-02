@@ -78811,7 +78811,7 @@
       "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "blocked",
+      "status": "open",
       "title": "Make branch-preserving retirement unambiguous across checkout versions"
     },
     "worktree-scoped-git-identity-at-claim": {

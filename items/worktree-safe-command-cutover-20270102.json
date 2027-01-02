@@ -4,8 +4,7 @@
     "Invalid and contradictory modes, including malformed retention options, cannot delete a ref. Exercise explicit authorized merged deletion and safe preview on disposable repositories.",
     "Update callers, help, lifecycle contract and agent instructions. Document the cutover for already running sessions."
   ],
-  "blocked_reason": "Pushed 68a72eb88f; awaiting the repository cloud preflight and merge. Do not start another implementation.",
-  "context": "At 68a72eb88f (fix/safe-worktree-retirement) implements the three coordinated items. Initial focused tests: 275 passed and one obsolete inside-target expectation; corrected hold-and-retry case and 27 related checks passed. Last encoding and guard edits: 12 targeted checks, Ruff, configured ty and comment policy passed. Static local preflight reached the shared lock; guarded cloud preflight requested for the exact pushed head. Do not close before merge.",
+  "context": "At 68a72eb88f (fix/safe-worktree-retirement) implements the three coordinated items. Initial focused tests: 275 passed and one obsolete inside-target expectation; corrected hold-and-retry case and 27 related checks passed. Last encoding and guard edits: 12 targeted checks, Ruff, configured ty and comment policy passed. Static local preflight reached the shared lock; guarded cloud preflight requested for the exact pushed head. Do not close before merge.\n\nCloud preflight found the 192-target ceiling. Replace the redundant worktree-list wrapper with its exact native equivalent git worktree list --porcelain in help and dev-loop-worktrees. The idle command takes the freed slot; the ceiling stays unchanged.",
   "decisions": [
     {
       "actor": "omp:workspace-review-20270101",
@@ -72,6 +71,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f6c933cb24f14beda049b5341f495c1b",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T15:54:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "94d87ecb00714d83a94835f9fcbfd093",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
