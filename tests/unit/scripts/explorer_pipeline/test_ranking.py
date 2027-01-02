@@ -120,6 +120,41 @@ def _make_platform_row(
     )
 
 
+@pytest.mark.parametrize(
+    ("first_setting", "second_setting"),
+    [
+        ({"variant_id": "duckdb"}, {"variant_id": "duckdb+streaming"}),
+        ({"tuning_mode": "notuning"}, {"tuning_mode": "tuned"}),
+        ({"execution_mode": "sql"}, {"execution_mode": "dataframe"}),
+    ],
+)
+def test_two_settings_of_one_platform_are_unranked_until_another_platform_joins(
+    first_setting: dict[str, str], second_setting: dict[str, str]
+) -> None:
+    base = _make_platform_row("duckdb", display_geomean_ms=100.0)
+    one_platform = [
+        base.model_copy(update=first_setting),
+        base.model_copy(update={**second_setting, "result_id": "result-second", "display_geomean_ms": 200.0}),
+    ]
+    other_platform = _make_platform_row("sqlite", display_geomean_ms=300.0)
+
+    alone = rank_platforms(
+        _make_summary(primary_metric="display_geomean_ms", primary_order="asc", platforms=one_platform)
+    )
+    joined = rank_platforms(
+        _make_summary(
+            primary_metric="display_geomean_ms", primary_order="asc", platforms=[*one_platform, other_platform]
+        )
+    )
+
+    assert alone.exclusion_reason == "below_cohort_minimum"
+    assert alone.total_ranked == 0
+    assert [(row.rank, row.speedup_vs_best, row.speedup_vs_slowest) for row in alone.rows] == [(None, None, None)] * 2
+    assert joined.exclusion_reason is None
+    assert joined.total_ranked == 3
+    assert [row.rank for row in joined.rows] == [1, 2, 3]
+
+
 def test_latency_speedup_references_ignore_non_positive_metric_values() -> None:
     ranked = rank_platforms(
         _make_summary(

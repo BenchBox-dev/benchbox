@@ -52,7 +52,7 @@ def test_schema_versions_definitions() -> None:
 
     assert checker.CURRENT_SCHEMA_VERSION == EXPLORER_READ_MODEL_VERSION
     assert checker.SUPPORTED_SCHEMA_VERSIONS == (17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28)
-    assert EXPLORER_READ_MODEL_VERSION == 27
+    assert EXPLORER_READ_MODEL_VERSION == 28
 
     cols = checker.get_table_columns_for_version(17)
     assert "results" in cols

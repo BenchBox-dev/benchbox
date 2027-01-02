@@ -65,35 +65,6 @@ def test_a_complete_bundle_is_rankable_only_when_the_status_is_open(monkeypatch:
     assert validator.lane_reasons(payload) == {corpus_rule.LANE_OWN: None}
 
 
-def test_every_shallow_tpcdi_cohort_is_documented_without_a_sidecar() -> None:
-    validator = _validator()
-    one = {("tpcdi", "3.0"): {"duckdb"}}
-    two = {("tpcdi", "3.0"): {"duckdb", "datafusion"}}
-    deep = {("tpcdi", "3.0"): {"duckdb", "datafusion", "polars"}}
-    other = {("tpch", "3.0"): {"duckdb"}}
-
-    assert validator.documented_shallow_cohorts([], one) == one
-    assert validator.documented_shallow_cohorts([], two) == two
-    assert validator.documented_shallow_cohorts([], deep) == {}
-    assert validator.documented_shallow_cohorts([], other) == {}
-
-
-def test_a_listed_cohort_stays_documented_while_its_results_arrive(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    validator = _validator()
-    bundle = tmp_path / "flagged.json"
-    bundle.write_text("{}", encoding="utf-8")
-    key = ("tpchavoc", "0.1")
-    monkeypatch.setattr(validator, "DOCUMENTED_SHALLOW_COHORTS", {key: frozenset({"bigquery", "datafusion"})})
-    monkeypatch.setattr(validator, "sidecar_known_defects", lambda _bundle: ["defect"])
-    monkeypatch.setattr(validator, "_cohort_key", lambda _payload: key)
-
-    for platforms in ({"datafusion"}, {"bigquery", "datafusion"}):
-        assert validator.documented_shallow_cohorts([bundle], {key: platforms}) == {key: platforms}
-    assert validator.documented_shallow_cohorts([bundle], {key: {"duckdb"}}) == {}
-
-
 @pytest.mark.parametrize("benchmark_id", ["tpcdi", "tpc_di"])
 def test_a_single_platform_tpcdi_bundle_passes_the_corpus_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], benchmark_id: str
@@ -111,4 +82,4 @@ def test_a_single_platform_tpcdi_bundle_passes_the_corpus_check(
     output = capsys.readouterr().out
     assert code == 0, output
     assert "tpcdi SF=3.0" in output
-    assert "DOCUMENTED SHALLOW" in output
+    assert "1 identities (['duckdb']) [OK]" in output
