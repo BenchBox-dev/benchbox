@@ -9,6 +9,7 @@
     "Rows-versus-Arrow parity tests verify both independent fetch implementations and identical returned values/digests across TPC-H queries rather than testing two identical ArrowRows paths.",
     "A fresh rows-mode timing baseline and changelog documentation record the rows-mode semantics cleanly without invalidating existing default Arrow-mode DataFusion measurements."
   ],
+  "closing_note": "Closed by https://github.com/BenchBox-dev/BenchBox/pull/5781, merged as 2177adfb51e2c29ce7888a0723bd779c32206c9c. Rows mode builds Python rows inside the measured interval and nothing is subtracted; Arrow stays the default and its interval did not move (test_only_arrow_mode_keeps_row_conversion_out_of_the_measurement). Each mode works with the other's fetch code disabled (test_each_mode_runs_without_the_other_fetch_path), and all 22 TPC-H queries return the same values and digests in both modes and match DuckDB (test_all_22_tpch_queries_digest_identically). Baseline at TPC-H SF 0.1, sum of 22 per-query medians: Arrow 578.0 ms, rows 566.7 ms, within run-to-run spread; a 15,000-row result took 4.4 ms in Arrow and 61.6 ms in rows mode. The changelog says not to compare new rows-mode timings with older ones. The same pull request limits the TPC-H rewrites to TPC-H runs for execution-query-identity-20261228.",
   "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: benchbox/platforms/datafusion.py:1428-1437 returns lazy ArrowRows in both fetch_mode=rows and fetch_mode=arrow, and base/arrow_result.py:48-60 charges lazy Arrow-to-Python conversion to ConversionClock; tests/unit/platforms/test_arrow_fetch_native_drivers_medium.py:22-49 compares results from identical ArrowRows paths rather than independent fetch modes.\n\nUse the integrated exact-money behavior from #5506 as the baseline. Coordinate with execution-sql-lifecycle-pilot-20261228: change rows-mode receipt here, separately from the behavior-preserving pilot. Keep the default Arrow-mode measurement boundary unchanged.\n\nThis item's pull request also delivers one part of execution-query-identity-20261228, criterion 2: rewrite_datafusion_tpch_query runs only when benchmark_type is tpch. A missing or empty benchmark_type must not enable it. Tests must cover tpch, another benchmark with a matching query ID, None and an empty string.",
   "description": "Implement genuine rows-mode receipt in DataFusionAdapter distinct from the default Arrow path, backed by independent rows-versus-Arrow parity and timing evidence.",
   "links": [
@@ -70,6 +71,15 @@
       "generation": "5dd0c2e91fd84441bced9435f67d3a53",
       "op": "take",
       "op_id": "47acfdaaec9b439092ca6b58a72576ea",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T10:38:53Z",
+      "client": "omp-coding-agent",
+      "generation": "5dd0c2e91fd84441bced9435f67d3a53",
+      "op": "finish",
+      "op_id": "e794f077e74047f5b3da986fa2634e2d",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
