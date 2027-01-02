@@ -158,8 +158,8 @@ _HISTORY = reuse.RELEASE_HISTORY
 
 
 def _candidate_history() -> bytes:
-    lines = (release_flow.REPO_ROOT / _HISTORY).read_bytes().splitlines(keepends=True)
-    return b"".join(line for line in lines if f'"{FINAL}"'.encode() not in line)
+    lines = (release_flow.REPO_ROOT / _HISTORY).read_text(encoding="utf-8").splitlines(keepends=True)
+    return "".join(line for line in lines if f'"{FINAL}"' not in line).encode()
 
 
 def _history_differences(tmp_path: Path, final_history: bytes) -> list[str]:

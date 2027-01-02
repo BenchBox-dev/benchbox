@@ -397,7 +397,8 @@ def record_release_date(root: Path, version: str) -> str | None:
     new_row = f'    (date({released.year}, {released.month}, {released.day}), "{release}"),\n'
     updated = kept[:position] + new_row + kept[position:]
     if updated != rows:
-        path.write_text(text[: table.start("rows")] + updated + text[table.end("rows") :], encoding="utf-8")
+        history = text[: table.start("rows")] + updated + text[table.end("rows") :]
+        path.write_text(history, encoding="utf-8", newline="\n")
     return None
 
 
