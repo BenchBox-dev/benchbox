@@ -78,7 +78,7 @@ uv run -- python -m pytest -m "olap or window_functions"
 
 ### CI Strategy (`--strategy ci`)
 - Optimized for continuous integration
-- Runs fast tests first, then slow tests
+- Runs every test that is not marked slow
 - Comprehensive coverage
 - Parallel execution optimized
 

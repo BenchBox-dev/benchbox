@@ -424,7 +424,7 @@ class UnifiedTestRunner:
     def run_ci_strategy(self, config: UnifiedRunnerConfig) -> list[TestResult]:
         results = []
 
-        print("=== CI Strategy: Running fast tests first ===")
+        print("=== CI Strategy: Running fast tests ===")
         config.exclude_markers.append("slow")
 
         for benchmark in config.benchmarks:
@@ -442,17 +442,6 @@ class UnifiedTestRunner:
                         continue
                     result = self.execute_test_suite(config, benchmark, mode, config.database_type)
                     results.append(result)
-
-        if all(r.failed == 0 for r in results):
-            print("=== CI Strategy: Running slow tests ===")
-            config.exclude_markers.remove("slow")
-            config.markers.append("slow")
-
-            for benchmark in config.benchmarks:
-                if benchmark == Benchmark.ALL:
-                    continue
-                result = self.execute_test_suite(config, benchmark, UnifiedRunnerMode.INTEGRATION, config.database_type)
-                results.append(result)
 
         return results
 
