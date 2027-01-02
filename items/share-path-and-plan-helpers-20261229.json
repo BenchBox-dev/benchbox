@@ -5,7 +5,12 @@
     "Existing tests for backslashes, symlinks and public plans pass unchanged.",
     "The change removes more lines than it adds."
   ],
-  "context": "Include generator_base._open_tbl_binary, which still uses detect_compression instead of shard_compression. No current caller is affected.\n\n2027-01-01: PR #5720, head 81b376a344, is in CI. Path and JSON checks share helpers in utils/source_files.py; part numbers and suffixes share split_part_number in utils/file_format.py.\nCriterion 1 covers two of the three groups. The public-plan group has no shared helper, because its checks are not copies: bundle._raw_plan_entry asks whether raw text is present, and anonymization.is_unstructured_plan asks whether there is no structure. They differ on a missing plan, a plan without logical_root, and a structured plan that also has plan_text. One helper would change the policies that Limits says to keep. State this in the closing note.\n\n2027-01-02: the Databricks adapter was taken out of #5720, at the release session's request, so that #5691 and #5703 can merge in parallel. It is still to do before this item closes: use split_part_number in _detect_sharded_files, _is_manifest_shard_name and _manifest_pattern_for_name of benchbox/platforms/databricks/adapter.py, and delete the three local parsers. The tested change is in commit c471833c0a on refactor/share-path-and-plan-helpers. Start it after #5720, #5691 and #5703 have merged.",
+  "acceptance_met": [
+    "table.1.parquet is recognised when no manifest exists (test).",
+    "Existing tests for backslashes, symlinks and public plans pass unchanged.",
+    "The change removes more lines than it adds."
+  ],
+  "context": "Include generator_base._open_tbl_binary, which still uses detect_compression instead of shard_compression. No current caller is affected.\n\n2027-01-01: PR #5720, head 81b376a344, is in CI. Path and JSON checks share helpers in utils/source_files.py; part numbers and suffixes share split_part_number in utils/file_format.py.\nCriterion 1 covers two of the three groups. The public-plan group has no shared helper, because its checks are not copies: bundle._raw_plan_entry asks whether raw text is present, and anonymization.is_unstructured_plan asks whether there is no structure. They differ on a missing plan, a plan without logical_root, and a structured plan that also has plan_text. One helper would change the policies that Limits says to keep. State this in the closing note.\n\n2027-01-02: the Databricks adapter was taken out of #5720, at the release session's request, so that #5691 and #5703 can merge in parallel. It is still to do before this item closes: use split_part_number in _detect_sharded_files, _is_manifest_shard_name and _manifest_pattern_for_name of benchbox/platforms/databricks/adapter.py, and delete the three local parsers. The tested change is in commit c471833c0a on refactor/share-path-and-plan-helpers. Start it after #5720, #5691 and #5703 have merged.\n\n2027-01-02: #5720 merged as d920752b4d, and #5691 has merged. Left for criterion 1: the Databricks adapter, prepared on refactor/databricks-shared-part-names. Publish it after #5703 merges.",
   "description": "## Problem\nA review found the same small checks written several times: safe relative paths and symlink-safe JSON reads; part-number and compression suffix parsing; and tests for whether a query plan holds only raw text. The copies already differ in small ways. For example, _discover_table_source does not recognise table.1.parquet.\n\n## Limits\n- Share helpers only. Do not build one framework for file ownership: TPC-DI staging and organized tables follow different rules on purpose.\n- Keep the different public-plan policies: export withholds, publish and submit refuse, and migration also checks hashes and ownership.\n- Some backslash differences are deliberate and tested.\n- Do not merge the PostgreSQL platform sets; they answer different questions.",
   "links": [
     "benchbox/utils/datagen_manifest.py",
@@ -71,6 +76,14 @@
       "op": "renew",
       "op_id": "fc831f35a42d4e268764ccc788efb292",
       "session_id": "180dcc29ba2d43b3a82fb99d8c961c21"
+    },
+    {
+      "actor": "pyspark-timing-20261231",
+      "at": "2027-01-02T04:21:55Z",
+      "client": "omp",
+      "op": "update",
+      "op_id": "6cd4e132f491418aac2b2f4a8caf3f6b",
+      "session_id": "57d9e3061cb945b29af8c2e7301c5012"
     }
   ]
 }
