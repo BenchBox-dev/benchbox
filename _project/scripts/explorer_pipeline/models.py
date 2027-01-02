@@ -273,6 +273,10 @@ class ManifestEntry(BaseModel):
     table_mode: str = NATIVE_TABLE_MODE
     external_format: str | None = None
     timing_method: int | None = None
+    start_load_1m_per_cpu: float | None = None
+    start_load_5m_per_cpu: float | None = None
+    other_programs_cores: float | None = None
+    other_programs_unknown_reason: str | None = None
 
     @field_serializer("normalized_cost")
     def _serialize_normalized_cost(self, cost: NormalizedCost) -> dict[str, Any]:
