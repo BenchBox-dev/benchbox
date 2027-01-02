@@ -32981,9 +32981,9 @@
     },
     "clickhouse-upstream-140281-followup-20261212": {
       "claim": {
-        "expires_at": "2027-01-03T02:57:42Z",
-        "generation": "6ac68153ccf94aa393ec50c443293a9e",
-        "renewals": 0,
+        "expires_at": "2027-01-03T13:51:53Z",
+        "generation": "07e70cbf6e2f4bdb99a27bae9d5b563d",
+        "renewals": 1,
         "worker": "chq5-20270102"
       },
       "needs": [
