@@ -4,6 +4,7 @@
     "Non-US Standard, Enterprise and Business Critical values match the published prices for the mapped regions on AWS, Azure and GCP, recorded with the retrieval date and the regions checked in provenance.",
     "Normalized cost tests cover at least one non-US region per cloud, and a changelog fragment states the changed estimates."
   ],
+  "closing_note": "Merged as #5703 (001342603e). Costs worked out from run time are labelled estimated, as the owner decided on 2027-01-01. Nothing was run on a live cloud platform.\n\nSnowflake: credit prices are looked up per published region, all 50 commercial regions were checked against the price list on 2026-12-31, and an unmapped region gives no cost. Tests cover non-US regions on AWS, Azure and Google Cloud. VPS has no public price and stays without one.",
   "context": "Found while re-verifying manual pricing tables for 0.6.0 (PR #5129); out of scope for the 0.6.0 final. snowflake_credit_prices stays at retrieved unknown, so normalized Snowflake cost is unavailable until this lands.\n\nDecision gate (owner): price per published region or per bucket, and what an unmapped region returns.\n\nGuardrails: public pricing pages only; retrieved moves only when every cell the lookup uses is verified; VPS stays out unless a public price appears; no live Snowflake spend.\n\n2026-12-31: implemented on branch fix/pricing-regions-and-families; PR not open yet. All 50 commercial regions were checked against the vendor price list.\n\n2027-01-01: PR #5703 covers the Databricks, Firebolt and Snowflake items. It goes before #5700 and waits for #5691, which changes three of the same adapter files; then merge develop, run CI and review once more, and arm. \n\n2027-01-02: a CI round failed only because the new tests added 5.9 s to the fast tier (limit 5.0 s). They are merged into fewer tests (4f6beb1fb3). #5696 and #5734 are merged in.",
   "decisions": [
     {
@@ -129,6 +130,15 @@
       "op": "take",
       "op_id": "7065509f191d44fbaf3d9390268bbf68",
       "session_id": "82a72af87f514f1caec1baba36b07f05"
+    },
+    {
+      "actor": "pricing-snowflake-20261231",
+      "at": "2027-01-02T17:15:17Z",
+      "client": "omp-coding-agent",
+      "generation": "0181d835ae8a4bdd8bde5575054ddcdf",
+      "op": "finish",
+      "op_id": "03d8b82e481a4c4ab36d4640ac46912c",
+      "session_id": "bcc3f66a660249f7850ce7d16590ea3a"
     }
   ]
 }
