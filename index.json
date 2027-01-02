@@ -58029,17 +58029,12 @@
       "title": "Determine the intended OBT Q75 behavior for zero denominators"
     },
     "q75-presto-filter-rounding-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T15:32:14Z",
-        "generation": "478ca6c7079e4daa96918d46fac503e0",
-        "renewals": 0,
-        "worker": "filtercheck-20270102"
-      },
+      "claim": null,
       "needs": [
         "decimal-rank-channel-and-filter-probes-20270102"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Resolve the Presto Q75 filter at 897/1000"
     },
     "qpc-01-plan-rehydration-and-phases-view": {

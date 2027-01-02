@@ -7,6 +7,7 @@
     "Pin the translated standard and OBT filters against exact arithmetic, including 897, 900, zero and null denominators; check supported Presto and Trino versions.",
     "Assess impact on existing results. Preserve the source template and follow the SQL compatibility and result approval policies for any change."
   ],
+  "closing_note": "Merged https://github.com/BenchBox-dev/benchbox/pull/5809 into develop at 5829c3e027ef3c7b8d1fe38b91ad3ff0ee964aa5. Presto 0.297 dropped 897 and 899 out of 1,000 from Q75 in standard and OBT, unlike Trino 484. Both handled 894, 900, 901, and NULL correctly. Zero caused DIVISION_BY_ZERO in OBT on both engines; standard excluded it. No Presto or Trino bundles in the public inventory. Full-query verification: https://github.com/BenchBox-dev/benchbox/actions/runs/53320974163. Two focused DuckDB tests passed. No benchmark SQL or published results changed. Separate options reviews: presto-ratio-translation-options-20270102, q75-obt-zero-policy-20270102.",
   "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.\n\nPublished inventory https://github.com/BenchBox-dev/benchbox/tree/3b8236e30ee91d8d30eeeaca789eaef42328262a/results-data/bundles. No Presto or Trino TPC-DS or OBT bundles found. This does not cover private runs.\n\nPR #5809. Presto 0.297 dropped 897 and 899 out of 1,000 from Q75 in standard and OBT, unlike Trino 484. Both handled 894, 900, 901, and NULL correctly. Zero caused DIVISION_BY_ZERO in OBT on both engines; standard excluded it. No Presto or Trino bundles in the public inventory. https://github.com/BenchBox-dev/benchbox/actions/runs/53320974163. The comparison is test-only. Benchmark arithmetic and published results are unchanged.",
   "decisions": [
     {
@@ -64,6 +65,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f03501005c1d42188c258562b7fdb3d5",
+      "session_id": "d518027aeafe41a69e6b59f6f709dcf2"
+    },
+    {
+      "actor": "filtercheck-20270102",
+      "at": "2027-01-02T17:38:14Z",
+      "client": "omp-coding-agent",
+      "generation": "478ca6c7079e4daa96918d46fac503e0",
+      "op": "finish",
+      "op_id": "7fd2dd00c6b64669a45eaeff02b43d2d",
       "session_id": "d518027aeafe41a69e6b59f6f709dcf2"
     }
   ]
