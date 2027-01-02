@@ -366,7 +366,9 @@ def test_only_a_session_the_manager_created_gets_default_codecs(
 def manual_gc():
     was_enabled = gc.isenabled()
     gc.disable()
+    gc.freeze()
     yield
+    gc.unfreeze()
     if was_enabled:
         gc.enable()
 
