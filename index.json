@@ -59069,6 +59069,15 @@
       "status": "done",
       "title": "Run LIMIT, top-N and sampling live on BigQuery and Databricks"
     },
+    "read-primitives-nested-json-20270102": {
+      "claim": null,
+      "needs": [
+        "dataframe-parity-queries-without-rows-20261230"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Return nested JSON values for Read Primitives DataFrames"
+    },
     "read-primitives-ordered-topn-platforms": {
       "claim": null,
       "needs": [

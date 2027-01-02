@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Match DuckDB for populated JSON, missing paths, non-JSON and malformed comments, on Dask and pandas and the expression path.",
+    "The fix and populated regression merge with required review and CI."
+  ],
+  "context": "On 5feda32f30, a small hand-written fixture loaded on Dask with one and three partitions gave the same difference in each layout. Compare against ReadPrimitivesBenchmark.get_queries(dialect=\"duckdb\") with real populated inputs. Do not count empty results as value evidence.",
+  "description": "json_extract_nested returned three NULLs instead of gold, email and 2024-01-02 for a valid nested document. Dask admitted a malformed comment beginning with { and returned four rows rather than three. Check the expression version too.",
+  "sessions": [
+    {
+      "actor": "compare-nonempty-20270102",
+      "at": "2027-01-02T15:40:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4efdf2e583044ffc85c59f7ccb9d75fe",
+      "session_id": "0d2cf3f56979410c82ece2cdda5559f0"
+    }
+  ]
+}
