@@ -136,7 +136,6 @@ tests/
 │   └── query/          # Tests for query management
 ├── integration/        # Tests for component interactions
 ├── system/             # End-to-end tests
-├── performance/        # Performance benchmarks
 └── conftest.py         # Common test fixtures and utilities
 ```
 
@@ -158,7 +157,7 @@ tests/
 
 1. **Pre-commit Testing**: Run unit tests and linting
 2. **Pull Request Testing**: Run full test suite including integration tests
-3. **Nightly Testing**: Run complete system and performance tests
+3. **Nightly Testing**: Run complete system tests
 4. **Release Testing**: Comprehensive testing across all supported configurations
 
 ## Defect Management

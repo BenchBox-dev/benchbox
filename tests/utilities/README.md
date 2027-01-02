@@ -91,7 +91,7 @@ uv run -- python -m pytest -m "olap or window_functions"
 
 ### Test Selection
 - `--benchmark`: Choose benchmarks (tpch, tpcds, primitives, etc.)
-- `--mode`: Choose test modes (unit, integration, performance, specialized)
+- `--mode`: Choose test modes (unit, integration, specialized)
 - `--duckdb/--sqlite`: Database selection
 - `--markers`: Include tests with specific markers
 - `--exclude-markers`: Exclude tests with specific markers
@@ -159,14 +159,6 @@ make test-integration
 uv run -- python -m pytest -m "integration and not live_integration"
 
 uv run -- python -m pytest -m integration --cov=benchbox
-```
-
-### Performance Testing
-The first command runs performance tests only. The second runs the fast performance tests.
-```bash
-uv run -- python -m pytest -m performance
-
-uv run -- python -m pytest -m "performance and fast"
 ```
 
 ## Migration from Individual Runners

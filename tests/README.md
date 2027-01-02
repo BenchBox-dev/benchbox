@@ -990,8 +990,7 @@ service certification or complete SQL compliance.
   [DSQGen](validation/test_dsqgen_integration_light.py) tests require the actual
   platform binaries. DSDGen streams a small table and checks compressed output;
   DSQGen validates base-query generation without assuming every template set
-  contains variants. [Plan comparison performance](performance/test_comparison_performance.py)
-  measures ten comparisons of 200-node chains against a one-second budget.
+  contains variants.
 
 ### Producers, consumers and publication
 

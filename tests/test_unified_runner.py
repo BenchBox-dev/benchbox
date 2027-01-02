@@ -48,7 +48,7 @@ class TestUnifiedTestRunner(unittest.TestCase):
         self.assertEqual(expected_benchmarks, actual_benchmarks)
 
     def test_test_mode_enum_values(self):
-        expected_modes = {"unit", "integration", "performance", "specialized", "all"}
+        expected_modes = {"unit", "integration", "specialized", "all"}
         actual_modes = {m.value for m in UnifiedRunnerMode}
         self.assertEqual(expected_modes, actual_modes)
 
