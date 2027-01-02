@@ -53,6 +53,13 @@ def test_a_datafusion_run_on_snappy_parquet_records_what_it_read(tmp_path: Path)
 
     assert (run_config["table_format"], run_config["table_format_compression"]) == ("parquet", "snappy")
     assert run_config["money_type"] == "decimal"
+    assert run_config["queried_file_layout"]["supplier"] == {
+        "format": "parquet",
+        "codec": "snappy",
+        "row_group_size": 1,
+        "writer": pq.read_metadata(source).created_by,
+        "decimal_type": pq.read_metadata(source).schema.column(5).physical_type,
+    }
 
 
 def test_a_polars_run_on_delimited_data_records_the_cache_it_read(tmp_path: Path) -> None:
@@ -79,3 +86,28 @@ def test_a_sql_run_records_exact_money(tmp_path: Path) -> None:
     )
 
     assert result.execution_metadata["run_config"]["money_type"] == "decimal"
+
+
+@pytest.mark.parametrize(
+    ("adapter_module", "adapter_class"),
+    [("polars_df", "PolarsDataFrameAdapter"), ("datafusion_df", "DataFusionDataFrameAdapter")],
+    ids=["polars", "datafusion"],
+)
+def test_a_dataframe_run_records_the_layout_of_the_converted_files(
+    tmp_path: Path, adapter_module: str, adapter_class: str
+) -> None:
+    source = tmp_path / "supplier.tbl"
+    source.write_text(_TBL_ROW, encoding="utf-8")
+
+    run_config = _run_load(adapter_module, adapter_class, source, tmp_path).execution_metadata["run_config"]
+    cached = next((tmp_path / "cache").rglob("supplier*.parquet"))
+    metadata = pq.read_metadata(cached)
+    decimal_column = metadata.schema.column(metadata.schema.names.index("s_acctbal"))
+
+    assert run_config["queried_file_layout"]["supplier"] == {
+        "format": "parquet",
+        "codec": metadata.row_group(0).column(0).compression.lower(),
+        "row_group_size": 1,
+        "writer": metadata.created_by,
+        "decimal_type": decimal_column.physical_type,
+    }

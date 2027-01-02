@@ -53,6 +53,7 @@ class ConnectionLifecycleMixin:
     _pending_marker_commit = True
     marks_server_database = False
     marks_managed_database = False
+    checks_rows_before_replacement = False
     guards_unmarked_tables = False
     resets_tables_in_place = False
     drop_unrelated_tables = False
@@ -415,12 +416,39 @@ class ConnectionLifecycleMixin:
                 f"{self._replacement_advice('recreate it')}{self._rebuild_loss_warning(validation_result)}"
             )
         extra_rows = getattr(validation_result, "extra_rows", None)
-        if (
-            isinstance(extra_rows, tuple)
-            and extra_rows
-            and getattr(validation_result, "refreshed", False) is not True
-            and getattr(self, "table_mode", "native") != "external"
-        ):
+        if isinstance(extra_rows, tuple) and getattr(validation_result, "refreshed", False) is not True:
+            self._refuse_excess_rows(extra_rows, db_info, validation_result)
+
+    def _check_stored_rows(self, connection: Any, tables: set[str]) -> None:
+        from benchbox.platforms.base.validation import benchmark_scale, excess_rows, row_count_strategy
+
+        if not tables or self.force_recreate or getattr(self, "table_mode", "native") == "external":
+            return
+        benchmark = self._current_benchmark()
+        scale = benchmark_scale(benchmark, self)
+        if scale is None:
+            return
+        strategy = row_count_strategy(benchmark, scale)
+        extra = []
+        for table in sorted(tables):
+            bounds = strategy.get_expected_range(table)
+            if bounds is None:
+                continue
+            try:
+                rows = self.get_table_row_count(connection, table)
+            except Exception as e:
+                raise RuntimeError(f"Could not count the rows in table {table}: {e}. Nothing was changed.") from e
+            if rows > bounds[1]:
+                extra.append(excess_rows(table, rows, bounds[1]))
+        self._refuse_excess_rows(tuple(extra), f"'{self._server_database_name()}'")
+
+    def _warn_before_rebuild(self, target: str, reason: str) -> None:
+        self.logger.warning(
+            f"Deleting and reloading {target}, because {reason}. Any rows that BenchBox did not load into it are lost."
+        )
+
+    def _refuse_excess_rows(self, extra_rows: tuple[str, ...], db_info: str, validation_result: Any = None) -> None:
+        if extra_rows and getattr(self, "table_mode", "native") != "external":
             raise RuntimeError(
                 f"Existing database {db_info} holds more rows than this run loads: {', '.join(extra_rows)}. "
                 "They were added after BenchBox loaded it, or they come from a run at a larger scale. BenchBox will "
@@ -476,10 +504,9 @@ class ConnectionLifecycleMixin:
         try:
             may_remove = self.force_recreate or self.may_delete_database(**connection_config)
             if may_remove and not self.force_recreate and (self.resets_tables_in_place or not foreign_tables):
-                self.logger.warning(
-                    "⚠️ Deleting and reloading "
-                    f"{db_path if is_file_based else self._server_database_name(**connection_config)}, because of the "
-                    "problems listed above. Any rows that BenchBox did not load into it are lost."
+                self._warn_before_rebuild(
+                    str(db_path) if is_file_based else self._server_database_name(**connection_config),
+                    "of the problems listed above",
                 )
             if may_remove and not is_file_based and self.reset_database_in_place(**connection_config):
                 self._database_removed = True
@@ -545,6 +572,13 @@ class ConnectionLifecycleMixin:
                 "BenchBox will not load into a database it could not inspect."
             ) from e
         if DATABASE_MARKER in existing or self._marker_is_pending(connection):
+            if self.checks_rows_before_replacement:
+                occupied = self._tables_of_this_benchmark(existing)
+                self._check_stored_rows(connection, occupied)
+                if occupied:
+                    self._warn_before_rebuild(
+                        f"tables {', '.join(sorted(occupied))}", "the adapter reloads these tables"
+                    )
             return
         if not self.force_recreate:
             self._refuse_to_replace(self._tables_of_this_benchmark(existing))

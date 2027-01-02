@@ -56,7 +56,7 @@ from benchbox.core.execution_engine import (
     summarize_observed_engines,
 )
 from benchbox.core.execution_variant import resolve_variant_platform_id
-from benchbox.core.loaded_data import dataframe_money_type, loaded_storage, money_record
+from benchbox.core.loaded_data import dataframe_money_type, loaded_storage, money_record, queried_file_layout
 from benchbox.core.results import (
     BenchmarkInfoInput,
     ResultBuilder,
@@ -328,6 +328,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     allow_third_party_extensions: bool = False
     supports_dataframe_throughput: bool = False
     _loaded_storage: Mapping[str, str] = MappingProxyType({})
+    _loaded_paths: Mapping[str, Any] = MappingProxyType({})
 
     platform_name: str
     family: str
@@ -746,6 +747,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _record_loaded_data(self, builder: Any, benchmark: Any, name: str, ctx: Any, load_seconds: float) -> None:
         logger.info(f"Data loading completed in {load_seconds:.2f}s")
         builder.set_loaded_data(self._loaded_storage)
+        if layout := queried_file_layout(self._loaded_paths):
+            builder.set_loaded_data({"queried_file_layout": layout})
         builder.set_loaded_data(money_record(dataframe_money_type(benchmark, name, ctx)))
 
     def _finish_measurement(self, builder: Any, host_load_start: dict[str, Any], platform_info: dict[str, Any]) -> None:
@@ -1140,6 +1143,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             ctx, data_paths, column_names_map, csv_delimiter, benchmark=benchmark_instance
         )
         self._loaded_storage = loaded_storage(data_paths)
+        self._loaded_paths = data_paths
 
         if hasattr(self, "_fold_write_layout_into_ledger"):
             self._fold_write_layout_into_ledger(getattr(loader, "applied_write_layout", None))

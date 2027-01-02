@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.expected_results.models import row_count_validation_record
 from benchbox.core.results.platform_timing import is_throughput_stream_active
-from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, RequestLedger, excluded_from_query_timer
+from benchbox.core.results.timer_scope import (
+    REQUEST_KIND_QUERY,
+    RequestLedger,
+    excluded_from_query_timer,
+    outside_query_timer,
+)
 from benchbox.core.tuning.introspection import has_order_by_clause
 from benchbox.platforms.base.arrow_result import fetch_result
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
@@ -778,6 +783,12 @@ class ClickHouseWorkloadMixin:
     def prepare_sql_for_execution(self, sql: str) -> str:
         return rewrite_query_for_clickhouse(sql)
 
+    def _harness_settings(
+        self, benchmark_type: str | None, query_id: str, user_settings: dict[str, str | int | float]
+    ) -> dict[str, str | int]:
+        required = required_statement_settings(benchmark_type, query_id, self.deployment_mode)
+        return {name: value for name, value in required.items() if name not in user_settings}
+
     def _query_fetchers(self, connection: Any, statements: list[str], ledger: RequestLedger):
         statement_ids = [self.new_statement_id() for _ in statements]
         for stmt_id in statement_ids:
@@ -815,23 +826,21 @@ class ClickHouseWorkloadMixin:
     ) -> dict[str, Any]:
         start_time = None
         ledger_for_settings = getattr(self, "_applied_tuning_ledger", None)
-        user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
+        with outside_query_timer():
+            user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
         try:
-            harness_settings = {
-                name: value
-                for name, value in required_statement_settings(benchmark_type, query_id, self.deployment_mode).items()
-                if name not in user_settings
-            }
-            additional_settings = {**harness_settings, **user_settings}
-            transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
-            statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
-            session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
-            if getattr(self, "dry_run_mode", False):
-                for statement in statements:
-                    self.capture_sql(statement, "query", None)
-                return self._build_dry_run_result(query_id)
-            ledger = RequestLedger()
-            rows, arrow = self._query_fetchers(connection, statements, ledger)
+            with outside_query_timer():
+                harness_settings = self._harness_settings(benchmark_type, query_id, user_settings)
+                additional_settings = {**harness_settings, **user_settings}
+                transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
+                statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
+                session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
+                if getattr(self, "dry_run_mode", False):
+                    for statement in statements:
+                        self.capture_sql(statement, "query", None)
+                    return self._build_dry_run_result(query_id)
+                ledger = RequestLedger()
+                rows, arrow = self._query_fetchers(connection, statements, ledger)
             start_time = mono_time()
             fetched = fetch_result(self.fetch_mode, fetch_rows=rows, fetch_arrow=arrow)
             execution_time = elapsed_seconds(start_time)

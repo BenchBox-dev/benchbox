@@ -17,7 +17,7 @@ from copy import deepcopy
 from datetime import datetime
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from zipfile import BadZipFile, ZipFile
 
 import yaml
@@ -129,6 +129,10 @@ def load_repo_module(relative_path: str) -> Any:
 
 def load_ledger_module() -> Any:
     return load_repo_module("scripts/publication/create_ledger_seed.py")
+
+
+def load_compliance_module() -> Any:
+    return load_repo_module("scripts/corpus_compliance_snapshot.py")
 
 
 def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -897,14 +901,32 @@ def check_inventory(
             errors.append(f"{INVENTORY_PATH}: existing entry {path} is removed or changed")
 
 
-def split_ranks(entry: Any) -> tuple[Any, dict[tuple[str, str], tuple[Any, Any]]]:
+class RankSlot(NamedTuple):
+    rank: Any
+    total: Any
+    cohort: Any
+    awaits_platform: bool
+
+
+def may_replace(old: RankSlot, new: RankSlot, joined_cohorts: set[Any]) -> bool:
+    if isinstance(old.rank, int) == isinstance(new.rank, int):
+        return old.awaits_platform == new.awaits_platform
+    return old.awaits_platform and not new.awaits_platform and new.cohort in joined_cohorts
+
+
+def split_ranks(entry: Any, below_minimum: str) -> tuple[Any, dict[tuple[str, str], RankSlot]]:
     stripped = deepcopy(entry)
-    slots: dict[tuple[str, str], tuple[Any, Any]] = {}
+    slots: dict[tuple[str, str], RankSlot] = {}
     for section in ("today", "rule"):
         ranks = stripped.get(section, {}).get("ranks") if isinstance(stripped, dict) else None
         for lane, rank in ranks.items() if isinstance(ranks, dict) else ():
             if isinstance(rank, dict):
-                slots[(section, lane)] = (rank.pop("rank", None), rank.pop("total", None))
+                awaits_platform = rank.get("exclusion_reason") == below_minimum
+                if awaits_platform:
+                    rank["exclusion_reason"] = None
+                slots[(section, lane)] = RankSlot(
+                    rank.pop("rank", None), rank.pop("total", None), rank.get("cohort"), awaits_platform
+                )
     return stripped, slots
 
 
@@ -923,14 +945,21 @@ def check_compliance(
     for name in sorted(added & new_primaries):
         if head_results[name].get("identity") is None:
             errors.append(f"{COMPLIANCE_PATH}: Explorer skipped new primary {name}")
+    below_minimum = load_compliance_module().BELOW_COHORT_MINIMUM
+    joined_cohorts = {
+        slot.cohort
+        for name in added & new_primaries
+        for slot in split_ranks(head_results[name], below_minimum)[1].values()
+        if isinstance(slot.rank, int)
+    }
     reranked: list[list[str]] = []
     for name in sorted(set(base_results) & set(head_results)):
-        old, old_slots = split_ranks(base_results[name])
-        new, new_slots = split_ranks(head_results[name])
+        old, old_slots = split_ranks(base_results[name], below_minimum)
+        new, new_slots = split_ranks(head_results[name], below_minimum)
         if old != new or set(old_slots) != set(new_slots):
             errors.append(f"{COMPLIANCE_PATH}: {name} changes more than rank and total")
             continue
-        if any(isinstance(old_slots[key][0], int) != isinstance(new_slots[key][0], int) for key in old_slots):
+        if not all(may_replace(old_slots[key], new_slots[key], joined_cohorts) for key in old_slots):
             errors.append(f"{COMPLIANCE_PATH}: {name} gains or loses a rank")
         if old_slots != new_slots:
             reranked.append([name, digest_of(base_results[name]), digest_of(head_results[name])])
@@ -978,7 +1007,7 @@ def check_regenerated_metadata(
     git: Git, head: str, inventory: dict[str, Any], compliance_bytes: bytes, errors: list[str]
 ) -> None:
     inventory_module = load_repo_module("scripts/generate_corpus_inventory.py")
-    compliance_module = load_repo_module("scripts/corpus_compliance_snapshot.py")
+    compliance_module = load_compliance_module()
     corpus_module = load_repo_module("results-data/validate_corpus.py")
     with tempfile.TemporaryDirectory(prefix="seed-intake-") as directory:
         bundles = Path(directory)

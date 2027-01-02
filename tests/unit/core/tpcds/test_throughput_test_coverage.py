@@ -67,6 +67,38 @@ def test_run_computes_metrics(monkeypatch):
     assert result.query_throughput == pytest.approx(0.5)
 
 
+def test_start_boundary_extends_the_measured_interval_and_lowers_the_score(monkeypatch):
+    throughput = TPCDSThroughputTest(benchmark=SimpleNamespace(), connection_factory=DummyConn, num_streams=1)
+    monkeypatch.setattr(throughput, "_pregenerate_stream_queries", lambda _config: {})
+    monkeypatch.setattr(
+        throughput,
+        "_execute_stream",
+        lambda stream_id, seed, config: TPCDSThroughputStreamResult(
+            stream_id=stream_id,
+            start_time=10.0,
+            end_time=20.0,
+            duration=10.0,
+            queries_executed=5,
+            queries_successful=5,
+            queries_failed=0,
+            success=True,
+            start_wall_time="2026-10-04T10:00:10",
+            end_wall_time="2026-10-04T10:00:20",
+        ),
+    )
+
+    streams_only = throughput.run(TPCDSThroughputTestConfig(num_streams=1))
+    bounded = throughput.run(TPCDSThroughputTestConfig(num_streams=1, start_boundary=(4.0, "2026-10-04T10:00:04")))
+
+    assert (streams_only.total_time, streams_only.start_time) == (10.0, "2026-10-04T10:00:10")
+    assert (bounded.total_time, bounded.start_time) == (16.0, "2026-10-04T10:00:04")
+    assert bounded.end_time == "2026-10-04T10:00:20"
+    assert bounded.started_at_maintenance_end is True
+    assert streams_only.started_at_maintenance_end is False
+    assert bounded.throughput_at_size == pytest.approx(streams_only.throughput_at_size * 10.0 / 16.0)
+    assert bounded.stream_results[0].duration == 10.0
+
+
 def test_throughput_at_size_scores_99_queries_per_stream_not_executed_statements(monkeypatch):
     benchmark = SimpleNamespace(get_query=lambda *_args, **_kwargs: "SELECT 1")
     throughput = TPCDSThroughputTest(benchmark=benchmark, connection_factory=DummyConn, num_streams=2)

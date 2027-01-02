@@ -167,6 +167,7 @@ class World:
         base_after_advance: bool = False,
         precut_ledger: bool = False,
         reference_bundles: tuple[str, ...] = REFERENCE_BUNDLES,
+        references_anonymized: bool = True,
         plan_models: str | None = f"FINGERPRINT_VERSION = {FINGERPRINT_VERSION}\n",
     ) -> None:
         self.repo.mkdir()
@@ -177,7 +178,12 @@ class World:
             write(self.repo, verifier.PLAN_MODELS_PATH, plan_models.encode())
         for rel in reference_bundles:
             path = verifier.BUNDLES_PREFIX + rel
-            write(self.repo, path, (workflow.parents[2] / path).read_bytes())
+            reference = (workflow.parents[2] / path).read_bytes()
+            if not references_anonymized:
+                payload = json.loads(reference)
+                payload["export"]["anonymized"] = False
+                reference = canon(payload)
+            write(self.repo, path, reference)
         write(self.repo, LEGACY_MANIFEST, canon({"result_source": "internal", "funding": "personal"}))
         seed_commit = commit_all(self.repo, "legacy")
         git(self.repo, "branch", "pub", seed_commit)
@@ -281,7 +287,7 @@ def test_clean_candidate_passes_with_bounded_report(tmp_path: Path, monkeypatch:
     }
     assert sorted((rank["cohort"], rank["total"]) for rank in ranks.values()) == [
         *[("tpch/sf0.01/power", 3)] * 3,
-        ("tpch/sf0.01/power/float-money", 1),
+        ("tpch/sf0.01/power/float-money", 0),
     ]
     assert report["compliance"]["results_reranked"] == 2
     assert len(report["compliance"]["results_reranked_sha256"]) == 64
@@ -491,6 +497,33 @@ def test_losing_a_rank_is_refused(tmp_path: Path) -> None:
     failing(world, "gains or loses a rank")
 
 
+def test_a_second_platform_gives_a_waiting_list_its_first_ranks(tmp_path: Path) -> None:
+    waiting = REFERENCE_BUNDLES[1]
+    world = World(tmp_path)
+    world.build(reference_bundles=(waiting,))
+    git_reader = verifier.Git(world.repo)
+    before, after = (
+        json.loads(git_reader.blob(commit, verifier.COMPLIANCE_PATH))["results"][waiting]["today"]["ranks"]["subscale"]
+        for commit in (world.base, world.head)
+    )
+
+    assert (before["rank"], before["exclusion_reason"]) == (None, "below_cohort_minimum")
+    assert (after["total"], after["exclusion_reason"]) == (2, None)
+    code, report = world.run()
+    assert code == 0, report["errors"]
+    assert report["compliance"]["results_reranked"] == 1
+
+
+def test_a_waiting_list_without_a_new_result_gains_no_rank(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(
+        docs_tweak=lambda docs: docs["compliance"]["results"][REFERENCE_BUNDLES[2]]["today"]["ranks"][
+            "subscale"
+        ].update(rank=1, total=1, exclusion_reason=None)
+    )
+    failing(world, "gains or loses a rank")
+
+
 def test_compliance_result_removal_is_refused(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build(docs_tweak=lambda docs: docs["compliance"]["results"].pop(CELL_REL + LEGACY))
@@ -571,7 +604,7 @@ def test_candidate_can_leave_an_existing_ordinal_rank_unchanged(tmp_path: Path) 
 
 def test_matching_metadata_does_not_bypass_corpus_validation(tmp_path: Path) -> None:
     world = World(tmp_path)
-    world.build(reference_bundles=REFERENCE_BUNDLES[:2])
+    world.build(references_anonymized=False)
     assert "roles" not in failing(world, "candidate bundle data fails corpus validation")
 
 

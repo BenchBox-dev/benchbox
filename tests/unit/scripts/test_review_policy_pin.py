@@ -128,6 +128,14 @@ def test_every_pinned_omp_build_names_a_platform_and_a_sha256() -> None:
         assert len(build["sha256"]) == 64 and set(build["sha256"]) <= set("0123456789abcdef")
 
 
+def test_the_results_policy_reviewers_defer_to_is_itself_always_reviewed() -> None:
+    policy = "docs/internal/adr/adr-results-policy.md"
+
+    assert policy in (ROOT / ".github" / "review-guidance.md").read_text(encoding="utf-8")
+    assert policy in POLICY["classifier"]["gate_paths"]
+    assert (ROOT / policy).is_file()
+
+
 def test_the_gate_paths_cover_the_theseus_wiring() -> None:
     gate_paths = POLICY["classifier"]["gate_paths"]
 

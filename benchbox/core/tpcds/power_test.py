@@ -181,6 +181,7 @@ class TPCDSPowerTest:
             self._pregenerated_queries = {}
             self._preflight_validate_generation(available_query_ids)
 
+        connection = None
         try:
             connection = self.connection_factory()
             stream_param_seed = power_parameter_seed(self.config.seed, self.config.stream_id)
@@ -200,7 +201,6 @@ class TPCDSPowerTest:
                 self._finalize_power_metrics(result, start_time)
                 deferred.resolve()
 
-            connection.close()
             return result
         except Exception as e:
             result.total_time = elapsed_seconds(start_time)
@@ -210,6 +210,13 @@ class TPCDSPowerTest:
             if self.config.verbose:
                 self.logger.error(f"Power Test failed: {e}")
             return result
+        finally:
+            if connection is not None:
+                try:
+                    connection.close()
+                except Exception as e:
+                    result.success = False
+                    result.errors.append(f"Power Test connection close failed: {e}")
 
     def _determine_available_query_ids(self) -> list[int]:
         try:
@@ -317,10 +324,12 @@ class TPCDSPowerTest:
                 if hasattr(connection, "commit"):
                     connection.commit()
             finally:
+                conversion_clock.stop()
                 self.captured_items.append((label, query_text))
 
-            execution_time = max(0.0, elapsed_seconds(query_start) - conversion_clock.finish())
-            query_result["end_monotonic"] = query_start + execution_time
+            elapsed = elapsed_seconds(query_start)
+            execution_time = max(0.0, elapsed - conversion_clock.seconds)
+            query_result["end_monotonic"] = query_start + elapsed
             query_result.update(
                 {
                     "execution_time_seconds": execution_time,

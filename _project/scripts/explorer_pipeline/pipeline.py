@@ -32,12 +32,13 @@ from _project.scripts.explorer_pipeline.models import (
     PlatformRow,
     canonical_benchmark_slug,
     canonical_phase,
+    cohort_slug,
     get_ranking_config,
     is_ranking_eligible,
     primary_metric_value,
     ranking_exclusion_reason,
 )
-from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, RankedCohort, rank_platforms
+from _project.scripts.explorer_pipeline.ranking import RankedCohort, rank_platforms
 from _project.scripts.explorer_pipeline.transformer import (
     BundleTransformer,
     CompanionPrivacyError,
@@ -653,7 +654,7 @@ def _build_meta_leaderboard(
     if full_to_short is None:
         full_to_short = {}
     medians = medians or []
-    eligible = [(key, rankings[key]) for key, _ in summaries if rankings[key].total_ranked >= MINIMUM_RANKED_COHORT]
+    eligible = [(key, rankings[key]) for key, _ in summaries if rankings[key].exclusion_reason is None]
     if not eligible:
         return {"generated_at": generated_at, "cohorts": [], "platforms": []}
 
@@ -662,15 +663,7 @@ def _build_meta_leaderboard(
     identities = {row.variant_id or row.platform_id: row for _, summary in summaries for row in summary.platforms}
 
     for key, ranked in eligible:
-        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money, table_mode = key
-        sf = _sf_str(scale_factor)
-        streams_suffix = "" if stream_count is None else f"-{stream_count}streams"
-        sequence_suffix = "" if power_sequence is None else f"-{power_sequence}"
-        workload_suffix = "" if workload_revision is None else f"-{workload_revision}"
-        money_suffix = "" if money is None else f"-{money}-money"
-        table_suffix = "" if table_mode == NATIVE_TABLE_MODE else f"-{table_mode}"
-        suffixes = f"{streams_suffix}{sequence_suffix}{workload_suffix}{money_suffix}{table_suffix}"
-        cohort_key = f"{benchmark}-sf{sf}-{phase}{suffixes}"
+        cohort_key = cohort_slug(key)
 
         for variant_id, standing in _leaderboard_ranks(key, medians, ranked.higher_is_better).items():
             identity = identities[variant_id]
@@ -681,7 +674,7 @@ def _build_meta_leaderboard(
                     "variant_id": identity.variant_id,
                     "variant_label": identity.variant_label,
                     "platform": identity.platform,
-                    "table_mode": table_mode,
+                    "table_mode": key.table_mode,
                     "ranks": {},
                 },
             )["ranks"][cohort_key] = standing
@@ -692,12 +685,12 @@ def _build_meta_leaderboard(
         cohort_records.append(
             {
                 "key": cohort_key,
-                "benchmark": benchmark,
-                "scale_factor": scale_factor,
-                "phase": phase,
-                "stream_count": stream_count,
+                "benchmark": key.benchmark,
+                "scale_factor": key.scale_factor,
+                "phase": key.phase,
+                "stream_count": key.stream_count,
                 "label": _cohort_label(key),
-                "table_mode": table_mode,
+                "table_mode": key.table_mode,
                 "href": _cohort_href(key),
                 "platform_count": ranked.total_ranked,
                 "primary_metric": ranked.primary_metric,

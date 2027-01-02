@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Results Explorer and local QphDS@Size rankings keep TPC-DS results whose Throughput Test 2 starts at the end of Data Maintenance Test 1 in their own group, separate from earlier results."
+    }
+  ]
+}
