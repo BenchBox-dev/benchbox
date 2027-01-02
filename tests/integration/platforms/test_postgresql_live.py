@@ -488,21 +488,74 @@ class TestLivePostgreSQLReleasedTuningRecords:
         output = (tuned.stdout + tuned.stderr)[-6000:]
         assert tuned.returncode != 0 or _table_id(user_database, "orders") != before, output
 
-    def test_load_stopped_before_clustering_is_not_reused_unclustered(self, user_database, tmp_path, release):
-        tuning = str(_RELEASED_TUNINGS / "clustered.yaml")
-        _load_with_release(release, user_database, tmp_path, tuning, stop="before-last-tuning-step")
-        loaded = _row_counts(user_database)
-        assert (loaded["nation"], loaded["orders"], loaded["lineitem"]) == (25, 15000, 60175), loaded
-        assert not _is_clustered(user_database, "lineitem")
-
-        (tmp_path / "current").mkdir()
-        run = _run_tpch(user_database, tmp_path / "current", "--tuning", tuning)
-
-        output = (run.stdout + run.stderr)[-6000:]
-        raise AssertionError(f"clustered={_is_clustered(user_database, 'lineitem')} rc={run.returncode} {output}")
-
 
 def _is_clustered(database: str, table: str) -> bool:
     with _connect(database) as connection:
         query = "SELECT EXISTS (SELECT 1 FROM pg_index WHERE indrelid = %s::regclass AND indisclustered)"
         return connection.execute(query, (table,)).fetchone()[0]
+
+
+def _probe_state(database: str) -> dict:
+    with _connect(database) as connection:
+        tables = connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
+        data = {}
+        for (table,) in sorted(tables):
+            if not table.startswith("benchbox_"):
+                query = f'SELECT count(*), sum(hashtext(t::text)::bigint) FROM "{table}" t'
+                data[table] = tuple(connection.execute(query).fetchone())
+        indexes = connection.execute(
+            "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'lineitem'"
+        ).fetchall()
+        analyzed = connection.execute("SELECT count(*) FROM pg_stats WHERE schemaname = 'public'").fetchone()[0]
+    return {"data": data, "lineitem_indexes": indexes, "column_statistics": analyzed}
+
+
+def _report(label: str, run: subprocess.CompletedProcess[str]) -> str:
+    wanted = ("❌", "Reus", "Creating database schema", "Loading benchmark data", "Refus", "violates", "SUCCESS")
+    lines = [line for line in (run.stdout + run.stderr).splitlines() if any(word in line for word in wanted)]
+    return f"PROBE {label} rc={run.returncode}\n" + "\n".join(f"PROBE   {line[:200]}" for line in lines[:25])
+
+
+@pytest.mark.slow
+def test_probe(tmp_path):
+    skip_unless_docker_service("localhost", 5432, platform="PostgreSQL")
+    names = [f"benchbox_probe_{index}_{uuid.uuid4().hex[:6]}" for index in range(5)]
+    with _connect("postgres") as admin:
+        for name in names:
+            admin.execute(f'CREATE DATABASE "{name}"')
+    report = []
+    try:
+        stopped, complete, with_release, with_develop, with_tuned = names
+        clustered = str(_RELEASED_TUNINGS / "clustered.yaml")
+        keys = str(_RELEASED_TUNINGS / "constraints.yaml")
+        for folder in ("a", "b", "c", "d", "e", "f"):
+            (tmp_path / folder).mkdir()
+
+        _load_with_release("0.6.0", stopped, tmp_path / "a", clustered, stop="before-last-tuning-step")
+        report.append(f"PROBE stopped 0.6.0: {_probe_state(stopped)}")
+        _load_with_release("0.6.0", complete, tmp_path / "b", clustered)
+        report.append(f"PROBE complete 0.6.0: {_probe_state(complete)}")
+
+        options = _tpch_options(stopped, tmp_path / "c", "--tuning", clustered)
+        opened = _run(release_command("0.6.1", "postgresql", *options), tmp_path / "c")
+        report.append(_report("released 0.6.1 opens stopped 0.6.0", opened))
+        report.append(f"PROBE after 0.6.1: {_probe_state(stopped)}")
+
+        options = _tpch_options(with_release, tmp_path / "d", "--tuning", keys)
+        released = _run(release_command("0.6.1", "postgresql", *options), tmp_path / "d")
+        report.append(_report("released 0.6.1 loads with foreign keys", released))
+        report.append(f"PROBE   rows: {_row_counts(with_release)}")
+
+        developed = _run_tpch(with_develop, tmp_path / "e", "--tuning", keys)
+        report.append(_report("develop loads with foreign keys", developed))
+        report.append(f"PROBE   rows: {_row_counts(with_develop)}")
+
+        tuned = _run_tpch(with_tuned, tmp_path / "f", "--tuning", "tuned")
+        report.append(_report("develop loads with --tuning tuned", tuned))
+        report.append(f"PROBE   rows: {_row_counts(with_tuned)}")
+    finally:
+        with _connect("postgres") as admin:
+            for name in names:
+                admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        print("\n".join(report))
+    raise AssertionError("\n".join(report))
