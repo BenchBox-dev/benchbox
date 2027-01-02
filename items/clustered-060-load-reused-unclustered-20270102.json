@@ -3,7 +3,11 @@
     "A 0.6.0 load stopped before a post-load tuning step is not reused as tuned, or the owner records that this case is accepted",
     "The expected failure mark on the live test is removed or its reason updated"
   ],
-  "context": "Released 0.6.1 opening the same stopped 0.6.0 load also reuses it (exit 0, no reload), so this is a fault in a published version, not a regression. Query data is not affected: row counts and content hashes of all eight TPC-H tables equal a complete load. What is missing is physical: no lineitem index or CLUSTER, and no column statistics at all (ANALYZE never ran), so timings are reported as tuned when they are not. Runs: develop reuses it https://github.com/BenchBox-dev/BenchBox/actions/runs/53237531689 ; released 0.6.1 reuses it, plus data and statistics comparison https://github.com/BenchBox-dev/BenchBox/actions/runs/53240573964 . Agent session 94611 works on the inspection and reuse code: ask it before changing that code. The fix is owned by the OldReleaseRecords session.",
+  "acceptance_met": [
+    "A 0.6.0 load stopped before a post-load tuning step is not reused as tuned, or the owner records that this case is accepted",
+    "The expected failure mark on the live test is removed or its reason updated"
+  ],
+  "context": "Released 0.6.1 opening the same stopped 0.6.0 load also reuses it (exit 0, no reload), so this is a fault in a published version, not a regression. Query data is not affected: row counts and content hashes of all eight TPC-H tables equal a complete load. What is missing is physical: no lineitem index or CLUSTER, and no column statistics at all (ANALYZE never ran), so timings are reported as tuned when they are not. Runs: develop reuses it https://github.com/BenchBox-dev/BenchBox/actions/runs/53237531689 ; released 0.6.1 reuses it, plus data and statistics comparison https://github.com/BenchBox-dev/BenchBox/actions/runs/53240573964 . Agent session 94611 works on the inspection and reuse code: ask it before changing that code. The fix is owned by the OldReleaseRecords session.\n\nFixed by https://github.com/BenchBox-dev/BenchBox/pull/5784, merged 2027-01-02T13:47Z as 01fc4a06e4. 0.6.0 records with table sorting, clustering, partitioning or distribution requested are now refused and left unchanged; the expected failure is now a passing live test (hosted PostgreSQL run 53302858394). Ready to finish: not closed here because the shared tracker server's claim slot was held for execution-ready-delivery-20261231.",
   "description": "PostgreSQL, lineitem clustering with sorted_ingestion_method: ctas (so no file layout is requested). benchbox 0.6.0 writes all tuning records before loading. A 0.6.0 load stopped after the last rows and before CLUSTER is reused as tuned by current code, which leaves lineitem unclustered; 0.6.1 records in the same state are refused and rebuilt. Row counts and the layout check cannot see it and the records are the same as a complete load. Evidence: Docker integration run 53237531689. The live test TestLivePostgreSQLReleasedTuningRecords::test_load_stopped_before_clustering_is_not_reused_unclustered is an expected failure for 0.6.0. Related: tuning-state-table-20270102.",
   "sessions": [
     {
@@ -20,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9ef0191184404b7780dac0e65f664442",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T13:47:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d1506d7db10145298a20f536fd09d78f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
