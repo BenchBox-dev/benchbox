@@ -242,7 +242,7 @@ def trends(
         for recorded in db.get_execution_modes(stored_name, benchmark, scale_factor):
             mode = recorded or (supported[0] if len(supported) == 1 else None)
             recorded_modes.setdefault(mode, set()).add(recorded)
-        for mode, recorded_as in sorted(recorded_modes.items(), key=str):
+        for mode in sorted(recorded_modes, key=str):
             mode_unknown = mode is None and len(supported) > 1
             candidates = supported if mode_unknown else (mode,)
             if wanted not in {selectable_platform_id(stored_name, candidate) for candidate in candidates}:
@@ -256,7 +256,7 @@ def trends(
                 )
                 continue
             trends_list = db.get_performance_trends(
-                stored_name, benchmark, scale_factor, periods, period_days, execution_modes=recorded_as
+                stored_name, benchmark, scale_factor, periods, period_days, execution_modes=recorded_modes[mode]
             )
             if not trends_list:
                 continue
