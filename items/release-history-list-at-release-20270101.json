@@ -4,8 +4,11 @@
     "A test fails when benchbox.__version__ is a final release missing from RELEASE_DATES, shown by removing the newest row.",
     "docs/internal/release-guide.md names the step."
   ],
-  "context": "Source: the owner asked on 2027-01-01 to track version-list updates for each release. Found in the hosted review of #5685.",
+  "context": "Source: the owner asked on 2027-01-01 to track version-list updates for each release. Found in the hosted review of #5685.\n\n2027-01-02: open as #5758. The new row exists only in the final package, which would have stopped a final release from reusing its candidate's acceptance tests. The package comparison now ignores that one row. Limits: for a maintenance release, step 8 of the release guide says to copy the row to develop by hand, and no test on develop notices if it is missing. The run-date lookup would assign later results without a recorded version to such a backport.",
   "description": "## Problem\n`RELEASE_DATES` in `benchbox/core/results/release_history.py` tells BenchBox which version made a result that does not record one. No release step updates it. It stopped at 0.5.1 while 0.6.0 and 0.6.1 shipped, so results from 0.6.1 without a recorded version could be compared with runs that calculate one unit price differently. #5685 adds the two missing releases by hand.\n\n## Outcome\nA release cannot ship without its own row in the list.\n\n## Approach\nExtend the existing release preparation (`release-prep`, described in `docs/internal/release-guide.md`), which already changes the version markers. Add a check that fails when `benchbox.__version__` is a final release that the list does not contain. Do not add a second list of releases.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5758"
+  ],
   "sessions": [
     {
       "actor": "direct-text-20270101",
@@ -23,6 +26,14 @@
       "op": "take",
       "op_id": "0b885ac60194d5cb4c8c202efd1d65f0",
       "session_id": "955686f68d7b49a29ba5af9179d77cbc"
+    },
+    {
+      "actor": "relhist-20270102",
+      "at": "2027-01-02T03:40:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e85eb5acd24a568f08a52aed6ac4ac4a",
+      "session_id": "93a32ba6177d4d44af519738c054a404"
     }
   ]
 }
