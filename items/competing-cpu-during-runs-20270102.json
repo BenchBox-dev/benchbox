@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "A completed local run records the average number of CPU cores other programs used",
+    "A run whose engine is outside BenchBox's process tree records the reason the figure is unknown",
+    "A known extra CPU load during a run is recovered within a stated tolerance on a real machine",
+    "Windows never records a zero load average that was not measured",
+    "The result schema, its validation and its documentation describe the new fields, and older results still load"
+  ],
+  "description": "Load is read once before loading and once after the queries, and load average cannot be attributed. Record the CPU time the whole system used and the CPU time BenchBox and its child processes used across the run, so the difference is the work of other programs. Where the engine runs outside BenchBox's process tree (a container, a VM, a service or a remote machine), record that the share of other programs is unknown instead of a number. On Windows psutil returns zeros for the first load average readings; record null there. Runs that only load data, fail or time out should keep their starting sample.",
+  "links": [
+    "benchbox/platforms/base/result_capture.py",
+    "benchbox/core/results/environment.py"
+  ],
+  "sessions": [
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T14:00:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b10feeb279394c7590a1dd1ba505734b",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    }
+  ]
+}

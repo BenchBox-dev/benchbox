@@ -34986,6 +34986,15 @@
       "status": "open",
       "title": "Run compat_lint on pull requests so unregistered dialect branches cannot reach develop"
     },
+    "competing-cpu-during-runs-20270102": {
+      "claim": null,
+      "needs": [
+        "host-load-survives-export-20270102"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure how much CPU other programs used while a benchmark ran"
+    },
     "complete-tpc-di-implementation-phase-1-core-schema-completion": {
       "claim": null,
       "needs": [],
