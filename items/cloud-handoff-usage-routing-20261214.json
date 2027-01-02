@@ -5,7 +5,7 @@
     "Test pinned, auto and unavailable CLI paths, no paid spillover; record supported data source, freshness rule and observable unknown behavior for each. Activation waits for parity acceptance.",
     "Integrate the useful parts of #5087 only after fail-fast and recovery. Keep explicit provider behavior and no uncertain retries; default switch remains gated by parity. Check both real CLI shapes without printing identities or secrets."
   ],
-  "context": "2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.\n\n3a8d075a64308d0803736353bdc2a34dfa85ee91 from merged #5746. 243 focused tests, Ruff, ty, docs inventory and comment policy passed. Live make dry runs: default and explicit Claude -> Claude, explicit Codex -> Codex, auto selected Codex (81% vs 32%). CLI ChatGPT account/read plus account/rateLimits/read on the same connection verified current weekly-only usage, ordinary permitted, no credits. Claude auth matched the fresh omp shared weekly and inactive 5h gate. 15 min Claude freshness; Codex uncached per start/resume. No paid fallback or post-launch switching. Live opt-in dispatch started. Default unchanged.",
+  "context": "2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.\n\n3a8d075a64308d0803736353bdc2a34dfa85ee91 from merged #5746. 243 focused tests, Ruff, ty, docs inventory and comment policy passed. Live make dry runs: default and explicit Claude -> Claude, explicit Codex -> Codex, auto selected Codex (81% vs 32%). CLI ChatGPT account/read plus account/rateLimits/read on the same connection verified current weekly-only usage, ordinary permitted, no credits. Claude auth matched the fresh omp shared weekly and inactive 5h gate. 15 min Claude freshness; Codex uncached per start/resume. No paid fallback or post-launch switching. Live opt-in dispatch started. Default unchanged.\n\n3a8d075a64 local review rejected before publication: D1 High pin incorrectly enforced reserve on partial samples, D2 Medium earlier malformed row could mask weekly reset, D3 Low obsolete negative control. Corrected on dcb99b347aae1b71cb96c3bf99a201c529869590, with order permutations and stale partial pins, 253 focused tests plus Ruff, ty, docs and policy passed. New automatic handoff on corrected head.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -100,6 +100,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7623de29d36ce635bff56e83c0c1ca86",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-02T04:06:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "504c588369adff72f32419b59f5880c5",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
