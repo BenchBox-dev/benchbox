@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -313,6 +313,70 @@ def _workload_metadata(result: Any, payload: Mapping[str, Any]) -> dict[str, Any
     return metadata
 
 
+def _result_metadata(result: BenchmarkResults, payload: Mapping[str, Any]) -> dict[str, Any]:
+    metadata: dict[str, Any] = {
+        "system_profile": result.system_profile,
+        "platform_info": sanitize_platform_options(result.platform_info or {}),
+        "tunings_applied": result.tunings_applied,
+        "test_execution_type": result.test_execution_type,
+        "execution_variant": asdict(_result_variant(result)),
+        "execution_mode": (result.platform_info or {}).get("execution_mode")
+        or (result.execution_metadata or {}).get("mode"),
+        "fetch_mode": results_fetch_mode(result),
+        "timing_method": int(results_timing_method(result)),
+        "power_sequence": results_power_sequence(result),
+    }
+    metadata.update(_workload_metadata(result, payload))
+    metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
+    has_explicit_platform_meta = any(
+        getattr(result, name, None) is not None
+        for name in (
+            "platform_deployment",
+            "platform_cloud",
+            "platform_compute",
+            "platform_storage",
+            "platform_raw_config",
+            "platform_raw_metadata",
+        )
+    )
+    if has_explicit_platform_meta:
+        metadata["platform"] = build_platform_metadata_payload(
+            platform_info=result.platform_info,
+            platform_config=None,
+            deployment=getattr(result, "platform_deployment", None),
+            cloud=getattr(result, "platform_cloud", None),
+            compute=getattr(result, "platform_compute", None),
+            storage=getattr(result, "platform_storage", None),
+            raw_config=getattr(result, "platform_raw_config", None),
+            raw_metadata=getattr(result, "platform_raw_metadata", None),
+        )
+    return metadata
+
+
+def _ranking_groups(
+    rows: Iterable[sqlite3.Row], benchmark: str, metric: str, include_unofficial: bool
+) -> tuple[list[tuple[int, str, str, Any]], dict[str, str]]:
+    groups: list[tuple[int, str, str, Any]] = []
+    labels: dict[str, str] = {}
+    for row in rows:
+        facts = facts_from_json(row["facts_json"])
+        if is_tpcdi_id(_stored_benchmark(benchmark, facts)):
+            continue
+        outcome = corpus_rule.derive_outcome(facts) if facts is not None else outcome_from_stored_facts(None)
+        if not admitted_for_ranking(outcome, include_unofficial, metric):
+            continue
+        metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
+        variant = _stored_variant(row, metadata, _stored_benchmark(benchmark, facts))
+        stored = StoredPlatform.from_metadata(row["platform"], metadata)
+        variant_id = json.dumps([[stored.platform_id, stored.unrecorded], *variant.comparison_key()])
+        labels[variant_id] = stored.label
+        version = metadata.get("comparison_version", row["platform_version"])
+        workload_tag = stored_query_workload_tag(benchmark, metadata)
+        lanes = _ranking_lanes(outcome, metric, workload_tag, variant.table_mode)
+        groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
+    return groups, labels
+
+
 def _measurement_key(benchmark: str, metadata: dict[str, Any]) -> tuple[Any, ...]:
     return (
         stored_fetch_mode(metadata),
@@ -506,42 +570,7 @@ class ResultDatabase:
         total_cost = published_total_cost(result.cost_summary)
         persist_per_query_costs = cost_status_of(result.cost_summary) not in {"unavailable", "not_comparable_gateway"}
 
-        metadata: dict[str, Any] = {
-            "system_profile": result.system_profile,
-            "platform_info": sanitize_platform_options(result.platform_info or {}),
-            "tunings_applied": result.tunings_applied,
-            "test_execution_type": result.test_execution_type,
-            "execution_variant": asdict(_result_variant(result)),
-            "execution_mode": (result.platform_info or {}).get("execution_mode")
-            or (result.execution_metadata or {}).get("mode"),
-            "fetch_mode": results_fetch_mode(result),
-            "timing_method": int(results_timing_method(result)),
-            "power_sequence": results_power_sequence(result),
-        }
-        metadata.update(_workload_metadata(result, payload))
-        metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
-        has_explicit_platform_meta = any(
-            getattr(result, name, None) is not None
-            for name in (
-                "platform_deployment",
-                "platform_cloud",
-                "platform_compute",
-                "platform_storage",
-                "platform_raw_config",
-                "platform_raw_metadata",
-            )
-        )
-        if has_explicit_platform_meta:
-            metadata["platform"] = build_platform_metadata_payload(
-                platform_info=result.platform_info,
-                platform_config=None,
-                deployment=getattr(result, "platform_deployment", None),
-                cloud=getattr(result, "platform_cloud", None),
-                compute=getattr(result, "platform_compute", None),
-                storage=getattr(result, "platform_storage", None),
-                raw_config=getattr(result, "platform_raw_config", None),
-                raw_metadata=getattr(result, "platform_raw_metadata", None),
-            )
+        metadata = _result_metadata(result, payload)
 
         with self._connection() as conn:
             cursor = conn.cursor()
@@ -856,24 +885,7 @@ class ResultDatabase:
                 (benchmark, scale_factor),
             )
             conn.execute("CREATE TEMP TABLE ranking_groups (result_id INTEGER, lane TEXT, variant TEXT, version TEXT)")
-            groups = []
-            labels: dict[str, str] = {}
-            for row in cursor.fetchall():
-                facts = facts_from_json(row["facts_json"])
-                if is_tpcdi_id(_stored_benchmark(benchmark, facts)):
-                    continue
-                outcome = corpus_rule.derive_outcome(facts) if facts is not None else outcome_from_stored_facts(None)
-                if not admitted_for_ranking(outcome, include_unofficial, config.metric):
-                    continue
-                metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
-                variant = _stored_variant(row, metadata, _stored_benchmark(benchmark, facts))
-                stored = StoredPlatform.from_metadata(row["platform"], metadata)
-                variant_id = json.dumps([[stored.platform_id, stored.unrecorded], *variant.comparison_key()])
-                labels[variant_id] = stored.label
-                version = metadata.get("comparison_version", row["platform_version"])
-                workload_tag = stored_query_workload_tag(benchmark, metadata)
-                lanes = _ranking_lanes(outcome, config.metric, workload_tag, variant.table_mode)
-                groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
+            groups, labels = _ranking_groups(cursor.fetchall(), benchmark, config.metric, include_unofficial)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
             admission_filter = (
