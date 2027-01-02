@@ -122,7 +122,7 @@ class TestAddCostEstimationToResults:
             benchmark_name="TPC-H",
             platform="snowflake",
             scale_factor=1,
-            platform_info={"platform_type": "snowflake"},
+            platform_info={"platform_type": "snowflake", "cloud_region": "AWS_US_EAST_1"},
             query_results=[
                 {"query_id": "Q1", "execution_time": 1.5},
                 {"query_id": "Q2", "resource_usage": {"credits_used": 0.5}},
@@ -251,7 +251,7 @@ class TestExtractPlatformConfigFromResults:
         assert config["cloud"] == "aws"
         assert config["tier"] == "standard"
         assert config["workload_type"] == "all_purpose"
-        assert config["cluster_size_dbu_per_hour"] == 2.0
+        assert config["cluster_size_dbu_per_hour"] is None
 
     def test_databricks_cloud_inference_azure(self):
         results = create_test_results(
@@ -302,7 +302,7 @@ class TestExtractPlatformConfigFromResults:
 
         config = _extract_platform_config_from_results(results)
 
-        assert config["cluster_size_dbu_per_hour"] == 8.0
+        assert config["cluster_size_dbu_per_hour"] == 24.0
         assert config["warehouse_size"] == "Medium"
         assert config["workload_type"] == "sql_compute"
 
@@ -325,15 +325,15 @@ class TestExtractPlatformConfigFromResults:
 
     def test_databricks_various_warehouse_sizes(self):
         test_cases = [
-            ("2X-Small", 1.0),
-            ("X-Small", 2.0),
-            ("Small", 4.0),
-            ("Medium", 8.0),
-            ("Large", 16.0),
-            ("X-Large", 32.0),
-            ("2X-Large", 64.0),
-            ("3X-Large", 128.0),
-            ("4X-Large", 256.0),
+            ("2X-Small", 4.0),
+            ("X-Small", 6.0),
+            ("Small", 12.0),
+            ("Medium", 24.0),
+            ("Large", 40.0),
+            ("X-Large", 80.0),
+            ("2X-Large", 144.0),
+            ("3X-Large", 272.0),
+            ("4X-Large", 528.0),
         ]
 
         for warehouse_size, expected_dbu in test_cases:
@@ -670,7 +670,8 @@ class TestMultiPlatformIntegration:
 
         reasons = normalized.get("unavailability_reasons", [])
         assert ["Redshift Spectrum" in reason for reason in reasons] == ([True] if disclosed else [])
-        assert (normalized["normalized_cost_usd"] is None) is disclosed
+        assert (normalized.get("estimated_cost_usd") is None) is disclosed
+        assert normalized["normalized_cost_usd"] is None
 
     def test_databricks_integration(self):
         results = create_test_results(
@@ -680,8 +681,10 @@ class TestMultiPlatformIntegration:
             platform_info={
                 "platform_type": "databricks",
                 "tier": "premium",
+                "region": "us-east-1",
                 "configuration": {
                     "server_hostname": "abc.cloud.databricks.com",
+                    "warehouse_size": "2X-Small",
                 },
             },
             query_results=[
@@ -694,7 +697,7 @@ class TestMultiPlatformIntegration:
 
         updated_results = add_cost_estimation_to_results(results)
 
-        expected_cost = 0.5 * 2.0 * resolve_databricks_dbu_price("aws", "premium", "all_purpose").value
+        expected_cost = 0.5 * 4.0 * resolve_databricks_dbu_price("aws", "premium", "all_purpose", "us-east-1").value
         assert abs(updated_results.query_results[0]["cost"] - expected_cost) < 0.001
         assert abs(updated_results.cost_summary["total_cost"] - expected_cost) < 0.001
 

@@ -312,6 +312,7 @@ class DatabricksAdapter(PlatformAdapter):
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    external_name_mapped_formats = frozenset({"parquet", "iceberg", "delta"})
     physical_identifier_case = "lower"
     post_load_connection_recording = False
     column_types_sql = "DESCRIBE TABLE {table}"
@@ -339,6 +340,7 @@ class DatabricksAdapter(PlatformAdapter):
         self.gateway = str(config.get("gateway") or "native")
         _validate_gateway(self.gateway)
         self.region = config.get("region") or config.get("cloud_region") or config.get("workspace_region")
+        self.tier = config.get("tier")
 
         self.enable_delta_optimization = (
             config.get("enable_delta_optimization") if config.get("enable_delta_optimization") is not None else True
@@ -615,6 +617,7 @@ class DatabricksAdapter(PlatformAdapter):
             "region",
             "cloud_region",
             "workspace_region",
+            "tier",
             "cluster_size",
             "auto_terminate_minutes",
             "enable_delta_optimization",
@@ -765,6 +768,7 @@ class DatabricksAdapter(PlatformAdapter):
                 "uc_schema": self.uc_schema,
                 "uc_volume": self.uc_volume,
                 "region": self.region,
+                "tier": self.tier,
                 "enable_delta_optimization": self.enable_delta_optimization,
                 "delta_auto_optimize": self.delta_auto_optimize,
                 "delta_auto_compact": self.delta_auto_compact,
@@ -817,61 +821,10 @@ class DatabricksAdapter(PlatformAdapter):
 
         warehouse_id = self._warehouse_id_from_http_path(self.http_path)
         try:
-            from databricks.sdk import WorkspaceClient
-
             if warehouse_id:
-                workspace = WorkspaceClient(host=f"https://{self.server_hostname}", token=self.access_token)
+                warehouse = self._get_workspace_client().warehouses.get(warehouse_id)
 
-                warehouse = workspace.warehouses.get(warehouse_id)
-
-                is_serverless = (
-                    hasattr(warehouse, "warehouse_type")
-                    and hasattr(warehouse, "enable_serverless_compute")
-                    and warehouse.warehouse_type
-                    and warehouse.warehouse_type.value == "PRO"
-                    and warehouse.enable_serverless_compute is True
-                )
-
-                raw_warehouse_type = (
-                    warehouse.warehouse_type.value
-                    if hasattr(warehouse, "warehouse_type") and warehouse.warehouse_type
-                    else None
-                )
-                warehouse_type_display = "SERVERLESS" if is_serverless else raw_warehouse_type
-
-                channel_name = None
-                warehouse_version = None
-                if hasattr(warehouse, "channel") and warehouse.channel:
-                    if hasattr(warehouse.channel, "name") and warehouse.channel.name:
-                        channel_name = warehouse.channel.name.value
-                    if hasattr(warehouse.channel, "dbsql_version"):
-                        warehouse_version = warehouse.channel.dbsql_version
-
-                    if channel_name is None:
-                        self.logger.debug(f"Channel name extraction failed for warehouse {warehouse_id}")
-                    if warehouse_version is None:
-                        self.logger.debug(f"Warehouse version extraction failed for warehouse {warehouse_id}")
-
-                platform_info["compute_configuration"] = {
-                    "warehouse_id": warehouse.id,
-                    "warehouse_name": warehouse.name if hasattr(warehouse, "name") else None,
-                    "warehouse_size": warehouse.cluster_size if hasattr(warehouse, "cluster_size") else None,
-                    "warehouse_type": warehouse_type_display,
-                    "auto_stop_mins": warehouse.auto_stop_mins if hasattr(warehouse, "auto_stop_mins") else None,
-                    "min_num_clusters": warehouse.min_num_clusters if hasattr(warehouse, "min_num_clusters") else None,
-                    "max_num_clusters": warehouse.max_num_clusters if hasattr(warehouse, "max_num_clusters") else None,
-                    "enable_photon": warehouse.enable_photon if hasattr(warehouse, "enable_photon") else None,
-                    "enable_serverless_compute": warehouse.enable_serverless_compute
-                    if hasattr(warehouse, "enable_serverless_compute")
-                    else None,
-                    "spot_instance_policy": warehouse.spot_instance_policy.value
-                    if hasattr(warehouse, "spot_instance_policy") and warehouse.spot_instance_policy
-                    else None,
-                    "channel": channel_name,
-                    "warehouse_version": warehouse_version,
-                    "state": warehouse.state.value if hasattr(warehouse, "state") else None,
-                    "warehouse_metadata_collection_status": "available",
-                }
+                platform_info["compute_configuration"] = self._warehouse_compute_configuration(warehouse, warehouse_id)
 
                 self.logger.debug(f"Successfully captured Databricks warehouse metadata for {warehouse_id}")
 
@@ -896,6 +849,56 @@ class DatabricksAdapter(PlatformAdapter):
             asdict(self._photon_receipt(platform_info.get("compute_configuration", {}).get("enable_photon")))
         )
         return platform_info
+
+    def _warehouse_compute_configuration(self, warehouse: Any, warehouse_id: str) -> dict[str, Any]:
+        is_serverless = (
+            hasattr(warehouse, "warehouse_type")
+            and hasattr(warehouse, "enable_serverless_compute")
+            and warehouse.warehouse_type
+            and warehouse.warehouse_type.value == "PRO"
+            and warehouse.enable_serverless_compute is True
+        )
+
+        raw_warehouse_type = (
+            warehouse.warehouse_type.value
+            if hasattr(warehouse, "warehouse_type") and warehouse.warehouse_type
+            else None
+        )
+        warehouse_type_display = "SERVERLESS" if is_serverless else raw_warehouse_type
+
+        channel_name = None
+        warehouse_version = None
+        if hasattr(warehouse, "channel") and warehouse.channel:
+            if hasattr(warehouse.channel, "name") and warehouse.channel.name:
+                channel_name = warehouse.channel.name.value
+            if hasattr(warehouse.channel, "dbsql_version"):
+                warehouse_version = warehouse.channel.dbsql_version
+
+            if channel_name is None:
+                self.logger.debug(f"Channel name extraction failed for warehouse {warehouse_id}")
+            if warehouse_version is None:
+                self.logger.debug(f"Warehouse version extraction failed for warehouse {warehouse_id}")
+
+        return {
+            "warehouse_id": warehouse.id,
+            "warehouse_name": warehouse.name if hasattr(warehouse, "name") else None,
+            "warehouse_size": warehouse.cluster_size if hasattr(warehouse, "cluster_size") else None,
+            "warehouse_type": warehouse_type_display,
+            "auto_stop_mins": warehouse.auto_stop_mins if hasattr(warehouse, "auto_stop_mins") else None,
+            "min_num_clusters": warehouse.min_num_clusters if hasattr(warehouse, "min_num_clusters") else None,
+            "max_num_clusters": warehouse.max_num_clusters if hasattr(warehouse, "max_num_clusters") else None,
+            "enable_photon": warehouse.enable_photon if hasattr(warehouse, "enable_photon") else None,
+            "enable_serverless_compute": warehouse.enable_serverless_compute
+            if hasattr(warehouse, "enable_serverless_compute")
+            else None,
+            "spot_instance_policy": warehouse.spot_instance_policy.value
+            if hasattr(warehouse, "spot_instance_policy") and warehouse.spot_instance_policy
+            else None,
+            "channel": channel_name,
+            "warehouse_version": warehouse_version,
+            "state": warehouse.state.value if hasattr(warehouse, "state") else None,
+            "warehouse_metadata_collection_status": "available",
+        }
 
     @staticmethod
     def _photon_receipt(photon_enabled: Any) -> ExecutionEngineReceipt:

@@ -112,7 +112,12 @@ def _bundle(case: Case) -> dict[str, Any]:
         query["row_count_validation"] = {"status": "PASSED", "expected": rows, "actual": rows}
     data["benchmark"]["scale_factor"] = case.scale
     data["export"] = {"anonymized": True}
+    data["environment"] = {**data.get("environment", {}), **_started_at([1.0, 1.0, 1.0])}
     return data
+
+
+def _started_at(load_average: list[float]) -> dict[str, Any]:
+    return {"cpu_count": 4, "host_load": {"start": {"load_average": load_average}, "end": {"load_average": None}}}
 
 
 def _write(directory: Path, name: str, data: dict[str, Any], *, internal: bool = False) -> Path:
@@ -159,6 +164,19 @@ def test_nonstandard_combined_stages_without_a_ranked_lane(tmp_path, monkeypatch
     validator = _validator()
     assert validator.admission_reason(staged) is None
     assert validator.bundle_lanes(staged) == ()
+
+
+def test_staging_refuses_our_own_run_from_a_busy_machine_but_not_a_hosted_one(tmp_path, monkeypatch):
+    data = _bundle(Case("nonstandard", "tpch", 2.0, "combined", True, (), None))
+    data["environment"].update(_started_at([3.0, 5.0, 4.0]))
+    path = _write(tmp_path / "source", "result.json", data)
+    monkeypatch.setenv("BENCHBOX_MACHINE_ID_SALT", "parity-salt")
+    stager = _stager()
+
+    with pytest.raises(stager.StagingError, match="5-minute load average of 5 on a machine with 4 CPUs"):
+        stager.stage_seed_bundle(path, tmp_path / "staged")
+    assert not (tmp_path / "staged").exists()
+    assert stager.stage_seed_bundle(path, tmp_path / "staged", producer="ci")
 
 
 @pytest.mark.parametrize("bench_id", ["tpch", "tpcds"])

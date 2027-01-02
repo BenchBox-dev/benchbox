@@ -40,7 +40,12 @@ except ImportError:
     pa = None
     PANDAS_AVAILABLE = False
 
-from benchbox.core.dataframe.pandas_ops import aggregate_exactly, aggregate_groups, decimals_to_float
+from benchbox.core.dataframe.pandas_ops import (
+    aggregate_exactly,
+    aggregate_groups,
+    decimals_to_float,
+    single_group_output,
+)
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
@@ -749,12 +754,14 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         if regular_aggs:
             result = self._agg_distinct(df, by, regular_aggs, **kwargs).reset_index()
         else:
-            size_result = df.groupby(by, **kwargs).size().reset_index()
+            size_result = df.groupby(by, **kwargs).size(**single_group_output(df)).reset_index()
             size_cols = [c for c in size_result.columns if c not in by]
             result = size_result.drop(columns=size_cols) if size_cols else size_result
 
         for col_name, (source_col, _) in nunique_aggs.items():
-            nunique_result = df.groupby(by, **kwargs)[source_col].nunique().reset_index()
+            distinct = df[list(dict.fromkeys([*by, source_col]))].drop_duplicates()
+            counts = distinct.groupby(by, **kwargs)[source_col].count(**single_group_output(df))
+            nunique_result = counts.reset_index()
             nunique_result = nunique_result.rename(columns={source_col: col_name})
             result = result.merge(nunique_result, on=by)
 
@@ -771,7 +778,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         name: str = "size",
     ) -> DaskDF:
         by_list = [by] if isinstance(by, str) else list(by)
-        result = df.groupby(by_list).size().reset_index()
+        result = df.groupby(by_list).size(**single_group_output(df)).reset_index()
         count_col = [c for c in result.columns if c not in by_list][0]
         if count_col != name:
             result = result.rename(columns={count_col: name})

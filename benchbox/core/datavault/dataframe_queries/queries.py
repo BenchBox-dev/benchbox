@@ -1110,11 +1110,12 @@ def q16_pandas_impl(ctx: DataFrameContext) -> Any:
     ss = ctx.get_table("sat_supplier")
     ss = _strip_audit_columns_pandas(ss[ss["load_end_dts"].isna()])
 
-    bad = ss[ss["s_comment"].str.contains("Customer.*Complaints", na=False, regex=True)]["hk_supplier"]
+    bad = ss[ss["s_comment"].str.contains("Customer.*Complaints", na=False, regex=True)][["hk_supplier"]]
     parts = sp[(sp["p_brand"] != brand) & ~sp["p_type"].str.startswith(type_prefix) & sp["p_size"].isin(sizes)]
 
     df = parts.merge(lps, on="hk_part")
-    df = df[~df["hk_supplier"].isin(bad)]
+    df = df.merge(bad.assign(complaint=True), on="hk_supplier", how="left")
+    df = df[df["complaint"].isna()]
 
     result = df.groupby(["p_brand", "p_type", "p_size"], as_index=False).agg(supplier_cnt=("hk_supplier", "nunique"))
     return result.sort_values(["supplier_cnt", "p_brand", "p_type", "p_size"], ascending=[False, True, True, True])
@@ -1430,11 +1431,11 @@ def q20_pandas_impl(ctx: DataFrameContext) -> Any:
 
     ps = lps.merge(sps, on="hk_part_supplier").merge(color_parts[["hk_part"]], on="hk_part")
     ps = ps.merge(li_qty[["hk_part", "hk_supplier", "half_qty"]], on=["hk_part", "hk_supplier"])
-    excess_suppliers = ps[ps["ps_availqty"] > ps["half_qty"]]["hk_supplier"].drop_duplicates()
+    excess_suppliers = ps[ps["ps_availqty"] > ps["half_qty"]][["hk_supplier"]].drop_duplicates()
 
     suppliers = ss.merge(lsn, on="hk_supplier").merge(sn, on="hk_nation")
     suppliers = suppliers[suppliers["n_name"] == nation]
-    result = suppliers[suppliers["hk_supplier"].isin(excess_suppliers)]
+    result = suppliers.merge(excess_suppliers, on="hk_supplier")
     return result[["s_name", "s_address"]].sort_values("s_name")
 
 

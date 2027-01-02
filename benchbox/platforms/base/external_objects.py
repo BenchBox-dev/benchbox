@@ -3,23 +3,23 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from functools import cache
 from typing import Any, NamedTuple
 
+from benchbox.core.results.message_secrets import redact_quoted_secrets
+from benchbox.core.results.platform_options import scrub_uri_credentials
 from benchbox.platforms.base.dataset_upload import UploadTarget, is_upload_location, read_manifest
+from benchbox.utils.sql_identifier import duckdb_identifier_matches
 
 logger = logging.getLogger(__name__)
+
+_CAUSE_LIMIT = 300
 
 TABLE = "table"
 VIEW = "view"
 EXTERNAL_TABLE = "external table"
-
-
-def duckdb_identifier_matches(column: str, expression: str) -> str:
-    alphabet = "'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'"
-    return f"translate({column}, {alphabet}) = translate({expression}, {alphabet})"
 
 
 DUCKDB_CURRENT_CATALOG = duckdb_identifier_matches("database_name", "current_database()")
@@ -197,17 +197,25 @@ class ExternalDefinition(NamedTuple):
     source: str = ""
     comparable: bool = True
 
-    def matches(self, requested: ExternalDefinition) -> bool:
+    def matches(self, requested: ExternalDefinition, name_mapped_formats: Container[str] = ()) -> bool:
         return (
             requested.comparable
             and self.location.rstrip("/") == requested.location.rstrip("/")
             and self.file_format.lower() == requested.file_format.lower()
             and self.source == requested.source
-            and _columns_match(self.columns, requested.columns)
+            and _columns_match(
+                self.columns, requested.columns, by_name=requested.file_format.lower() in name_mapped_formats
+            )
         )
 
 
-def _columns_match(existing: tuple[tuple[str, str], ...], requested: tuple[tuple[str, str], ...]) -> bool:
+def _columns_match(
+    existing: tuple[tuple[str, str], ...], requested: tuple[tuple[str, str], ...], *, by_name: bool
+) -> bool:
+    if not by_name:
+        wanted = [name.lower() for name, _ in requested]
+        if [name.lower() for name, _ in existing if name.lower() in wanted] != wanted:
+            return False
     found = {name.lower(): comparable_type(column_type) for name, column_type in existing}
     if any(column_type for _, column_type in requested) and len(existing) != len(requested):
         return False
@@ -222,50 +230,71 @@ def external_action(
     existing: ExternalDefinition | None,
     owner: str | None,
     benchmark: str,
+    name_mapped_formats: Container[str] = (),
 ) -> str:
     if existing is None:
         return CREATE
-    if existing.matches(requested):
+    if existing.matches(requested, name_mapped_formats):
         return KEEP
     if owner is not None and owner == benchmark:
         return REPLACE
     return REFUSE
 
 
+def short_cause(error: Exception) -> str:
+    text = redact_quoted_secrets(scrub_uri_credentials(" ".join(str(error).split()))).rstrip(".")
+    text = text or type(error).__name__
+    return text if len(text) <= _CAUSE_LIMIT else f"{text[:_CAUSE_LIMIT]}..."
+
+
 class UploadManifests:
     def __init__(self, connect: Callable[[], UploadTarget], root: str) -> None:
         self._connect = cache(connect)
         self.root = f"{root.rstrip('/')}/"
-        self._manifests: dict[str, dict[str, Any] | None] = {}
+        self._manifests: dict[str, dict[str, Any] | str] = {}
+        self.causes: dict[str, str] = {}
 
     def read(self, table: str, location: str) -> dict[str, Any] | None:
-        manifests = [self._read_one(table, part) for part in location.split("\n")]
-        if any(manifest is None for manifest in manifests):
-            return None
-        if len({manifest.get("benchmark") for manifest in manifests}) != 1:
+        self.causes.pop(table, None)
+        try:
+            manifests = [self._read_one(table, part) for part in location.split("\n")]
+            if len({manifest.get("benchmark") for manifest in manifests}) != 1:
+                raise ValueError("its folders have manifests for different benchmarks")
+        except ValueError as error:
+            self.causes[table] = str(error)
             return None
         return manifests[0]
 
-    def _read_one(self, table: str, location: str) -> dict[str, Any] | None:
+    def _read_one(self, table: str, location: str) -> dict[str, Any]:
         if not is_upload_location(location, self.root, table):
-            return None
+            raise ValueError(f"its location is not a BenchBox upload for this table under {self.root}")
         fingerprint = location.removeprefix(self.root).partition("/")[0]
         if fingerprint not in self._manifests:
-            try:
-                target = self._connect()
-                stored = target.list_stored_files(fingerprint)
-                self._manifests[fingerprint] = read_manifest(target, stored, fingerprint)[0]
-            except Exception as error:
-                logger.warning(f"Cannot read the BenchBox manifest in {self.root}{fingerprint}: {error}")
-                self._manifests[fingerprint] = None
+            self._manifests[fingerprint] = self._load(fingerprint)
         manifest = self._manifests[fingerprint]
-        if manifest is None or table.lower() not in {name.lower() for name in manifest["tables"]}:
-            return None
+        if isinstance(manifest, str):
+            raise ValueError(manifest)
+        if table.lower() not in {name.lower() for name in manifest["tables"]}:
+            raise ValueError(f"the manifest in {self.root}{fingerprint} does not list this table")
         return manifest
+
+    def _load(self, fingerprint: str) -> dict[str, Any] | str:
+        folder = f"{self.root}{fingerprint}"
+        try:
+            target = self._connect()
+            stored = target.list_stored_files(fingerprint)
+            return read_manifest(target, stored, fingerprint)[0]
+        except ValueError as error:
+            problem = f"no usable manifest in {folder}: {short_cause(error)}"
+        except Exception as error:
+            problem = f"cannot read the manifest in {folder}: {short_cause(error)}"
+        logger.warning(f"BenchBox {problem}")
+        return problem
 
 
 class ExternalObjectGuardMixin:
     external_format: str | None
+    external_name_mapped_formats: frozenset[str] = frozenset()
     external_refusal_error: type[Exception] = RuntimeError
     requested_table_format: str | None
 
@@ -282,8 +311,11 @@ class ExternalObjectGuardMixin:
             )
             claim = ", so no table was changed" if unchanged else ""
             raise self.external_refusal_error(
-                f"Cannot look up the existing table(s) {', '.join(sorted(names))}{claim}: {error}"
+                f"Cannot look up the existing table(s) {', '.join(sorted(names))}{claim}: {short_cause(error)}"
             ) from error
+
+    def definition_matches(self, existing: ExternalDefinition, requested: ExternalDefinition) -> bool:
+        return existing.matches(requested, self.external_name_mapped_formats)
 
     def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
         return list(self.relation_kinds(connection, names).items())
@@ -384,30 +416,41 @@ class ExternalObjectGuardMixin:
         advice: str = "",
     ) -> dict[str, str]:
         actions = {}
+        causes: dict[str, str] = {}
         for table, definition in requested.items():
             current = existing.get(table)
             owner = None
-            if current is not None and not current.matches(definition):
+            if current is not None and not self.definition_matches(current, definition):
                 if marks is not None and table in marks:
                     owner = marks[table]
+                    causes[table] = f"it is marked for benchmark {owner or 'unknown'}"
                 elif manifests is not None:
                     owner = (manifests.read(table, current.location) or {}).get("benchmark")
-            actions[table] = external_action(definition, current, owner, benchmark)
+                    causes[table] = manifests.causes.get(table) or f"its manifest names benchmark {owner or 'unknown'}"
+            actions[table] = external_action(definition, current, owner, benchmark, self.external_name_mapped_formats)
         refused = [table for table, action in actions.items() if action == REFUSE]
         self.refuse_foreign_objects(
             (table for table in refused if not requested[table].comparable),
             "are wanted as CSV, whose settings BenchBox cannot compare, and BenchBox cannot show it made them for "
             f"this benchmark{advice}. Nothing was changed for them",
+            causes=causes,
         )
-        self.refuse_replacing((table for table in refused if requested[table].comparable), advice=advice)
+        self.refuse_replacing((table for table in refused if requested[table].comparable), advice=advice, causes=causes)
         return actions
 
-    def refuse_replacing(self, names: Iterable[str], kind: str = EXTERNAL_TABLE, advice: str = "") -> None:
+    def refuse_replacing(
+        self,
+        names: Iterable[str],
+        kind: str = EXTERNAL_TABLE,
+        advice: str = "",
+        causes: Mapping[str, str] | None = None,
+    ) -> None:
         self.refuse_foreign_objects(
             names,
             "cannot be confirmed to match what this run would create, and BenchBox cannot show it made them for "
             f"this benchmark{advice}. Nothing was changed for them",
             kind,
+            causes=causes,
         )
 
     def refuse_foreign_external_tables(
@@ -420,12 +463,22 @@ class ExternalObjectGuardMixin:
         )
 
     def refuse_foreign_objects(
-        self, names: Iterable[str], reason: str, kind: str = EXTERNAL_TABLE, subject: str = "External mode"
+        self,
+        names: Iterable[str],
+        reason: str,
+        kind: str = EXTERNAL_TABLE,
+        subject: str = "External mode",
+        causes: Mapping[str, str] | None = None,
     ) -> None:
         foreign = sorted(set(names))
         if foreign:
+            grouped: dict[str, list[str]] = {}
+            for name in foreign:
+                if causes and name in causes:
+                    grouped.setdefault(causes[name], []).append(name)
+            detail = "".join(f"Cause for {', '.join(found)}: {cause}. " for cause, found in grouped.items())
             raise self.external_refusal_error(
-                f"{subject} will not replace the {kind}(s) {', '.join(foreign)}: they {reason}. "
+                f"{subject} will not replace the {kind}(s) {', '.join(foreign)}: they {reason}. {detail}"
                 "Use another database or schema, or drop them yourself."
             )
 

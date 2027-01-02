@@ -24,6 +24,7 @@ NET_ESTIMATE_STATUSES = frozenset(
         "floor_suspect",
     }
 )
+EXTERNAL_SCAN_FIGURES = ("external_scan_bytes", "external_scan_rows", "external_scan_files")
 PLATFORM_TIMING_VALID_STATUS = "valid"
 PLATFORM_TIMING_REASON_STATUSES = frozenset({"suspect", "unavailable"})
 PLATFORM_TIMING_STATUSES = frozenset({PLATFORM_TIMING_VALID_STATUS, *PLATFORM_TIMING_REASON_STATUSES})

@@ -4,7 +4,7 @@ run-name: pr-hold (${{ github.event.action }} pr=${{ github.event.pull_request.n
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled, auto_merge_enabled, auto_merge_disabled]
 
 permissions:
   actions: read
@@ -35,6 +35,26 @@ jobs:
             exit 1
           fi
           echo "No durable hold label."
+
+      - name: Refuse auto-merge on a change to the results policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RESULTS_POLICY: docs/internal/adr/adr-results-policy.md
+        run: |
+          set -eu
+          armed="$(gh api "repos/$REPO/pulls/$PR" --jq '.auto_merge != null')"
+          if [ "$armed" != "true" ]; then
+            echo "Auto-merge is off."
+            exit 0
+          fi
+          changed="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' --paginate)"
+          if printf '%s\n' "$changed" | grep -Fxq "$RESULTS_POLICY" || [ "$(printf '%s\n' "$changed" | wc -l)" -ge 3000 ]; then
+            echo "::error::This pull request changes the results policy, or too many files to tell, so auto-merge may not merge it. Run 'gh pr merge $PR --disable-auto', wait for the new hold check, and run 'make pr-rerun PR=$PR' to clear this failure. Then 'make pr-arm PR=$PR WAIT=60' merges it once every check has finished."
+            exit 1
+          fi
+          echo "Auto-merge is on, and the results policy is unchanged."
 
       - name: Refuse a base branch that CI did not run against
         env:

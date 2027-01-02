@@ -379,6 +379,23 @@ class TestCostOptimizer:
         region_rec = region_recs[0]
         assert region_rec.savings.amount > 0
 
+    @pytest.mark.parametrize(
+        ("cloud", "region", "us_region"),
+        [("azure", "westeurope", "eastus2"), ("gcp", "europe-west4", "us-central1")],
+    )
+    def test_snowflake_region_compares_within_the_same_cloud(
+        self, optimizer, snowflake_cost, snowflake_config, cloud, region, us_region
+    ):
+
+        report = optimizer.analyze(
+            benchmark_cost=snowflake_cost,
+            platform_config={**snowflake_config, "cloud": cloud, "region": region},
+            annual_runs=12,
+        )
+
+        recommendation = report.get_by_category(OptimizationCategory.REGION)[0]
+        assert recommendation.recommended_config == {"region": us_region, "price_per_credit": 3.0}
+
     def test_analyze_high_cost_queries(self, optimizer, snowflake_cost, snowflake_config):
 
         report = optimizer.analyze(
@@ -501,6 +518,7 @@ class TestCostOptimizer:
             "platform": "databricks",
             "tier": "enterprise",
             "cloud": "aws",
+            "region": "us-east-1",
             "workload_type": "all_purpose",
         }
 

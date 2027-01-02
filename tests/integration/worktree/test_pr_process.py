@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 import sys
@@ -16,16 +15,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 
-def _load(name: str) -> object:
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-landing = _load("pr_landing")
+import pr_landing as landing
 
 HEAD = "a" * 40
 OTHER = "b" * 40
@@ -196,12 +186,14 @@ def test_all_green_control_arms_exactly_once(tmp_path: Path, monkeypatch: pytest
             (0, ""),
             (0, ""),
             (0, ""),
+            (0, ""),
         ]
     )
     assert landing.ready_failures(_identity(repo, head), head, _evidence(head), repo) == []
     assert landing.enqueue_pr(run, "o/r", 1, head, head)["enqueued"] is True
-    _, gate_call, files_call, merge_call = run.calls
+    _, gate_call, files_call, policy_call, merge_call = run.calls
     assert gate_call[:2] == ["sh", "-c"]
     assert gate_call[-7:] == ["gate", "--repo", "o/r", "--pr", "1", "--head-sha", head]
     assert "repos/o/r/pulls/1/files" in files_call
+    assert policy_call[-1].startswith("repos/o/r/pulls/1/files")
     assert merge_call[:3] == ["gh", "pr", "merge"]

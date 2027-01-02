@@ -6,7 +6,6 @@ from benchbox.core.cost.pricing import (
     resolve_databricks_dbu_price,
     resolve_fabric_cu_price,
     resolve_fabric_sku_cu_count,
-    resolve_firebolt_fbu_price,
     resolve_firebolt_fbu_rate,
     resolve_synapse_dedicated_price,
     resolve_synapse_serverless_price_per_tb,
@@ -173,66 +172,85 @@ class TestFabricCostCalculation:
         assert cost is None
 
 
+def _firebolt_config(**overrides):
+    return {
+        "node_type": "m",
+        "node_family": "storage_optimized",
+        "node_count": 1,
+        "region": "us-east-1",
+        "edition": "standard",
+        "cluster_count": 1,
+        **overrides,
+    }
+
+
 class TestFireboltCostCalculation:
     def test_firebolt_cost_with_fbu_consumed(self):
         calculator = CostCalculator()
 
-        resource_usage = {"fbu_consumed": 10.0}
-        platform_config = {"node_type": "m", "node_count": 1}
-
-        cost = calculator.calculate_query_cost("firebolt", resource_usage, platform_config)
+        cost = calculator.calculate_query_cost(
+            "firebolt", {"fbu_consumed": 10.0}, {"region": "us-east-1", "edition": "standard"}
+        )
 
         assert isinstance(cost, QueryCost)
-
-        expected = 10.0 * resolve_firebolt_fbu_price().value
-        assert abs(cost.compute_cost - expected) < 0.001
+        assert cost.compute_cost == pytest.approx(2.3)
         assert cost.pricing_details["is_estimated"] is False
 
-    def test_firebolt_cost_estimated_from_execution_time(self):
-        calculator = CostCalculator()
-
-        resource_usage = {"execution_time_seconds": 3600}
-        platform_config = {"node_type": "m", "node_count": 1}
-
-        cost = calculator.calculate_query_cost("firebolt", resource_usage, platform_config)
+    @pytest.mark.parametrize(
+        ("overrides", "expected"),
+        [
+            ({}, 16 * 0.23),
+            ({"node_family": "COMPUTE_OPTIMIZED"}, 8 * 0.23),
+            ({"region": "eu-west-1"}, 16 * 0.28),
+            ({"edition": "enterprise"}, 16 * 0.35),
+            ({"edition": "enterprise", "region": "ap-south-1", "node_type": "XL"}, 64 * 0.42),
+        ],
+    )
+    def test_firebolt_cost_estimated_per_family_region_and_edition(self, overrides, expected):
+        cost = CostCalculator().calculate_query_cost(
+            "firebolt", {"execution_time_seconds": 3600}, _firebolt_config(**overrides)
+        )
 
         assert isinstance(cost, QueryCost)
-
-        expected_fbu = resolve_firebolt_fbu_rate("m").value
-        expected_cost = expected_fbu * resolve_firebolt_fbu_price().value
-        assert abs(cost.compute_cost - expected_cost) < 0.001
+        assert cost.compute_cost == pytest.approx(expected)
         assert cost.pricing_details["is_estimated"] is True
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"node_family": None},
+            {"node_family": "memory_optimized"},
+            {"node_type": "xxl"},
+            {"region": "me-central-1"},
+            {"region": None},
+            {"edition": None},
+            {"edition": "dedicated"},
+            {"node_count": None},
+            {"cluster_count": None},
+        ],
+    )
+    def test_firebolt_unknown_input_yields_no_cost(self, overrides):
+        calculator = CostCalculator()
+
+        cost = calculator.calculate_query_cost(
+            "firebolt", {"execution_time_seconds": 3600}, _firebolt_config(**overrides)
+        )
+
+        assert cost is None
 
     def test_firebolt_multi_node_scaling(self):
         calculator = CostCalculator()
-
         resource_usage = {"execution_time_seconds": 3600}
 
-        cost_1_node = calculator.calculate_query_cost("firebolt", resource_usage, {"node_type": "m", "node_count": 1})
-        cost_4_nodes = calculator.calculate_query_cost("firebolt", resource_usage, {"node_type": "m", "node_count": 4})
+        cost_1_node = calculator.calculate_query_cost("firebolt", resource_usage, _firebolt_config())
+        cost_4_nodes = calculator.calculate_query_cost("firebolt", resource_usage, _firebolt_config(node_count=4))
 
-        assert isinstance(cost_1_node, QueryCost)
-        assert isinstance(cost_4_nodes, QueryCost)
-
-        assert abs(cost_4_nodes.compute_cost / cost_1_node.compute_cost - 4.0) < 0.001
-
-    def test_firebolt_node_type_pricing(self):
-        calculator = CostCalculator()
-
-        resource_usage = {"execution_time_seconds": 3600}
-
-        cost_s = calculator.calculate_query_cost("firebolt", resource_usage, {"node_type": "s", "node_count": 1})
-        cost_xl = calculator.calculate_query_cost("firebolt", resource_usage, {"node_type": "xl", "node_count": 1})
-
-        assert isinstance(cost_s, QueryCost)
-        assert isinstance(cost_xl, QueryCost)
-
-        assert abs(cost_xl.compute_cost / cost_s.compute_cost - 8.0) < 0.001
+        assert cost_4_nodes.compute_cost / cost_1_node.compute_cost == pytest.approx(4.0)
 
     def test_firebolt_missing_data_returns_none(self):
         calculator = CostCalculator()
 
-        cost = calculator.calculate_query_cost("firebolt", {}, {"node_type": "m"})
+        cost = calculator.calculate_query_cost("firebolt", {}, _firebolt_config())
         assert cost is None
 
 
@@ -243,6 +261,7 @@ class TestDatabricksDFAlias:
         resource_usage = {"dbu_consumed": 1.0}
         platform_config = {
             "cloud": "aws",
+            "region": "us-east-1",
             "tier": "premium",
             "workload_type": "sql_warehouse",
         }
@@ -250,7 +269,7 @@ class TestDatabricksDFAlias:
         cost = calculator.calculate_query_cost("databricks-df", resource_usage, platform_config)
 
         assert isinstance(cost, QueryCost)
-        expected_price = resolve_databricks_dbu_price("aws", "premium", "sql_warehouse").value
+        expected_price = resolve_databricks_dbu_price("aws", "premium", "sql_warehouse", "us-east-1").value
         assert cost.compute_cost == expected_price
         assert cost.pricing_details["price_per_dbu"] == expected_price
 
@@ -321,16 +340,15 @@ class TestPricingHelperFunctions:
         assert unknown_sku.value == 2
         assert unknown_sku.fallback_used is True
 
-    def test_firebolt_fbu_rate_by_node_type(self):
-        rate_s = resolve_firebolt_fbu_rate("s").value
-        assert rate_s > 0
-        assert resolve_firebolt_fbu_rate("m").value == 2 * rate_s
-        assert resolve_firebolt_fbu_rate("l").value == 2 * resolve_firebolt_fbu_rate("m").value
-        assert resolve_firebolt_fbu_rate("xl").value == 2 * resolve_firebolt_fbu_rate("l").value
+    def test_firebolt_fbu_rate_by_node_type_and_family(self):
+        for node_type, storage_rate in {"s": 8, "m": 16, "l": 32, "xl": 64}.items():
+            assert resolve_firebolt_fbu_rate(node_type, "storage_optimized").value == storage_rate
+            assert resolve_firebolt_fbu_rate(node_type, "compute_optimized").value == storage_rate / 2
 
-        unknown_node = resolve_firebolt_fbu_rate("unknown")
-        assert unknown_node.value == resolve_firebolt_fbu_rate("m").value
+        unknown_node = resolve_firebolt_fbu_rate("unknown", "storage_optimized")
+        assert unknown_node.value is None
         assert unknown_node.fallback_used is True
+        assert unknown_node.reason
 
 
 class TestEdgeCases:
@@ -348,7 +366,7 @@ class TestEdgeCases:
         cost = calculator.calculate_query_cost(
             "firebolt",
             {"execution_time_seconds": 0},
-            {"node_type": "m", "node_count": 1},
+            _firebolt_config(),
         )
         assert isinstance(cost, QueryCost)
         assert cost.compute_cost == 0.0
@@ -424,12 +442,11 @@ class TestEdgeCases:
         cost = calculator.calculate_query_cost(
             "firebolt",
             {"execution_time_seconds": 3600},
-            {"node_type": "m", "node_count": 1000},
+            _firebolt_config(node_count=1000),
         )
         assert isinstance(cost, QueryCost)
 
-        expected = resolve_firebolt_fbu_rate("m").value * 1000 * resolve_firebolt_fbu_price().value
-        assert abs(cost.compute_cost - expected) < 0.01
+        assert cost.compute_cost == pytest.approx(16 * 1000 * 0.23)
 
     def test_case_insensitive_platform_names(self):
         calculator = CostCalculator()

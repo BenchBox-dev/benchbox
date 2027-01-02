@@ -250,8 +250,13 @@ def _named_aggregates(agg_spec: dict[str, Any]) -> dict[str, tuple[str, Any]]:
     return {name: spec if isinstance(spec, tuple) else (name, spec) for name, spec in agg_spec.items()}
 
 
+def single_group_output(frame: Any) -> dict[str, int]:
+    return {"split_out": 1} if is_lazy_frame(frame) else {}
+
+
 def aggregate_groups(frame: Any, by: str | list[str], agg_spec: dict[str, Any], **kwargs: Any) -> Any:
     groups = frame.groupby(by, **kwargs)
+    outputs = single_group_output(frame)
     lazy = is_lazy_frame(frame)
     one_function_each = all(isinstance(spec, str | tuple) for spec in agg_spec.values())
     named = _named_aggregates(agg_spec) if one_function_each and (lazy or _is_pandas(frame)) else {}
@@ -262,14 +267,14 @@ def aggregate_groups(frame: Any, by: str | list[str], agg_spec: dict[str, Any], 
     }
     if exact and lazy:
         lazy_exact = {name: (column, _lazy_exact_group_reduction(how)) for name, (column, how) in exact.items()}
-        return groups.agg(**{**named, **lazy_exact})
+        return groups.agg(**{**named, **lazy_exact}, **outputs)
     if exact:
         placeholders = {name: (column, "size") for name, (column, _) in exact.items()}
         values = {name: exact_group_reduction(groups[column], how).array for name, (column, how) in exact.items()}
         return groups.agg(**{**named, **placeholders}).assign(**values)
     if any(isinstance(spec, tuple) for spec in agg_spec.values()):
-        return groups.agg(**agg_spec)
-    return groups.agg(agg_spec)
+        return groups.agg(**agg_spec, **outputs)
+    return groups.agg(agg_spec, **outputs)
 
 
 def _averages(totals: Any, counts: Any) -> Any:

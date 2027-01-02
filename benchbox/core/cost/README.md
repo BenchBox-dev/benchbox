@@ -93,7 +93,7 @@ The cost estimation framework adds a `cost_summary` object to benchmark results 
       "edition": "standard",
       "cloud": "aws",
       "region": "us-east-1",
-      "pricing_version": "2026.09",
+      "pricing_version": "2026.12",
       "pricing_date": "unknown",
       "storage_estimate": {
         "storage_cost": 0.1534,
@@ -130,7 +130,7 @@ The cost estimation framework adds a `cost_summary` object to benchmark results 
 - `effective_cost_per_hour` - Computed as `total_cost / (wall_clock_duration_seconds / 3600)` (optional)
 
 **Platform details fields**:
-- `pricing_version` - Semantic version of pricing data (e.g., "2026.09")
+- `pricing_version` - Semantic version of pricing data (e.g., "2026.12")
 - `pricing_date` - Last validation date in ISO 8601 format
 - `storage_estimate` - Detailed storage cost breakdown (optional)
 
@@ -200,7 +200,7 @@ All cost estimates include pricing version tracking:
 
 ```python
 platform_details = {
-    "pricing_version": "2026.09",
+    "pricing_version": "2026.12",
     "pricing_date": "unknown",
 }
 ```
@@ -258,31 +258,21 @@ The estimate is a marginal per-query cost: warehouse idle time between queries
 and multi-cluster scaling are excluded.
 
 **Configuration Required**:
-- `edition` - standard | enterprise | business_critical | vps. The edition is
+- `edition` - standard | enterprise | business_critical. The edition is
   not queryable from the service, so the operator must set it
-  (`--platform-option edition=...`); normalized cost stays `unavailable`
+  (`--platform-option edition=...`); the cost stays `unavailable`
   without it.
 - `cloud` - aws | azure | gcp
 - `region` - e.g., us-east-1, eu-west-1
 - `warehouse_size` - e.g., X-Small, Medium (for estimation; read from observed
   warehouse metadata when available)
 
-**Pricing** (list prices; the calculator reads
-[`pricing_data.yaml`](./pricing_data.yaml), which is the source of truth):
-- Standard: $2.00/credit (US tier), $2.50/credit (EU tier), $2.60/credit (AP tier)
-- Enterprise: $3.00/credit (US tier), $3.75/credit (EU tier), $3.90/credit (AP tier)
-- Business Critical: $4.00/credit (US tier), $5.00/credit (EU tier), $5.20/credit (AP tier)
-- VPS: $6.00/credit (US tier), $7.50/credit (EU tier), $7.80/credit (AP tier)
-
-Tier values are approximations: within a tier, Snowflake list prices vary by
-region. Per the Snowflake Service Consumption Table (effective 2026-09-16),
-Standard is $2.40 in AWS Stockholm, $2.60 in AWS Dublin/Frankfurt, Azure West
-Europe/North Europe, and GCP Netherlands/Frankfurt, and $2.70 in London and GCP
-London — so the previous README figure of "$2.40 EU" was Stockholm's price
-mislabeled as the EU-wide rate, and the table's `eu: 2.5` splits the common
-$2.40–$2.60 range. The same applies to the other tiers (e.g. Enterprise EU is
-$3.60 Stockholm / $3.90 Dublin/Frankfurt / $4.00 London). For exact regions, see
-the vendor table; for what the calculator charges, see `pricing_data.yaml`.
+**Pricing**: per published region, cloud and edition, from
+[`pricing_data.yaml`](./pricing_data.yaml). Standard, Enterprise and Business
+Critical are priced; VPS is not published and has no estimate. A region the
+price list does not publish (including a missing region) has no cost estimate,
+and the cost is `unavailable` with the reason. Government regions publish
+Business Critical only.
 
 **Example**:
 ```python
@@ -327,6 +317,27 @@ zero and does not model the first 1 TiB per month free tier. The credit is
 monthly and account-level, so no per-run attribution is principled, and
 modeling it would break cross-platform comparability. Most benchmark runs
 scan under 1 TiB, so do not read a BenchBox BigQuery figure as a Google bill.
+
+### Firebolt
+
+`fbu × price_per_fbu`, where `fbu` is metered or
+`hours × FBU per node × nodes × clusters`. Node type, family, node and cluster
+counts come from
+`information_schema.engines` and the region from
+`information_schema.accounts`. The edition is not queryable: set
+`--platform-option edition=standard|enterprise`. `node_family` and `region`
+options override the engine metadata. An unknown or missing family, type,
+count, region or edition has no cost estimate. Firebolt Core has no list price.
+
+### Cost status
+
+`normalized_cost.cost_status` is `normalized` for a cost from metered usage
+(bytes scanned, or credits, DBUs, FBUs and capacity seconds the engine reported).
+A cost worked out from run time (Snowflake, Databricks, Firebolt, Redshift,
+dedicated Synapse and Fabric) is `estimated`, because it leaves out idle and
+startup time: `normalized_cost_usd` is empty, `estimated_cost_usd` carries the
+amount with its method, source, pricing date and assumptions, and the bundle has
+no `cost.total_usd`.
 
 ### Billing units (`NormalizedCost.billing_unit`)
 
@@ -376,23 +387,40 @@ Cost: 1 hour × 4 nodes × $3.26 per node-hour = $13.04
 
 **Configuration Required**:
 - `cloud` - aws | azure | gcp
-- `tier` - standard | premium | enterprise
+- `tier` - premium | enterprise, or standard on Azure only
 - `workload_type` - all_purpose | sql_compute | serverless_sql | jobs_compute
 - `cluster_size_dbu_per_hour` - Extracted from warehouse size or provided
 
-**Warehouse Size to DBU Mapping**:
-- 2X-Small: 1 DBU/hour
-- X-Small: 2 DBU/hour
-- Small: 4 DBU/hour
-- Medium: 8 DBU/hour
-- Large: 16 DBU/hour
-- X-Large: 32 DBU/hour
-- 2X-Large: 64 DBU/hour
-- 3X-Large: 128 DBU/hour
-- 4X-Large: 256 DBU/hour
+**Warehouse Size to DBU Mapping** (DBU per hour per cluster, the same for SQL
+Classic, Pro and Serverless warehouses):
+- 2X-Small: 4
+- X-Small: 6
+- Small: 12
+- Medium: 24
+- Large: 40
+- X-Large: 80
+- 2X-Large: 144
+- 3X-Large: 272
+- 4X-Large: 528
+
+A warehouse or engine with a fixed cluster count is billed for every cluster. An
+estimate from execution time has no value when the count can vary
+(`min_cluster_count` differs from `max_cluster_count`); this also applies to
+Snowflake warehouses and Firebolt engines.
+
+A cost from execution time is `unavailable` when streams overlap, or
+when the result does not record the cluster count (and, for Snowflake, the
+warehouse type and generation). Only standard generation 1 Snowflake warehouses
+are estimated. Databricks also needs a recorded warehouse size and tier
+(`--platform-option tier=...`), and only Serverless SQL warehouses have a
+cost estimate: for every other compute type the cloud provider bills the
+machines separately, and DBU prices do not include them.
 
 **Pricing** (AWS Premium tier; full per-cloud table in
-[`pricing_data.yaml`](./pricing_data.yaml), the source of truth):
+[`pricing_data.yaml`](./pricing_data.yaml), the source of truth). The prices
+hold in US regions only; other regions, the AWS and GCP Standard tier, Azure
+Standard SQL Pro and Serverless SQL, and Enterprise `sql_warehouse` have no cost
+estimate.
 - All-purpose compute: $0.55/DBU
 - Jobs compute: $0.15/DBU
 - SQL Classic / warehouse: $0.22/DBU
@@ -406,14 +434,14 @@ config = {
     "cloud": "aws",
     "tier": "premium",
     "workload_type": "sql_compute",
-    "cluster_size_dbu_per_hour": 8.0,
+    "cluster_size_dbu_per_hour": 24.0,
 }
 ```
 
 Here 1800 seconds is 30 minutes, `sql_compute` is billed at the SQL Pro rate, and
-8 DBU/hour is a Medium warehouse.
+24 DBU/hour is a Medium warehouse.
 
-Cost: 0.5 hours × 8 DBU/hour × $0.55 per DBU = $2.20
+Cost: 0.5 hours × 24 DBU/hour × $0.55 per DBU = $6.60
 
 ## Concurrent Query Cost Semantics
 
@@ -855,7 +883,7 @@ To update pricing:
 
 ### Cost model version in stored results
 
-Result bundles embed `cost_model_version` (currently `"2026.09"`, matching the
+Result bundles embed `cost_model_version` (currently `"2026.12"`, matching the
 `pricing_data.yaml` metadata version). The stamp records which table produced
 the estimate; nothing cross-checks it. Decision: when the pricing version is
 bumped, historical bundles keep the version stamped at export time — no

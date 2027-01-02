@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import atexit
+import contextlib
 import logging
 import os
 import subprocess
 import sys
 import threading
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -203,11 +204,36 @@ def _validate_java_version() -> None:
 
 
 class SparkSessionManager:
-    _lock = threading.Lock()
+    _lock = threading.RLock()
+    _updating = False
+    _deferred_releases = 0
     _session: SparkSession | None = None
     _config: SparkSessionConfig | None = None
     _refcount = 0
     _java_validated = False
+
+    @classmethod
+    @contextlib.contextmanager
+    def _exclusive_update(cls) -> Iterator[None]:
+        with cls._lock:
+            cls._updating = True
+            try:
+                yield
+            finally:
+                try:
+                    while cls._deferred_releases:
+                        cls._deferred_releases -= 1
+                        cls._drop_reference()
+                finally:
+                    cls._updating = False
+
+    @classmethod
+    def _drop_reference(cls) -> None:
+        if cls._refcount == 0:
+            return
+        cls._refcount -= 1
+        if cls._refcount == 0:
+            cls._stop_session()
 
     @classmethod
     def get_or_create(
@@ -236,7 +262,7 @@ class SparkSessionManager:
             verbose=verbose,
         )
 
-        with cls._lock:
+        with cls._exclusive_update():
             if cls._session is None:
                 logger.debug(
                     "Creating SparkSession with config: %s",
@@ -261,13 +287,15 @@ class SparkSessionManager:
         with cls._lock:
             if cls._refcount == 0:
                 return
-            cls._refcount -= 1
-            if cls._refcount == 0:
-                cls._stop_session()
+            if cls._updating:
+                cls._deferred_releases += 1
+                return
+            with cls._exclusive_update():
+                cls._drop_reference()
 
     @classmethod
     def close(cls) -> None:
-        with cls._lock:
+        with cls._exclusive_update():
             cls._refcount = 0
             cls._stop_session()
 

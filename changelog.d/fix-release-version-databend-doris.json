@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Apache Doris 4.0.3-rc03 results are now ranked. Apache published that build as the final 4.0.3 release; other Doris release candidates stay unranked."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Databend patch builds such as v1.2.925-patch-16 are now ranked. The word nightly in their version names the Rust compiler. Databend marks most of its GitHub releases, patch builds included, as pre-releases, but offers patch builds as its current download. Databend nightly builds stay unranked."
+    }
+  ]
+}

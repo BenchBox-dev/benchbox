@@ -11,6 +11,8 @@ from typing import Any
 import pytest
 import yaml
 
+from scripts.pr_landing import LISTED_FILES_LIMIT, RESULTS_POLICY
+
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
@@ -108,6 +110,37 @@ def _base_step(
         later = tmp_path / f"later-{list(responses).index(RUNS_ENDPOINT)}.json"
         later.write_text(json.dumps({"workflow_runs": later_runs}), encoding="utf-8")
     return _run_step(tmp_path, BASE_STEP, tmp_path, {"HEAD_SHA": HEAD_SHA}, responses)
+
+
+POLICY_STEP = "Refuse auto-merge on a change to the results policy"
+PULL_ENDPOINT = "repos/acme/repo/pulls/7"
+FILES_ENDPOINT = f"{PULL_ENDPOINT}/files?per_page=100"
+POLICY_FILE = {"filename": RESULTS_POLICY}
+
+
+@pytest.mark.parametrize(
+    ("auto_merge", "files", "status"),
+    [
+        ({"merge_method": "squash"}, [{"filename": "README.md"}, POLICY_FILE], 1),
+        ({"merge_method": "squash"}, [{"filename": "moved.md", "previous_filename": RESULTS_POLICY}], 1),
+        ({"merge_method": "squash"}, [{"filename": str(index)} for index in range(LISTED_FILES_LIMIT)], 1),
+        ({"merge_method": "squash"}, [{"filename": f"{RESULTS_POLICY}.bak"}], 0),
+        (None, [POLICY_FILE], 0),
+        ({"merge_method": "squash"}, None, 1),
+    ],
+    ids=["armed", "armed-rename", "armed-truncated", "armed-other-file", "not-armed", "files-unreadable"],
+)
+def test_auto_merge_cannot_merge_a_change_to_the_results_policy(
+    tmp_path: Path, auto_merge: dict[str, str] | None, files: list[dict[str, str]] | None, status: int
+) -> None:
+    responses: dict[str, Any] = {PULL_ENDPOINT: {"auto_merge": auto_merge}}
+    if files is not None:
+        responses[FILES_ENDPOINT] = files
+    env = next(s for s in _workflow("pr-hold.yml")["jobs"]["hold"]["steps"] if s.get("name") == POLICY_STEP)["env"]
+
+    result = _run_step(tmp_path, POLICY_STEP, tmp_path, {"RESULTS_POLICY": env["RESULTS_POLICY"]}, responses)
+
+    assert result.returncode == status, result.stdout + result.stderr
 
 
 def test_a_retargeted_green_pr_fails(tmp_path: Path) -> None:

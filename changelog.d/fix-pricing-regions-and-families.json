@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Snowflake cost estimates use the published credit price of the account's region instead of a US/EU/AP bucket, so estimates outside the US change. VPS edition, unpublished regions and a missing region now have no estimate, and Snowflake cost is reported again when the edition is set (`--platform-option edition=...`, now accepted)."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Firebolt cost estimates follow the engine's node family, region and edition (set the edition with `--platform-option edition=...`). Compute-optimized, non-US and Enterprise estimates change, and unknown values have no estimate instead of a Medium US guess. Firebolt cost is reported when the edition option is set."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Databricks cost is reported for Serverless SQL warehouses in recorded US regions. Classic and Pro have none, because the cloud provider bills their machines separately. The AWS and GCP Standard tier, Azure Standard `sql_pro` and `sql_serverless`, Enterprise `sql_warehouse` (use `sql_classic`, `sql_pro` or `sql_serverless`), unknown keys, unrecorded regions and non-US regions now have no estimate instead of a guessed or US price."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Cost estimates from execution time use the published Databricks SQL warehouse DBU per hour for every warehouse type (about three to four times the previous classic and Pro figures) and bill every cluster of a fixed-size multi-cluster warehouse or engine. A variable cluster count or unknown warehouse size has no estimate. The Snowflake region recommendation compares against a US region of the same cloud. A cost worked out from run time, on these platforms and on Redshift, dedicated Synapse and Fabric, is now labelled `estimated` with its method and assumptions instead of `normalized`, and the result no longer carries it as `cost.total_usd`."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "On Snowflake, Databricks and Firebolt, cost is withheld when query streams overlap, a query has no cost, refresh functions ran, or an input such as the cluster count, warehouse size or Databricks tier (`--platform-option tier=...`) is not recorded. Databricks DataFrame runs and Snowflake generation 2, non-standard or query-accelerated warehouses have no cost. Multi-statement Snowflake queries are costed over all statements, and re-exporting a reloaded result keeps its recorded cost."
+    }
+  ]
+}
