@@ -599,6 +599,54 @@ def test_wait_fails_a_success_it_cannot_check(tmp_path: Path, monkeypatch, capsy
     assert "names no PR number" in capsys.readouterr().out
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Claude dispatch requires a POSIX terminal")
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_overlapping_launches_keep_their_checked_heads(tmp_path, monkeypatch, interrupt):
+    repo = _with_bare_origin(tmp_path)
+    first = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "switch", "-c", "fix/other")
+    _git(repo, "commit", "--allow-empty", "-m", "other")
+    second = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "switch", "fix/example")
+    other = tmp_path / "other"
+    _git(repo, "worktree", "add", str(other), "fix/other")
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo_slug: [])
+    monkeypatch.setenv(handoff.CLONE_ROOT_ENV, str(tmp_path / "dispatch"))
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.{(tmp_path / 'origin.git').as_uri()}.insteadOf")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://github.com/acme/widgets.git")
+    launches = []
+
+    def launch(command, cwd):
+        if not launches:
+            launches.append(cwd)
+            with monkeypatch.context() as nested:
+                nested.chdir(other)
+                assert handoff.start(False) == 0
+            assert _git(cwd, "branch", "--show-current") == "fix/example"
+            assert _git(cwd, "rev-parse", "HEAD") == first
+            if interrupt:
+                raise KeyboardInterrupt
+            return "session_01AB"
+        launches.append(cwd)
+        assert _git(cwd, "branch", "--show-current") == "fix/other"
+        assert _git(cwd, "rev-parse", "HEAD") == second
+        return "session_02CD"
+
+    monkeypatch.setattr(handoff, "create_session", launch)
+    if interrupt:
+        with pytest.raises(KeyboardInterrupt):
+            handoff.start(False)
+    else:
+        assert handoff.start(False) == 0
+    assert launches[0].is_dir() and not launches[1].exists()
+    with handoff._dispatch_root("acme/widgets") as root:
+        assert root == launches[0].parent
+    assert "session_02CD" in handoff.read_report(second)[1]
+
+
 def test_start_leaves_the_branch_tracking_its_pushed_remote_branch(tmp_path: Path, monkeypatch) -> None:
     repo = _with_bare_origin(tmp_path)
     _git(repo, "push", "--quiet", "origin", "HEAD:refs/heads/develop")

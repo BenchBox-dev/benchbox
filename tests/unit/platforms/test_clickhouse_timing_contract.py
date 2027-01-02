@@ -273,3 +273,23 @@ def test_server_execute_multistatement_query_allocates_separate_statement_ids(mo
     assert len(query_ids) == 3
     assert len(set(query_ids)) == 3
     assert [req["id"] for req in timing["requests"]] == query_ids
+
+
+@pytest.mark.parametrize("mode", ["local", "server", "cloud"])
+def test_dry_run_captures_prepared_statements_without_executing(mode):
+    adapter = _make(mode)
+    adapter.enable_dry_run()
+    connection = _LogConnection()
+
+    result = adapter.execute_query(
+        connection, "CREATE TABLE t (a Int32); SELECT 41 + 1", "q1", benchmark_type="tpch", scale_factor=1.0
+    )
+
+    assert connection.statements == []
+    assert result["status"] == "DRY_RUN"
+    assert result["rows_returned"] == 0
+    create, select = adapter.get_captured_sql().values()
+    assert "ENGINE = MergeTree" in create
+    assert select.startswith("SELECT 41 + 1")
+    (execution,) = adapter._create_standard_execution_phase([result])
+    assert execution.status == "DRY_RUN"

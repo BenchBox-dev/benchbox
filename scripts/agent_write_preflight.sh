@@ -227,6 +227,8 @@ if [ -n "$session_id" ] && [ "$ephemeral" != "yes" ] && ! [ "$git_dir_abs" -ef "
     echo "Refusing BenchBox write preflight: worktree ownership check failed." >&2
     exit 1
   }
+elif [ -z "$session_id" ] && [ "$ephemeral" != "yes" ] && ! [ "$git_dir_abs" -ef "$common_abs" ]; then
+  echo "Warning: no recognized session ID; worktree ownership was not registered." >&2
 fi
 
 if [ "$ephemeral" = "yes" ]; then

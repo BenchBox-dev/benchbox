@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Firebolt Core (`--platform firebolt:core`) runs TPC-H: BenchBox creates the database, no longer sends COMMIT outside a transaction, and saves a result when a query fails. Firebolt Core did not work in 0.6.1 and earlier."
+    }
+  ]
+}

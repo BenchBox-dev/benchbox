@@ -126,6 +126,7 @@ class ClickHouseServerConnection:
         self._http = http
         self._lightweight_update_tables: set[str] = set()
         self._database: str | None = None
+        self._prepared_write: tuple[str, list[str]] | None = None
 
     def insert_stream(self, table: str, insert_format: str, chunks, settings, columns=None, source: str = "") -> int:
         return http_insert(self._http_endpoint(), table, insert_format, chunks, settings, columns, source)
@@ -147,8 +148,10 @@ class ClickHouseServerConnection:
     def execute(self, query, *args, **kwargs):
         if args or not isinstance(query, str):
             return self._run(query, *args, **kwargs)
+        prepared, self._prepared_write = self._prepared_write, None
+        statements = prepared[1] if prepared and prepared[0] == query else prepare_clickhouse_statements(query)
         result = None
-        for statement in prepare_clickhouse_statements(query):
+        for statement in statements:
             result = self._run(statement, **kwargs)
             self._track(statement)
         return result
@@ -181,7 +184,9 @@ class ClickHouseServerConnection:
 
     def prepare_write(self, query: str) -> None:
         lifecycle = _Lifecycle(self._current_database(), lambda name: name)
-        for statement in prepare_clickhouse_statements(query):
+        statements = prepare_clickhouse_statements(query)
+        self._prepared_write = (query, statements)
+        for statement in statements:
             table = lightweight_update_target(statement)
             if table is not None:
                 origin = lifecycle.resolve(lifecycle.qualify(table))

@@ -1017,7 +1017,7 @@ def _session_env(
     path: str, primary: Path, harness_pid: int, session: str | None = None, **extra: str
 ) -> dict[str, str]:
     env = {
-        **{k: v for k, v in os.environ.items() if not k.endswith("SESSION_ID")},
+        **{k: v for k, v in os.environ.items() if not k.endswith("SESSION_ID") and k != "BENCHBOX_WORKTREE_TAKEOVER"},
         **HUMAN_IDENTITY,
         "PATH": path,
         "BENCHBOX_AGENT_PRIMARY_CLONE": str(primary),
@@ -1158,4 +1158,5 @@ def test_preflight_without_a_session_id_does_not_need_python_or_uv(tmp_path: Pat
     result = _run_script(SCRIPT.resolve(), cwd=linked, env=_session_env(str(tools), primary, live_harness.pid))
 
     assert result.returncode == 0, result.stderr
+    assert "ownership was not registered" in result.stderr
     assert _recorded_owner(linked) is None

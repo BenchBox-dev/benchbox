@@ -199,7 +199,7 @@ def test_release_waits_for_an_in_flight_claim_and_rechecks_the_owner(worktree, l
         except meta.MetadataError as exc:
             outcome.append(exc)
 
-    with meta._worktree_lock(worktree):
+    with meta.worktree_lock(worktree):
         thread = threading.Thread(target=release)
         thread.start()
         thread.join(timeout=0.5)
