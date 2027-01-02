@@ -33363,9 +33363,9 @@
     },
     "cloud-handoff-usage-routing-20261214": {
       "claim": {
-        "expires_at": "2027-01-03T03:39:33Z",
-        "generation": "212ae7dd8c9a40f3987742ac3c400bd8",
-        "renewals": 0,
+        "expires_at": "2027-01-03T04:49:40Z",
+        "generation": "c5df20575c1445e7a6a0d1a1ac12c7e2",
+        "renewals": 1,
         "worker": "cloud-handoff-reliability-20261231"
       },
       "needs": [
