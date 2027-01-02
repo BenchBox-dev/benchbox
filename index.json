@@ -59593,12 +59593,17 @@
       "title": "Correct the release guide on when to move the accounting literal and the changelog compare link"
     },
     "release-history-list-at-release-20270101": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T02:57:14Z",
+        "generation": "807781c460c04fe08370d4e6ff3df88e",
+        "renewals": 0,
+        "worker": "relhist-20270102"
+      },
       "needs": [
         "exact-money-engine-registry-and-fixed-quotient-decision-20261231"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Add each release to the version list when it ships, and fail a check when one is missing"
     },
     "release-line-pre-derived-paths-tags-limit-20261126": {
