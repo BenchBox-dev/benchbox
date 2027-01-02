@@ -5,6 +5,7 @@
     "Stale proof branch origin/ci/float-money-proof (2116b19db9) is deleted once confirmed unneeded, and any approved pruning deletes dead code cleanly with passing unit/equivalence tests.",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
+  "closing_note": "Merged as 41187cb053 (#5685) on 2027-01-02. ENGINE_MONEY_MODES in benchbox/core/execution_variant.py is the one list of how each engine holds money; adapters, result labels, the schema guard and the exact-money tests read it. By owner decision, fixed_quotient.py is retired and the exact-decimal pandas code stays. DataFrame results of decimal_arithmetic from 0.6.1 are kept apart from new ones, in direct comparison and in the results database. Results without a recorded version are placed by the release list, which now has 0.6.0 and 0.6.1; keeping that list current is release-history-list-at-release-20270101. The proof branch ci/float-money-proof was deleted with owner approval on 2026-12-31.",
   "context": "Source: 24-hour adversarial review of #5506 (cb22688e60), #5600 (6a9de2a6b5), #5604 (553a753a10), and #5635 (7e0dfe236c) on 2026-12-30 (finding S3 & L3 reframe). Filed separately because exact-money-pandas-dask-modin-20261227 is already at the 8 KiB text cap.\n\n2026-12-31: PR #5685 open. ENGINE_MONEY_MODES in core/execution_variant.py is the registry. fixed_quotient.py is removed; 0.6.1 exact DataFrame results of decimal_arithmetic are kept apart from new ones. Branch ci/float-money-proof is deleted (all its product commits are in #5635).\n\n2027-01-01: PR #5685 is no longer held for #5645. It was refreshed (596679b7d7) and is in preflight. #5724, #5727 and fix/pandas-dask-money-ops wait for it, so tell sessions 58539/FollowUpFixes, 63729, 70593 and 99871 when it merges. The proof branch was deleted on 2026-12-31 with the owner's approval.",
   "decisions": [
     {
@@ -75,6 +76,15 @@
       "op": "renew",
       "op_id": "61a2b342a619471091fe459d5edee0fa",
       "session_id": "9ee83633d7264d67baf191c5eca6e8db"
+    },
+    {
+      "actor": "review-exact-money-20261231",
+      "at": "2027-01-02T02:01:41Z",
+      "client": "omp-coding-agent",
+      "generation": "a9267fcca10e49b0adb870c2a2f8c8e4",
+      "op": "finish",
+      "op_id": "ce8191fe20934b6e954838b199a967dc",
+      "session_id": "ea3d8c62ab9c4179847e90239bb8bdc8"
     }
   ]
 }
