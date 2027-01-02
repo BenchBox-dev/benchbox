@@ -7,7 +7,7 @@ import psutil
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
-_BUSY_FIELDS = ("user", "nice", "system", "irq", "softirq", "steal")
+_BUSY_FIELDS = ("user", "nice", "system", "irq", "softirq")
 
 
 class CpuReading(NamedTuple):
@@ -25,15 +25,14 @@ def _benchbox_seconds() -> float:
     own = os.times()
     total = own.user + own.system + own.children_user + own.children_system
     for child in psutil.Process().children(recursive=True):
-        try:
-            times = child.cpu_times()
-        except psutil.Error:
-            continue
+        times = child.cpu_times()
         total += times.user + times.system + times.children_user + times.children_system
     return total
 
 
 def read_cpu() -> CpuReading | None:
+    if os.name == "nt":
+        return None
     try:
         return CpuReading(mono_time(), _machine_seconds(), _benchbox_seconds())
     except (psutil.Error, OSError):
@@ -41,8 +40,10 @@ def read_cpu() -> CpuReading | None:
 
 
 def cpu_use_since(start: CpuReading | None, *, engine_in_process_tree: bool) -> dict[str, Any] | None:
+    if start is None:
+        return None
     end = read_cpu()
-    if start is None or end is None:
+    if end is None:
         return None
     return {
         "duration_seconds": elapsed_seconds(start.taken_at, end.taken_at),

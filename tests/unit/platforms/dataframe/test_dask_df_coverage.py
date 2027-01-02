@@ -154,6 +154,23 @@ def _engine_resolver(*, scheduler_address=None):
     return adapter
 
 
+@pytest.mark.parametrize("address", ["tcp://localhost:8786", "tcp://scheduler:8786"])
+def test_external_scheduler_cannot_attribute_workers_to_the_client(address):
+    from benchbox.core.results.environment import build_query_phase_cpu_block
+
+    adapter = _engine_resolver(scheduler_address=address)
+    use = {
+        "machine_cpu_seconds": 22,
+        "benchbox_cpu_seconds": 2,
+        "duration_seconds": 5,
+        "engine_in_process_tree": adapter.engine_in_process_tree,
+    }
+    result = build_query_phase_cpu_block(use, "dataframe_process")
+    assert result["other_programs_cores"] is None
+    assert result["unknown_reason"] == "engine_outside_benchbox"
+    assert _engine_resolver().engine_in_process_tree
+
+
 def test_default_execution_engine_resolves_to_distributed():
     receipt = _engine_resolver().resolve_execution_engine("default")
 

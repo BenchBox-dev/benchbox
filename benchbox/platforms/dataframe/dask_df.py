@@ -213,6 +213,10 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             resolution="explicit" if explicit is not None else "platform_default",
         )
 
+    @property
+    def engine_in_process_tree(self) -> bool:
+        return not self.scheduler_address
+
     def _apply_tuning(self) -> None:
         config = self._tuning_config
 

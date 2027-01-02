@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,16 +18,23 @@ BURN_AND_WAIT = (
 )
 
 
+def test_windows_cannot_account_for_terminated_workers(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(cpu_use, "os", SimpleNamespace(name="nt"))
+    assert read_cpu() is None
+    assert cpu_use_since(CpuReading(1, 0, 0), engine_in_process_tree=True) is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="No cumulative child CPU times")
 def test_work_in_a_child_that_already_exited_counts_as_benchboxs_own():
     start = read_cpu()
     subprocess.run([sys.executable, "-c", BURN], check=True)
     use = cpu_use_since(start, engine_in_process_tree=True)
 
     assert use is not None
-    if sys.platform != "win32":
-        assert use["benchbox_cpu_seconds"] >= 0.5
+    assert use["benchbox_cpu_seconds"] >= 0.5
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="No cumulative child CPU times")
 def test_work_in_a_child_that_is_still_running_counts_as_benchboxs_own():
     start = read_cpu()
     with subprocess.Popen(
