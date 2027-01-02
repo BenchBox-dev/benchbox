@@ -67,8 +67,8 @@ from benchbox.core.results.schema_policy import (
     supports_stream_checks,
     supports_tpcdi_block,
     supports_vector_search_metrics,
+    tpc_field_problem,
     tpcdi_version_problem,
-    two_run_field_problem,
 )
 from benchbox.core.results.subscale_policy import (
     NONSTANDARD_COMPLIANCE_CLASS,
@@ -281,9 +281,9 @@ def _validate_capture_and_vendor_fields(payload: Mapping[str, Any], version: Any
     source_problem = tpcdi_version_problem(benchmark, version)
     if source_problem:
         raise SchemaV2ValidationError(source_problem)
-    two_run_problem = two_run_field_problem(payload, version)
-    if two_run_problem:
-        raise SchemaV2ValidationError(two_run_problem)
+    tpc_problem = tpc_field_problem(payload, version)
+    if tpc_problem:
+        raise SchemaV2ValidationError(tpc_problem)
 
 
 def _validate_stream_check_fields(payload: Mapping[str, Any], version: Any, queries: list[Any]) -> None:
@@ -2077,6 +2077,8 @@ def _build_tpc_metrics(
             metrics["qphds_at_size"] = result.qph_at_size
         if getattr(result, "qphds_terms", None):
             metrics["qphds_terms"] = dict(result.qphds_terms)
+        if getattr(result, "throughput_test_2_start", None):
+            metrics["throughput_test_2_start"] = result.throughput_test_2_start
         if getattr(result, "qphds_unavailable", None):
             metrics["qphds_unavailable"] = list(result.qphds_unavailable)
 

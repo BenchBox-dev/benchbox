@@ -441,13 +441,43 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      than 122,880 without a layout, a data page version, unmerged shards and the
      DuckDB writer requirement are refused before the output directory is
      touched.
-   - **Reuse and format switches.** A cache is reused only when its recorded
-     format and codec match the request, so a warm rerun makes no generator
-     call and a codec change regenerates. A Parquet-only cache is also reused
-     for a run without `--table-format` on a platform that supports Parquet; a
-     platform that supports only delimited files regenerates delimited files.
-     Switching format in an output directory regenerates in place and removes
-     only the opposite-format files of the tables the generator owns.
+   - **Dataset paths.** Delimited text and each table format have their own
+     directory, so they never overlap. A run that asks for no table format
+     uses `<benchmark>_sf<scale>`; `--table-format <format>` uses the sibling
+     `<benchmark>_sf<scale>__format_<format>`. The rule applies to the default data directory, to `--output`
+     folders, to `--datagen-part` sets, to cloud paths passed from Python and
+     to the local cache of a CLI cloud output. The CLI's cloud staging target
+     is not renamed. Benchmarks that read TPC-H data take it from the source
+     directory of the same format. `run_benchmark_lifecycle` binds the native
+     writer and picks the directory just before generation, so a format chosen
+     after the benchmark object is built is honoured. Both datasets stay on
+     disk; the extra space is the user's choice. A folder that is not named
+     `<benchmark>_sf<scale>`, such as a Python `output_root="/mnt/data"`, holds
+     its format directory inside it. `benchbox compare --data-dir` takes the
+     format from a `__format_<format>` folder and refuses a layout folder.
+   - **Old Parquet folders.** A delimited run in an unsuffixed folder that holds
+     only native Parquet removes that folder's manifest before generating, so
+     the Parquet files are no longer owned, replaced or deleted; the new
+     manifest lists only the delimited files. Parquet in per-table directories
+     would collide with the delimited tables, so that run is refused before
+     generation.
+   - **Reuse.** A cache is reused only when its recorded format and codec match
+     the request, so a warm rerun makes no generator call and a codec change
+     regenerates inside the format's directory. A Parquet cache is never reused
+     for a run without `--table-format`, and such a run loads only the
+     delimited files of a directory that lists both, such as one written by
+     `benchbox convert --output` pointed back at its input. MotherDuck and
+     Snowpark Connect load only Parquet, and Athena external mode keeps its
+     format preference; these are the exceptions. Azure Synapse and Redshift
+     external modes are not: they are given the text files and need
+     `--table-format parquet`.
+   - **Layouts and conversion.** A sorted, partitioned or clustered layout uses
+     `__format_<format>_layout`, apart from whole-dataset `--table-format`
+     runs. `benchbox convert` without `--output` writes to the folder of the
+     target format, lists only that format in its manifest, leaves the input
+     unchanged and refuses a folder that already holds a dataset. A
+     native benchmark may regenerate its own data over a converted folder, as
+     before.
    - `FormatConversionOrchestrator` skips native Parquet that is already
      current and stamps the SHA-256 on the files it does convert.
 4. **Backend selection: no `auto` mode, no silent fallback, per-benchmark

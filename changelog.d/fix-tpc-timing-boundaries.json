@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS Throughput Test 2 now starts when Data Maintenance Test 1 ends, as TPC-DS 7.4.7.7 requires, so new QphDS@Size results are lower than earlier ones and not comparable with them. Result schema 2.18 marks the new results with `summary.tpc_metrics.throughput_test_2_start`."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-H and TPC-DS query times no longer include BenchBox's own query rewriting on DuckDB, ClickHouse and CedarDB, cursor creation on Athena, Redshift and Snowflake, or session setup on Hardcharger."
+    }
+  ]
+}

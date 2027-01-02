@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Data generated for a table format has its own folder",
+      "text": "A run with `--table-format parquet` (or delta, iceberg, vortex) uses a folder ending in `__format_<format>`, also under `--output`. Sorted, partitioned and clustered layouts use `__format_<format>_layout`. `benchbox convert` without `--output` now writes to the folder of the target format, leaves the input unchanged and refuses to overwrite an existing dataset there. A run without `--table-format` writes and loads delimited text: it does not reuse a Parquet-only folder, and it ignores Parquet that an earlier `benchbox convert` added to a text folder. MotherDuck, Snowpark Connect and Athena external mode still select that Parquet; Azure Synapse and Redshift external modes no longer do and need `--table-format parquet`. Existing text folders are reused as before. A run that needs delimited text in an old folder holding only Parquet writes the text next to the Parquet files and keeps them unchanged, but the folder's manifest then lists only the text, so no run treats those files as current data; delete them yourself if you do not need them. If the old Parquet data sits in per-table folders, the run stops before generating and asks for another `--output`. Parquet runs generate into the format folder, and keeping both formats uses more disk. From Python, an `output_root` or `output_dir` that is not named like a dataset folder (`<benchmark>_sf<scale>`) gets the format folder inside it. `benchbox compare --data-dir` reads a `__format_<format>` folder in that format."
+    }
+  ]
+}

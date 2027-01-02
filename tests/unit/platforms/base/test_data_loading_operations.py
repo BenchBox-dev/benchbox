@@ -775,7 +775,7 @@ class TestManifestFileSourceV2:
         assert ds.source_type == "manifest_v2"
         assert ds.tables["customer"] == [tmp_path / "customer.tbl"]
 
-    def test_manifest_v2_bigquery_native_prefers_parquet(self, tmp_path):
+    def test_manifest_v2_bigquery_native_loads_delimited_without_a_format(self, tmp_path):
         manifest_data = {
             "version": 2,
             "benchmark": "tpch",
@@ -800,9 +800,9 @@ class TestManifestFileSourceV2:
 
         assert ds is not None
         assert ds.source_type == "manifest_v2"
-        assert ds.tables["customer"] == [tmp_path / "customer.parquet"]
+        assert ds.tables["customer"] == [tmp_path / "customer.tbl"]
 
-    def test_manifest_v2_redshift_external_keeps_manifest_order(self, tmp_path):
+    def test_manifest_v2_redshift_external_loads_delimited_without_a_format(self, tmp_path):
         manifest_data = {
             "version": 2,
             "benchmark": "tpch",
@@ -832,7 +832,7 @@ class TestManifestFileSourceV2:
 
         assert ds is not None
         assert ds.source_type == "manifest_v2"
-        assert ds.tables["lineitem"] == [tmp_path / "lineitem.parquet"]
+        assert ds.tables["lineitem"] == [tmp_path / "lineitem.tbl"]
 
     def test_manifest_v2_lowercases_table_format_hints_for_mixed_case_tables(self, tmp_path):
         manifest_data = {
@@ -1059,8 +1059,8 @@ class TestManifestFileSourceReadFormatHints:
         }
         (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest_data))
         src = ManifestFileSource()
-        src._platform_name = "bigquery"
-        src._table_mode = "native"
+        src._platform_name = "athena"
+        src._table_mode = "external"
         result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), {"customer": []})
 
         assert result.get("customer") == "parquet"

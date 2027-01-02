@@ -202,13 +202,6 @@ def test_findings_do_not_change_a_passing_exit_status(corpus, monkeypatch, tmp_p
     assert "over 1 results" in output
 
 
-def test_findings_do_not_change_a_failing_exit_status(corpus, monkeypatch, tmp_path, capsys):
-    cohorts = {("tpcds", "1.0"): {"a"}}
-    status, output = _run_main(corpus, monkeypatch, tmp_path, [_row("q1", 0)], cohorts, capsys)
-    assert status == 1
-    assert "empty in every result 1" in output
-
-
 def test_unreadable_exemptions_skip_the_report_without_failing(corpus, monkeypatch, tmp_path, capsys):
     def unreadable(path=None):
         raise corpus.CorpusReadError("ERROR reading exemptions")

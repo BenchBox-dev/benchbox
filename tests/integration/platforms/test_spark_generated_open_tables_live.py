@@ -19,6 +19,7 @@ from benchbox.core.runner.runner import ValidationOptions, _configure_lifecycle_
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
+from benchbox.utils.path_utils import dataset_format_path
 from benchbox.utils.verbosity import VerbositySettings
 from tests.unit.platforms.test_managed_spark_upload_registration import _build, _local_staging
 from tests.utilities.optional_engines import pyspark_skip_reason
@@ -173,14 +174,14 @@ def delimited(tmp_path_factory: pytest.TempPathFactory) -> dict[str, tuple[int, 
     return contents
 
 
-def _converted(directory: Path, table_format: str) -> BenchmarkConfig:
+def _converted(directory: Path, table_format: str) -> tuple[BenchmarkConfig, Path]:
     config = _config({})
     _ensure_data_generated(_benchmark(config, directory), config)
     result = CliRunner().invoke(
         cli, ["convert", "--input", str(directory), "--format", table_format, "--benchmark", "tpch"]
     )
     assert result.exit_code == 0, result.output
-    return _config({"table_format": table_format})
+    return _config({"table_format": table_format}), dataset_format_path(directory, table_format)
 
 
 def _sorted(directory: Path, monkeypatch: pytest.MonkeyPatch, table_format: str) -> BenchmarkConfig:
@@ -255,7 +256,7 @@ def test_spark_loads_the_same_rows_as_delimited_data(
 ) -> None:
     directory = tmp_path / "data"
     if route == "converted":
-        config = _converted(directory, table_format)
+        config, directory = _converted(directory, table_format)
     elif route == "sorted":
         config = _sorted(directory, monkeypatch, table_format)
     else:

@@ -13,6 +13,7 @@ import psycopg
 import pytest
 
 from benchbox.platforms.postgresql import PostgreSQLAdapter
+from tests.unit.core.tuning.fixtures.released_records.export_records import INTERRUPTED, RELEASES, release_command
 
 from .conftest import skip_unless_docker_service
 
@@ -263,14 +264,23 @@ def user_database():
         admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
-def _run_tpch(database: str, output: Path, *extra: str, username: str = "benchbox") -> subprocess.CompletedProcess[str]:
+def _tpch_options(database: str, output: Path, *extra: str, username: str = "benchbox") -> list[str]:
     options = {"host": "localhost", "port": 5432, "username": username, "password": "benchbox", "database": database}
-    command = [sys.executable, "-m", "benchbox.cli.main", "run", "--platform", "postgresql", "--benchmark", "tpch"]
-    command += ["--scale", "0.01", "--phases", "generate,load", "--non-interactive", "--output", str(output), *extra]
+    arguments = ["--benchmark", "tpch", "--scale", "0.01", "--phases", "generate,load", "--non-interactive"]
+    arguments += ["--output", str(output), *extra]
     for name, value in options.items():
-        command += ["--platform-option", f"{name}={value}"]
+        arguments += ["--platform-option", f"{name}={value}"]
+    return arguments
+
+
+def _run(command: list[str], output: Path) -> subprocess.CompletedProcess[str]:
     environment = {**os.environ, "BENCHBOX_RESULTS_DIR": str(output / "results")}
-    return subprocess.run(command, capture_output=True, text=True, timeout=600, env=environment)
+    return subprocess.run(command, capture_output=True, text=True, timeout=600, env=environment, cwd=output)
+
+
+def _run_tpch(database: str, output: Path, *extra: str, username: str = "benchbox") -> subprocess.CompletedProcess[str]:
+    command = [sys.executable, "-m", "benchbox.cli.main", "run", "--platform", "postgresql"]
+    return _run([*command, *_tpch_options(database, output, *extra, username=username)], output)
 
 
 _PARTITIONED_TUNING = """
@@ -445,3 +455,88 @@ class TestLivePostgreSQLExistingDatabase:
 
         assert second.returncode == 0, (second.stdout + second.stderr)[-6000:]
         assert _table_id(user_database, "orders") == before
+
+
+_RELEASED_TUNINGS = Path(__file__).parents[2] / "unit" / "core" / "tuning" / "fixtures" / "released_records"
+
+
+def _assert_not_reused(
+    run: subprocess.CompletedProcess[str], database: str, orders_id: int, release: str, reason: str
+) -> None:
+    output = " ".join((run.stdout + run.stderr).split())
+    assert reason in output, output[-6000:]
+    if release == "0.6.0":
+        assert run.returncode != 0 and "no BenchBox marker" in output, output[-6000:]
+        assert _table_id(database, "orders") == orders_id
+    else:
+        assert run.returncode == 0, output[-6000:]
+        assert _table_id(database, "orders") != orders_id
+
+
+def _load_with_release(release: str, database: str, output: Path, tuning: str, *, stop: str = "") -> None:
+    options = _tpch_options(database, output, "--tuning", tuning)
+    run = _run(release_command(release, "postgresql", *options, stop=stop), output)
+    assert run.returncode == (INTERRUPTED if stop else 0), (run.stdout + run.stderr)[-6000:]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("release", RELEASES)
+class TestLivePostgreSQLReleasedTuningRecords:
+    def test_complete_tuned_load_is_reused(self, user_database, tmp_path, release):
+        tuning = str(_RELEASED_TUNINGS / "primary_keys.yaml")
+        _load_with_release(release, user_database, tmp_path, tuning)
+        before = _table_id(user_database, "orders")
+
+        run = _run_tpch(user_database, tmp_path, "--tuning", tuning)
+
+        assert run.returncode == 0, (run.stdout + run.stderr)[-6000:]
+        assert _table_id(user_database, "orders") == before
+
+    def test_interrupted_tuned_load_is_not_reused(self, user_database, tmp_path, release):
+        tuning = str(_RELEASED_TUNINGS / "primary_keys.yaml")
+        _load_with_release(release, user_database, tmp_path, tuning, stop="mid-load")
+        before = _table_id(user_database, "orders")
+
+        run = _run_tpch(user_database, tmp_path, "--tuning", tuning)
+
+        _assert_not_reused(run, user_database, before, release, "Table orders: expected")
+
+    def test_untuned_load_is_reused_only_by_an_untuned_run(self, user_database, tmp_path, release):
+        _load_with_release(release, user_database, tmp_path, "notuning")
+        before = _table_id(user_database, "orders")
+
+        untuned = _run_tpch(user_database, tmp_path)
+
+        assert untuned.returncode == 0, (untuned.stdout + untuned.stderr)[-6000:]
+        assert _table_id(user_database, "orders") == before
+
+        tuned = _run_tpch(user_database, tmp_path, "--tuning", str(_RELEASED_TUNINGS / "primary_keys.yaml"))
+
+        _assert_not_reused(tuned, user_database, before, release, "Tuning:")
+
+
+def _is_clustered(database: str, table: str) -> bool:
+    with _connect(database) as connection:
+        query = "SELECT EXISTS (SELECT 1 FROM pg_index WHERE indrelid = %s::regclass AND indisclustered)"
+        return connection.execute(query, (table,)).fetchone()[0]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("release", "may_refuse"), [("0.6.0", True), ("0.6.1", False)])
+def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database, tmp_path, release, may_refuse):
+    tuning = str(_RELEASED_TUNINGS / "clustered.yaml")
+    _load_with_release(release, user_database, tmp_path, tuning, stop="before-last-tuning-step")
+    loaded = _row_counts(user_database)
+    assert (loaded["nation"], loaded["orders"], loaded["lineitem"]) == (25, 15000, 60175), loaded
+    assert not _is_clustered(user_database, "lineitem")
+
+    (tmp_path / "current").mkdir()
+    run = _run_tpch(user_database, tmp_path / "current", "--tuning", tuning)
+
+    output = (run.stdout + run.stderr)[-6000:]
+    if may_refuse and run.returncode != 0:
+        return
+    assert run.returncode == 0, output
+    if may_refuse and not _is_clustered(user_database, "lineitem"):
+        pytest.xfail("clustered-060-load-reused-unclustered-20270102: 0.6.0 records look complete before CLUSTER")
+    assert _is_clustered(user_database, "lineitem"), output

@@ -33,7 +33,7 @@ def _load_schema_policy_helpers():
             supports_run_timeout_marker,
             supports_stream_checks,
             supports_tpcdi_block,
-            two_run_field_problem,
+            tpc_field_problem,
         )
 
         return (
@@ -46,7 +46,7 @@ def _load_schema_policy_helpers():
             supports_run_timeout_marker,
             supports_stream_checks,
             supports_tpcdi_block,
-            two_run_field_problem,
+            tpc_field_problem,
         )
     except ImportError:
         pass
@@ -67,7 +67,7 @@ def _load_schema_policy_helpers():
         module.supports_run_timeout_marker,
         module.supports_stream_checks,
         module.supports_tpcdi_block,
-        module.two_run_field_problem,
+        module.tpc_field_problem,
     )
 
 
@@ -81,7 +81,7 @@ def _load_schema_policy_helpers():
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
-    two_run_field_problem,
+    tpc_field_problem,
 ) = _load_schema_policy_helpers()
 
 
@@ -486,6 +486,7 @@ KNOWN_DEFECT_IDS = frozenset(
         "defective-variant-or-loader-wrong-result",
         "defective-windows-dsdgen-scale",
         "superseded-data-generator",
+        "superseded-measurement-method",
     }
 )
 
@@ -499,6 +500,7 @@ KNOWN_DEFECT_REASONS = {
     "defective-variant-or-loader-wrong-result": "A BenchBox query variant or data loader produced wrong values.",
     "defective-windows-dsdgen-scale": "Data came from a Windows dsdgen build with a wrong scale factor.",
     "superseded-data-generator": "Produced by a superseded data generator; not comparable with current bundles.",
+    "superseded-measurement-method": "Measured with a method BenchBox has since replaced; not comparable with current results.",
 }
 KNOWN_DEFECT_REASON_MAX_LEN = 200
 
@@ -1557,9 +1559,9 @@ def _validate_capture_and_vendor_fields(
     benchmark = data.get("benchmark")
     if isinstance(benchmark, dict) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
         vr.error("benchmark.tpcdi requires schema version 2.10 or later")
-    two_run_problem = two_run_field_problem(data, version)
-    if two_run_problem:
-        vr.error(two_run_problem)
+    tpc_problem = tpc_field_problem(data, version)
+    if tpc_problem:
+        vr.error(tpc_problem)
 
     provenance = data.get("provenance")
     if not isinstance(provenance, dict):
