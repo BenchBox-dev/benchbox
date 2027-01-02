@@ -1395,15 +1395,18 @@ state `current` in about a minute.
   record schema and kind. A delivery record can never change it; every field
   the record repeats must equal what the trusted producer run says.
 - **Plan.** `plan` lists every producer run (it refuses a listing whose count
-  differs from `total_count`), keeps only trusted runs, reads every attempt's
-  jobs, and collects the successful receipt jobs
+  differs from `total_count`), keeps only trusted runs, reads their check run
+  names through GraphQL, 100 runs to a query, reads every attempt's jobs of
+  each run that shows a receipt name or was rerun, and collects the successful
+  receipt jobs
   (`delivered benchbox-sqlglot <version> sha256:<digest>`). It picks the newest
   receipt above the pin, finds the newest run and attempt that still has an
   unexpired `benchbox-sqlglot-delivery-a<attempt>` artifact, and verifies the
   record, `SHA256SUMS` and wheel bytes against the receipt. A run that only
   changes the producer's tooling, with the same version and hash, is not a new
   adoption. A delivery that fails verification fails the run; it is never
-  skipped for an older one.
+  skipped for an older one. When GitHub answers with a rate limit, `plan` ends
+  with state `deferred`, proposes nothing and leaves the check to the next run.
 - **Prepare** has no credentials. It runs the adopter
   (`scripts/adopt_sqlglot_wheel.py`) with the version, fork SHA, upstream SHA
   and hash from the verified record, requires that only the pin, the wheel
