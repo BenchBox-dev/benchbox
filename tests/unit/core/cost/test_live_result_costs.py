@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from functools import cache
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -113,6 +114,11 @@ PLATFORMS = {
 }
 
 
+@cache
+def _benchmark():
+    return TPCHBenchmark(scale_factor=0.01)
+
+
 def _rows(test_type, streams, status="SUCCESS", run=None):
     rows = []
     for stream in streams:
@@ -197,7 +203,7 @@ def _live_summary(platform_setup, mode, rows, *, second_power_run=False):
     with patch.object(adapter, "_power_result_fields", side_effect=lambda *_args: dict(power_fields)):
         phases = adapter._build_execution_phases(rows, executions, {"test_execution_type": mode}, None)[0]
     info = get_platform_info(connection)
-    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+    result = _benchmark().create_enhanced_benchmark_result(
         platform=adapter.platform_name,
         query_results=rows,
         execution_metadata={},
@@ -296,7 +302,7 @@ def test_reexporting_a_reloaded_result_keeps_its_recorded_cost(tmp_path) -> None
     executions = adapter._create_standard_execution_phase(rows, "standard")
     phases = adapter._build_execution_phases(rows, executions, {"test_execution_type": "power"}, None)[0]
     info = get_platform_info(connection)
-    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+    result = _benchmark().create_enhanced_benchmark_result(
         platform=adapter.platform_name,
         query_results=rows,
         execution_metadata={},
@@ -348,7 +354,7 @@ def test_live_run_with_uncosted_refresh_functions_is_not_normalized(refresh) -> 
     ):
         phases = adapter._build_execution_phases(rows, executions, {"test_execution_type": mode}, None)[0]
     info = get_platform_info(connection)
-    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+    result = _benchmark().create_enhanced_benchmark_result(
         platform=adapter.platform_name,
         query_results=rows,
         execution_metadata={},
@@ -381,7 +387,7 @@ def test_live_snowflake_warehouse_name_resolves_as_snowflake_does(configured, ex
 
 
 def test_reexport_without_a_normalized_verdict_recalculates(tmp_path) -> None:
-    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+    result = _benchmark().create_enhanced_benchmark_result(
         platform="Snowflake", query_results=[], execution_metadata={}
     )
     result.cost_summary = {"total_cost": 123.0}
