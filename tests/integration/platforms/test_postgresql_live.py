@@ -506,26 +506,8 @@ def _is_clustered(database: str, table: str) -> bool:
         return connection.execute(query, (table,)).fetchone()[0]
 
 
-class _ReusedUnclustered(AssertionError):
-    pass
-
-
 @pytest.mark.slow
-@pytest.mark.parametrize(
-    ("release", "may_refuse"),
-    [
-        pytest.param(
-            "0.6.0",
-            True,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=_ReusedUnclustered,
-                reason="clustered-060-load-reused-unclustered-20270102: 0.6.0 records look complete before CLUSTER runs",
-            ),
-        ),
-        ("0.6.1", False),
-    ],
-)
+@pytest.mark.parametrize(("release", "may_refuse"), [("0.6.0", True), ("0.6.1", False)])
 def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database, tmp_path, release, may_refuse):
     tuning = str(_RELEASED_TUNINGS / "clustered.yaml")
     _load_with_release(release, user_database, tmp_path, tuning, stop="before-last-tuning-step")
@@ -540,5 +522,6 @@ def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database,
     if may_refuse and run.returncode != 0:
         return
     assert run.returncode == 0, output
-    if not _is_clustered(user_database, "lineitem"):
-        raise _ReusedUnclustered(output)
+    if may_refuse and not _is_clustered(user_database, "lineitem"):
+        pytest.xfail("clustered-060-load-reused-unclustered-20270102: 0.6.0 records look complete before CLUSTER")
+    assert _is_clustered(user_database, "lineitem"), output
