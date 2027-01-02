@@ -69306,9 +69306,9 @@
     },
     "tests-with-tight-real-time-limits-20270101": {
       "claim": {
-        "expires_at": "2027-01-03T02:57:27Z",
-        "generation": "46e43fd0f6394b2197544f890e8d32e2",
-        "renewals": 0,
+        "expires_at": "2027-01-03T15:06:40Z",
+        "generation": "44523a0a35e3424a948333e3957f7b3b",
+        "renewals": 1,
         "worker": "testrel-timing-20270102"
       },
       "needs": [],

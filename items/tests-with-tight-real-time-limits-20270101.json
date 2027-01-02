@@ -61,6 +61,15 @@
       "op": "update",
       "op_id": "97544420ed85b38028fe8606fe20d50b",
       "session_id": "205347f09bec4842a7f7b556dbce21c5"
+    },
+    {
+      "actor": "testrel-timing-20270102",
+      "at": "2027-01-02T15:06:40Z",
+      "client": "omp-coding-agent",
+      "generation": "44523a0a35e3424a948333e3957f7b3b",
+      "op": "take",
+      "op_id": "f1e13ace2a4444a3aaa95e013dfd33f8",
+      "session_id": "8d1c71163af0485da8bac76897d00700"
     }
   ]
 }
