@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import io
+from datetime import date, datetime
+from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
 pa = pytest.importorskip("pyarrow")
 
-from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
+from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS, ConversionClock
 from benchbox.core.results.result_digest import compute_result_digest
 from benchbox.platforms.base.arrow_result import ArrowRows
 from benchbox.platforms.base.result_capture import materialized_result_validation
+from tests.unit.platforms._execution_lifecycle import ManualClock
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -17,6 +21,33 @@ TABLE = pa.table({"a": [1, 2, None], "b": ["x", None, "z"], "c": [1.5, 2.5, 3.5]
 ROWS = [(1, "x", 1.5), (2, None, 2.5), (None, "z", 3.5)]
 DENSE = pa.table({"a": [1, 2, 3], "b": ["x", "y", "z"], "c": [1.5, 2.5, 3.5]})
 DENSE_ROWS = [(1, "x", 1.5), (2, "y", 2.5), (3, "z", 3.5)]
+
+TYPED_SQL = """
+SELECT * FROM (VALUES
+    (1, TRUE, CAST('1.50' AS DECIMAL(10, 2)), CAST('12345678901234567890123456.789012' AS DECIMAL(38, 6)),
+     DATE '1998-09-02', arrow_cast('2024-02-29T01:02:03.000004', 'Timestamp(Microsecond, None)'), CAST(0.25 AS DOUBLE), 'x'),
+    (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+    (3, FALSE, CAST('-0.10' AS DECIMAL(10, 2)), CAST('0' AS DECIMAL(38, 6)),
+     DATE '1970-01-01', arrow_cast('1969-12-31T23:59:59', 'Timestamp(Microsecond, None)'), CAST(-1 AS DOUBLE), '')
+) AS t(id, flag, price, total, shipped, seen, ratio, label)
+ORDER BY id
+"""
+TYPED_ROWS = [
+    (
+        1,
+        True,
+        Decimal("1.50"),
+        Decimal("12345678901234567890123456.789012"),
+        date(1998, 9, 2),
+        datetime(2024, 2, 29, 1, 2, 3, 4),
+        0.25,
+        "x",
+    ),
+    (2, None, None, None, None, None, None, None),
+    (3, False, Decimal("-0.10"), Decimal("0.000000"), date(1970, 1, 1), datetime(1969, 12, 31, 23, 59, 59), -1.0, ""),
+]
+COLLECT_SECONDS = 5.0
+CELL_SECONDS = 2.0
 
 
 def _arrow_stream_bytes(table: pa.Table) -> bytes:
@@ -67,6 +98,104 @@ class TestDataFusionFetchMode:
         assert result["status"] == "SUCCESS"
         assert result["rows_returned"] == 0
         assert result["first_row"] is None
+
+    @staticmethod
+    def _run(adapter, connection, sql):
+        delivered = []
+
+        def capture(_query_id, rows):
+            delivered.append((type(rows), list(rows)))
+
+        with materialized_result_validation(capture):
+            result = adapter.execute_query(connection, sql, "q", validate_row_count=False)
+        assert result["status"] == "SUCCESS", result["error"]
+        assert len(delivered) == 1
+        return result, *delivered[0]
+
+    @pytest.mark.parametrize("mode", [FETCH_MODE_ROWS, FETCH_MODE_ARROW])
+    def test_values_and_types_match_literal_expectations(self, tmp_path, mode):
+        adapter = self._adapter(tmp_path, mode)
+        result, _, rows = self._run(adapter, adapter.create_connection(), TYPED_SQL)
+        assert repr(rows) == repr(TYPED_ROWS)
+        assert repr(result["first_row"]) == repr(TYPED_ROWS[0])
+        assert result["rows_returned"] == len(TYPED_ROWS)
+
+    @pytest.mark.parametrize("batches", [[], [pa.record_batch({"a": pa.array([], type=pa.int64())})]])
+    def test_rows_mode_returns_no_rows_for_an_empty_result(self, tmp_path, batches):
+        connection = SimpleNamespace(sql=lambda _sql: SimpleNamespace(collect=lambda: batches))
+        result, _, rows = self._run(self._adapter(tmp_path, FETCH_MODE_ROWS), connection, "SELECT a FROM t")
+        assert rows == []
+        assert result["rows_returned"] == 0
+        assert result["first_row"] is None
+        assert result["result_bytes"] == 0
+
+    @pytest.mark.parametrize(
+        ("mode", "other_path", "container"),
+        [
+            (FETCH_MODE_ROWS, "_datafusion_batches_to_table", list),
+            (FETCH_MODE_ARROW, "DataFusionCursorCompat.fetchall", ArrowRows),
+        ],
+    )
+    def test_each_mode_runs_without_the_other_fetch_path(self, tmp_path, monkeypatch, mode, other_path, container):
+        adapter = self._adapter(tmp_path, mode)
+        connection = adapter.create_connection()
+
+        def refuse(*_args):
+            raise AssertionError(f"{mode} mode used {other_path}")
+
+        monkeypatch.setattr(f"benchbox.platforms.datafusion.{other_path}", refuse)
+        _, delivered_type, rows = self._run(adapter, connection, "SELECT 1 AS a")
+        assert delivered_type is container
+        assert rows == [(1,)]
+
+    @pytest.mark.parametrize(
+        ("mode", "measured", "excluded"),
+        [
+            (FETCH_MODE_ROWS, COLLECT_SECONDS + 3 * CELL_SECONDS, 0.0),
+            (FETCH_MODE_ARROW, COLLECT_SECONDS, 3 * CELL_SECONDS),
+        ],
+    )
+    def test_only_arrow_mode_keeps_row_conversion_out_of_the_measurement(
+        self, tmp_path, monkeypatch, mode, measured, excluded
+    ):
+        clock = ManualClock()
+
+        class SlowScalar(pa.ExtensionScalar):
+            def as_py(self, **_options):
+                clock.advance(CELL_SECONDS)
+                return self.value.as_py()
+
+        class SlowType(pa.ExtensionType):
+            def __init__(self):
+                super().__init__(pa.int64(), "benchbox.test.slow")
+
+            def __arrow_ext_serialize__(self):
+                return b""
+
+            @classmethod
+            def __arrow_ext_deserialize__(cls, _storage_type, _serialized):
+                return cls()
+
+            def __arrow_ext_scalar_class__(self):
+                return SlowScalar
+
+        batch = pa.record_batch({"a": pa.ExtensionArray.from_storage(SlowType(), pa.array([1, 2, 3]))})
+
+        def collect():
+            clock.advance(COLLECT_SECONDS)
+            return [batch.slice(0, 2), batch.slice(2)]
+
+        connection = SimpleNamespace(sql=lambda _sql: SimpleNamespace(collect=collect))
+        adapter = self._adapter(tmp_path, mode)
+        monkeypatch.setattr("benchbox.utils.clock.perf_counter", clock)
+        conversion = ConversionClock().start()
+        try:
+            result, _, rows = self._run(adapter, connection, "SELECT a FROM t")
+        finally:
+            subtracted = conversion.finish()
+        assert rows == [(1,), (2,), (3,)]
+        assert result["execution_time_seconds"] == measured
+        assert subtracted == excluded
 
 
 class StubGizmoCursor:
