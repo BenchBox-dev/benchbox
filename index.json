@@ -54764,7 +54764,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Make --plan-config queries:<ids> limit plan capture on every SQL platform"
     },
     "plan-config-query-scope-ignored-sql-run-20261220": {

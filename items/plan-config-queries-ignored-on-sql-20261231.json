@@ -5,9 +5,11 @@
     "The documentation limit is removed for the release that contains the fix."
   ],
   "acceptance_met": [
+    "On DuckDB, SQLite and one PostgreSQL-family adapter built through the real command-line path, only the named queries are captured and analysed.",
     "A test goes through the CLI option path for every SQL adapter that captures plans, and fails on the 0.6.1 code."
   ],
-  "context": "PR #5668 (068fb1ac54), open 2026-12-31. Cause: RunConfig and BenchmarkConfig carried strict and scope but not queries. The #5190 test passed the filter straight to the adapter. New tests run the CLI on DuckDB and SQLite and apply those run settings to every SQL adapter that captures plans; they fail on the old code (22 queries captured). Not run: a live PostgreSQL server. Left: remove the documented limit from the site for the release with the fix.\n\n#5668 merged as 30204a67df on 2027-01-01; hosted review SHIP. DuckDB and SQLite are verified from the command line. Left: (1) one PostgreSQL-family run from the command line with --plan-config queries:1, checking that one plan is saved; the tests only apply the command-line settings to those adapters. (2) In benchbox-site, docs/reference/cli/run.md and docs/features/query-plan-analysis.md say that v0.6.1 ignores queries: on most SQL platforms; update them for the first release that contains the fix.",
+  "blocked_reason": "The latest release, v0.6.1, predates #5668 (30204a67df). When a release includes it, verify CLI scope and update benchbox-site docs/reference/cli/run.md and docs/features/query-plan-analysis.md for that version. Keep the v0.6.1 limitation accurate.",
+  "context": "PR #5668 (068fb1ac54), open 2026-12-31. Cause: RunConfig and BenchmarkConfig carried strict and scope but not queries. The #5190 test passed the filter straight to the adapter. New tests run the CLI on DuckDB and SQLite and apply those run settings to every SQL adapter that captures plans; they fail on the old code (22 queries captured). Not run: a live PostgreSQL server. Left: remove the documented limit from the site for the release with the fix.\n\n#5668 merged as 30204a67df on 2027-01-01; hosted review SHIP. DuckDB and SQLite are verified from the command line. Left: (1) one PostgreSQL-family run from the command line with --plan-config queries:1, checking that one plan is saved; the tests only apply the command-line settings to those adapters. (2) In benchbox-site, docs/reference/cli/run.md and docs/features/query-plan-analysis.md say that v0.6.1 ignores queries: on most SQL platforms; update them for the first release that contains the fix.\n\nPostgreSQL CLI verification supersedes the pending run above. With #5668 present, queries:1 without analysis saved only Q1#0:power, and queries:Q6 with analysis saved only Q6#0:power. Both commands exited 0. DuckDB and SQLite already passed. Only the release-specific site correction remains.",
   "description": "Seen with the published 0.6.1 on DuckDB: TPC-H with --plan-config queries:1 saved 22 plans; SQLite SSB with queries:Q1.1 saved 13. DataFusion SQL and Polars DataFrames respect it. Cause: benchbox/cli/commands/run.py puts plan_queries in the nested database options, benchbox/core/platform_config.py does not lift it, and adapters such as duckdb.py read only top-level keys. With --analyze-plans every SELECT also runs again. plan-config-query-scope-ignored-sql-run-20261220 was closed for the same symptom, so find out why its test did not catch this. The 0.6.1 docs state the limit.",
   "sessions": [
     {
@@ -69,6 +71,14 @@
       "op": "release",
       "op_id": "c3ae6ae78bf14581a101ae376af8d697",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T15:23:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6c50ef73886944eaacb12191d7fa72db",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
 }
