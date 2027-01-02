@@ -43225,9 +43225,7 @@
     },
     "execution-tpc-measurement-boundaries-20261228": {
       "claim": null,
-      "needs": [
-        "execution-ready-delivery-20261231"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "Fix TPC preparation exclusions, TT2 start interval, throughput stream_id, and cursor cleanup"

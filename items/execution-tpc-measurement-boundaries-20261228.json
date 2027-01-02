@@ -5,6 +5,12 @@
     "TPCHThroughputTest passes stream_id to connection.set_query_context, and TPCDSPowerTest closes its stream cursor in a finally block on exceptions.",
     "Deterministic timing regression tests verify preparation exclusion, workload-owned outer receipt/commit inclusion, native-connection compatibility, unchanged score calculation, and DM1-to-TT2 interval capture."
   ],
+  "acceptance_met": [
+    "Adapter-side SQL preparation, rewriting, cursor creation, and post-query stats lookups on timing_method 2 adapters (including ClickHouse workload preparation and DuckDB query text rewrites) run inside outside_query_timer() while preserving workload-owned outer measurement windows, native connection support, receipt/commit order, and TPC-H 5.3.7.2 / TPC-DS 7.4.5.1 and 7.4.7 score calculation documented in docs/internal/tpc-measured-intervals.md.",
+    "Official TPC-DS Throughput Test 2 includes the interval from DM1 completion to stream startup per TPC-DS 7.4.7 and docs/internal/tpc-measured-intervals.md is updated with the verified boundary.",
+    "TPCHThroughputTest passes stream_id to connection.set_query_context, and TPCDSPowerTest closes its stream cursor in a finally block on exceptions.",
+    "Deterministic timing regression tests verify preparation exclusion, workload-owned outer receipt/commit inclusion, native-connection compatibility, unchanged score calculation, and DM1-to-TT2 interval capture."
+  ],
   "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: clickhouse/workload.py:793-805,876-882 (SQLGlot preparation observed leaking outside outside_query_timer(); treat earlier timing measurements as diagnostic observations, not performance budgets), duckdb.py:988-998, athena.py:1135, redshift.py:2190, presto_trino_adapter_base.py:809, and databricks/adapter.py:2673 run outside outside_query_timer(); base/execution.py:1115-1136 and tpcds/throughput_test.py:172,410-413 omit DM1-to-stream-start interval for TT2; tpch/throughput_test.py:664 omits stream_id; tpcds/power_test.py:180,198 omits finally cursor close. Do not remove commit from TPC intervals, transfer outer measurement ownership out of TPC drivers, or alter published timing comparability without updating docs/internal/tpc-measured-intervals.md.",
   "decisions": [
     {
@@ -61,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2cee908620fe4dcebc274ef163a8c4b9",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T09:21:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "53822229dffa48efb9e5c580c1e58e1f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
