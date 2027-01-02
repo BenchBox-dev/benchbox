@@ -301,9 +301,9 @@ def _partsupp_map_pandas(ctx: DataFrameContext, max_suppkey: int, derive: Callab
 
         keys = []
         maps = []
-        for key, group in df.groupby("ps_suppkey"):
+        for key, group in df.sort_values("ps_partkey").groupby("ps_suppkey"):
             keys.append(key)
-            maps.append({str(row["ps_partkey"]): row["ps_supplycost"] for _, row in group.iterrows()})
+            maps.append(dict(zip(map(str, group["ps_partkey"]), group["ps_supplycost"], strict=True)))
         result = pd.DataFrame(
             {
                 "ps_suppkey": pd.Series(keys, dtype=df["ps_suppkey"].dtype),
@@ -312,7 +312,7 @@ def _partsupp_map_pandas(ctx: DataFrameContext, max_suppkey: int, derive: Callab
         )
         return derive(result) if derive is not None else result
 
-    return per_group(filtered, "ps_suppkey", build)
+    return per_group(filtered, "ps_suppkey", build).sort_values("ps_suppkey")
 
 
 def _make_groupby_impl(

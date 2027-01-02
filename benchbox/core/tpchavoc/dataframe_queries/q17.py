@@ -49,6 +49,12 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
         part = ctx.get_table("part")
         part_filter = (col("p_brand") == lit(params["brand"])) & (col("p_container") == lit(params["container"]))
 
+        def yearly(amount: str = "l_extendedprice") -> Any:
+            price = col(amount)
+            return (
+                ctx.when(price.count() > lit(0)).then(price.sum() / lit(7.0)).otherwise(lit(None)).alias("avg_yearly")
+            )
+
         if variant == 2:
             avg_table = lineitem.group_by("l_partkey").agg(_q17_expr_avg(col, lit))
             joined = (
@@ -56,17 +62,13 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
                 .join(lineitem, left_on="p_partkey", right_on="l_partkey")
                 .join(avg_table, left_on="p_partkey", right_on="l_partkey")
             )
-            return joined.filter(col("l_quantity") < col("avg_qty")).select(
-                (col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly")
-            )
+            return joined.filter(col("l_quantity") < col("avg_qty")).select(yearly())
 
         if variant == 3:
             joined = part.filter(part_filter).join(lineitem, left_on="p_partkey", right_on="l_partkey")
             avg_table = joined.group_by("p_partkey").agg(_q17_expr_avg(col, lit))
             joined = joined.join(avg_table, left_on="p_partkey", right_on="p_partkey")
-            return joined.filter(col("l_quantity") < col("avg_qty")).select(
-                (col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly")
-            )
+            return joined.filter(col("l_quantity") < col("avg_qty")).select(yearly())
 
         if variant == 4:
             part_branch = part.filter(col("p_brand") == lit(params["brand"])).filter(
@@ -76,9 +78,7 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
             joined = part_branch.join(lineitem, left_on="p_partkey", right_on="l_partkey").join(
                 avg_table, left_on="p_partkey", right_on="l_partkey"
             )
-            return joined.filter(col("l_quantity") < col("avg_qty")).select(
-                (col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly")
-            )
+            return joined.filter(col("l_quantity") < col("avg_qty")).select(yearly())
 
         if variant == 5:
             lineitem_cols = lineitem.select("l_partkey", "l_quantity", "l_extendedprice")
@@ -87,9 +87,7 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
             joined = part_cols.join(lineitem_cols, left_on="p_partkey", right_on="l_partkey").join(
                 avg_table, left_on="p_partkey", right_on="l_partkey"
             )
-            return joined.filter(col("l_quantity") < col("avg_qty")).select(
-                (col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly")
-            )
+            return joined.filter(col("l_quantity") < col("avg_qty")).select(yearly())
 
         if variant == 6:
             filtered_parts = part.filter(part_filter)
@@ -105,7 +103,7 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
             return (
                 ctx.concat([_branch(small_band), _branch(large_band)])
                 .filter(col("l_quantity") < col("avg_qty"))
-                .select((col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly"))
+                .select(yearly())
             )
 
         if variant == 7:
@@ -116,18 +114,14 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
                 .join(avg_table, left_on="p_partkey", right_on="l_partkey", how="left")
                 .filter(col("avg_qty").is_not_null())
             )
-            return joined.filter(col("l_quantity") < col("avg_qty")).select(
-                (col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly")
-            )
+            return joined.filter(col("l_quantity") < col("avg_qty")).select(yearly())
 
         if variant == 8:
             avg_table = lineitem.group_by("l_partkey").agg(_q17_expr_avg(col, lit))
             joined = lineitem.join(
                 part.filter(part_filter), left_on="l_partkey", right_on="p_partkey", how="semi"
             ).join(avg_table, left_on="l_partkey", right_on="l_partkey")
-            return joined.filter(col("l_quantity") < col("avg_qty")).select(
-                (col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly")
-            )
+            return joined.filter(col("l_quantity") < col("avg_qty")).select(yearly())
 
         if variant == 9:
             avg_table = lineitem.group_by("l_partkey").agg(_q17_expr_avg(col, lit))
@@ -139,7 +133,7 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
             return (
                 joined.filter(col("l_quantity") < col("avg_qty"))
                 .with_columns(col("l_extendedprice").alias("revenue"))
-                .select((col("revenue").sum() / lit(7.0)).alias("avg_yearly"))
+                .select(yearly("revenue"))
             )
 
         avg_table = lineitem.group_by("l_partkey").agg(_q17_expr_avg(col, lit))
@@ -147,7 +141,7 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
             col("avg_qty") > col("l_quantity")
         )
         joined = part.filter(part_filter).join(survivors, left_on="p_partkey", right_on="l_partkey")
-        return joined.select((col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly"))
+        return joined.select(yearly())
 
     impl.__name__ = f"q17_v{variant}_expression_impl"
     impl.__qualname__ = impl.__name__
@@ -163,8 +157,9 @@ def _q17_pandas_avg(lineitem: Any) -> Any:
 def _q17_pandas_sum(filtered: Any, amount: str = "l_extendedprice") -> Any:
     import pandas as pd
 
-    total = filtered[amount].sum()
-    value = ratio(total.compute() if hasattr(total, "compute") else total, 7.0)
+    total = filtered[amount].sum(min_count=1)
+    total = total.compute() if hasattr(total, "compute") else total
+    value = None if pd.isna(total) else ratio(total, 7.0)
     return pd.DataFrame({"avg_yearly": [value]})
 
 
