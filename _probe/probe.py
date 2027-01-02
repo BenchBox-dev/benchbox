@@ -78,13 +78,14 @@ def result_summary(results):
 def cli(release, output):
     if release == "dev":
         return ["uv", "run", "--project", os.environ["GITHUB_WORKSPACE"], "--", "benchbox"]
-    extra = "duckdb" if LOCAL else "postgresql"
+    extra = "duckdb" if LOCAL else "postgresql,duckdb"
     return ["uvx", "--from", f"benchbox[{extra}]=={release}", "benchbox"]
 
 
-def run(release, label, benchmark, scale, phases, tuning, submit=False):
-    database = f"probe_{uuid.uuid4().hex[:8]}"
-    work = ROOT / database
+def run(release, label, benchmark, scale, phases, tuning, submit=False, database=None, keep=False):
+    reused = database is not None
+    database = database or f"probe_{uuid.uuid4().hex[:8]}"
+    work = ROOT / f"{database}_{uuid.uuid4().hex[:4]}"
     results = work / "results"
     work.mkdir()
     command = cli(release, work) + ["run", "--platform", PLATFORM, "--benchmark", benchmark, "--scale", scale]
@@ -92,8 +93,9 @@ def run(release, label, benchmark, scale, phases, tuning, submit=False):
     if tuning:
         command += ["--tuning", str(ROOT / tuning) if tuning.endswith(".yaml") else tuning]
     if not LOCAL:
-        with connect(admin_database()) as admin:
-            admin.execute(f'CREATE DATABASE "{database}"')
+        if not reused:
+            with connect(admin_database()) as admin:
+                admin.execute(f'CREATE DATABASE "{database}"')
         options = {
             "host": "localhost",
             "port": 5432,
@@ -138,10 +140,25 @@ def run(release, label, benchmark, scale, phases, tuning, submit=False):
         except Exception as error:
             say(f"    could not read the database: {error}")
         try:
+            if keep:
+                raise RuntimeError("kept for the next run")
             with connect(admin_database()) as admin:
                 admin.execute(f'DROP DATABASE IF EXISTS "{database}"')
         except Exception as error:
             say(f"    drop skipped: {error}")
+    if "power" in phases or "load" in phases:
+        for failed in sorted(results.rglob("*.failed.json")):
+            done = subprocess.run(
+                cli(release, work) + ["submit", str(failed), "--output", str(work / "failed_bundle")],
+                capture_output=True,
+                text=True,
+                timeout=600,
+                env=environment,
+                cwd=work,
+            )
+            say(
+                f"    submit of the failed result: exit={done.returncode} {(done.stdout + done.stderr).strip()[-200:]!r}"
+            )
     if "power" in phases:
         path = result_summary(results)
         if path and submit:
@@ -163,7 +180,32 @@ def run(release, label, benchmark, scale, phases, tuning, submit=False):
 
 def main():
     for release in RELEASES:
-        if MODE == "tpch":
+        if MODE == "split":
+            for tuning in ("tuned", "fk_on.yaml"):
+                database = f"probe_{uuid.uuid4().hex[:8]}"
+                with connect(admin_database()) as admin:
+                    admin.execute(f'CREATE DATABASE "{database}"')
+                run(
+                    release,
+                    f"{tuning} load only",
+                    "tpch",
+                    "0.01",
+                    "generate,load",
+                    tuning,
+                    database=database,
+                    keep=True,
+                )
+                run(
+                    release,
+                    f"{tuning} power on that database",
+                    "tpch",
+                    "0.01",
+                    "power",
+                    tuning,
+                    submit=True,
+                    database=database,
+                )
+        elif MODE == "tpch":
             run(release, "tuned", "tpch", "0.01", "generate,load,power", "tuned", submit=True)
             run(release, "notuning", "tpch", "0.01", "generate,load,power", "notuning")
             run(release, "fk-on yaml", "tpch", "0.01", "generate,load,power", "fk_on.yaml", submit=True)

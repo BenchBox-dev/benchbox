@@ -20,20 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: postgresql, mode: tpch, releases: "0.6.1", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: tpch, releases: "0.6.0", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: benchmarks, releases: "0.6.1", group: a, benchmarks: "ssb,coffeeshop,datavault,amplab,h2odb,clickbench,joinorder", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: benchmarks, releases: "0.6.1", group: b, benchmarks: "read_primitives,write_primitives,metadata_primitives,transaction_primitives,vector_search,tpchavoc,tpch_skew", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: benchmarks, releases: "0.6.1", group: c, benchmarks: "tpcds,tpcds_obt", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: postgresql, mode: benchmarks, releases: "0.6.1", group: d, benchmarks: "joinorder_synthetic,tsbs_devops,nyctaxi,flightdata,ai_primitives", image: "public.ecr.aws/docker/library/postgres:18" }
-          - { platform: timescaledb, mode: tpch, releases: "0.6.1", image: "timescale/timescaledb:latest-pg18" }
-          - { platform: citus, mode: tpch, releases: "0.6.1", image: "citusdata/citus:latest" }
-          - { platform: paradedb, mode: tpch, releases: "0.6.1", image: "paradedb/paradedb:latest" }
-          - { platform: pg-duckdb, mode: tpch, releases: "0.6.1", image: "pgduckdb/pgduckdb:18-v1.1.1" }
-          - { platform: pg-mooncake, mode: tpch, releases: "0.6.1", image: "mooncakelabs/pg_mooncake:latest" }
-          - { platform: cedardb, mode: tpch, releases: "0.6.1", image: "cedardb/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950" }
-          - { platform: duckdb, mode: tpch, releases: "0.6.1" }
-          - { platform: sqlite, mode: tpch, releases: "0.6.1" }
+          - { platform: postgresql, mode: split, releases: "0.6.1", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: split, releases: "0.6.0", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: benchmarks, releases: "0.6.1", group: e, benchmarks: "datavault,metadata_primitives", image: "public.ecr.aws/docker/library/postgres:18" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
