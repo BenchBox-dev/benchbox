@@ -30592,6 +30592,15 @@
       "status": "open",
       "title": "Burn down the full repository-wide `ty` backlog outside release-critical entrypoints"
     },
+    "busy-machine-warnings-20270102": {
+      "claim": null,
+      "needs": [
+        "competing-cpu-during-runs-20270102"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Warn users when a benchmark ran, or is compared, on a busy machine"
+    },
     "bypass-guard-scans-ignored-venv": {
       "claim": null,
       "needs": [],

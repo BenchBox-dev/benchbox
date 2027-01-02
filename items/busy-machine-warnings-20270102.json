@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A run that starts on a busy machine prints one warning before it measures anything",
+    "A run during which other programs were busy prints one warning at the end",
+    "compare shows both runs' load and cautions when either was busy or has no record, without changing its exit code",
+    "The validation line includes the CPU count and the share of other programs"
+  ],
+  "description": "Nothing tells a user that the machine was busy. `compare` reports a regression between two runs that started at very different loads without mentioning it, and the validation line gives a load without the CPU count. Users must be warned and never blocked: exit codes and verdicts stay as they are.",
+  "links": [
+    "benchbox/core/results/comparison_modes.py",
+    "benchbox/core/results/integrity_validator.py"
+  ],
+  "sessions": [
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T14:00:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d24a9d8759924dd0bf0d56147ffd5ace",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    }
+  ]
+}
