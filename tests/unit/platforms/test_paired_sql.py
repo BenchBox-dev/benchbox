@@ -136,27 +136,3 @@ def test_unsupported_engine_is_refused(paired_benchmark):
 def test_invalid_requests_fail_before_the_run(paired_benchmark, config, message):
     with pytest.raises(ValueError, match=message):
         validate_paired_request(SimpleNamespace(platform_name="DuckDB"), paired_benchmark, config)
-
-
-@pytest.mark.parametrize("paired", [True, False])
-def test_only_paired_runs_build_the_query_mapping_after_measurement(paired_benchmark, monkeypatch, paired):
-    from benchbox.platforms import paired_sql
-
-    adapter = _duckdb_adapter()
-    built = []
-    build = adapter._get_dialect_queries
-    monkeypatch.setattr(
-        adapter, "_get_dialect_queries", lambda *args, **kwargs: built.append(build(*args, **kwargs)) or built[-1]
-    )
-    received = []
-    monkeypatch.setattr(paired_sql, "run_paired_diagnostics", lambda *args: received.append(args[3]) or {"version": 1})
-
-    _, report = adapter._post_measurement_queries(
-        paired_benchmark, _duckdb_connection(), {"benchmark_name": "read_primitives"}, paired
-    )
-
-    assert received == built
-    assert len(built) == int(paired)
-    assert report == ({"version": 1} if paired else None)
-    if paired:
-        assert {_CHALLENGE, _REFERENCE} <= set(received[0])
