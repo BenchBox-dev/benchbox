@@ -21,6 +21,7 @@
     "Guardrails: never remove a worktree with --force; never unlock a worktree someone else locked; BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 still bypasses the primary-clone checks; snapshot format stays readable by the current check.",
     "Use focused lifecycle and direct-entry tests on isolated fixtures. Retain documented decisions for other guard gaps. Gap 2 is tracked independently at worktree-release-ref-refresh-20261231."
   ],
+  "closing_note": "Merged as #5682 (12401e1599), combined with #5722. One check and one lock now cover finish, both reaps, explicit removal and batch cleanup, including off-branch commits. Tests, hosted CI and review passed. Outdated typing copies: worktree-generated-check-output-20270101.",
   "context": "Ignored loss reproduced in a fixture only. Absorbs ignored-file policy and same-PID ownership. Retain magic, same-repo override and outside-checkout guidance; self-removal is tested. Revisit reflog resets only on recurrence. #5682 D1/D2 resolved (4fedacc9f4). 9d1b9b0195 fixes CI length (99 lines); 51 focused tests and static gates passed. No live removal.\n\n2027-01-01 exposure to check after #5682: removing any worktree deletes its HEAD reflog. #5722 holds idle worktrees when that history has commits no ref keeps. #5682 checks it for detached worktrees only, so finish, default reap, explicit removal and batch cleanup on a branch do not. Probe: commit on a detached HEAD, return to the branch, then run each path. Pass: held or reported. Fail: removed silently.",
   "decisions": [
     {
@@ -265,6 +266,15 @@
       "generation": "5083414292024aa789c7153a2980c5a7",
       "op": "take",
       "op_id": "9556cb93a45247408c554c6b3f759c16",
+      "session_id": "1732ce599341435aa2fd4f335e4928ba"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-02T02:47:13Z",
+      "client": "omp-coding-agent",
+      "generation": "5083414292024aa789c7153a2980c5a7",
+      "op": "finish",
+      "op_id": "000eba80a0fa489bb0b5c37cc1c1c1d6",
       "session_id": "1732ce599341435aa2fd4f335e4928ba"
     }
   ]
