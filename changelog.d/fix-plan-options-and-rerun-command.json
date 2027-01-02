@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The plan_max_depth and plan_capture_timeout_seconds platform options now take effect on SQL platforms that silently used the defaults, including PostgreSQL, ClickHouse and Databricks."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Platforms that cannot use a plan capture option no longer accept it: athena-spark, cudf, dask, dataproc, dataproc-serverless, emr-serverless, fabric-lakehouse, fabric-spark, glue, influxdb, pandas, quanton, snowpark-connect, starrocks and synapse-spark reject both options, and bigquery and polars reject plan_capture_timeout_seconds."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "benchbox results show-cli now works with saved result files and repeats --plan-config queries and --analyze-plans / --no-analyze-plans."
+    }
+  ]
+}

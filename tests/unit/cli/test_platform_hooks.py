@@ -4,7 +4,11 @@ import pytest
 
 from benchbox.cli.database import DatabaseManager
 from benchbox.cli.platform_hooks import PlatformHookRegistry, PlatformOptionError
+from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
+from benchbox.core.platform_manifest import PLATFORM_MANIFEST
+from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.schemas import DatabaseConfig
+from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.utils.runtime_env import DriverResolution
 
 pytestmark = [
@@ -547,12 +551,23 @@ class TestPlatformConfigBuilders:
         assert callable(_build_databricks_config)
 
 
-def test_plan_capture_options_accepted_on_all_platforms():
-    for platform in ("duckdb", "clickhouse", "databricks"):
-        parsed = PlatformHookRegistry.parse_options(platform, [("plan_max_depth", "7")])
-        assert parsed["plan_max_depth"] == 7
-        parsed = PlatformHookRegistry.parse_options(platform, [("plan_capture_timeout_seconds", "45")])
-        assert parsed["plan_capture_timeout_seconds"] == 45
+def test_plan_capture_options_are_offered_only_where_the_platform_uses_them():
+    offered, used = {}, {}
+    for entry in PLATFORM_MANIFEST:
+        adapter = None if entry.adapter is None else PlatformRegistry.get_adapter_class(entry.key)
+        sql_captures = adapter is not None and adapter.get_query_plan is not ResultCaptureMixin.get_query_plan
+        specs = PlatformHookRegistry.list_option_specs(entry.key)
+        offered[entry.key] = ("plan_max_depth" in specs, "plan_capture_timeout_seconds" in specs)
+        used[entry.key] = (
+            sql_captures or plan_capture_support(entry.key) is not PlanCaptureSupport.UNSUPPORTED,
+            sql_captures and adapter.plan_capture_phase_eligible,
+        )
+
+    assert offered == used
+    parsed = PlatformHookRegistry.parse_options(
+        "duckdb", [("plan_max_depth", "7"), ("plan_capture_timeout_seconds", "45")]
+    )
+    assert (parsed["plan_max_depth"], parsed["plan_capture_timeout_seconds"]) == (7, 45)
 
 
 def test_plan_capture_options_omitted_when_unset():

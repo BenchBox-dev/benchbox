@@ -634,6 +634,7 @@ def test_normal_interactive_finalization_refreshes_plan_when_selectors_and_phase
         explicit_platform_option_keys=frozenset(),
         stats_reset=None,
         stats_per_table_timing=False,
+        plan_cfg=PlanCaptureConfig(),
     )
     state.run_request = _interactive_module._current_run_request(state)
     original_plan = _run_module._capture_resolved_run_plan(state)

@@ -476,7 +476,7 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.plan_cfg = plan_cfg
     s.strict_plan_capture = plan_cfg.strict
     s.plan_capture_scope = plan_cfg.scope
-    s.plan_queries_str = ",".join(plan_cfg.queries) if plan_cfg.queries else None
+    s.plan_queries = ",".join(plan_cfg.queries) if plan_cfg.queries else None
     s.show_query_plans = s.show_plans
 
     s.table_format_value = s.table_format.format if s.table_format else None
@@ -489,8 +489,6 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.enable_preflight_validation = val_config.preflight
     s.enable_postgen_manifest_validation = val_config.postgen
     s.enable_postload_validation = val_config.postload
-
-    s.plan_queries = s.plan_queries_str
 
 
 def _validate_initial_flags(s: types.SimpleNamespace) -> None:
@@ -1122,6 +1120,8 @@ def _build_execution_context_from_plan(s: types.SimpleNamespace) -> ExecutionCon
             capture_plans=s.capture_plans,
             strict=s.strict_plan_capture,
             scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
+            analyze=s.analyze_plans,
+            queries=s.plan_cfg.queries,
         ),
         billable_acknowledgement=getattr(s, "billable_acknowledgement", None),
     )

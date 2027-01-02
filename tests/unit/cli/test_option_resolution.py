@@ -152,7 +152,7 @@ ALIAS_CASES = [
     ("sqlite3", "sqlite", "timeout=7.5", "timeout", 7.5),
     ("azure_synapse", "synapse", "resource_class=staticrc40", "resource_class", "staticrc40"),
     ("pg_duckdb", "pg-duckdb", "work_mem=512MB", "work_mem", "512MB"),
-    ("fabric_lakehouse", "fabric-lakehouse", "plan_max_depth=5", "plan_max_depth", 5),
+    ("fabric_lakehouse", "fabric-lakehouse", "force_recreate=true", "force_recreate", True),
 ]
 
 

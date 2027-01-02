@@ -133,6 +133,12 @@ def _rejecting_removed_keywords(from_config: Callable[..., Any]) -> Callable[...
             adapter.force_recreate = True
         if isinstance(config, Mapping) and config.get("drop_unrelated_tables"):
             adapter.drop_unrelated_tables = True
+        if isinstance(config, Mapping):
+            from benchbox.platforms.base.config_utils import PLAN_OPTION_KEYS
+
+            for key in PLAN_OPTION_KEYS:
+                if config.get(key) is not None:
+                    setattr(adapter, key, int(config[key]))
         return adapter
 
     checked.rejects_removed_keywords = True

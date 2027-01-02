@@ -29,6 +29,7 @@ from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.platform_options import REDACTED_VALUE, build_platform_options_capture
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.platforms import get_platform_adapter
+from benchbox.platforms.base.adapter import PlatformAdapter
 from benchbox.utils.clock import mono_time
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 from tests.unit.cli.test_platform_options_reach_adapters import (
@@ -440,30 +441,6 @@ def test_quick_restart_after_accepting_every_answer_reports_no_platform_options(
 
 
 PLAN_OPTIONS = ("plan_capture_timeout_seconds", "plan_max_depth")
-FROM_CONFIG_DROPS_PLAN_OPTIONS = [
-    "athena-spark",
-    "bigquery",
-    "cedardb",
-    "citus",
-    "clickhouse",
-    "clickhouse-cloud",
-    "clickhouse-local",
-    "clickhouse-server",
-    "databricks",
-    "doris",
-    "ducklake",
-    "gizmosql",
-    "hardcharger",
-    "paradedb",
-    "pg-duckdb",
-    "pg-mooncake",
-    "postgresql",
-    "quanton",
-    "questdb",
-    "singlestore",
-    "starrocks",
-    "timescaledb",
-]
 GATEWAY_SETTINGS = (
     "gateway_ca_bundle",
     "gateway_host",
@@ -473,11 +450,6 @@ GATEWAY_SETTINGS = (
     "allow_insecure_gateway",
 )
 NOT_ADAPTER_ARGUMENTS = {
-    **{
-        (platform, name): "the adapter's from_config does not forward plan options, in direct runs too"
-        for platform in FROM_CONFIG_DROPS_PLAN_OPTIONS
-        for name in PLAN_OPTIONS
-    },
     **{("databricks", name): "used only when a gateway is selected" for name in GATEWAY_SETTINGS},
     **{
         ("databricks", name): "applied through the run's data organization; a saved value is not applied"
@@ -539,11 +511,20 @@ def test_every_guided_answer_is_an_adapter_argument(monkeypatch, credentials, pl
 
     if dataframe:
         seen = dataframe_adapter_options(state.database_config)
+    elif name in PLAN_OPTIONS:
+        seen = _constructed_setting(monkeypatch, adapter_class, platform, state.database_config, name)
     else:
         seen = _constructor_arguments(monkeypatch, adapter_class, platform, state.database_config)
 
     passed = kwarg in seen and (expected(seen[kwarg]) if callable(expected) else str(seen[kwarg]) == str(expected))
     assert passed is ((platform, name) not in NOT_ADAPTER_ARGUMENTS), NOT_ADAPTER_ARGUMENTS.get((platform, name))
+
+
+def _constructed_setting(monkeypatch, adapter_class, platform, database_config, name):
+    monkeypatch.setenv("NO_GCE_CHECK", "true")
+    monkeypatch.setattr(adapter_class, "__init__", PlatformAdapter.__init__)
+    adapter = get_platform_adapter(platform, **get_platform_config(database_config, None, "tpch", 0.01))
+    return {name: getattr(adapter, name)}
 
 
 def _constructor_arguments(monkeypatch, adapter_class, platform, database_config):

@@ -1035,6 +1035,7 @@ _EXEC_CTX_VALUE = [
     "tuning_mode",
     "billable_platform_acknowledgement",
     "plan_capture_scope",
+    "plan_queries",
 ]
 
 
@@ -1076,6 +1077,8 @@ def _build_execution_from_context(result: BenchmarkResults, driver_metadata: dic
     for key in _EXEC_CTX_VALUE:
         if ctx.get(key):
             exec_block[key] = ctx[key]
+    if ctx.get("analyze_plans") is not None:
+        exec_block["analyze_plans"] = ctx["analyze_plans"]
 
     _inject_translation_metadata(exec_block, result)
     _inject_variant_comparability_metadata(exec_block, result)
