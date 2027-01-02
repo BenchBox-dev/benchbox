@@ -15,7 +15,7 @@ from benchbox.core.tuning.applied_ledger import PHASE_DDL, AppliedTuningLedger, 
 from benchbox.platforms.athena import AthenaAdapter
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
-from benchbox.platforms.base.data_loading import DataLoader, DataSource, DataSourceResolver
+from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
@@ -460,6 +460,17 @@ class _RecordingDuckDB:
             self.reads.append(" ".join(sql.split()))
         return self._connection.execute(sql, *args)
 
+    def adbc_ingest(self, table_name: str, data: Any, mode: str) -> int:
+        assert mode == "append"
+        self._connection.register("ingested", data)
+        return self._connection.execute(f'INSERT INTO "{table_name}" SELECT * FROM ingested').fetchone()[0]
+
+    def fetch_arrow_table(self) -> Any:
+        return self._connection.to_arrow_table()
+
+    def commit(self) -> None:
+        return None
+
     def __getattr__(self, name: str) -> Any:
         return getattr(self._connection, name)
 
@@ -502,7 +513,7 @@ def _counted(name: str, monkeypatch: pytest.MonkeyPatch, tables: int) -> tuple[A
     return adapter, benchmark, connection
 
 
-_ROW_COUNT = re.compile(r"SELECT COUNT\(\*\) FROM (?!information_schema)", re.IGNORECASE)
+_TABLE_READ = re.compile(r'SELECT (COUNT\(\*\) FROM (?!information_schema)|\* FROM "?t\d+"? LIMIT 0$)', re.IGNORECASE)
 
 
 def _load(
@@ -522,9 +533,6 @@ def _load(
         monkeypatch.setattr(adapter, "require_writable", lambda *_: None)
         monkeypatch.setattr(adapter, "_connect", lambda **_: connection.cursor())
         monkeypatch.setattr(adapter, "_configure_session", lambda _: None)
-        monkeypatch.setattr(adapter, "load_table_files", lambda *_: 1)
-    if name == "hardcharger":
-        monkeypatch.setattr(DataLoader, "_load_file_based_data", lambda *_: dict.fromkeys(names, 1))
     if name == "postgresql":
         connection.copy = lambda _: nullcontext(MagicMock())
     adapter.load_data(benchmark, connection, path)
@@ -539,7 +547,7 @@ def test_catalogue_reads_do_not_grow_with_the_number_of_tables(
         adapter.create_schema(benchmark, connection)
         created = len(connection.reads)
         _load(name, adapter, benchmark, connection, tables, tmp_path, monkeypatch)
-        loaded = [sql for sql in connection.reads[created:] if not _ROW_COUNT.match(sql)]
+        loaded = [sql for sql in connection.reads[created:] if not _TABLE_READ.match(sql)]
         assert loaded
         return created, len(loaded)
 
