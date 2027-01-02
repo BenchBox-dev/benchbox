@@ -62,13 +62,23 @@ def test_reading_a_trailing_delimiter_file_directly_hides_the_empty_column(tmp_p
         ["1|a|", "2|b|x"],
         ["1|a|"] * _LATE_ROWS + ["2|b|x"],
         ["1|a|"] * _LATE_ROWS + ["2|b||x"],
+        ["1|a||x"],
+        ["1|a||"],
     ],
-    ids=["first-row", "second-row", "late-row", "late-row-two-extra-fields"],
+    ids=[
+        "first-row",
+        "second-row",
+        "late-row",
+        "late-row-two-extra-fields",
+        "first-row-two-extra-fields",
+        "first-row-two-empty-extra-fields",
+    ],
 )
 def test_a_value_beyond_the_declared_columns_stops_the_load(lines: list[str], tmp_path: Path) -> None:
     path = _write(tmp_path / "sales.tbl", "".join(f"{line}\n" for line in lines))
 
-    with pytest.raises((ValueError, pl.exceptions.ComputeError), match="declared columns|more fields"):
+    refusals = (ValueError, pl.exceptions.ComputeError, pl.exceptions.SchemaError)
+    with pytest.raises(refusals, match="declared columns|more fields|number of columns"):
         _load(tmp_path, [path])
 
 

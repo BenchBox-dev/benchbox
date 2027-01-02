@@ -359,6 +359,8 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
             scan_kwargs["schema_overrides"] = overrides
 
         frame = pl.scan_csv(path, glob=False, **scan_kwargs)
+        if trailing and len(frame.collect_schema()) > len(column_names):
+            raise ValueError(f"Text file has more fields than the declared columns: {path}")
         if decimal_columns:
             missing = dict.fromkeys(("", null_marker or ""))
             frame = frame.with_columns(pl.col(name).replace(missing) for name in decimal_columns)
