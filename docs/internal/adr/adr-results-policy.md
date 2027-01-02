@@ -162,11 +162,6 @@ mode, and the median of all ranked runs.
 The rules apply now. These parts still need a code change, and the change that
 adds one removes its line here:
 
-- Ranking code counts engine settings, not platforms, and the corpus validator
-  still refuses a list with fewer than three.
-- Explorer pages open on the definition with the most results.
-- Ranking rows do not show the file format, BenchBox version or timing method.
-  The result file records them.
 - `corpus_rule.py` names platforms and runs to hold 13 TPC-DI results.
 - Nothing refuses a run that started on a busy host.
 - Nothing stops auto-merge on a pull request that changes a rule here. The

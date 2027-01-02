@@ -10,7 +10,15 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.platforms.base.external_objects import DUCKDB_VIEWS_SQL, duckdb_relation_kinds
+from benchbox.platforms.base.external_objects import (
+    DUCKDB_CURRENT_CATALOG,
+    DUCKDB_CURRENT_NAMESPACE,
+    DUCKDB_CURRENT_SCHEMA,
+    DUCKDB_TABLE_CATALOG,
+    DUCKDB_TABLE_SCHEMA,
+    DUCKDB_VIEWS_SQL,
+    duckdb_relation_kinds,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_literal
 from benchbox.utils.runtime_env import DriverResolution, DriverRuntimeStrategy, load_driver_module
@@ -354,7 +362,7 @@ def _create_duckdb_external_views(
         is_marked=lambda: (
             bool(adapter.database_marker_write_sql)
             and connection.execute(
-                "SELECT count(*) FROM duckdb_functions() WHERE function_name = ? AND database_name = current_database()",
+                f"SELECT count(*) FROM duckdb_functions() WHERE function_name = ? AND {DUCKDB_CURRENT_NAMESPACE}",
                 [DATABASE_MARKER],
             ).fetchone()[0]
             > 0
@@ -399,8 +407,7 @@ def _create_duckdb_external_views(
 def current_schema_holds(connection: Any, names: Iterable[str]) -> bool:
     wanted = ", ".join(f"'{name}'" for name in sorted(names))
     rows = connection.execute(
-        "SELECT 1 FROM duckdb_tables() WHERE database_name = current_database() "
-        f"AND schema_name = current_schema() AND lower(table_name) IN ({wanted})"
+        f"SELECT 1 FROM duckdb_tables() WHERE {DUCKDB_CURRENT_NAMESPACE} AND lower(table_name) IN ({wanted})"
     ).fetchall()
     return isinstance(rows, list) and bool(rows)
 
@@ -408,9 +415,9 @@ def current_schema_holds(connection: Any, names: Iterable[str]) -> bool:
 def relations_outside_current_schema(connection: Any) -> list[str]:
     rows = connection.execute(
         "SELECT schema_name || '.' || table_name FROM duckdb_tables() "
-        "WHERE database_name = current_database() AND schema_name <> current_schema() "
+        f"WHERE {DUCKDB_CURRENT_CATALOG} AND NOT ({DUCKDB_CURRENT_SCHEMA}) "
         "UNION ALL SELECT schema_name || '.' || view_name FROM duckdb_views() "
-        "WHERE NOT internal AND database_name = current_database() AND schema_name <> current_schema()"
+        f"WHERE NOT internal AND {DUCKDB_CURRENT_CATALOG} AND NOT ({DUCKDB_CURRENT_SCHEMA})"
     ).fetchall()
     return [row[0] for row in rows]
 
@@ -432,12 +439,12 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
     database_marker_write_sql: str | None = f"CREATE OR REPLACE MACRO {DATABASE_MARKER}() AS 1"
     database_marker_replaceable_sql: str | None = (
         f"SELECT EXISTS (SELECT 1 FROM duckdb_functions() WHERE function_name = '{DATABASE_MARKER}' "
-        "AND database_name = current_database() AND schema_name = current_schema()) "
-        "OR NOT EXISTS (SELECT 1 FROM duckdb_tables() WHERE database_name IN (current_database(), 'temp') "
-        "UNION ALL SELECT 1 FROM duckdb_views() WHERE NOT internal AND database_name IN (current_database(), 'temp') "
-        "UNION ALL SELECT 1 FROM duckdb_functions() WHERE NOT internal AND database_name = current_database() "
-        "UNION ALL SELECT 1 FROM duckdb_types() WHERE NOT internal AND database_name = current_database() "
-        "UNION ALL SELECT 1 FROM duckdb_sequences() WHERE database_name IN (current_database(), 'temp'))"
+        f"AND {DUCKDB_CURRENT_NAMESPACE}) "
+        f"OR NOT EXISTS (SELECT 1 FROM duckdb_tables() WHERE {DUCKDB_CURRENT_CATALOG} OR temporary "
+        f"UNION ALL SELECT 1 FROM duckdb_views() WHERE NOT internal AND ({DUCKDB_CURRENT_CATALOG} OR temporary) "
+        f"UNION ALL SELECT 1 FROM duckdb_functions() WHERE NOT internal AND {DUCKDB_CURRENT_CATALOG} "
+        f"UNION ALL SELECT 1 FROM duckdb_types() WHERE NOT internal AND {DUCKDB_CURRENT_CATALOG} "
+        f"UNION ALL SELECT 1 FROM duckdb_sequences() WHERE {DUCKDB_CURRENT_CATALOG} OR temporary)"
     )
 
     def _proves_ownership(self, connection: Any, existing: set[str]) -> bool:
@@ -477,8 +484,8 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
     def resolve_physical_table(self, logical_name: str, connection: Any = None) -> str:
         found = self._catalog_identifier(
             connection,
-            "SELECT table_name FROM duckdb_tables() WHERE database_name = current_database() "
-            "AND schema_name = current_schema() AND lower(table_name) = lower(?) ORDER BY table_name",
+            f"SELECT table_name FROM duckdb_tables() WHERE {DUCKDB_CURRENT_NAMESPACE} "
+            "AND lower(table_name) = lower(?) ORDER BY table_name",
             [logical_name],
             logical_name,
         )
@@ -487,8 +494,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
     def resolve_physical_column(self, table_name: str, logical_column: str, connection: Any = None) -> str:
         found = self._catalog_identifier(
             connection,
-            "SELECT column_name FROM duckdb_columns() WHERE database_name = current_database() "
-            "AND schema_name = current_schema() AND lower(table_name) = lower(?) "
+            f"SELECT column_name FROM duckdb_columns() WHERE {DUCKDB_CURRENT_NAMESPACE} AND lower(table_name) = lower(?) "
             "AND lower(column_name) = lower(?) ORDER BY column_name",
             [table_name, logical_column],
             logical_column,
@@ -1179,7 +1185,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
         wanted = {table.lower() for table in tables}
         rows = connection.execute(
             "SELECT DISTINCT table_name FROM duckdb_constraints() WHERE constraint_type = 'PRIMARY KEY' "
-            "AND database_name = current_database() AND schema_name = current_schema()"
+            f"AND {DUCKDB_CURRENT_NAMESPACE}"
         ).fetchall()
         return sorted(name.lower() for (name,) in rows if name.lower() in wanted)
 
@@ -1406,12 +1412,11 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         rows = connection.execute(
             "SELECT table_schema || '.' || table_name FROM information_schema.tables "
-            "WHERE table_catalog = current_database() AND table_schema <> current_schema() "
+            f"WHERE {DUCKDB_TABLE_CATALOG} AND NOT ({DUCKDB_TABLE_SCHEMA}) "
             "UNION ALL SELECT 'macro ' || function_name FROM duckdb_functions() "
-            "WHERE database_name = current_database() AND NOT internal "
+            f"WHERE {DUCKDB_CURRENT_CATALOG} AND NOT internal "
             f"AND function_type IN ('macro', 'table_macro') AND function_name <> '{DATABASE_MARKER}' "
-            "UNION ALL SELECT 'sequence ' || sequence_name FROM duckdb_sequences() "
-            "WHERE database_name = current_database()"
+            f"UNION ALL SELECT 'sequence ' || sequence_name FROM duckdb_sequences() WHERE {DUCKDB_CURRENT_CATALOG}"
         ).fetchall()
         return [row[0] for row in rows]
 

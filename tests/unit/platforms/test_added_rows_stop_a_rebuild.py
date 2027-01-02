@@ -33,7 +33,6 @@ ONE_ORDER_TOO_MANY = r"holds more rows than this run loads: orders \(15,001 rows
 def _file_adapter(database: Path, **config: Any) -> DuckDBAdapter:
     adapter = DuckDBAdapter(database_path=str(database), **config)
     adapter.benchmark_instance = TPCH(scale_factor=0.01, output_dir=database.parent / "data")
-    adapter.scale_factor = 0.01
     return adapter
 
 
@@ -92,6 +91,16 @@ def test_force_rebuilds_a_file_database_with_an_added_row(tmp_path: Path):
 
     with closing(adapter.create_connection()) as connection:
         assert connection.execute("SHOW TABLES").fetchall() == []
+
+
+@pytest.mark.parametrize("region", [5, 0])
+def test_python_run_uses_the_benchmark_scale_before_removing_orders(tmp_path: Path, region: int) -> None:
+    database = _file_database(tmp_path, orders=15_001, region=region)
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "source")
+    adapter = DuckDBAdapter(database_path=str(database))
+    with pytest.raises(RuntimeError, match=ONE_ORDER_TOO_MANY):
+        adapter.run_benchmark(benchmark)
+    assert _orders(database) == 15_001
 
 
 def test_a_file_database_with_missing_rows_is_rebuilt_after_a_warning(tmp_path: Path, caplog):

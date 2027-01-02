@@ -16,21 +16,8 @@ from typing import NamedTuple
 COMPANION_SUFFIXES = (".manifest.json", ".plans.json", ".tuning.json", ".applied.json", ".override.json")
 LEGACY_MANIFEST_NAME = "submission-manifest.json"
 
-MINIMUM_PLATFORMS_PER_COHORT = 3
 TPCDI_BENCHMARK_ID = "tpcdi"
 TPCDI_PRIMARY_METRIC = "tpc_di_rps"
-DOCUMENTED_SHALLOW_COHORTS = {
-    ("clickbench", "0.1"): frozenset({"bigquery", "snowflake"}),
-    ("datavault", "0.01"): frozenset({"clickhouse-local^container"}),
-    ("datavault", "0.1"): frozenset({"clickhouse-local^container"}),
-    ("read_primitives", "0.01"): frozenset({"clickhouse-local^container", "datafusion"}),
-    ("read_primitives", "0.1"): frozenset({"clickhouse-local^container", "datafusion"}),
-    ("tpcds_obt", "1.0"): frozenset({"datafusion", "duckdb"}),
-    ("tpchavoc", "0.01"): frozenset({"datafusion"}),
-    ("tpchavoc", "0.1"): frozenset({"bigquery", "datafusion"}),
-    ("tpchavoc", "1.0"): frozenset({"bigquery", "datafusion"}),
-    ("tpchavoc", "10.0"): frozenset({"bigquery"}),
-}
 NON_CLEAN_VALIDATION_STATUSES = frozenset(
     {"failed", "interrupted", "timed_out", "partial", "error", "not_run", "not_validated", "uncertain", "unknown"}
 )
@@ -898,7 +885,7 @@ def format_recency_report(
 ) -> str:
     lines = [
         "Recency (from run.timestamp; informational only — age does not fail "
-        "the depth gate and does not affect ranking eligibility):",
+        "this check and does not affect ranking eligibility):",
         f"  as_of={as_of.isoformat()}",
     ]
     if overall is None:
@@ -919,26 +906,6 @@ def format_recency_report(
             f"{stats.bundle_count} bundles"
         )
     return "\n".join(lines)
-
-
-def shallow_cohorts(cohorts: dict[CohortKey, set[str]]) -> dict[CohortKey, set[str]]:
-    return {key: platforms for key, platforms in cohorts.items() if 0 < len(platforms) < MINIMUM_PLATFORMS_PER_COHORT}
-
-
-def documented_shallow_cohorts(
-    bundles: list[pathlib.Path], cohorts: dict[CohortKey, set[str]]
-) -> dict[CohortKey, set[str]]:
-    shallow = shallow_cohorts(cohorts)
-    documented: dict[CohortKey, set[str]] = {
-        key: platforms for key, platforms in shallow.items() if key[0] == TPCDI_BENCHMARK_ID
-    }
-    for bundle in bundles:
-        if not sidecar_known_defects(bundle):
-            continue
-        key = _cohort_key(_load_bundle(bundle))
-        if key in shallow and shallow[key] <= DOCUMENTED_SHALLOW_COHORTS.get(key, frozenset()):
-            documented[key] = shallow[key]
-    return documented
 
 
 def unranked_cohorts(cohorts: dict[CohortKey, set[str]]) -> list[CohortKey]:
@@ -1121,12 +1088,7 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
 
     print("\nCohorts:")
     for key, platforms in sorted(cohorts.items()):
-        if not platforms:
-            status = "UNRANKED (no rankable bundles; no ranking published)"
-        elif len(platforms) >= MINIMUM_PLATFORMS_PER_COHORT:
-            status = "OK"
-        else:
-            status = "WARN (<3 identities)"
+        status = "OK" if platforms else "UNRANKED (no rankable bundles; no ranking published)"
         print(f"  {key[0]} SF={key[1]}: {len(platforms)} identities ({sorted(platforms)}) [{status}]")
 
     try:
@@ -1146,31 +1108,10 @@ def main(bundles_dir: pathlib.Path | None = None, *, as_of: _dt.date | None = No
     except CorpusReadError as exc:
         print(f"WARN empty-evidence report skipped: {exc}")
 
-    low = shallow_cohorts(cohorts)
-    documented_low = documented_shallow_cohorts(bundles, cohorts)
-    unexpected = {key: platforms for key, platforms in low.items() if documented_low.get(key) != platforms}
-    if unexpected:
-        print(
-            f"\nWARN: {len(unexpected)} cohort(s) have <3 comparison identities: "
-            f"{ {k: len(v) for k, v in unexpected.items()} }"
-        )
-        return 1
-    if low:
-        print(f"\nDOCUMENTED SHALLOW: {len(low)} cohort(s) below the floor (known-defective exclusions or TPC-DI):")
-        for key, platforms in sorted(low.items()):
-            print(f"  {key[0]} SF={key[1]}: {sorted(platforms)}")
-
     unranked = unranked_cohorts(cohorts)
     if unranked:
         print(f"\nUNRANKED: {len(unranked)} cohort(s) have no rankable bundle and publish no ranking: {unranked}")
-    ranked = len(cohorts) - len(unranked)
-    if low:
-        print(
-            f"\n{ranked - len(low)} ranked cohort(s) meet the >={MINIMUM_PLATFORMS_PER_COHORT}-identity "
-            f"depth criterion; {len(low)} documented shallow cohort(s) listed above."
-        )
-    else:
-        print(f"\nAll {ranked} ranked cohort(s) meet the >={MINIMUM_PLATFORMS_PER_COHORT}-identity depth criterion.")
+    print(f"\n{len(cohorts) - len(unranked)} cohort(s) hold rankable bundles.")
     return 0
 
 

@@ -5,7 +5,7 @@ from benchbox.core.tpcdi.platform_profile import (
     XML_CLIENT,
     TPCDIPlatformProfile,
 )
-from benchbox.core.tpcdi.profile_columns import staged_columns, table_column_types
+from benchbox.core.tpcdi.profile_columns import MARKET_DATE_COLUMNS, staged_columns, table_column_types
 
 COMPANION_PACKAGES = {"pymysql": "1.1.2"}
 STRATEGIES = {
@@ -34,7 +34,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     strategies=STRATEGIES,
     etl_rewrites=(
         ("alias_derived_tables", {}),
-        ("range_windows_to_self_join", {}),
+        ("year_window_extremes_to_month_joins", {"columns": MARKET_DATE_COLUMNS}),
         ("filtered_aggregates_to_conditional", {"dialect": "starrocks"}),
         ("drop_window_nulls_ordering", {"dialect": "starrocks"}),
         ("try_cast_to_cast", {"dialect": "starrocks"}),

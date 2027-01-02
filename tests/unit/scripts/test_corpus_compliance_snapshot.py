@@ -58,6 +58,7 @@ def test_tpcdi_rule_ranks_and_medians_use_rates_not_latencies(tmp_path) -> None:
         assert item is not None, error
         item.entry.tpc_di_rps = rate
         item.entry.display_geomean_ms = latency
+        item.entry.platform_id = f"platform-{name}"
         items.append(item)
     lane = corpus_rule.LANE_OWN
     ranks, keys = script._rule_ranks(items, {item.name: SimpleNamespace(lanes=[lane]) for item in items})

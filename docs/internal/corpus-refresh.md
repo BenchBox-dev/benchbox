@@ -30,8 +30,9 @@ Cloud warehouses are not on this calendar.
 
 The power-only TPC-H SF 1 and TPC-DS SF 1 cohorts published before
 full-specification runs are not regenerated and stay at their published
-bundles. A failed combined cell leaves its cohort below three identities, which
-blocks the seed PR at the corpus validator; rerun that cell before merging.
+bundles. A failed combined cell does not block the seed PR: the cohort keeps its
+ranks while two platforms remain. Rerun that cell to keep its platform in the
+list.
 
 TPC-H SF10 / SF100 and extra TPC-DS platforms stay operator-run (too large
 for a GitHub-hosted monthly job). They still publish through
