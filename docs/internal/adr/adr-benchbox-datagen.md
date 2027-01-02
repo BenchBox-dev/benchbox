@@ -1321,8 +1321,9 @@ every supported platform:
 - Streaming Parquet conversion fixes four broken benchmark conversions and
   removes the >2 GiB SF 1 memory wall, while explicitly surfacing the
   122,880-row-group layout change as a published-run re-baseline decision for
-  the owner. It stays the converter for legacy-backend data and
-  `benchbox convert`.
+  the owner. Since 2027-01-01 the [results policy](adr-results-policy.md) decides
+  that: file layout never splits or replaces published results. It stays the
+  converter for legacy-backend data and `benchbox convert`.
 - Library-written Parquet has its own writer identity, so the first cutover of
   each benchmark is a Parquet corpus re-baseline for that benchmark.
 - Until retirement, the C compile pipeline, its manual TPC-DS source copy and
