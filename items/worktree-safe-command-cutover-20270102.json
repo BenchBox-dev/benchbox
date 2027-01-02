@@ -89,6 +89,15 @@
       "op": "take",
       "op_id": "6005a2564f2c4aaba84dbc48ef367df3",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T17:12:03Z",
+      "client": "omp-coding-agent",
+      "generation": "71e8c6f2fb14461a8a1375041a338da3",
+      "op": "release",
+      "op_id": "3b0c3f7a01e94509b3994bfc14ebc5b7",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
 }
