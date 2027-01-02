@@ -13,7 +13,7 @@
     "Windows never records a zero load average that was not measured",
     "The result schema, its validation and its documentation describe the new fields, and older results still load"
   ],
-  "context": "PR #5811 is in hosted review after the fixes for external Dask, Velox and Windows. A paired CPU check is waiting on normal host admission. The warnings and read-model consumers depend on the producer.\n\nTwo concurrent observers measured the same 11.12-second interval of 79 focused tests, with the test process inside one process tree and outside the other. OS child CPU accounting measured 10.828 CPU-seconds (0.973 cores); the estimate increased from 1.05 to 2.02 cores, a difference of 0.970. Error 0.003 cores, less than the predeclared 0.5-core tolerance. This measures attribution, not benchmark slowdown. Hosted review on 874682b14 was SHIP.",
+  "context": "PR #5811 is in hosted review after the fixes for external Dask, Velox and Windows. A paired CPU check is waiting on normal host admission. The warnings and read-model consumers depend on the producer.\n\nTwo concurrent observers measured the same 11.12-second interval of 79 focused tests, with the test process inside one process tree and outside the other. OS child CPU accounting measured 10.828 CPU-seconds (0.973 cores); the estimate increased from 1.05 to 2.02 cores, a difference of 0.970. Error 0.003 cores, less than the predeclared 0.5-core tolerance. This measures attribution, not benchmark slowdown. Hosted review on 874682b14 was SHIP.\n\nPublished the run-method size fixes at 8233b37737 on #5811. Complexity, 565 focused cases, Ruff and comment policy passed. Coordinate the next develop refresh with storage PR #5797: both touch the DataFrame mixin. The separate stress trial never started because of memory pressure; attribution was verified using the measured CPU of the focused tests.",
   "decisions": [
     {
       "actor": "results-policy-delivery",
@@ -70,6 +70,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7ff220496c8e4e2cbf1f13bafc916c98",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T17:07:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0b5172b1aa57453a84afb18825324001",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
