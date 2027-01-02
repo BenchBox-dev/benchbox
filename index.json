@@ -59386,15 +59386,10 @@
       "title": "Redshift: bring approximate-aggregate + sketch coverage to the natural HLL-only ceiling"
     },
     "redshift-missing-scan-figures-fail-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T14:59:11Z",
-        "generation": "b5afbb31ac024841a97e09a6f18d6de3",
-        "renewals": 1,
-        "worker": "external-tables-redshift"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Give a reason for missing Redshift scan figures and fail strict validation"
     },
     "redshift-offline-evidence-gaps-20261225": {
