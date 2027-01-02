@@ -108,6 +108,7 @@ _WORKLOAD = (EXPLORER_WORKLOAD_READ_MODEL_VERSION, WORKLOAD_COHORT_COLUMNS)
 _MONEY = (EXPLORER_MONEY_READ_MODEL_VERSION, MONEY_RESULT_COLUMNS)
 _TABLE_MODE = (EXPLORER_TABLE_MODE_READ_MODEL_VERSION, TABLE_MODE_RESULT_COLUMNS)
 _TIMING_METHOD = (EXPLORER_TIMING_METHOD_READ_MODEL_VERSION, TIMING_METHOD_RESULT_COLUMNS)
+_RESULT_COLUMNS = (_TRANSLATOR, _QPH, _HARDWARE, _CORPUS, _WORKLOAD, _MONEY, _TABLE_MODE, _TIMING_METHOD)
 _TABLE_MODE_COHORT = (EXPLORER_TABLE_MODE_READ_MODEL_VERSION, TABLE_MODE_COHORT_COLUMNS)
 
 _COLUMN_ENCODERS = {
@@ -543,17 +544,7 @@ class DuckDBSnapshotBuilder:
                 throughput_at_size   DOUBLE,
                 stream_count         INTEGER,
                 power_score_source   VARCHAR"""
-            + _column_ddl(
-                read_model_version,
-                _TRANSLATOR,
-                _QPH,
-                _HARDWARE,
-                _CORPUS,
-                _WORKLOAD,
-                _MONEY,
-                _TABLE_MODE,
-                _TIMING_METHOD,
-            )
+            + _column_ddl(read_model_version, *_RESULT_COLUMNS)
             + """
             )
         """
@@ -1158,18 +1149,7 @@ class DuckDBSnapshotBuilder:
                     entry.throughput_at_size,
                     entry.stream_count,
                     entry.power_score_source,
-                    *_column_values(
-                        entry,
-                        read_model_version,
-                        _TRANSLATOR,
-                        _QPH,
-                        _HARDWARE,
-                        _CORPUS,
-                        _WORKLOAD,
-                        _MONEY,
-                        _TABLE_MODE,
-                        _TIMING_METHOD,
-                    ),
+                    *_column_values(entry, read_model_version, *_RESULT_COLUMNS),
                 )
             )
         if rows:
