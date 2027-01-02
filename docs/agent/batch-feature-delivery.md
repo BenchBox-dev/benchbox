@@ -180,9 +180,13 @@ A member:
 - runs no review. The leader reviews the exact patch at landing, where a change
   that touches only exempt paths is recorded `not-reviewed`, the same bar as a
   standalone PR (`docs/internal/review-v2.md`);
+- after its last write and successful checks, gives up its own **worktree
+  session** with `make worktree-session-release WORKTREE_PATH=<member-path>`
+  and leaves the directory. This does not release a tracker claim. Report
+  any refusal; never force the release;
 - stops with a landing report: branch, accepted head, base, changed files,
-  and tests. It does not push for publication, open a PR, or
-  touch the tracker.
+  tests and worktree ownership status. It does not push for publication,
+  open a PR or touch the tracker.
 
 A leader that dispatches a member as a subagent pastes this prompt into the
 task, followed by the item text:
@@ -193,9 +197,11 @@ You are a member of batch <batch>. Your worktree is <absolute path>.
 - Pass an absolute path under your worktree to every file tool.
 - Change only paths in your frozen scope: <patterns>.
 - Commit, then run `make batch-member-check TESTS=<tests>`.
-- Do not push and open no pull request.
+- Do not push and open no pull request. After the final check and any fixes,
+  run make worktree-session-release WORKTREE_PATH=<absolute path> as the
+  owning session, then leave that directory. Do not force a release.
 - Stop with a landing report: branch, accepted head, base, changed files,
-  tests.
+  tests and worktree ownership status.
 ```
 
 ### 3. Land (leader), one member at a time
@@ -338,8 +344,13 @@ PR's merge decision; an open or green PR is not proof of merge.
 
 After every member is `done`, the batch is completed, and the final PR has
 merged, leave the batch worktrees and run `make batch-finish WORKTREE_PATH=<integration>`
-from a current checkout. Use an absolute path. It is a dry run
-unless `EXECUTE=1`. It removes a clean member worktree and deletes a member
+from a current checkout. Use an absolute path. If a member is still held,
+ask the owning session to release its worktree and leave the directory.
+A stopped subagent may share the leader's live process; follow the
+[worktree takeover rules](handoffs.md#taking-over-a-worktree) only after
+confirming it has stopped. Run a fresh preview from outside the batch.
+Never pass a takeover flag to the cleanup command.
+It is a dry run unless `EXECUTE=1`. It removes a clean member worktree and deletes a member
 branch (and its remote branch if it matches) only when the branch tip equals the
 accepted head in the member's receipt and that head is an ancestor of the merged
 final PR's `refs/pull/<N>/head`, fetched in the same run; otherwise the branch is
