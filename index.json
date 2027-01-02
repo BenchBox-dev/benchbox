@@ -59867,6 +59867,13 @@
       "status": "done",
       "title": "Release canonical todo-db holder-only runtime"
     },
+    "release-check-published-schema-drift-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Reconcile release validation with the prior published schema after a version change"
+    },
     "release-check-stale-schema-version-20261219": {
       "claim": null,
       "needs": [],
