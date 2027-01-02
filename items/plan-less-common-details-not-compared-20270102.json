@@ -3,7 +3,7 @@
     "Each confirmed change is reported as different (test), or the item records why it is ignored.",
     "The PostgreSQL case is confirmed or ruled out on a real plan."
   ],
-  "context": "Local only: fix/plan-details-not-compared at e73f43272c, using the unreleased v4 guard from #5789. Apply decision 1 on plan-ignored-details-not-reported-20261230 to PostgreSQL, QuestDB and Fabric: only count scan direction where it supplies order without a sort. Check both an ordering scan and an explicit sort. The semi/anti join tests using constructed text do not satisfy the real PostgreSQL check. ClickHouse 26.8.46.6 omits the null-safe distinction and may omit a constant behind an alias; report those separately from parser omissions.",
+  "context": "Local only: fix/plan-details-not-compared at e73f43272c, using the unreleased v4 guard from #5789. Apply decision 1 on plan-ignored-details-not-reported-20261230 to PostgreSQL, QuestDB and Fabric: only count scan direction where it supplies order without a sort. Check both an ordering scan and an explicit sort. The semi/anti join tests using constructed text do not satisfy the real PostgreSQL check. ClickHouse 26.8.46.6 omits the null-safe distinction and may omit a constant behind an alias; report those separately from parser omissions.\n\nLive PostgreSQL 18.7 distinguished Semi and Anti from their right-side forms. Index Scan and Index Only Scan distinguished forward/backward when supplying order, but not under an outer sort. QuestDB 10.4.0 distinguished timestamp frame direction, including order-sensitive inner LIMIT. Its symbol-index case sorted instead. PostgreSQL LIMIT counts were absent except for estimate changes; QuestDB omitted several output-column changes. These are engine-output limits, not proof of reader failures. No live Fabric claim. Shared branch head c69df14d6f.",
   "decisions": [
     {
       "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
@@ -39,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "af4af8741e2744f389bc4ce87175dad4",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T17:40:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "12ba04b710884af5afbf06931117d31f",
       "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
