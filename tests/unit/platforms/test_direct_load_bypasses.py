@@ -86,6 +86,52 @@ def test_an_attached_benchbox_database_does_not_vouch_for_the_current_one(tmp_pa
         assert _ids(connection, "orders") == []
 
 
+@pytest.mark.parametrize("operation", ["schema", "load"])
+@pytest.mark.parametrize("populated", [True, False])
+def test_mixed_case_catalog_cannot_be_claimed(tmp_path: Path, operation: str, populated: bool) -> None:
+    adapter = DuckDBAdapter(database_path=":memory:")
+    with duckdb.connect() as connection:
+        connection.execute("ATTACH ':memory:' AS Sales")
+        connection.execute("USE sales")
+        connection.execute(DDL)
+        if populated:
+            connection.execute("INSERT INTO orders VALUES (9)")
+        benchmark = _benchmark(tmp_path)
+        if operation == "schema":
+            with pytest.raises(Exception, match="Failed to create table orders: .*already exists"):
+                adapter.create_schema(benchmark, connection)
+        else:
+            with pytest.raises(RuntimeError, match="refusing to replace table.*orders"):
+                adapter.load_data(benchmark, connection, tmp_path)
+        assert _ids(connection, "Sales.main.orders") == ([9] if populated else [])
+        assert not connection.execute(
+            "SELECT 1 FROM duckdb_functions() WHERE function_name = ?", [DATABASE_MARKER]
+        ).fetchall()
+
+
+@pytest.mark.parametrize("alias", ["sales.usa", "sales,usa"])
+def test_quoted_search_path_cannot_hide_a_load_target(tmp_path: Path, alias: str) -> None:
+    with duckdb.connect() as connection:
+        connection.execute(f"""ATTACH ':memory:' AS "{alias}" """)
+        connection.execute(f'CREATE TABLE "{alias}".main.orders (id INTEGER)')
+        connection.execute(f"""SET search_path = 'main,"{alias}".main'""")
+        adapter = DuckDBAdapter(database_path=":memory:")
+        adapter.write_database_marker(connection)
+        with pytest.raises(RuntimeError, match="orders"):
+            adapter.load_data(_benchmark(tmp_path), connection, tmp_path)
+        assert _ids(connection, f'"{alias}".main.orders') == []
+
+
+def test_owner_can_load_into_a_schema_selected_with_different_case(tmp_path: Path) -> None:
+    with duckdb.connect() as connection:
+        connection.execute("CREATE SCHEMA Sales")
+        connection.execute("USE Sales")
+        DuckDBAdapter(database_path=":memory:").create_schema(_benchmark(tmp_path), connection)
+        connection.execute("USE sales")
+        DuckDBAdapter(database_path=":memory:").load_data(_benchmark(tmp_path), connection, tmp_path)
+        assert _ids(connection, "Sales.orders") == [4]
+
+
 def test_an_attached_database_does_not_stop_an_empty_one_from_being_marked(tmp_path: Path) -> None:
     with duckdb.connect() as connection:
         connection.execute(f"ATTACH '{tmp_path / 'other.db'}' AS other")

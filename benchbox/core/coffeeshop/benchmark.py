@@ -140,7 +140,7 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             params = dict(self.query_manager._queries["SA4"].get("defaults", {}))
             translated["SA4"] = SPARK_SA4_SQL.format(**params)
 
-        platform = next((name for name in ("clickhouse", "questdb") if name in dialect.lower()), None)
+        platform = next((name for name in ("clickhouse", "questdb", "datafusion") if name in dialect.lower()), None)
         if platform is None:
             return translated
 

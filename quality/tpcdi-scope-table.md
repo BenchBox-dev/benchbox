@@ -52,7 +52,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `pg-duckdb` | SQL | SQL | planned | tpcdi-platform-pg-duckdb-20261227; deferred by owner decision of 2026-12-26: "Finish LakeSail and Velox, then start no other new TPC-DI engine until the fixes from the adversarial review are in." |
 | `pg-mooncake` | SQL | SQL | out | a run would only repeat PostgreSQL, the extension does no TPC-DI work ([run 51368928051](https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051)); refused by owner decision of 2026-12-23: "Keep refusing TPC-DI on them, and record that it would only repeat PostgreSQL." |
 | `polars` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, polars 2.1.0, largest scale factor passed 10 |
-| `postgresql` | SQL | SQL | supported | admitted profile, SQL mode, server 18.6, largest scale factor passed 3 |
+| `postgresql` | SQL | SQL | supported | admitted profile, SQL mode, server 18.6, largest scale factor passed 5 |
 | `presto` | SQL | SQL | blocked | Presto 0.297 and 0.300 omit rows from an Iceberg scan for `WHERE tier IS NULL OR NOT tier IN (1, 2, 3)`, so the audit passes 257 of 258 at SF0.01 ([prestodb/presto#28917](https://github.com/prestodb/presto/issues/28917)); next option: retest when Presto fixes the fault; tpcdi-26-platform-presto-20261120 |
 | `pyspark` | DataFrame | SQL, DataFrame | supported | admitted profile, DataFrame mode, pyspark 4.2.0, largest scale factor passed 5 |
 | `pyspark` | SQL | SQL, DataFrame | supported | admitted profile, SQL mode, pyspark 4.2.0, largest scale factor passed 5 |
