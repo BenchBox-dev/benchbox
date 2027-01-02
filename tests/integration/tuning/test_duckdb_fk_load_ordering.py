@@ -7,7 +7,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
+from benchbox.cli.main import cli
+from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
 from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 from benchbox.platforms.duckdb import DuckDBAdapter
@@ -85,3 +88,39 @@ def test_table_loading_order_used_by_the_loader_is_fk_safe(tpch_fk_enforced_duck
     assert position["supplier"] < position["lineitem"]
     assert position["part"] < position["partsupp"]
     assert position["supplier"] < position["partsupp"]
+
+
+def test_benchmark_without_its_own_order_loads_with_foreign_keys(tmp_path: Path):
+    adapter = DuckDBAdapter(database_path=str(tmp_path / "primitives.duckdb"))
+    adapter.unified_tuning_configuration = _fk_enabled_tuning_config()
+    bench = ReadPrimitivesBenchmark(scale_factor=_SCALE_FACTOR, output_dir=str(tmp_path / "data"))
+    bench.generate_data()
+    conn = adapter.create_connection()
+    try:
+        adapter.create_schema(bench, conn)
+        table_stats, _, _ = adapter.load_data(bench, conn, tmp_path / "data")
+    finally:
+        conn.close()
+
+    assert table_stats["lineitem"] > 0
+    assert all(table_stats.values()), table_stats
+
+
+def test_run_with_a_table_that_did_not_load_is_reported_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    load_data = DuckDBAdapter.load_data
+
+    def lose_lineitem(adapter, benchmark, connection, data_dir):
+        table_stats, loading_time, extra = load_data(adapter, benchmark, connection, data_dir)
+        return {**table_stats, "lineitem": 0}, loading_time, extra
+
+    monkeypatch.setattr(DuckDBAdapter, "load_data", lose_lineitem)
+    monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
+    arguments = ["run", "--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--non-interactive"]
+    arguments += ["--phases", "generate,load,power", "--output", str(tmp_path / "data")]
+
+    run = CliRunner().invoke(cli, arguments)
+
+    assert run.exit_code != 0, run.output
+    assert "Data loading completed: SUCCESS" not in run.output
+    saved = [path.name for path in (tmp_path / "results").rglob("*.json")]
+    assert saved and all(name.endswith(".failed.json") for name in saved), saved
