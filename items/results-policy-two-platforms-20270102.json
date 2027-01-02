@@ -9,6 +9,7 @@
     "The validator accepts a corpus with a one-platform list and has no exception list.",
     "The regenerated outcome snapshot changes only rows in one-platform lists, and the pull request lists them."
   ],
+  "closing_note": "Merged as #5779 (146a0f7258) on 2 January 2027 and live on benchbox.dev since the deploy of 09:3x UTC. Live data check: 143 lists, 52 ranked, no ranked list with a single platform, 39 one-platform lists shown with scores and no ranks. No score changed. The corpus validator has no platform minimum and no exception list. The pull request names the 8 leaderboard rows that lost a rank; results-data/compliance-classes.json records every affected result. The same pull request made read model 28 the default and lets a seed run that adds a second platform give a list its first ranks. The site's hardware filter uses the same number (benchbox-site #642).",
   "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)",
   "description": "Rules 6 and 8 of the results policy. Today results-data/validate_corpus.py blocks publication below three engine settings and carries an exception list, while the ranking code ranks two engine settings even when both are the same platform.\n\nDelete the publishing limit and DOCUMENTED_SHALLOW_COHORTS. Make the ranking and median code require two distinct platform IDs. Starts after PR #5714 merges, because it edits the same list.\n\nExpected on the 2 January snapshot: eight Polars-only rows leave three rankings; no score changes.",
   "sessions": [
@@ -35,6 +36,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2c9b539b2a9d198ca51f190ce18bbe4e",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T09:50:04Z",
+      "client": "omp-coding-agent",
+      "generation": "91a9708adc2048949d36743700f22d67",
+      "op": "finish",
+      "op_id": "b8a9bdec9f6b0c278c774f251ad02b8a",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
