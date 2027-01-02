@@ -227,6 +227,13 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         )
         if node_type == "SetOp":
             operator.operator_type = self._SET_OPERATIONS.get(node.get("Command"), logical_type)
+        physical_only = {
+            "index_name": node.get("Index Name"),
+            "rows_removed_by_index_recheck": node.get("Rows Removed by Index Recheck"),
+        }
+        physical_op.properties = physical_op.properties | {
+            key: value for key, value in physical_only.items() if value is not None
+        }
         return operator
 
     def _citus_children(self, distributed: Any, properties: dict[str, Any]) -> list[LogicalOperator]:

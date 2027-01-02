@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Reload a table-tuned database that 0.6.0 loaded",
+      "text": "A database loaded by benchbox 0.6.0 is no longer reused when table sorting, clustering, partitioning or distribution is requested, even if its load finished, because nothing in it shows that those steps did. BenchBox leaves it unchanged and stops. To reload it, run the same command with `--force datagen`, or with `--platform-option force_recreate=true` to keep the generated files; for a managed database that BenchBox does not drop, reset the benchmark tables yourself. A reload on a cloud warehouse is billed by that service."
+    }
+  ]
+}

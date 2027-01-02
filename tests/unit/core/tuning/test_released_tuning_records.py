@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from benchbox.cli.config import ConfigManager
-from benchbox.core.exceptions import FileLayoutMismatchError
+from benchbox.core.exceptions import ReuseRefusedError, UnprovenTuningError
 from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.platforms.base.validation import REFRESHED_DATABASE_ISSUE, DatabaseValidator
 from benchbox.platforms.duckdb import DuckDBAdapter
@@ -26,7 +26,7 @@ CASE_TUNING = {
     "untuned": "notuning",
     "refreshed": "notuning",
 }
-UNRECORDED_LAYOUT = "was not recorded as loaded with the current file layout"
+UNPROVEN = "nothing shows that the requested table sorting"
 
 
 def _restore(database: Path, exported: dict) -> None:
@@ -40,7 +40,7 @@ def _restore(database: Path, exported: dict) -> None:
             connection.executemany(f'INSERT INTO "{table}" VALUES ({placeholders})', record["rows"])
 
 
-def _open_with_develop(tmp_path: Path, release: str, case: str, tuning: str):
+def _adapter_for(tmp_path: Path, release: str, case: str, tuning: str) -> tuple[DuckDBAdapter, Path]:
     exported = EXPORTS[release]["cases"][case]
     database = tmp_path / "database.duckdb"
     _restore(database, exported)
@@ -56,13 +56,28 @@ def _open_with_develop(tmp_path: Path, release: str, case: str, tuning: str):
     adapter.load_file_layout = layouts.pop() if layouts else "layout of the current run"
     adapter.load_layout_requested = tuning == "tpch.yaml"
     adapter.load_layout_checked = True
+    return adapter, database
+
+
+def _open_with_develop(tmp_path: Path, release: str, case: str, tuning: str):
+    adapter, database = _adapter_for(tmp_path, release, case, tuning)
     validator = DatabaseValidator(adapter, {"database_path": str(database)})
-    tuning_accepted = validator.tuning_validator.validate().is_valid
+    try:
+        tuning_accepted = validator.tuning_validator.validate().is_valid
+    except UnprovenTuningError as refusal:
+        return None, False, [str(refusal)]
     try:
         result = validator.validate()
-    except FileLayoutMismatchError as refusal:
+    except ReuseRefusedError as refusal:
         return tuning_accepted, False, [str(refusal)]
     return tuning_accepted, result.is_valid, result.issues
+
+
+def _contents(database: Path) -> dict[str, list]:
+    duckdb = pytest.importorskip("duckdb")
+    with duckdb.connect(str(database), read_only=True) as connection:
+        tables = [row[0] for row in connection.execute("SHOW TABLES").fetchall()]
+        return {table: connection.execute(f'SELECT * FROM "{table}" ORDER BY ALL').fetchall() for table in tables}
 
 
 @pytest.mark.parametrize(
@@ -79,11 +94,26 @@ def test_complete_load_is_reused_by_a_run_with_the_same_settings(tmp_path, relea
     assert _open_with_develop(tmp_path, release, case, CASE_TUNING[case]) == (True, True, [])
 
 
-def test_sorted_060_load_needs_a_reload_because_its_changed_file_layout_was_never_recorded(tmp_path):
-    accepted, reused, issues = _open_with_develop(tmp_path, "0.6.0", "tuned_columns", "tpch.yaml")
+@pytest.mark.parametrize("case", ["tuned_columns", "interrupted"])
+def test_sorted_060_load_is_refused_whether_or_not_it_finished(tmp_path, case):
+    accepted, reused, issues = _open_with_develop(tmp_path, "0.6.0", case, "tpch.yaml")
 
-    assert (accepted, reused) == (True, False)
-    assert UNRECORDED_LAYOUT in issues[0]
+    assert (accepted, reused) == (None, False)
+    assert UNPROVEN in issues[0]
+
+
+@pytest.mark.parametrize("managed", [False, True])
+def test_refusing_a_sorted_060_load_leaves_the_database_unchanged(tmp_path, managed):
+    adapter, database = _adapter_for(tmp_path, "0.6.0", "tuned_columns", "tpch.yaml")
+    adapter.skip_database_management = managed
+    adapter.check_benchmark_tables_exist = lambda **_: True
+    check = adapter._check_managed_database if managed else adapter.handle_existing_database
+    before = _contents(database)
+
+    with pytest.raises(UnprovenTuningError, match=UNPROVEN):
+        check(database_path=str(database))
+
+    assert _contents(database) == before
 
 
 @pytest.mark.parametrize("release", EXPORTS)
@@ -111,13 +141,6 @@ def test_interrupted_061_load_is_refused_by_its_tuning_records(tmp_path, case):
     accepted, reused, _ = _open_with_develop(tmp_path, "0.6.1", case, CASE_TUNING[case])
 
     assert (accepted, reused) == (False, False)
-
-
-def test_interrupted_060_sorted_load_is_refused_by_the_file_layout_not_its_tuning_records(tmp_path):
-    accepted, reused, issues = _open_with_develop(tmp_path, "0.6.0", "interrupted", "tpch.yaml")
-
-    assert (accepted, reused) == (True, False)
-    assert UNRECORDED_LAYOUT in issues[0]
 
 
 def test_interrupted_060_unsorted_load_is_refused_by_row_counts_not_its_tuning_records(tmp_path):

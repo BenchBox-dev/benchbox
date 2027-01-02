@@ -26,7 +26,15 @@ class ReadOnlyPlatformError(BenchBoxError):
     pass
 
 
-class FileLayoutMismatchError(BenchBoxError, RuntimeError):
+class ReuseRefusedError(BenchBoxError, RuntimeError):
+    pass
+
+
+class FileLayoutMismatchError(ReuseRefusedError):
+    pass
+
+
+class UnprovenTuningError(ReuseRefusedError):
     pass
 
 
