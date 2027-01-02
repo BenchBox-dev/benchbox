@@ -11,6 +11,7 @@ import os
 import shutil
 import tempfile
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import timedelta
 from functools import partial
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 try:
+    import dask
     import dask.dataframe as dd
     from dask.distributed import Client, LocalCluster
 
@@ -25,6 +27,7 @@ try:
 
     DASK_AVAILABLE = True
 except ImportError:
+    dask = None
     dd = None
     Client = None
     LocalCluster = None
@@ -281,8 +284,6 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     def _configure_spill_to_disk(self) -> None:
         if not self._spill_to_disk:
             return
-
-        import dask
 
         self._resolve_spill_directory()
         dask.config.set(
@@ -561,6 +562,9 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     def compute(self, df: DaskDF) -> Any:
         return self._run_with_resource_diagnostics("compute", df.compute)
 
+    def compute_all(self, frames: Sequence[DaskDF]) -> Sequence[Any]:
+        return self._run_with_resource_diagnostics("compute", partial(dask.compute, *frames))
+
     OBSERVED_ENGINE_SOURCE = "runtime_state"
 
     closes_after_run = True
@@ -632,8 +636,6 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         info["execution_engine"] = asdict(self._engine_receipt)
 
         if DASK_AVAILABLE:
-            import dask
-
             info["version"] = dask.__version__
 
         if self._client is not None:

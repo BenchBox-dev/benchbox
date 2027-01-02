@@ -4,7 +4,7 @@ import copy
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 import pyarrow as pa
@@ -253,5 +253,11 @@ class PandasEtlContext:
         return PandasFamilyFrame(frame, self)
 
     def to_arrow(self, frame: PandasFamilyFrame) -> pa.Table:
-        native = frame.native if self.partitions is None else self.adapter.compute(frame.native)
-        return pa.Table.from_pandas(native, preserve_index=False)
+        return cast(pa.Table, self.to_arrow_all((frame,))[0])
+
+    def to_arrow_all(self, frames: Sequence[PandasFamilyFrame | None]) -> list[pa.Table | None]:
+        natives = [frame.native for frame in frames if frame is not None]
+        computed = iter(natives if self.partitions is None else self.adapter.compute_all(natives))
+        return [
+            None if frame is None else pa.Table.from_pandas(next(computed), preserve_index=False) for frame in frames
+        ]

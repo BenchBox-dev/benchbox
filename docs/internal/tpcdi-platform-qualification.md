@@ -252,7 +252,13 @@ also lists the modified audit pieces that no broken warehouse made fail:
 uv run -- python scripts/tpcdi/compare_warehouses.py REFERENCE/export --audit-only --broken-matrix --audit-platform datafusion
 ```
 
-Current proofs, all on `benchbox-sqlglot` 30.41.0.9. Each has 28 matrix cases
+PostgreSQL and Trino run the audit's `UNION` branches separately. The proof
+uses the same sequence when `--audit-platform` selects either engine or the
+change list includes `split_audit_union_branches`. It removes duplicate rows
+as `UNION` does. The proof's SQL hash identifies the combined DuckDB text;
+the platform receipt covers the actual ordered statements and supporting SQL.
+
+Earlier proofs on `benchbox-sqlglot` 30.41.0.9. Each has 28 matrix cases
 and SF3 and SF5 comparisons with no disagreement. The original audit SQL hash is
 `50040bd2c6d8`; hashes are the first 12 characters.
 

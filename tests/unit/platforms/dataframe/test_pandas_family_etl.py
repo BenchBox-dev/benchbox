@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -7,9 +8,12 @@ import pyarrow as pa
 import pytest
 
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
+from benchbox.core.tpcdi import step_timings
+from benchbox.core.tpcdi.dataframe.common import Warehouse, empty_table
+from benchbox.core.tpcdi.dataframe.family import runner, steps
 from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
-from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
+from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext, PandasFamilyFrame
 
 pytest.importorskip("dask")
 
@@ -390,3 +394,76 @@ def test_whole_frame_aggregates_of_only_nulls_are_null(ctx):
     frame = ctx.from_arrow(pa.table({"v": pa.array([None, None], pa.decimal128(8, 2))}))
     totals = frame.select(ctx.col("v").sum().alias("total"), ctx.col("v").max().alias("top"))
     assert rows(ctx, totals, "total", "top") == [(None, None)]
+
+
+@pytest.mark.parametrize("with_append", [False, True])
+def test_dask_computes_shared_partitions_once_for_all_outputs(with_append):
+    ctx = ENGINES["dask"]()
+    money = pa.decimal128(20, 2)
+    amounts = [Decimal("9007199254740992.01"), None, Decimal("-0.01"), None, Decimal("1.23"), None]
+    source = ctx.from_arrow(pa.table({"key": range(6), "cash": pa.array(amounts, money)})).native
+    computed = []
+
+    def record(part):
+        computed.append(len(part))
+        return part
+
+    shared = PandasFamilyFrame(source.map_partitions(record, meta=source._meta), ctx)
+    replace = shared.filter(ctx.col("key") < ctx.lit(2))
+    append = shared.filter(ctx.col("key") >= ctx.lit(2)) if with_append else None
+    replaced, appended, alerted = ctx.to_arrow_all((replace, append, shared))
+
+    assert len(computed) == source.npartitions > 1
+    assert sum(computed) == len(amounts)
+    assert replaced["cash"].to_pylist() == amounts[:2]
+    assert alerted["cash"].to_pylist() == amounts
+    assert replaced["cash"].type == alerted["cash"].type == money
+    if with_append:
+        assert appended["cash"].type == money
+        assert appended["cash"].to_pylist() == amounts[2:]
+    else:
+        assert appended is None
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_dask_materialization_is_timed_once_and_precedes_publication(tmp_path, monkeypatch, fail):
+    ctx = ENGINES["dask"]()
+    table = "StatusType"
+    commits, emitted = [], []
+    warehouse = Warehouse(sink=emitted.append, tables={table: empty_table(table)})
+    run = runner.FamilyRun(ctx, warehouse, tmp_path, lambda tables, pending: commits.append(pending))
+    rows = ctx.from_arrow(pa.table({"ST_ID": ["ACTV"], "ST_NAME": ["Active"]}))
+    messages = ctx.from_arrow(empty_table("DImessages"))
+    change = steps.TableChange(table, replace=rows, append=rows, messages=messages)
+    step = steps.FamilyStep("status", table, (), lambda view, inputs: [change])
+    inputs = steps.PhaseInputs(1, date(2020, 1, 1))
+    compute = ctx.adapter.compute_all
+    calls = []
+
+    def materialize(frames):
+        calls.append(len(frames))
+        if fail:
+            raise RuntimeError("joint computation failed")
+        return compute(frames)
+
+    monkeypatch.setattr(ctx.adapter, "compute_all", materialize)
+    ticks = iter((0.0, 1.0, 4.0, 10.0))
+    monkeypatch.setattr(step_timings, "mono_time", lambda: next(ticks))
+    monkeypatch.setattr(step_timings, "elapsed_seconds", lambda started: next(ticks) - started)
+    step_timings.reset()
+    if fail:
+        with pytest.raises(RuntimeError, match="joint computation failed"):
+            run._publish(ctx, [step], inputs)
+        assert not commits and not emitted and not warehouse.pending
+        assert warehouse.rows(table) == 0
+    else:
+        run._publish(ctx, [step], inputs)
+        assert len(commits) == 1
+        assert warehouse.rows(table) == 2
+    assert calls == [3]
+    step_timings.write(tmp_path)
+    entries = json.loads((tmp_path / step_timings.TIMINGS_FILE).read_text(encoding="utf-8"))
+    expected = ["execution"] if fail else ["execution", "conversion", "publication"]
+    assert [entry["part"] for entry in entries] == expected
+    assert entries[0]["seconds"] == (1.0 if fail else 7.0)
+    step_timings.reset()

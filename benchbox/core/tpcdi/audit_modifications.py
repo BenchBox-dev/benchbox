@@ -83,6 +83,12 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             arguments=dict,
         ),
         AuditModification(
+            id="decorrelate_aggregate_scalar_subqueries_on_equal_keys",
+            rewrite="decorrelate_aggregate_scalar_subqueries",
+            description="Use hashable equality for decorrelated audit joins only where NULL keys cannot change the result",
+            arguments=lambda: {"equal_keys": True},
+        ),
+        AuditModification(
             id="lowercase_identifiers",
             rewrite="lowercase_identifiers",
             description="Lowercase identifiers where the platform's names are case-sensitive",
