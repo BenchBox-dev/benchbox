@@ -26,6 +26,7 @@ from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.hardcharger import HardchargerAdapter
 from benchbox.platforms.motherduck import MotherDuckAdapter
 from benchbox.platforms.polars_platform import PolarsAdapter
+from benchbox.utils.file_format import detect_compression, detect_data_format
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -165,6 +166,7 @@ def test_datafusion_header_only_shards_register_an_empty_table(tmp_path: Path, c
     benchmark = _Benchmark({"orders": [source]})
     benchmark.csv_has_header = True
     adapter, connection = _open("datafusion", benchmark, tmp_path)
+    adapter.table_mode = "native"
     if previous_rows:
         _source(adapter.working_dir / "orders.parquet", "parquet", [1, 2])
 
@@ -180,6 +182,7 @@ def test_datafusion_streams_numbered_zstd_shards_without_a_system_decoder(
     source = _source(tmp_path / "orders.tbl.1.zst", "tbl.zst", [1, 2])
     benchmark = _Benchmark({"orders": [source]})
     adapter, connection = _open(engine, benchmark, tmp_path)
+    adapter.table_mode = "native"
     monkeypatch.setenv("PATH", "")
 
     _load(adapter, connection, benchmark, tmp_path)
@@ -214,6 +217,11 @@ def test_external_mode_loads_every_row_of_a_readable_name(tmp_path: Path, engine
         benchmark = _Benchmark({"orders": paths})
         adapter, connection = _open(engine, benchmark, tmp_path)
 
+        if engine.startswith("datafusion") and detect_compression(name) and detect_data_format(name) != "parquet":
+            with pytest.raises(ValueError, match="--table-format parquet"):
+                _load(adapter, connection, benchmark, tmp_path)
+            assert not _tables(connection)
+            continue
         _load(adapter, connection, benchmark, tmp_path)
 
         assert _rows(connection) == [(i, f"n{i}") for i in range(1, last + 1)]

@@ -59,3 +59,34 @@ def test_datafusion_loads_trailing_delimiter_tbl(tpch_tbl_dir, tmp_path, data_fo
 
     queried = connection.execute("SELECT COUNT(*) FROM lineitem").fetchall()[0][0]
     assert queried == table_stats["lineitem"]
+
+
+def test_datafusion_external_mode_answers_tpch_from_the_text_files(tpch_tbl_dir, tmp_path):
+    pytest.importorskip("datafusion", reason="DataFusion not installed")
+
+    from benchbox import TPCH
+    from benchbox.platforms.datafusion import DataFusionAdapter
+
+    benchmark = TPCH(scale_factor=0.01, output_dir=tpch_tbl_dir)
+    benchmark.generate_data()
+    queries = benchmark.get_queries(dialect="datafusion")
+    answers = {}
+    plans = {}
+    for table_mode in ("native", "external"):
+        adapter = DataFusionAdapter(working_dir=str(tmp_path / table_mode))
+        adapter.table_mode = table_mode
+        connection = adapter.create_connection()
+        if table_mode == "native":
+            adapter.create_schema(benchmark, connection)
+        adapter.load_data(benchmark, connection, tpch_tbl_dir)
+        answers[table_mode] = {
+            query_id: connection.sql(query).to_arrow_table().to_pylist() for query_id, query in queries.items()
+        }
+        plans[table_mode] = (
+            connection.sql("EXPLAIN SELECT l_orderkey FROM lineitem").collect()[0].to_pydict()["plan"][1]
+        )
+
+    assert len(answers["external"]) == 22
+    assert answers["external"] == answers["native"]
+    assert "file_type=csv" in plans["external"]
+    assert not list((tmp_path / "external").rglob("*.parquet"))

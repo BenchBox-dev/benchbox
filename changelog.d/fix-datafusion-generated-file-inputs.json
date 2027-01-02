@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFusion SQL now scans the generated Parquet files unchanged, including files with upper-case column names and tables split into several files, instead of rewriting them. Timings on such data can differ from earlier releases.",
+      "details": [
+        "CoffeeShop query TM1 now runs on native Parquet, where order_time is a string.",
+        "Text converted by the DataFusion adapter keeps backslashes: a\\b is no longer loaded as ab."
+      ],
+      "platforms": [
+        "datafusion"
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFusion --table-mode external now works on uncompressed generated text: it scans the text files with the benchmark's column names and types instead of failing on columns named f0, f1 and so on. Compressed text is refused before data is generated.",
+      "details": [
+        "Use --table-format parquet or --compression none when the refusal applies.",
+        "Tables whose text uses a null marker, such as ClickBench, are refused when DataFusion would scan the text itself (external mode or data_format=csv), because DataFusion cannot apply the marker. Use --table-format parquet."
+      ],
+      "platforms": [
+        "datafusion"
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "DataFusion SQL and DataFrame results now record the layout of the files the queries scan: format, codec, largest row-group size, writer and physical decimal type per table, read from the files, in config.queried_file_layout.",
+      "details": [
+        "The DataFusion platform setting conversion_parquet_compression, a fixed value, is no longer recorded."
+      ]
+    }
+  ]
+}

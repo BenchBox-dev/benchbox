@@ -104,6 +104,24 @@ def test_external_runs_have_their_own_cohort_and_medians(tmp_path: Path) -> None
     ]
 
 
+def test_queried_file_layout_does_not_split_a_cohort_or_ranking(tmp_path: Path) -> None:
+    layouts = {"snappy": "snappy", "zstd": "zstd"}
+    runs = {
+        name: (
+            "DuckDB",
+            900.0,
+            {"queried_file_layout": {"lineitem": {"format": "parquet", "codec": codec}}},
+        )
+        for name, codec in layouts.items()
+    }
+
+    db = _build(tmp_path, runs, TABLE_MODE_READ_MODEL)
+
+    medians = _rows(db, "SELECT variant_id, run_count, total_in_cohort FROM identity_medians")
+    assert medians == [("duckdb", 2, 1)]
+    assert _rows(db, "SELECT count(DISTINCT cohort_key) FROM benchmark_rankings") == [(1,)]
+
+
 def test_results_record_mode_format_and_label(tmp_path: Path) -> None:
     db = _build(tmp_path, THREE_RUNS, TABLE_MODE_READ_MODEL)
 
