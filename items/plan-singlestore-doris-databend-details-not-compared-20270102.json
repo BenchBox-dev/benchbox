@@ -4,6 +4,7 @@
     "PROVENANCE.md is corrected if the recorded Databend and SingleStore results no longer hold.",
     "Repeated plans stay identical."
   ],
+  "context": "Local only: fix/plan-details-not-compared at e73f43272c, using the unreleased v4 guard from #5789. Generated aliases and print IDs now have positive and negative controls. Probe an explicit alias t AS t_1 against a generated scan qualifier, with a user column ending in #1 and a changed column as controls; do not erase a real difference. Databend bounded frames and Doris non-equality predicates use constructed syntax. Do not claim a live result from those cases. Keep the recorded evidence table aligned.",
   "decisions": [
     {
       "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0d17d85601e04b78b73369e46e042796",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T15:27:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "63129bc4427941f3a58f0382ec38884e",
       "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
