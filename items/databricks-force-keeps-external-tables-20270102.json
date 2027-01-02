@@ -15,6 +15,7 @@
     "The other TRUNCATE paths are checked, and the result is recorded here.",
     "A changelog fragment tells users what 0.6.1 did and what changed."
   ],
+  "closing_note": "Delivered by PR #5757, merged 2027-01-02 as 731330e79ab3. A forced Databricks run reads every table's type before it changes anything. Native mode stops on any table that is not managed; external mode never empties an external table and stops on a managed benchmark table. An unreadable type also stops the run. Catalog and schema names are now compared without regard to case, because a schema written in another case skipped these checks. Required CI and the hosted review passed. Tested with simulated connections only, not on a live workspace.\n\nOther TRUNCATE paths, by reading the code: Snowflake's forced reset drops benchmark-named tables without a type check, which can remove a user's external table definition but, by inference, not its files; Snowpark Connect truncates only after its ownership check; QuestDB has no TRUNCATE; Databend truncates only to discard a partly loaded table, and whether that can be an external table was not checked.",
   "context": "Prior art: #5740 stops before deleting rows a user added; #5674 added the shared external replacement rule in benchbox/platforms/base/external_objects.py. Extend these, do not add another rule.",
   "decisions": [
     {
@@ -73,6 +74,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "87b54450b3384363a97ee1a5848c9f05",
+      "session_id": "92d3bb5e9b0a443cb5f4140cae31afb5"
+    },
+    {
+      "actor": "external-tables-databricks",
+      "at": "2027-01-02T14:28:29Z",
+      "client": "omp-coding-agent",
+      "generation": "b5631f5f8d494c0eb1bb5affc8e79fdf",
+      "op": "finish",
+      "op_id": "f5447b1a3aab41a1869e5a7ae1adece0",
       "session_id": "92d3bb5e9b0a443cb5f4140cae31afb5"
     }
   ]
