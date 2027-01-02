@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Each of the 116 tests is moved to a CI tier, deleted with a reason, or kept manual with a reason; the list is in the pull request",
+    "Each moved test passes in its CI tier without a real-time or memory limit that a slow runner can break",
+    "The 3 outdated tests are corrected or deleted",
+    "No test that is the only check of a behaviour is deleted without saying so"
+  ],
+  "context": "Evidence on the owner's Mac: ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/stress-run-2027-01-02/. The 132-test matrix is out of scope: the owner has not decided whether to run it weekly, keep it manual or leave it.",
+  "description": "248 tests carry the stress marker, which every CI tier excludes. One manual run on 2027-01-02 (develop f5c994f5d1) covered them all. This item covers the 116 tests outside tests/integration/test_local_platform_benchmark_matrix.py: 112 passed, 3 failed and 1 was skipped. The 3 failures are outdated tests: TPC-DS no longer rounds a small scale factor up to 1, and a memory test counts first-time imports. Nearly all finish in seconds, so the label, not their cost, keeps them out of CI.",
+  "sessions": [
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-02T13:46:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f97ae9d447d24902aa26e98916c03b0f",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    }
+  ]
+}
