@@ -445,10 +445,17 @@ class TestLivePostgreSQLExistingDatabase:
 _RELEASED_TUNINGS = Path(__file__).parents[2] / "unit" / "core" / "tuning" / "fixtures" / "released_records"
 
 
-def _assert_refused(run: subprocess.CompletedProcess[str], reason: str) -> None:
+def _assert_not_reused(
+    run: subprocess.CompletedProcess[str], database: str, orders_id: int, release: str, reason: str
+) -> None:
     output = " ".join((run.stdout + run.stderr).split())
-    assert run.returncode != 0, output[-6000:]
-    assert reason in output and "no BenchBox marker" in output, output[-6000:]
+    assert reason in output, output[-6000:]
+    if release == "0.6.0":
+        assert run.returncode != 0 and "no BenchBox marker" in output, output[-6000:]
+        assert _table_id(database, "orders") == orders_id
+    else:
+        assert run.returncode == 0, output[-6000:]
+        assert _table_id(database, "orders") != orders_id
 
 
 def _load_with_release(release: str, database: str, output: Path, tuning: str, *, stop: str = "") -> None:
@@ -477,8 +484,7 @@ class TestLivePostgreSQLReleasedTuningRecords:
 
         run = _run_tpch(user_database, tmp_path, "--tuning", tuning)
 
-        _assert_refused(run, "Table orders: expected")
-        assert _table_id(user_database, "orders") == before
+        _assert_not_reused(run, user_database, before, release, "Table orders: expected")
 
     def test_untuned_load_is_reused_only_by_an_untuned_run(self, user_database, tmp_path, release):
         _load_with_release(release, user_database, tmp_path, "notuning")
@@ -491,8 +497,7 @@ class TestLivePostgreSQLReleasedTuningRecords:
 
         tuned = _run_tpch(user_database, tmp_path, "--tuning", str(_RELEASED_TUNINGS / "primary_keys.yaml"))
 
-        _assert_refused(tuned, "Tuning:")
-        assert _table_id(user_database, "orders") == before
+        _assert_not_reused(tuned, user_database, before, release, "Tuning:")
 
 
 def _is_clustered(database: str, table: str) -> bool:
