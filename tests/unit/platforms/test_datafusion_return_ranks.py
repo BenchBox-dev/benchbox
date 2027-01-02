@@ -87,26 +87,26 @@ def _create_tables(connection: Any, family: str, sales: list[Sale]) -> None:
     ).collect()
     if family == "tpcds_obt":
         connection.sql(
-            "CREATE VIEW tpcds_sales_returns_obt AS SELECT 'web' AS channel, item AS item_sk, qty AS quantity, "
+            "CREATE VIEW tpcds_sales_returns_obt AS SELECT channel, item + offset_id AS item_sk, qty AS quantity, "
             "ret AS return_quantity, paid AS net_paid, amt AS return_amount, 10 AS net_profit, "
-            "2000 AS sold_date_d_year, 12 AS sold_date_d_moy FROM facts"
+            "2000 AS sold_date_d_year, 12 AS sold_date_d_moy FROM facts CROSS JOIN "
+            "(VALUES ('web', 0), ('catalog', 100), ('store', 200)) AS channels(channel, offset_id)"
         ).collect()
         return
     connection.sql("CREATE VIEW date_dim AS SELECT 2451885 AS d_date_sk, 2000 AS d_year, 12 AS d_moy").collect()
-    for channel, prefix, key, refund in (
-        ("web", "w", "order_number", "return_amt"),
-        ("catalog", "c", "order_number", "return_amount"),
-        ("store", "s", "ticket_number", "return_amt"),
+    for channel, prefix, key, refund, offset in (
+        ("web", "w", "order_number", "return_amt", 0),
+        ("catalog", "c", "order_number", "return_amount", 100),
+        ("store", "s", "ticket_number", "return_amt", 200),
     ):
-        source = "facts" if channel == "web" else "facts WHERE item < 0"
         connection.sql(
-            f"CREATE VIEW {channel}_sales AS SELECT item AS {prefix}s_item_sk, ord AS {prefix}s_{key}, "
+            f"CREATE VIEW {channel}_sales AS SELECT item + {offset} AS {prefix}s_item_sk, ord AS {prefix}s_{key}, "
             f"qty AS {prefix}s_quantity, paid AS {prefix}s_net_paid, 10 AS {prefix}s_net_profit, "
-            f"2451885 AS {prefix}s_sold_date_sk FROM {source}"
+            f"2451885 AS {prefix}s_sold_date_sk FROM facts"
         ).collect()
         connection.sql(
-            f"CREATE VIEW {channel}_returns AS SELECT item AS {prefix}r_item_sk, ord AS {prefix}r_{key}, "
-            f"ret AS {prefix}r_return_quantity, amt AS {prefix}r_{refund} FROM {source}"
+            f"CREATE VIEW {channel}_returns AS SELECT item + {offset} AS {prefix}r_item_sk, ord AS {prefix}r_{key}, "
+            f"ret AS {prefix}r_return_quantity, amt AS {prefix}r_{refund} FROM facts"
         ).collect()
 
 
@@ -129,7 +129,12 @@ def test_q49_ranks_match_exact_fractions(tmp_path, family, case):
     result, rows = _run_q49(tmp_path, family, _CASES[case])
 
     assert result["status"] == "SUCCESS", result
-    assert [(item, quantity, currency) for _, item, _, quantity, currency in rows] == _exact_ranks(_CASES[case])
+    ranks = _exact_ranks(_CASES[case])
+    assert [(channel, item, quantity, currency) for channel, item, _, quantity, currency in rows] == [
+        (channel, item + offset, quantity, currency)
+        for channel, offset in (("catalog", 100), ("store", 200), ("web", 0))
+        for item, quantity, currency in ranks
+    ]
 
 
 @pytest.mark.parametrize("family", ["tpcds", "tpcds_obt"])

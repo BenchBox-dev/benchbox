@@ -62,6 +62,7 @@ results-data:
   - "results-data/**"
   - "scripts/validate_submission.py"
   - "scripts/corpus_compliance_snapshot.py"
+  - "scripts/vendor_condition_corpus_report.py"
   - "scripts/corpus_outcome_probe.py"
   - "scripts/generate_corpus_rule_data.py"
   - "scripts/publication/check_tpcdi_digest_acceptance.py"

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlsplit
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -634,6 +635,7 @@ class DatabendAdapter(PlatformAdapter):
                         ledger,
                         rows=[self._row_tuple(row) for row in result],
                         elapsed_seconds=execution_time,
+                        is_throughput=is_throughput_stream_active(),
                     ),
                 )
 
