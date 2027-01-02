@@ -340,6 +340,32 @@ def test_recovery_verifies_existing_pr_then_consumes_the_matching_report(interru
     assert _git(repo, "ls-remote", "origin", f"refs/heads/{state.branch}").split()[0] == state.sha
 
 
+@pytest.mark.parametrize("outcome", ["matching", "different-attempt", "different-thread"])
+def test_completion_after_lost_workspace_push(tmp_path, monkeypatch, outcome):
+    _codex_repo(tmp_path, monkeypatch)
+    _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{COMPLETED}")
+    state = handoff._initial("codex", SHA, "fix/example")
+    final = replace(state, phase="publication", done=True)
+    if outcome == "different-attempt":
+        final = replace(final, attempt="a" * 32)
+    elif outcome == "different-thread":
+        final = replace(final, session=f"Codex {THREAD[:-1]}0")
+
+    def reserve_only(sha, message, previous=""):
+        if previous:
+            raise handoff.HandoffError("network unavailable")
+        return SHA
+
+    monkeypatch.setattr(handoff, "push_report", reserve_only)
+    monkeypatch.setattr(handoff, "_poll_report", lambda *args: ("oid", final.message("success: PR #123 opened")))
+    if outcome == "matching":
+        handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+        assert THREAD in handoff._binding_path(SHA).read_text(encoding="utf-8")
+    else:
+        with pytest.raises(handoff.HandoffError, match="unconfirmed success"):
+            handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+
+
 def test_codex_rejects_api_login_before_push(tmp_path, monkeypatch, capsys):
     repo, _ = _codex_repo(tmp_path, monkeypatch)
     _codex_stub(tmp_path, monkeypatch, "exit 1")

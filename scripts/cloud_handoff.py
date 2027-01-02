@@ -19,6 +19,7 @@ import threading
 from collections.abc import Sequence
 from contextlib import suppress
 from contextvars import ContextVar
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
@@ -320,13 +321,26 @@ class _CodexWatch:
         self.timeout = timeout
         self.stopped = threading.Event()
         self.expiry = ""
+        self.recovering = bool(state.session)
+        self.session_published = self.recovering
+
+    def correlated(self, report: progress.Progress | None, *, pending: bool = False) -> progress.Progress | None:
+        if not report:
+            return None
+        reservation = pending and report.phase == "launch" and not self.recovering
+        if not report.session and (reservation or not self.session_published):
+            report = replace(report, session=self.state.session)
+        return report if _matches(report, self.state) else None
 
     def watch(self, proc: subprocess.Popen[str]) -> None:
         from benchbox.utils.process_group import kill_process_group
 
         while not self.stopped.is_set():
             remaining, reason = self.state.remaining(progress.timestamp())
-            if self.state.phase == "launch":
+            if self.recovering:
+                remaining = self.state.started + progress.OVERALL - progress.timestamp()
+                reason = "overall timeout"
+            elif self.state.phase == "launch":
                 remaining = self.state.since + progress.CREATION - progress.timestamp()
                 reason = "launch timeout"
             elif self.state.worker_start:
@@ -344,8 +358,8 @@ class _CodexWatch:
                 if report is None:
                     continue
                 kind, _ = parse_report(report[1])
-                update = progress.parse(report[1], self.state.sha)
-                if not update or not _matches(update, self.state):
+                update = self.correlated(progress.parse(report[1], self.state.sha), pending=kind == "pending")
+                if not update:
                     self.expiry = "Codex report no longer matches the original session"
                     break
                 if kind == "success":
@@ -429,7 +443,7 @@ def _consume_stream(
             print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={state.sha}", flush=True)
             if state.branch:
                 _save_binding(state)
-            _publish_stage(state.sha, state, reservation)
+            monitor.session_published = _publish_stage(state.sha, state, reservation) != reservation
         elif kind == "turn.completed":
             if not thread:
                 return False
@@ -473,7 +487,7 @@ def run_codex(
             report = _poll_report(sha, monotonic() + REPORT_READ_SECONDS)
             kind = parse_report(report[1])[0] if report else "missing"
             current = progress.parse(report[1], sha) if report else None
-            if kind == "success" and current and _matches(current, monitor.state):
+            if kind == "success" and monitor.correlated(current):
                 return
             reason = "unconfirmed success" if kind == "success" else kind
             progress.failure(f"Codex turn ended with a {reason} report", 0, current or state)
@@ -817,7 +831,7 @@ def recover(sha: str) -> int:
         f"python3 scripts/cloud_stage.py {sha} {state.attempt} finish on the existing pending reservation."
     )
     thread = state.session.removeprefix("Codex ")
-    run_codex(["codex", "exec", "resume", "--cloud", "--json", thread, prompt], sha, state=state)
+    run_codex(["codex", "exec", "resume", "--cloud", "--json", thread, prompt], sha, timeout=progress.IDLE, state=state)
     report = _poll_report(sha, monotonic() + REPORT_READ_SECONDS)
     final = progress.parse(report[1], sha) if report else None
     if not report or not final or not _matches(final, state):
