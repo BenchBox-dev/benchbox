@@ -25,6 +25,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner, chat reply in the workspace-delivery session, 2027-01-02",
       "text": "Agents may fast-forward the primary clone automatically at worktree creation and from the hourly cleanup job, only when it is on develop, clean and strictly behind. Otherwise warn and continue. If the update changes the tracker packages, warn instead of updating."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T16:12:46Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner, chat reply in the workspace-delivery session, 2027-01-02",
+      "text": "Hourly Mac job: update the clone, run idle cleanup, and remove clean, unused worktrees whose exact head merged 6+ hours ago even if the session is open. Keep branches and holds. First day preview only."
     }
   ],
   "description": "Problem: the reaper removes a worktree only when a merged pull request proves its branch finished. Work that ends any other way keeps its folder, so 266 linked worktrees had accumulated on 2027-01-01, while about 39 new ones appear each day. Commits live in the main repository, so removing a clean folder loses nothing if its branch stays.\nOutcome: `make worktree-reap IDLE=1 APPLY=1` removes only folders whose removal loses nothing, and agents run it at close-out.\nAuthority: decision 6 on worktree-retention-triage-20261231. It covers clean worktrees of ended sessions only.\nImplementation: #5722. #5682 changes the same checks; whichever merges second combines them into one. Combining them unchanged would deadlock, because both take the ownership lock.\nGuardrails: never delete a branch, never use --force, prune or gc, and never work around a hold.",
@@ -164,6 +173,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "963269cb420648a8b94a92a7a191b781",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T16:12:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cb8d7500af724da2a505b42fbed30171",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
