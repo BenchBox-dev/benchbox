@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Reject 15,001 stored orders at a 15,000 limit before reuse and preserve them. Accept an in-range lake.",
+    "Keep mismatched identity, unsupported force, view and secondary-connection behavior intact."
+  ],
+  "description": "Apply the existing DuckLake count guard on initial managed reuse, after identity and view checks. Do not repeat it for secondary connections or widen force eligibility.",
+  "links": [
+    "benchbox/platforms/ducklake.py",
+    "tests/unit/platforms/test_ducklake_adapter.py"
+  ],
+  "sessions": [
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:30:20Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7b72a395a3db4c7ea4515b959e9e77b2",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
+    }
+  ]
+}
