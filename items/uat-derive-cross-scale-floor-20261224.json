@@ -8,6 +8,7 @@
   "acceptance_met": [
     "The floor for the release-gate configs is computed from the eligible pairs in one place, used by the loader, scripts/release_probe_uat.py and the tests."
   ],
+  "closing_note": "Merged as #5694 (4e58287b04) with required CI and hosted review. The floor is computed from the plan at run time; the loader, scripts/release_probe_uat.py and the tests use it. Criteria 1 to 3 are not met as written, and the owner accepted that on 2027-01-02: the gate now requires every reachable pair (95, 40 and 140 instead of 94, 40 and 128), and the recorded pair counts need one reviewed edit when the plan changes. The merged report phase, replayed on passing run 53013285864, gave exactly 95, 40 and 140.",
   "context": "Found while admitting TPC-DI engines. Not a TPC-DI gate. Best done after the queued engine PRs, to avoid conflicts.\n\n2027-01-01: #5694 (4e58287b04) computes the floor at run time. Pairs that can never count, because their TPC results are refused as unofficial, are left out, and every other pair must now be clean. The floors are 95, 40 and 140 (before: 94, 40, 128). This may meet criteria 0 to 2; check before closing. Criterion 3 asks for no change to what the gate accepts, but the gate is now stricter. No owner decision on that is recorded here. No acceptance run has used the new rule yet, according to the pull request.",
   "decisions": [
     {
@@ -86,6 +87,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8e963155734c34c856d172b011bbfb73",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T00:04:42Z",
+      "client": "omp-coding-agent",
+      "generation": "4e7d9a0996b54fef9b712cd0789755c6",
+      "op": "finish",
+      "op_id": "a0a0404ab1aedecef81eb46c3b738351",
       "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]

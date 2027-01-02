@@ -75422,15 +75422,10 @@
       "title": "Stabilize dask-df under UAT so cluster failures record FAIL and the sweep continues"
     },
     "uat-derive-cross-scale-floor-20261224": {
-      "claim": {
-        "expires_at": "2027-01-03T00:04:28Z",
-        "generation": "4e7d9a0996b54fef9b712cd0789755c6",
-        "renewals": 0,
-        "worker": "release-session-061"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Work out the release-gate cross-scale floor instead of editing it by hand"
     },
     "uat-disk-budget-and-platform-chunking": {
