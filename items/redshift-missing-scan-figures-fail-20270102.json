@@ -6,6 +6,13 @@
     "The live check, tested offline with fakes, fails when the two AWS views disagree or when repeated uncached totals differ.",
     "The live check never writes to the saved login."
   ],
+  "acceptance_met": [
+    "Denied, late and still-changing history each leave a distinct reason in the result bundle, shown by tests.",
+    "Strict validation fails a Redshift external bundle with missing scan figures, and passes one where only cache hits lack them.",
+    "Native Redshift and other platforms are judged as before.",
+    "The live check, tested offline with fakes, fails when the two AWS views disagree or when repeated uncached totals differ.",
+    "The live check never writes to the saved login."
+  ],
   "context": "Live check code: tests/integration/platforms/_redshift_cache_probe.py and test_redshift_external_live.py.",
   "description": "## Problem\nFor external tables, `_external_scans` in benchbox/platforms/redshift.py leaves scan bytes, rows and files blank when Redshift's history is denied, late or still changing. The reason is only logged. Strict validation checks cache evidence (#5615) but not scan figures, so a run with missing figures passes. That breaks the rule that every figure is present or has a stated reason.\n\nThe opt-in live check also compares scan bytes only with the view BenchBox read them from, so both could be wrong together. It does not compare the byte totals of repeated uncached queries, and it replaces the saved login while it runs.\n\n## Change\n1. Record a reason in the result for each measured query whose scan figures are missing.\n2. Fail strict validation when a Redshift external query that missed the result cache has no scan figures, following #5615. Cache hits need none.\n3. In the live check, compare scan bytes and rows with SVL_S3QUERY_SUMMARY where the endpoint has it, and say so plainly where it does not (Serverless). Require equal byte totals for repeated uncached queries. Add one filtered query. Use a temporary home folder instead of the saved login.\n\n## Scope\nOffline only. Running the check belongs to redshift-live-cache-scan-check-20261225.",
   "links": [
@@ -38,6 +45,14 @@
       "generation": "b5afbb31ac024841a97e09a6f18d6de3",
       "op": "take",
       "op_id": "6e12affe166547259a700c62c6d800d3",
+      "session_id": "97ee7ee567f84c859b276340811af302"
+    },
+    {
+      "actor": "external-tables-redshift",
+      "at": "2027-01-02T16:22:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bfc264e26f2a44e4941c351c85b45edf",
       "session_id": "97ee7ee567f84c859b276340811af302"
     }
   ]
