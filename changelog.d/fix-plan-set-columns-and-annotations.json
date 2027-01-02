@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Query plan comparison now reports a change in which columns a CedarDB set operation such as UNION ALL reads. CedarDB plans show table column names instead of the engine's generated names."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Redshift query plans no longer show \"Send to leader\" or \"Distribute Round Robin\" as a separate step; the line is now part of the Network step's name, and a change between the two is still reported."
+    }
+  ]
+}

@@ -1168,15 +1168,15 @@ class DatabricksAdapter(PlatformAdapter):
             schema = connection_config.get("schema", self.schema)
 
             cursor.execute("SHOW CATALOGS")
-            catalogs = [row[0] for row in cursor.fetchall()]
+            catalogs = {row[0].lower() for row in cursor.fetchall()}
 
-            if catalog not in catalogs:
+            if catalog.lower() not in catalogs:
                 return False
 
             cursor.execute(f"SHOW SCHEMAS IN {catalog}")
-            schemas = [row[0] for row in cursor.fetchall()]
+            schemas = {row[0].lower() for row in cursor.fetchall()}
 
-            return schema in schemas
+            return schema.lower() in schemas
 
         except Exception as e:
             return self._existence_check_failed(e)
@@ -1196,6 +1196,7 @@ class DatabricksAdapter(PlatformAdapter):
             existing = [row[1] for row in cursor.fetchall() if not (len(row) > 2 and row[2])]
             tables = [name for name in existing if name.lower() in resettable]
             tables.sort(key=lambda name: name.lower() == "benchbox_tuning_metadata")
+            tables = self._tables_safe_to_empty(cursor, catalog, schema, tables)
             for table in tables:
                 name = f"{catalog}.{schema}.`{table}`"
                 if table.lower() == "benchbox_tuning_metadata":
@@ -1212,6 +1213,52 @@ class DatabricksAdapter(PlatformAdapter):
         finally:
             if connection is not None:
                 connection.close()
+
+    def _tables_safe_to_empty(self, cursor: Any, catalog: str, schema: str, tables: list[str]) -> list[str]:
+        if not tables:
+            return []
+        try:
+            types = self._reset_table_types(cursor, catalog, schema, tables)
+        except Exception as e:
+            raise RuntimeError(
+                f"Could not check the table types in {catalog}.{schema}: {e}. BenchBox did not reset the schema and "
+                "nothing was changed. Check your permissions on the schema, or use another schema."
+            ) from e
+        external_mode = self.table_mode == "external"
+        emptied, managed_in_external_mode, refused = [], [], []
+        for name in tables:
+            kind = types.get(name.lower())
+            replaceable = external_mode and name.lower() not in BOOKKEEPING_TABLES
+            if kind == "MANAGED":
+                (managed_in_external_mode if replaceable else emptied).append(name)
+            elif not (replaceable and kind == "EXTERNAL"):
+                refused.append(f"{name} ({kind or 'type not reported'})")
+        if refused:
+            raise RuntimeError(
+                f"BenchBox did not reset {catalog}.{schema}: it only empties managed tables, and it cannot treat "
+                f"these as managed: {', '.join(sorted(refused))}. Emptying an external table can delete its data. "
+                "Nothing was changed. Use another schema, or drop or rename these tables yourself."
+            )
+        if managed_in_external_mode:
+            raise RuntimeError(
+                f"BenchBox did not reset {catalog}.{schema}: an external run does not replace managed tables, and "
+                f"these are managed: {', '.join(sorted(managed_in_external_mode))}. Nothing was changed. Drop them "
+                "yourself, or use another schema."
+            )
+        return emptied
+
+    def _reset_table_types(self, cursor: Any, catalog: str, schema: str, tables: list[str]) -> dict[str, str]:
+        try:
+            rows = self._information_schema_types(cursor, catalog, schema)
+        except Exception as e:
+            if not self._lacks_information_schema(e, catalog):
+                raise
+            types = {}
+            for table in tables:
+                cursor.execute(f"DESCRIBE TABLE EXTENDED {catalog}.{schema}.`{table}`")
+                types[table.lower()] = self._recorded_detail(cursor.fetchall(), "type").upper()
+            return types
+        return {name.lower(): str(table_type).upper() for name, table_type in rows}
 
     def drop_database(self, **connection_config) -> None:
         try:
@@ -3251,8 +3298,16 @@ class DatabricksAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
-    def _lacks_information_schema(self, error: Exception) -> bool:
-        if self.catalog.lower() in ("hive_metastore", "spark_catalog"):
+    def _information_schema_types(self, cursor: Any, catalog: str, schema: str) -> list[Any]:
+        escaped_schema = schema.replace("'", "''")
+        cursor.execute(
+            f"SELECT table_name, table_type FROM {catalog}.information_schema.tables "
+            f"WHERE table_schema = lower('{escaped_schema}')"
+        )
+        return cursor.fetchall()
+
+    def _lacks_information_schema(self, error: Exception, catalog: str) -> bool:
+        if catalog.lower() in ("hive_metastore", "spark_catalog"):
             return True
         message = str(error).lower()
         return "information_schema" in message and any(
@@ -3264,14 +3319,9 @@ class DatabricksAdapter(PlatformAdapter):
             cursor = connection.cursor()
             try:
                 try:
-                    escaped_schema = self.schema.replace("'", "''")
-                    cursor.execute(
-                        f"SELECT table_name, table_type FROM {self.catalog}.information_schema.tables "
-                        f"WHERE table_schema = lower('{escaped_schema}')"
-                    )
-                    rows = cursor.fetchall()
+                    rows = self._information_schema_types(cursor, self.catalog, self.schema)
                 except Exception as e:
-                    if not self._lacks_information_schema(e):
+                    if not self._lacks_information_schema(e, self.catalog):
                         raise
                     self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
                     cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")

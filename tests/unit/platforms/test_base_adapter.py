@@ -724,10 +724,6 @@ class TestPlatformAdapterWorkflow:
             clock[0] += 7.0
             return 7.0
 
-        def definitions(*_args, **_kwargs):
-            clock[0] += 4.0
-            return {}
-
         with (
             patch("benchbox.platforms.base.adapter.mono_time", side_effect=lambda: clock[0]),
             patch("benchbox.platforms.base.adapter.elapsed_seconds", side_effect=lambda start: clock[0] - start),
@@ -737,7 +733,7 @@ class TestPlatformAdapterWorkflow:
             patch.object(adapter, "_dispatch_queries_by_type", side_effect=execute),
             patch.object(adapter, "_capture_plans_post_measurement", side_effect=capture) as capture_phase,
             patch.object(adapter, "_collect_post_measurement_metadata", side_effect=probe),
-            patch.object(adapter, "_get_dialect_queries", side_effect=definitions),
+            patch.object(adapter, "_get_dialect_queries") as dialect_queries,
         ):
             wall_clock.now.side_effect = lambda: epoch + timedelta(seconds=clock[0] - 100.0)
             result = adapter.run_benchmark(mock_benchmark, test_execution_type=requested_type)
@@ -752,7 +748,8 @@ class TestPlatformAdapterWorkflow:
                 assert phase.end_time == (epoch + timedelta(seconds=12)).isoformat()
             assert phase.geometric_mean_time == 1.25
         payload = build_result_payload(result)
-        assert payload["run"]["total_duration_ms"] == (29000 if capture_plans else 16000)
+        assert payload["run"]["total_duration_ms"] == (25000 if capture_plans else 12000)
+        dialect_queries.assert_not_called()
         assert capture_phase.call_count == int(capture_plans)
         assert payload["run"]["query_time_ms"] == 500
         assert payload["summary"]["timing"]["total_ms"] == 500
@@ -1406,36 +1403,6 @@ class TestValidationStatusDetermination:
 
         result = adapter._determine_overall_validation_status(validation_phase)
         assert result == "PARTIAL"
-
-
-class TestQueryDefinitionExtraction:
-    def test_extract_query_definitions(self):
-        adapter = MockPlatformAdapter()
-
-        queries = {
-            "Q1": "SELECT * FROM orders",
-            "Q2": "SELECT * FROM customers",
-        }
-        mock_benchmark = Mock()
-
-        result = adapter._extract_query_definitions(mock_benchmark, queries, "power")
-
-        assert "power" in result
-        assert "Q1" in result["power"]
-        assert "Q2" in result["power"]
-        assert result["power"]["Q1"].sql == "SELECT * FROM orders"
-        assert result["power"]["Q2"].sql == "SELECT * FROM customers"
-
-    def test_extract_query_definitions_default_stream(self):
-        adapter = MockPlatformAdapter()
-
-        queries = {"Q1": "SELECT 1"}
-        mock_benchmark = Mock()
-
-        result = adapter._extract_query_definitions(mock_benchmark, queries)
-
-        assert "standard" in result
-        assert "Q1" in result["standard"]
 
 
 class TestStandardExecutionPhase:

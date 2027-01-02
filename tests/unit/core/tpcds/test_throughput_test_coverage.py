@@ -189,7 +189,7 @@ class DummyStreamQueryWithSql:
 def test_pregenerate_stream_queries_routes_through_dsqgen_streams(monkeypatch):
     benchmark = SimpleNamespace(
         translate_query_text=lambda sql, _src, _tgt, *, query_id: f"TRANSLATED::{sql}",
-        _apply_target_dialect_overrides=lambda _qid, sql, _tgt: sql,
+        _apply_target_dialect_overrides=lambda _qid, sql, _tgt, *, variant: sql,
     )
     throughput = TPCDSThroughputTest(benchmark=benchmark, connection_factory=DummyConn, num_streams=2, dialect="duckdb")
 
@@ -230,7 +230,9 @@ def test_pregenerate_stream_queries_resolves_translation_from_wrapper_impl(monke
     calls: list[tuple[str, object]] = []
     implementation = SimpleNamespace(
         translate_query_text=lambda sql, _src, _tgt, *, query_id: calls.append(("translate", query_id)) or f"T::{sql}",
-        _apply_target_dialect_overrides=lambda qid, sql, _tgt: calls.append(("override", qid)) or f"O::{sql}",
+        _apply_target_dialect_overrides=lambda qid, sql, _tgt, *, variant: (
+            calls.append(("override", qid, variant)) or f"O::{sql}"
+        ),
     )
     throughput = TPCDSThroughputTest(
         benchmark=SimpleNamespace(_impl=implementation),
@@ -240,13 +242,18 @@ def test_pregenerate_stream_queries_resolves_translation_from_wrapper_impl(monke
     )
     monkeypatch.setattr(
         "benchbox.core.tpcds.streams.generate_dsqgen_streams",
-        lambda **_kwargs: {1: [DummyStreamQueryWithSql(query_id=7, sql="select 7;")]},
+        lambda **_kwargs: {
+            1: [
+                DummyStreamQueryWithSql(query_id=7, sql="select 7;"),
+                DummyStreamQueryWithSql(query_id=14, sql="select 14;", variant="b"),
+            ]
+        },
     )
 
     result = throughput._pregenerate_stream_queries(TPCDSThroughputTestConfig(num_streams=1))
 
-    assert result[1][0][1] == "O::T::select 7;"
-    assert calls == [("translate", 7), ("override", 7)]
+    assert [sql for _, sql in result[1]] == ["O::T::select 7;", "O::T::select 14;"]
+    assert calls == [("translate", 7), ("override", 7, None), ("translate", 14), ("override", 14, "b")]
 
 
 def test_pregenerate_stream_queries_wraps_dsqgen_failure(monkeypatch):
