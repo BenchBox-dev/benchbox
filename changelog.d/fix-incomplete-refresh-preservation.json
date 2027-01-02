@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "lead": "Keep excess rows in incomplete refreshed databases",
+      "text": "A normal run stops before replacing an incomplete database with more rows than expected, even after a refresh inside the output directory. Complete refreshed files there can still be rebuilt."
+    }
+  ]
+}
