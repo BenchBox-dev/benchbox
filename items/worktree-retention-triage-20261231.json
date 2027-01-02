@@ -9,7 +9,7 @@
   "acceptance_met": [
     "Reconcile one dated population including primary, registered, duplicate, missing, legacy siblings, detached, stale, batches, unknown, active, locked and unmanaged directories. Classify each once; report coverage gaps, GitHub pagination, forks and uncertain identities. Reconcile counts to the raw registration total."
   ],
-  "context": "Absorbs closeout disposition and checkout triage from datagen-workspace-cleanup. Retain oracle and unmerged gates. Earlier survey counts are historical; the decisions list each removal. Rerun before any decision; check the owner and ignored contents at apply, not just preview.\n\nOff-branch commits in removed worktrees were not checked: no git gc or prune in the primary clone. Details: worktree-idle-retirement-20270101.\n\n2027-01-02: unblocked. #5722 (96cb863164) and #5682 (12401e1599) merged, so one removal check now covers every path. Next: criterion 1, a fresh inventory.",
+  "context": "Absorbs closeout disposition and checkout triage from datagen-workspace-cleanup. Retain oracle and unmerged gates. Earlier survey counts are historical; the decisions list each removal. Rerun before any decision; check the owner and ignored contents at apply, not just preview.\n\nOff-branch commits in removed worktrees were not checked: no git gc or prune in the primary clone. Details: worktree-idle-retirement-20270101.\n\nRefresh only residual cases. #5722 and #5682 do not protect all deletion paths. Do not bulk apply from stale clones. Keep legacy, native, loose and output holds.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -269,6 +269,14 @@
       "op": "release",
       "op_id": "9add5bbaa2804c91938da2afb78fcd95",
       "session_id": "1732ce599341435aa2fd4f335e4928ba"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T15:12:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c2f378022f854b89a46b10403aa223c4",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
 }
