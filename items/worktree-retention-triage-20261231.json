@@ -9,8 +9,7 @@
   "acceptance_met": [
     "Reconcile one dated population including primary, registered, duplicate, missing, legacy siblings, detached, stale, batches, unknown, active, locked and unmanaged directories. Classify each once; report coverage gaps, GitHub pagination, forks and uncertain identities. Reconcile counts to the raw registration total."
   ],
-  "blocked_reason": "Await #5682 and reconciliation with the separate idle-retirement implementation. Decision 6 covers only verified clean idle worktrees with branches retained.",
-  "context": "Absorbs closeout disposition and checkout triage from datagen-workspace-cleanup. Retain oracle and unmerged gates. Earlier survey counts are historical; the decisions list each removal. Rerun before any decision; check the owner and ignored contents at apply, not just preview.\n\nOff-branch commits in removed worktrees were not checked: no git gc or prune in the primary clone. Details: worktree-idle-retirement-20270101.",
+  "context": "Absorbs closeout disposition and checkout triage from datagen-workspace-cleanup. Retain oracle and unmerged gates. Earlier survey counts are historical; the decisions list each removal. Rerun before any decision; check the owner and ignored contents at apply, not just preview.\n\nOff-branch commits in removed worktrees were not checked: no git gc or prune in the primary clone. Details: worktree-idle-retirement-20270101.\n\n2027-01-02: unblocked. #5722 (96cb863164) and #5682 (12401e1599) merged, so one removal check now covers every path. Next: criterion 1, a fresh inventory.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -244,6 +243,14 @@
       "op": "decide",
       "op_id": "f37b1d19fc554d7fb39c058d62fb0706",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-02T03:01:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4bcb77af40a14aa98218f2c4cac71cc2",
+      "session_id": "1732ce599341435aa2fd4f335e4928ba"
     }
   ]
 }
