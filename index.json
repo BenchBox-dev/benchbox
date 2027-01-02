@@ -57085,17 +57085,12 @@
       "title": "public_result_id is contractually permanent but has no alias/redirect mechanism"
     },
     "public-row-count-inputs-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T08:05:19Z",
-        "generation": "3ae502bfb0b8460093b48aa6b02f83ec",
-        "renewals": 0,
-        "worker": "load-safety-20261229"
-      },
+      "claim": null,
       "needs": [
         "verify-stored-loads-20270102"
       ],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Check the public benchmark and scale before reuse or removal"
     },
     "public-site-visual-baseline-missing-for-base-20261009": {
