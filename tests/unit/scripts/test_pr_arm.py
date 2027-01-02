@@ -447,7 +447,7 @@ def test_a_results_policy_change_waits_for_every_check_even_an_optional_one(
 @pytest.mark.parametrize(
     "files",
     [
-        {"changed_files": ["docs/moved.md"], "renamed_from": [RESULTS_POLICY]},
+        {"changed_files": ["moved.md"], "renamed_from": [RESULTS_POLICY]},
         {"changed_files": [f"data/{index}.json" for index in range(3000)]},
     ],
     ids=["renamed-away", "too-many-files-to-list"],
