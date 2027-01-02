@@ -227,6 +227,8 @@ file	scripts/check_sqlglot_repro_retirement.py
 file	Makefile
 prefix	make/
 file	tests/unit/scripts/test_sql_execution_gate.py
+file	tests/integration/test_local_adapter_value_parity.py
+file	tests/required_local_cases.py
 file	tests/unit/scripts/test_sync_sqlglot_runtime.py
 file	tests/unit/scripts/test_check_sqlglot_repro_retirement.py
 file	.github/sqlglot-delivery.json

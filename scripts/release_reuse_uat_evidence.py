@@ -69,6 +69,8 @@ _PYPROJECT_LINE = 'version = "{v}"'
 _WHEEL_NAME = re.compile(r"benchbox-([^-]+)-[^/\\]+\.whl")
 _SDIST_NAME = re.compile(r"benchbox-(.+)\.tar\.gz")
 
+RELEASE_HISTORY = "benchbox/core/results/release_history.py"
+
 WHEEL_RULES: dict[str, Any] = {
     "benchbox/__init__.py": (_DUNDER_LINE,),
     "benchbox/utils/VERSION_MANAGEMENT.md": (_RELEASE_LINE_CODE,),
@@ -175,6 +177,11 @@ def _normalize(data: bytes, templates: tuple[str, ...], version: str) -> bytes:
     return b"\n".join(PLACEHOLDER if line in exact else line for line in data.split(b"\n"))
 
 
+def _without_release_row(data: bytes, version: str) -> bytes:
+    row = rf'^    \(date\(\d+, \d+, \d+\), "{re.escape(version)}"\),\n'
+    return re.sub(row.encode("utf-8"), b"", data, count=1, flags=re.MULTILINE)
+
+
 def _wheel_members(path: Path, version: str) -> dict[str, bytes]:
     members: dict[str, bytes] = {}
     prefix = f"benchbox-{version}.dist-info/"
@@ -233,6 +240,9 @@ def _compare_members(
         if rule is IGNORED:
             continue
         candidate_data, final_data = candidate_members[name], final_members[name]
+        if name == RELEASE_HISTORY:
+            candidate_data = _without_release_row(candidate_data, final_version)
+            final_data = _without_release_row(final_data, final_version)
         if rule:
             candidate_data = _normalize(candidate_data, rule, candidate_version)
             final_data = _normalize(final_data, rule, final_version)
