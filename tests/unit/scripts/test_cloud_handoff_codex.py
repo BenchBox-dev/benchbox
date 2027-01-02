@@ -78,7 +78,7 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert not _git(repo, "ls-remote", "origin")
     assert not calls.exists()
 
-    monkeypatch.setattr(handoff, "_usage_reset", lambda: pytest.fail("Codex must not check Claude usage"))
+    monkeypatch.setattr(handoff, "_usage_json", lambda *args: pytest.fail("Codex must not probe Claude"))
     assert handoff.main(["start", "--provider", "codex", "--model", "gpt-x"]) == 2
     args = calls.read_text(encoding="utf-8").splitlines()
     assert args[:7] == ["exec", "--cloud", "--json", "--env", ENVIRONMENT, "--model", "gpt-x"]

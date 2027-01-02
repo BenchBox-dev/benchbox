@@ -47,14 +47,17 @@ def claude_capacity(report: dict, now_ms: float) -> Capacity:
     if not isinstance(limits, list):
         return Capacity()
     resets = []
+    complete = fresh
     limited = False
+    extra = False
     for limit in limits:
         if not isinstance(limit, dict):
-            fresh = False
+            complete = False
             continue
         key = limit.get("id")
         if key == "anthropic:extra":
-            return Capacity(blocked="extra usage enabled")
+            extra = True
+            continue
         scope = limit.get("scope")
         if (
             key not in ("anthropic:5h", "anthropic:7d")
@@ -68,7 +71,7 @@ def claude_capacity(report: dict, now_ms: float) -> Capacity:
         fraction = amount.get("remainingFraction") if isinstance(amount, dict) else None
         status = limit.get("status")
         if _number(reset) and reset <= now_ms:
-            fresh = False
+            complete = False
             continue
         valid_reset = _number(reset) and now_ms < reset <= now_ms + 7 * 86400000
         if status in ("exhausted", "throttled", "rate_limited"):
@@ -76,17 +79,20 @@ def claude_capacity(report: dict, now_ms: float) -> Capacity:
             if fresh and valid_reset and fraction == 0:
                 resets.append(reset)
         if name in gates or not valid_reset or status not in ("ok", "warning", "exhausted"):
-            fresh = False
+            complete = False
         if _number(fraction) and 0 <= fraction <= 1:
             gates[name] = min(gates.get(name, 100.0), fraction * 100)
         else:
-            fresh = False
+            complete = False
     if limited:
         reset_at = datetime.fromtimestamp(max(resets) / 1000, UTC).strftime("%Y-%m-%d %H:%M UTC") if resets else ""
         return Capacity(0, "shared usage exhausted", reset_at)
-    if not fresh or len(gates) != 2:
-        return Capacity(blocked="below reserve") if any(v < RESERVE for v in gates.values()) else Capacity()
-    return Capacity(min(gates.values()))
+    if extra:
+        return Capacity(blocked="extra usage enabled")
+    remaining = min(gates.values(), default=100.0)
+    if remaining < RESERVE or (complete and len(gates) == 2):
+        return Capacity(remaining)
+    return Capacity()
 
 
 def codex_capacity(data: dict, now: float) -> Capacity:

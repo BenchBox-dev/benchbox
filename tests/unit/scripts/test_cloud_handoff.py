@@ -106,6 +106,17 @@ def test_unknown_or_irrelevant_usage_never_blocks(case, quota, monkeypatch):
     assert handoff._usage_reset() is None
 
 
+@pytest.mark.parametrize("row", [None, {"id": "anthropic:extra"}, {"window": {}}, {"window": {"resetsAt": 1}}])
+@pytest.mark.parametrize("first", [False, True])
+def test_independent_weekly_reset_survives_unusable_sibling(quota, row, first):
+    _, report, window = quota
+    other = {"id": "anthropic:5h", "scope": {"shared": True}, **row} if row else None
+    report["limits"] = [other, window] if first else [window, other]
+    assert handoff._usage_reset() is not None
+    with pytest.raises(handoff.HandoffError, match="shared usage exhausted"):
+        handoff._route("claude", handoff.monotonic() + 5)
+
+
 @pytest.mark.parametrize("option", [["--effort", "high"], ["--model", "sonnet"]])
 def test_automatic_routing_refuses_provider_specific_options(option, capsys):
     assert handoff.main(["start", "--provider", "auto", *option]) == 2
@@ -133,9 +144,13 @@ def test_automatic_unknown_claude_fallback_requires_subscription(monkeypatch, qu
         handoff._route("auto", handoff.monotonic() + 5)
 
 
-def test_explicit_claude_below_reserve_never_switches(monkeypatch, quota):
+@pytest.mark.parametrize("sample", ["complete", "partial", "stale"])
+def test_explicit_claude_below_reserve_never_switches(monkeypatch, quota, sample):
     _, report, window = quota
-    report["metadata"]["inactiveSharedGates"] = ["5h"]
+    if sample == "complete":
+        report["metadata"]["inactiveSharedGates"] = ["5h"]
+    elif sample == "stale":
+        report["fetchedAt"] -= 1000000
     window["amount"]["remainingFraction"] = 0.1
     window["status"] = "ok"
     monkeypatch.setattr(handoff.usage, "codex_usage", lambda *args: pytest.fail("unexpected Codex probe"))
