@@ -9,6 +9,7 @@
     "Compare the returned rows directly with DuckDB, including values and ascending supplier order. Apply the map_access limit after global ordering; do not sort in the comparison to hide the fault.",
     "Verify the pandas control and record the checked revision and non-empty query results. Merge with required checks and review."
   ],
+  "closing_note": "Merged #5804 as 8aa531eca23f2921eef1e332da4455d896609a39 after required checks and hosted review on 63e0d0b369. The combined map and Q17 regressions passed all 129 cases against DuckDB, including the distinction between an empty sum and zero and global supplier order before the limit.",
   "context": "Related sweep: dataframe-gates-split-tables-missing-values-20270101. Local finding 2027-01-01-175500-equivalence-gates-see-one-small-complete-partition. Independent review of BenchBox #5752; this is a separate defect, not a requirement to expand that PR.\n\n63e0d0b369: 14 interleaved supplier keys, six parts with one missing pair. All three queries failed on three partitions before, passed on one and pandas. After: rows and entries matched DuckDB in returned order on pandas and Dask at 1 and 3 partitions, including first ten suppliers for map_access. Related checks: 1119 tests passed.",
   "description": "At SF 0.01 with three partitions, map_access, map_construction and map_keys_values return supplier 3 first instead of 1. One partition matches DuckDB. Reproduced at 06ba4e35c0 (#5752), also reported on develop. benchbox/core/read_primitives/dataframe_queries.py:295 returns per_group output without a global sort; catalog/queries.yaml:148-150 requires ORDER BY ps_suppkey. A count-only check misses the wrong order.",
   "sessions": [
@@ -43,6 +44,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "94c54e4d1c0e415cb8925c9f72e32d9c",
+      "session_id": "d5ac2625a52b413581e64259d3321026"
+    },
+    {
+      "actor": "parity-maps-20270102",
+      "at": "2027-01-02T17:34:16Z",
+      "client": "omp-coding-agent",
+      "generation": "2c8ee5bd9f114bf4967b42de41705732",
+      "op": "finish",
+      "op_id": "29482de6eb5d49be833027992d653db7",
       "session_id": "d5ac2625a52b413581e64259d3321026"
     }
   ]
