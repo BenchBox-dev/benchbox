@@ -33593,10 +33593,15 @@
       "title": "cloud_verify.sh keeps raw test logs under /tmp without redaction"
     },
     "clustered-060-load-reused-unclustered-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T14:52:19Z",
+        "generation": "1139056b7afd437297a9b36353e841cb",
+        "renewals": 0,
+        "worker": "release-session-061"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "A stopped 0.6.0 load can be reused as tuned although its clustering never ran"
     },
     "code-review-checklist-additions-for-spec-docs": {
