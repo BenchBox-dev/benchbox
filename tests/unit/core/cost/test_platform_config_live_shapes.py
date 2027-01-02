@@ -155,7 +155,7 @@ class TestDatabricksNestedShapes:
         assert config["platform_type"] == "databricks"
         assert config["cloud"] == "aws"
         assert config["workload_type"] == "sql_compute"
-        assert config["cluster_size_dbu_per_hour"] == 8.0
+        assert config["cluster_size_dbu_per_hour"] == 24.0
 
     def test_uppercase_hostname_resolves_cloud(self) -> None:
         info = {
@@ -181,7 +181,7 @@ class TestDatabricksNestedShapes:
                 },
             }
             config = _extract_platform_config_from_results(_results("Databricks", info))
-            assert config["cluster_size_dbu_per_hour"] == 8.0, size
+            assert config["cluster_size_dbu_per_hour"] == 24.0, size
             assert "cluster_size_dbu_per_hour" not in config.get("_defaulted_fields", [])
 
     def test_unknown_warehouse_size_fails_closed(self) -> None:
@@ -194,5 +194,5 @@ class TestDatabricksNestedShapes:
             },
         }
         config = _extract_platform_config_from_results(_results("Databricks", info))
-        assert config["cluster_size_dbu_per_hour"] == 2.0
+        assert config["cluster_size_dbu_per_hour"] is None
         assert "cluster_size_dbu_per_hour" in config["_defaulted_fields"]

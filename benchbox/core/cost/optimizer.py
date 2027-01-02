@@ -386,10 +386,11 @@ class CostOptimizer:
             return None
 
         cloud = platform_config.get("cloud", "aws")
+        region = platform_config.get("region", "")
         workload_type = platform_config.get("workload_type", "sql_warehouse")
 
         current_price = _verified_price(
-            resolve_databricks_dbu_price(cloud, tier, workload_type),
+            resolve_databricks_dbu_price(cloud, tier, workload_type, region),
             what=f"databricks DBU price for {cloud}/{tier}/{workload_type}",
         )
 
@@ -399,7 +400,7 @@ class CostOptimizer:
             target_tier = "standard"
 
         target_price = _verified_price(
-            resolve_databricks_dbu_price(cloud, target_tier, workload_type),
+            resolve_databricks_dbu_price(cloud, target_tier, workload_type, region),
             what=f"databricks DBU price for {cloud}/{target_tier}/{workload_type}",
         )
 
@@ -474,9 +475,10 @@ class CostOptimizer:
             what=f"snowflake credit price for {edition}/{cloud}/{region}",
         )
 
+        us_region = {"azure": "eastus2", "gcp": "us-central1"}.get(cloud, "us-east-1")
         us_price = _verified_price(
-            resolve_snowflake_credit_price(edition, cloud, "us-east-1"),
-            what=f"snowflake credit price for {edition}/{cloud}/us-east-1",
+            resolve_snowflake_credit_price(edition, cloud, us_region),
+            what=f"snowflake credit price for {edition}/{cloud}/{us_region}",
         )
 
         if current_price <= us_price:
@@ -530,7 +532,7 @@ class CostOptimizer:
             priority=40,
             platform="snowflake",
             current_config={"region": region, "price_per_credit": current_price},
-            recommended_config={"region": "us-east-1", "price_per_credit": us_price},
+            recommended_config={"region": us_region, "price_per_credit": us_price},
         )
 
     def _check_bigquery_region(
@@ -771,13 +773,14 @@ class CostOptimizer:
 
         cloud = platform_config.get("cloud", "aws")
         tier = platform_config.get("tier", "premium")
+        region = platform_config.get("region", "")
 
         current_price = _verified_price(
-            resolve_databricks_dbu_price(cloud, tier, "all_purpose"),
+            resolve_databricks_dbu_price(cloud, tier, "all_purpose", region),
             what=f"databricks DBU price for {cloud}/{tier}/all_purpose",
         )
         jobs_price = _verified_price(
-            resolve_databricks_dbu_price(cloud, tier, "jobs"),
+            resolve_databricks_dbu_price(cloud, tier, "jobs", region),
             what=f"databricks DBU price for {cloud}/{tier}/jobs",
         )
 

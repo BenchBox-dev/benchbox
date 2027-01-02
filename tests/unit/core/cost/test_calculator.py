@@ -110,6 +110,7 @@ class TestCostCalculator:
         resource_usage = {"execution_time_seconds": 1800}
         platform_config = {
             "cloud": "aws",
+            "region": "us-east-1",
             "tier": "premium",
             "workload_type": "all_purpose",
             "cluster_size_dbu_per_hour": 4.0,
@@ -118,7 +119,7 @@ class TestCostCalculator:
         cost = calculator.calculate_query_cost("databricks", resource_usage, platform_config)
 
         assert cost is not None
-        expected_cost = 0.5 * 4.0 * resolve_databricks_dbu_price("aws", "premium", "all_purpose").value
+        expected_cost = 0.5 * 4.0 * resolve_databricks_dbu_price("aws", "premium", "all_purpose", "us-east-1").value
         assert abs(cost.compute_cost - expected_cost) < 0.001
         assert cost.pricing_details["is_estimated"] is True
 

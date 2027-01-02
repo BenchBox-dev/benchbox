@@ -41,7 +41,7 @@ def _snowflake() -> tuple[dict[str, Any], str]:
         elif "current_region" in lowered:
             cursor.fetchone.return_value = ("AWS_US_EAST_1", "AWS")
         elif "SHOW WAREHOUSES" in sql:
-            cursor.fetchone.return_value = row
+            cursor.fetchall.return_value = [row]
         elif "current_account_name" in lowered:
             cursor.fetchone.return_value = ("acct", "org")
         return cursor
@@ -123,7 +123,7 @@ def _firebolt() -> tuple[dict[str, Any], str]:
         database="bench",
     )
     cursor = Mock()
-    cursor.fetchone.side_effect = [("3.0.0",), (SECRET, "GENERAL_PURPOSE", "RUNNING")]
+    cursor.fetchone.side_effect = [("3.0.0",), (SECRET, "GENERAL_PURPOSE", "STORAGE_OPTIMIZED", 2, "RUNNING", 1, 1)]
     connection = Mock()
     connection.cursor.return_value = cursor
     return _normalized(adapter, connection), "engine"

@@ -55,8 +55,16 @@ def test_every_emitted_databricks_workload_resolves_without_fallback():
         for tier, workloads in tiers.items():
             for emitted in _emitted_databricks_workload_types():
                 canonical = _canonical_databricks_workload(emitted)
+                unpublished_standard = (cloud, tier) == ("azure", "standard") and canonical in {
+                    "sql_pro",
+                    "sql_serverless",
+                }
+                if unpublished_standard or (tier, canonical) == ("enterprise", "sql_warehouse"):
+                    continue
                 assert canonical in workloads, f"{emitted!r} (as {canonical!r}) missing for {cloud}/{tier}"
-                resolution = resolve_databricks_dbu_price(cloud, tier, emitted)
+                resolution = resolve_databricks_dbu_price(
+                    cloud, tier, emitted, {"aws": "us-east-1", "azure": "eastus", "gcp": "us-central1"}[cloud]
+                )
                 assert resolution.value == workloads[canonical]
                 assert resolution.fallback_used is False
 
@@ -64,10 +72,10 @@ def test_every_emitted_databricks_workload_resolves_without_fallback():
 def test_every_snowflake_edition_resolves_without_fallback():
     for edition, clouds in SNOWFLAKE_CREDIT_PRICES.items():
         for cloud in clouds:
-            expected = SNOWFLAKE_CREDIT_PRICES[edition][cloud]["us"]
-            resolution = resolve_snowflake_credit_price(edition, cloud, "us-east-1")
-            assert resolution.value == expected
-            assert resolution.fallback_used is False
+            for region, expected in SNOWFLAKE_CREDIT_PRICES[edition][cloud].items():
+                resolution = resolve_snowflake_credit_price(edition, cloud, region)
+                assert resolution.value == expected
+                assert resolution.fallback_used is False
 
 
 def test_every_redshift_node_type_resolves_without_fallback():
@@ -111,10 +119,11 @@ def test_fabric_sku_map_is_fully_resolvable():
 
 
 def test_firebolt_node_types_are_fully_resolvable():
-    for node_type, rate in FIREBOLT_NODE_FBU_RATES.items():
-        resolution = resolve_firebolt_fbu_rate(node_type)
-        assert resolution.value == rate
-        assert resolution.fallback_used is False
+    for family, rates in FIREBOLT_NODE_FBU_RATES.items():
+        for node_type, rate in rates.items():
+            resolution = resolve_firebolt_fbu_rate(node_type, family)
+            assert resolution.value == rate
+            assert resolution.fallback_used is False
 
 
 def test_unknown_platform_yields_no_value():
@@ -139,7 +148,7 @@ def test_defaulted_metadata_resolves_to_unavailable_end_to_end():
     calculator = CostCalculator()
     phase_cost = calculator.calculate_phase_cost(
         "power_test",
-        [calculator.calculate_query_cost("snowflake", {"credits_used": 0.5}, {"edition": "standard"})],
+        [calculator.calculate_query_cost("snowflake", {"credits_used": 0.5}, {"region": "us-east-1"})],
     )
     benchmark_cost = calculator.calculate_benchmark_cost([phase_cost], {"platform": "snowflake"})
     normalized_cost, warnings = calculator.calculate_normalized_benchmark_cost(

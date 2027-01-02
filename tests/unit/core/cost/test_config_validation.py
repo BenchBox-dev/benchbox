@@ -250,25 +250,27 @@ class TestValidatePlatformConfig:
         assert len(warnings) == 1
         assert "region" in warnings[0]
 
-    def test_firebolt_requires_node_type_and_node_count(self):
+    @pytest.mark.parametrize(
+        "missing", ["node_type", "node_family", "node_count", "cluster_count", "region", "edition"]
+    )
+    def test_firebolt_requires_every_pricing_input(self, missing):
 
-        config = {"node_type": "m", "node_count": 1}
+        config = {
+            "node_type": "m",
+            "node_family": "storage_optimized",
+            "node_count": 1,
+            "cluster_count": 1,
+            "region": "us-east-1",
+            "edition": "standard",
+        }
+        assert validate_platform_config("firebolt", config) == (True, [])
+
+        del config[missing]
         is_valid, warnings = validate_platform_config("firebolt", config)
 
-        assert is_valid is True
-        assert len(warnings) == 0
-
-        is_valid, warnings = validate_platform_config("firebolt", {"node_type": "m"})
-
         assert is_valid is False
         assert len(warnings) == 1
-        assert "node_count" in warnings[0]
-
-        is_valid, warnings = validate_platform_config("firebolt", {"node_count": 1})
-
-        assert is_valid is False
-        assert len(warnings) == 1
-        assert "node_type" in warnings[0]
+        assert missing in warnings[0]
 
     def test_unknown_platform_always_valid(self):
 
@@ -388,7 +390,7 @@ class TestConfigValidationIntegration:
         config_override = {
             "edition": "enterprise",
             "cloud": "azure",
-            "region": "eu-west-1",
+            "region": "westeurope",
         }
 
         with caplog.at_level("WARNING"):
@@ -426,6 +428,7 @@ class TestConfigValidationIntegration:
             platform_info={
                 "platform_type": "databricks",
                 "tier": "premium",
+                "region": "us-east-1",
                 "host": "abc.cloud.databricks.com",
                 "compute_configuration": {
                     "warehouse_size": "Large",

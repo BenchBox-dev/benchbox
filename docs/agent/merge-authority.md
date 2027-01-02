@@ -40,6 +40,12 @@ branch is incomplete.
   the newest CI run for the head was started against. A title or base edit starts
   no CI run. After a retarget, push the rebased head, or close and reopen the
   PR, then run `make pr-rerun PR=<n>` if an older failed check remains.
+- It also fails while auto-merge is on for a PR that changes the results policy
+  (`docs/internal/adr/adr-results-policy.md`). Turn it off with
+  `gh pr merge <n> --disable-auto`, wait for the new `hold` run, and clear the
+  old failure with `make pr-rerun PR=<n>`. `make pr-arm WAIT=<min>` never arms
+  such a PR: it waits until every check has finished, optional ones included,
+  and then merges it directly.
 - Release a hold only when the owner names that PR in the current request.
   A goal such as "merge all open PRs", a handoff, a tracker item, or an earlier
   message is not a release. Remove the label and draft status with the same
@@ -214,7 +220,7 @@ authorization lands, then arm with `make pr-arm`.
 |---|---|---|
 | `armed` | Auto-merge is enabled for the exact head | 0 |
 | `merged` | The PR was already mergeable, so GitHub refused auto-merge; every gate had passed and `make pr-arm` merged the exact head directly | 0 |
-| `waiting` | Every reason is a check that has not finished: the full CI run or the `core` job that records the fast-duration verdict. A newer CI run on the same head is also `waiting`. With `WAIT`, a review verdict that is still pending for this head also counts | 2 |
+| `waiting` | Every reason is a check that has not finished: the full CI run or the `core` job that records the fast-duration verdict. A newer CI run on the same head is also `waiting`. With `WAIT`, a review verdict that is still pending for this head also counts. For a PR that changes the results policy, every other check counts too | 2 |
 | `refused` | Anything else: a hold, an unresolved review thread (outdated ones count, and each is named, because the ruleset requires every conversation to be resolved), a failed required check, a failing review verdict or one that waits for the owner, a red trunk, a head mismatch. Without `WAIT`, a pending review verdict is also `refused` | 2; 1 when live state could not be read; the `gh` exit code when the merge command itself fails |
 | `conflict` | The PR conflicts with its base (`mergeable` is `CONFLICTING` or `mergeStateStatus` is `DIRTY`). GitHub does not start the `pull_request` CI run for a conflicting PR, so nothing would ever finish; the outcome names the recovery: merge or rebase `origin/<base>` into the branch, push, run `make pr-arm` again | 3 |
 | `transient` | A read failed in a way that is expected to pass: a GitHub rate limit (403 or 429 with rate-limit text or `Retry-After`), an HTTP 5xx, a network timeout such as `TLS handshake timeout`, or a tracker read with `unparseable output`. The outcome names the cause; for a rate limit, with `WAIT`, it also names the reset time | 4 |

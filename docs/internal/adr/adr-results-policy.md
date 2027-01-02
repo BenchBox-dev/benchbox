@@ -6,6 +6,10 @@ Accepted by the project owner on 2027-01-01. The owner approved the rules below
 as written. A change to a rule needs the owner's approval, and a pull request
 that changes one is merged by hand, never by auto-merge
 ([publication authorities](adr-independent-publication-authorities.md)).
+`make pr-arm` merges a change to this file directly once every check has
+finished, and the other landing commands refuse it. As a backstop, the required
+`hold` check fails once auto-merge is on for it. Turning auto-merge on by hand
+in the seconds before the last required check passes can still merge it.
 
 This record wins over older text about the same choice in an ADR, a runbook, a
 decision record or a tracker item. Correct that text when you find it.
@@ -80,21 +84,30 @@ results that are unranked today stay unranked.
    BenchBox version and timing method are shown on the row. They never create a
    row or split a ranking.
 8. **Publishing.** Runs on our own machines start only when memory pressure is
-   normal and load is below the CPU count; a run that started above that load is
-   not published. Publish every other completed run that passes validation, CI
-   and the engine's qualification checks and holds, however slow it is or how few
-   platforms there are. Never edit result files. Correct a wrong or missing fact
-   when reading it and mark it "inferred", or show "not recorded". Remove
-   companion files, such as query plans, that prove wrong, and keep the result.
-   Local reruns need no approval, and no change waits for one.
+   normal and load is below the CPU count; a run that started above that load,
+   or did not record it, is not published. Publish every other completed run that
+   passes validation, CI and the engine's qualification checks and holds, however
+   slow it is or how few platforms there are. Never edit result files. Correct a
+   wrong or missing fact when reading it and mark it "inferred", or show "not
+   recorded". Remove companion files, such as query plans, that prove wrong, and
+   keep the result. Local reruns need no approval, and no change waits for one.
 
 ### Applying the rules
 
 - **Standard scale** means a scale the registry lists for the benchmark. TPC-H
   and TPC-DS results below scale factor 1 keep their own subscale ranking, and
   the public submission path still refuses them.
-- **Quiet host.** Start the run with `BENCHBOX_HEAVY_MAX_LOAD_RATIO=1` and wait
-  for admission. Hosted runners are not our own machines.
+- **Quiet host.** Start the run with
+  `BENCHBOX_HEAVY_MAX_LOAD_RATIO=1 make heavy-run CMD='...' HEAVY_ADMIT_WAIT=60`,
+  which waits until memory pressure is normal and the load is low enough.
+  Generate the data first, and let the load settle between runs. Staging and the
+  `results-data` check refuse a new result of ours when its file records a
+  1-minute or 5-minute load average above the CPU count at its start, or records
+  no load at all. The limit catches an overloaded machine; passing it does not
+  prove that nothing else was running. The file does not record memory pressure,
+  so only the admission check covers that. Three kinds of result are not checked:
+  runs on hosted runners, results from the community or a vendor, and runs on a
+  managed cloud engine, where the file describes the client and not the engine.
 - **Wrong companion files** are deleted under the standing release in the
   [results runbook](../results-phase-2-runbook.md).
 - **Unranked results** carry their reason in the result's manifest. A rule in
@@ -156,12 +169,3 @@ mode, and the median of all ranked runs.
   the rule or a manifest, not to a result.
 - The policy does not fix thin evidence: most ranked rows rest on one run, and
   some rankings compare machines with different CPU counts.
-
-### Not enforced yet
-
-The rules apply now. These parts still need a code change, and the change that
-adds one removes its line here:
-
-- Nothing refuses a run that started on a busy host.
-- Nothing stops auto-merge on a pull request that changes a rule here. The
-  person or agent who merges it must wait for every check and merge it directly.

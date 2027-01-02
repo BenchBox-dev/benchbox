@@ -5,9 +5,9 @@ from datetime import datetime
 import pytest
 
 from benchbox.core.cost.calculator import CostCalculator, validate_resource_usage
+from benchbox.core.cost.estimate_gate import has_concurrent_runtime_estimates
 from benchbox.core.cost.integration import (
     _apply_cost_model_and_warnings,
-    _snowflake_phase_has_estimated_concurrent_cost,
     add_cost_estimation_to_results,
 )
 from benchbox.core.cost.models import BenchmarkCost, PhaseCost, QueryCost
@@ -196,16 +196,14 @@ class TestSnowflakeEstimation:
         marker = cost.pricing_details["price_unavailable"]
         assert marker["table"] == "snowflake_warehouse_credits_per_hour"
 
-    def test_both_fallbacks_name_the_credit_price_table(self) -> None:
+    def test_unpriced_credit_cell_yields_no_estimate(self) -> None:
         calculator = CostCalculator()
         cost = calculator.calculate_query_cost(
             "snowflake",
             {"execution_time_seconds": 60.0, "warehouse_size": "11X-Colossal"},
             _config(edition="nonexistent"),
         )
-        assert isinstance(cost, QueryCost)
-        marker = cost.pricing_details["price_unavailable"]
-        assert marker["table"] == "snowflake_credit_prices"
+        assert cost is None
 
     def test_metered_branch_keeps_reported_runtime(self) -> None:
         calculator = CostCalculator()
@@ -232,6 +230,10 @@ class TestSnowflakeNormalizedGate:
             platform_compute={
                 "warehouse_size": "X-Small",
                 "warehouse_state": "STARTED",
+                "warehouse_type": "STANDARD",
+                "generation": "1",
+                "min_cluster_count": 1,
+                "max_cluster_count": 1,
                 "source": "observed",
                 "collection_status": "available",
             },
@@ -252,9 +254,9 @@ class TestSnowflakeNormalizedGate:
         add_cost_estimation_to_results(results)
 
         normalized = (results.cost_summary or {})["normalized_cost"]
-        assert normalized["cost_status"] == "normalized"
+        assert normalized["cost_status"] == "estimated"
         expected = (60.0 / 3600.0) * 1.0 * resolve_snowflake_credit_price("standard", "aws", "us-east-1").value
-        assert float(normalized["normalized_cost_usd"]) == pytest.approx(expected)
+        assert float(normalized["estimated_cost_usd"]) == pytest.approx(expected, abs=1e-6)
         assert normalized["pricing_region"] == "us-east-1"
         assert normalized["deployment"]["warehouse_size"] == "X-Small"
 
@@ -346,7 +348,7 @@ def _benchmark_cost(concurrent_streams: int | None, estimated: bool) -> Benchmar
 
 class TestSnowflakeEstimatedConcurrencyWarning:
     def test_concurrent_estimated_run_warns(self) -> None:
-        assert _snowflake_phase_has_estimated_concurrent_cost(_benchmark_cost(4, True)) is True
+        assert has_concurrent_runtime_estimates(_benchmark_cost(4, True)) is True
 
         cost = _benchmark_cost(4, True)
         _apply_cost_model_and_warnings(cost, "snowflake", {})
@@ -354,14 +356,14 @@ class TestSnowflakeEstimatedConcurrencyWarning:
         assert any("concurrent streams" in warning for warning in cost.warnings)
 
     def test_sequential_estimated_run_does_not_warn(self) -> None:
-        assert _snowflake_phase_has_estimated_concurrent_cost(_benchmark_cost(1, True)) is False
+        assert has_concurrent_runtime_estimates(_benchmark_cost(1, True)) is False
 
         cost = _benchmark_cost(1, True)
         _apply_cost_model_and_warnings(cost, "snowflake", {})
         assert not any("concurrent streams" in warning for warning in cost.warnings)
 
     def test_concurrent_metered_run_does_not_warn(self) -> None:
-        assert _snowflake_phase_has_estimated_concurrent_cost(_benchmark_cost(4, False)) is False
+        assert has_concurrent_runtime_estimates(_benchmark_cost(4, False)) is False
 
 
 class TestSnowflakeNestedEditionShape:
@@ -377,6 +379,10 @@ class TestSnowflakeNestedEditionShape:
             platform_compute={
                 "warehouse_size": "Large",
                 "warehouse_state": "STARTED",
+                "warehouse_type": "STANDARD",
+                "generation": "1",
+                "min_cluster_count": 1,
+                "max_cluster_count": 1,
                 "source": "observed",
                 "collection_status": "available",
             },
@@ -390,5 +396,5 @@ class TestSnowflakeNestedEditionShape:
         add_cost_estimation_to_results(results)
 
         normalized = (results.cost_summary or {})["normalized_cost"]
-        assert normalized["cost_status"] == "normalized"
+        assert normalized["cost_status"] == "estimated"
         assert normalized["deployment"]["warehouse_size"] == "Large"

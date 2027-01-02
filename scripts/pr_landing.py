@@ -60,6 +60,8 @@ CLI_DESCRIPTION = (
 )
 
 HOLD_LABEL = "no-auto-merge"
+RESULTS_POLICY = "docs/internal/adr/adr-results-policy.md"
+LISTED_FILES_LIMIT = 3000
 REQUIRED_CONTEXTS: tuple[str, ...] = (
     "core",
     "explorer",
@@ -719,6 +721,16 @@ def live_commit_statuses(run: Runner, repo_full: str, head: str) -> dict[str, st
         waiting = name == REVIEW_GATE_CONTEXT and state == "failure" and review_gate_waiting(description, head)
         statuses[name] = "pending" if waiting else state
     return statuses
+
+
+def changes_results_policy(run: Runner, repo_full: str, number: int) -> bool:
+    names = ".[] | .filename, (.previous_filename // empty)"
+    endpoint = f"repos/{repo_full}/pulls/{number}/files?per_page=100"
+    rc, out = run(["gh", "api", "--paginate", "--jq", names, endpoint])
+    if rc != 0:
+        raise LandingError(f"cannot list the files changed by PR #{number}: {out.strip()[:200]}")
+    listed = out.splitlines()
+    return RESULTS_POLICY in listed or len(listed) >= LISTED_FILES_LIMIT
 
 
 def live_review_gate(run: Runner, repo_full: str, head: str) -> tuple[str, str]:
@@ -1619,6 +1631,11 @@ def enqueue_pr(
         raise LandingError(str(exc)) from exc
     if refused:
         raise LandingError("; ".join(refused))
+    if changes_results_policy(run, repo_full, pr_number):
+        raise LandingError(
+            f"PR #{pr_number} changes the results policy, which auto-merge may not merge; "
+            f"make pr-arm PR={pr_number} WAIT=60 merges it once every check has finished"
+        )
     rc, out = run(
         [
             "gh",
