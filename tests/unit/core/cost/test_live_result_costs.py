@@ -21,7 +21,7 @@ from benchbox.platforms.firebolt import FireboltAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
 from benchbox.validation.bundle import ValidationResult, _validate_normalized_cost_block
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.usefixtures("fresh_pricing")]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.usefixtures("fresh_pricing")]
 
 SECONDS = 60.0
 
