@@ -13,6 +13,7 @@
     "Ranking and cohort keys do not change (test).",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "closing_note": "Merged in PR #5645 (d44d50d0ee) with required CI and a SHIP hosted review. DataFusion SQL and DataFrame results record config.queried_file_layout, read from the files the queries scan. Ranking keys and data_generation_hash are unchanged. Other engines: queried-file-layout-external-runs-20270101.",
   "context": "2026-12-30: implementation started on branch fix/datafusion-generated-file-inputs.\n\n2026-12-30: implemented and reviewed on fix/datafusion-generated-file-inputs at 2d94c073e3, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.\n\n2026-12-31: in PR #5645 (head 9572c0259a), all checks green, unarmed, waiting for 0.6.1.\n\n2027-01-01: criteria 0-3 proven by tests on fix/datafusion-generated-file-inputs, including an external Parquet run against file footers and a cohort/ranking key test (e8ef66a4c8, local, goes up with the next refresh of PR #5645).",
   "decisions": [
     {
@@ -110,6 +111,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "831dc0f7f5914c1abb8a3b4d932494d3",
+      "session_id": "e406709404324ae499b714eb63957d33"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-02T07:06:23Z",
+      "client": "omp-coding-agent",
+      "generation": "5e2e2638c75341218a41b961fd0ac0d8",
+      "op": "finish",
+      "op_id": "58ad838271904534a6e8dc6896311aac",
       "session_id": "e406709404324ae499b714eb63957d33"
     }
   ]
