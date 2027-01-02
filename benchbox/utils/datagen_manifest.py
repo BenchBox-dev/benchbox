@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
-from benchbox.utils.file_format import detect_compression, detect_data_format
-from benchbox.utils.source_files import refuse_repeated_sources
+from benchbox.utils.file_format import detect_compression, detect_data_format, split_part_number
+from benchbox.utils.source_files import is_plain_relative, read_json_object, refuse_repeated_sources
 from benchbox.utils.version import get_package_version
 
 if TYPE_CHECKING:
@@ -44,14 +44,9 @@ def recorded_size(path: Path, entry: Mapping[str, Any], digests: Mapping[str, st
         receipt = f".benchbox-{fmt}.json"
         if receipt not in names:
             continue
-        record = path / receipt
-        if record.is_symlink() or not record.is_file() or (path / control).is_symlink():
+        if (path / control).is_symlink():
             return -1
-        try:
-            document = json.loads(record.read_bytes())
-        except (OSError, ValueError):
-            return -1
-        files = document.get("files") if isinstance(document, dict) else None
+        files = read_json_object(path / receipt).get("files")
         if not isinstance(files, dict) or set(names) != files.keys() | {receipt}:
             return -1
         if fmt == "iceberg":
@@ -74,7 +69,7 @@ def recorded_size(path: Path, entry: Mapping[str, Any], digests: Mapping[str, st
     root = path.resolve()
     total = 0
     for name in names:
-        if not isinstance(name, str) or Path(name).anchor or ".." in Path(name).parts:
+        if not isinstance(name, str) or not is_plain_relative(name):
             return -1
         member = path / name
         if member.is_symlink() or not member.is_file() or member.resolve() != root / name:
@@ -95,14 +90,6 @@ def require_manifest_files(file_count: int, *, label: str, output_dir: PathLike)
             f"{label} data generation produced no table files in {output_dir}; "
             "refusing to write a manifest that lists no tables"
         )
-
-
-def _is_subpath(candidate: Path, parent: Path) -> bool:
-    try:
-        candidate.relative_to(parent)
-        return True
-    except ValueError:
-        return False
 
 
 def _utc_now_iso() -> str:
@@ -155,7 +142,7 @@ def _normalise_to_root(root: Path | CloudPath, path: PathLike) -> tuple[Path | C
 
     if isinstance(resolved, Path) and not resolved.is_absolute():
         cwd_resolved = resolved.resolve()
-        if isinstance(local_root, Path) and _is_subpath(cwd_resolved, local_root):
+        if isinstance(local_root, Path) and cwd_resolved.is_relative_to(local_root):
             resolved = cwd_resolved
         elif isinstance(local_root, Path):
             resolved = (local_root / resolved).resolve()
@@ -601,7 +588,7 @@ def file_entries(manifest: dict[str, Any], tables: Iterable[str] | None) -> Iter
 def manifest_entry_path(root: Path, entry: dict[str, Any]) -> Path:
     path = root / str(entry.get("path", ""))
     kind_ok = path.is_dir() if entry.get("is_directory") else path.is_file()
-    if not _is_subpath(path.resolve(), root.resolve()) or path.is_symlink() or not kind_ok:
+    if not path.resolve().is_relative_to(root.resolve()) or path.is_symlink() or not kind_ok:
         kind = "directory" if entry.get("is_directory") else "regular file"
         raise ValueError(f"Manifest entry is not a {kind} under {root}: {entry.get('path')}")
     return path
@@ -658,7 +645,7 @@ def stamp_file_digests(manifest: dict[str, Any], root: Path) -> None:
     pending = []
     for entry in file_entries(manifest, None):
         path = root / str(entry.get("path", ""))
-        if recorded_sha256(entry) is not None or "checksum" in entry or not _is_subpath(path.resolve(), base):
+        if recorded_sha256(entry) is not None or "checksum" in entry or not path.resolve().is_relative_to(base):
             continue
         if path.is_dir() and not path.is_symlink():
             entry["is_directory"] = True
@@ -869,6 +856,10 @@ def _discover_table_source(source_dir: Path, table_name: str) -> tuple[str, list
     parquet_path = source_dir / f"{table_name}.parquet"
     if parquet_path.is_file():
         return "parquet", [parquet_path], []
+    parts = source_dir.glob(f"{table_name}.*.parquet")
+    parts = [part for part in parts if split_part_number(part.stem) == (table_name, "") and part.is_file()]
+    if parts:
+        return "parquet", sorted(parts, key=lambda part: int(part.stem.rpartition(".")[2])), []
     for delta_candidate in (source_dir / "organized" / "delta" / table_name, source_dir / table_name):
         if (delta_candidate / "_delta_log").is_dir():
             return "delta", [delta_candidate], []

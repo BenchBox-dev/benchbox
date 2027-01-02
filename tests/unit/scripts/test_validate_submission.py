@@ -11,7 +11,6 @@ import benchbox.validation.bundle as bundle_module
 from benchbox.core.results.platform_timing import (
     StatementTiming,
     build_platform_timing,
-    throughput_stream_context,
     unavailable_platform_timing,
 )
 from benchbox.core.results.timer_scope import RecordedRequest
@@ -2100,13 +2099,13 @@ class TestCacheControlGate:
         def drop_id(query):
             query.pop("platform_timing")
             if query.pop("recorded_skip", False):
-                with throughput_stream_context():
-                    query["platform_timing"] = TimingContractMixin.capture_platform_timing(
-                        SimpleNamespace(platform_timing_source="redshift.sys_query_history"),
-                        None,
-                        [RecordedRequest("query")],
-                        client_ms=1.0,
-                    )
+                query["platform_timing"] = TimingContractMixin.capture_platform_timing(
+                    SimpleNamespace(platform_timing_source="redshift.sys_query_history"),
+                    None,
+                    [RecordedRequest("query")],
+                    client_ms=1.0,
+                    is_throughput=True,
+                )
 
         data = self._redshift_bundle(drop_id, **{key: value for key, value in row.items() if key != "writes"})
         if "writes" in row:
@@ -4475,6 +4474,25 @@ class TestTpcdiRequireManifest:
         open_tpcdi_status(monkeypatch)
 
         assert main([str(bundle), "--require-manifest"]) == 0
+
+    def test_a_replaced_method_needs_the_recorded_defect(self, tmp_path: Path, monkeypatch):
+        from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
+
+        open_tpcdi_status(monkeypatch)
+        payload = complete_payload()
+        payload["benchmark"]["tpcdi"]["etl"]["strategies"]["xml"] = "webbed"
+        bundle = self._write(tmp_path, payload)
+
+        (refused,) = validate_bundles([bundle], require_manifest=True)
+        assert [error for error in refused.errors if "0.6.1 or later" in error] == refused.errors != []
+
+        sidecar = tmp_path / "result.manifest.json"
+        manifest = json.loads(sidecar.read_text(encoding="utf-8"))
+        manifest["known_defects"] = ["superseded-measurement-method"]
+        sidecar.write_text(json.dumps(manifest), encoding="utf-8")
+
+        (held,) = validate_bundles([bundle], require_manifest=True)
+        assert held.errors == []
 
     def test_an_altered_audit_status_is_rejected(self, tmp_path: Path, monkeypatch):
         from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status

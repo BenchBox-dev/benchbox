@@ -1,0 +1,7 @@
+primary_keys: {enabled: false}
+foreign_keys: {enabled: false}
+platform_optimizations: {sorted_ingestion_mode: auto, sorted_ingestion_method: ctas}
+table_tunings:
+  lineitem:
+    table_name: lineitem
+    clustering: [{name: l_orderkey, type: INTEGER, order: 1}]

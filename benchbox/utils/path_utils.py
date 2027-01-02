@@ -5,13 +5,19 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
+from typing import Any
 
 from benchbox.core.runtime_paths import (
     default_benchmark_runs_root as _default_benchmark_runs_root,
     resolve_benchmark_runs_root,
 )
 from benchbox.utils.scale_factor import format_scale_factor
+
+DATASET_FORMAT_MARKER = "__format_"
+DATASET_LAYOUT_SUFFIX = "_layout"
+_DATASET_FOLDER_NAME = re.compile(r"_sf\d+(__backend_[\w-]+)?$")
 
 
 def get_default_data_directory() -> Path:
@@ -51,6 +57,48 @@ def get_benchmark_runs_datagen_path(
     base = Path(base_dir) if base_dir is not None else resolve_benchmark_runs_dir() / "datagen"
     sf_fragment = format_scale_factor(scale_factor)
     return base / f"{benchmark_name}_{sf_fragment}"
+
+
+def dataset_format_path(path: Any, table_format: str | None, *, inside_other_folders: bool = False) -> Any:
+    from benchbox.utils.cloud_storage import CloudStagingPath, DatabricksPath
+
+    name = path.name
+    suffix = f"{DATASET_FORMAT_MARKER}{table_format.strip().lower()}" if table_format else ""
+    _, scheme, location = str(path).partition("://")
+    base, marker, _ = name.partition(DATASET_FORMAT_MARKER)
+    local = Path(path) if isinstance(path, (DatabricksPath, CloudStagingPath)) else path
+    if (
+        name in ("", "..")
+        or (scheme and "/" not in location.rstrip("/"))
+        or (inside_other_folders and not marker and not _DATASET_FOLDER_NAME.search(name))
+    ):
+        if not suffix:
+            return path
+        target = local / suffix
+    elif marker and not base:
+        target = local.parent / suffix if suffix else local.parent
+    elif f"{base}{suffix}" == name:
+        return path
+    else:
+        target = local.with_name(f"{base}{suffix}")
+    if isinstance(path, DatabricksPath):
+        return DatabricksPath(target, path.dbfs_target)
+    if isinstance(path, CloudStagingPath):
+        return CloudStagingPath(target, path.cloud_target)
+    return target
+
+
+def dataset_path_format(path: Any) -> str | None:
+    return path.name.partition(DATASET_FORMAT_MARKER)[2] or None
+
+
+def dataset_format_refusal(path: Any, stored: str, flag: str) -> str:
+    if stored.endswith(DATASET_LAYOUT_SUFFIX):
+        return (
+            f"{path} holds a {stored.removesuffix(DATASET_LAYOUT_SUFFIX)} file layout: "
+            "repeat the layout options that wrote it, or choose another --output"
+        )
+    return f"{path} holds {stored} data: pass {flag} {stored} to use it"
 
 
 def get_benchmark_runs_databases_path(

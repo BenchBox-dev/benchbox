@@ -8,6 +8,7 @@ from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, source_relation
 from benchbox.core.tpcdi.schema import TABLES
 
 FILENAME_COLUMN = "filename"
+MARKET_DATE_COLUMNS = {"DailyMarketRaw": {"dm_date": "DATE"}, "DimDate": {"DateValue": "DATE"}}
 
 
 @cache

@@ -141,8 +141,12 @@ policy. This decision defines it.
   suffix, so the two table modes stay apart within each money type. A bundle
   that records no table mode is native. Read models 26 and earlier cannot
   separate table modes and rank external results in the same cohorts as native
-  ones. Version 27 is the default now that the deployed site reads these
-  columns.
+  ones.
+- **Timing method.** Read model 28 adds `timing_method` to `results` and
+  `result_detail_metrics`. It is the version of the rules that say when a
+  query's clock starts and stops, so a ranking row can show it. It does not
+  change any cohort or rank. Version 28 is the default now that the deployed
+  site reads this column.
 - **Existing bundles.** Bundles accepted before `producer` existed have no
   value and show "Origin not recorded". They are not rewritten and no origin is
   inferred for them.

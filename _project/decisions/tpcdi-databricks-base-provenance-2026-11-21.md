@@ -245,7 +245,7 @@ The standard scale factors are 3, 5, 10 and 100, and a result at any of them has
 
 BenchBox checks that the bundle agrees with itself and that its source evidence (report hash and row counts) matches a measured reference: for `benchbox-datagen` at 3, 5, 10 and 100, and for DIGen at 3 and 5. The references at 10 and 100 come from two independent native generations whose data files are byte-identical and whose normalised reports agree. A DIGen bundle at 10 or 100 has no reference and rests on internal consistency. Neither internal consistency nor agreement with a measured reference attests that the run happened as recorded. The evidence is self-reported both where it matches a reference and where no reference exists.
 
-The registry status of TPC-DI is `experimental` and DuckDB is its only platform (decision B3). Every result carries the label of decision A3, and TPC-DI has no compliance class and is never official. Publishing a result needs a full audit pass, a valid run and the owner's approval.
+The registry status of TPC-DI is `experimental` and DuckDB is its only platform (decision B3). Every result carries the label of decision A3, and TPC-DI has no compliance class and is never official. Publishing a result needs a full audit pass and a valid run. Since 2027-01-01 the [results policy](../../docs/internal/adr/adr-results-policy.md) replaces the owner's approval of each result.
 
 ## What BenchBox does not attempt
 

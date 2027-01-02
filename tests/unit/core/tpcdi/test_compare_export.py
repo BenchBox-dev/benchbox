@@ -510,6 +510,17 @@ def test_the_modified_audit_reads_an_export_directory_like_its_database(tmp_path
     assert "0 differ between original and modified" in from_database
 
 
+def test_postgresql_proof_runs_the_split_checks_and_preserves_union_rows(tmp_path):
+    database = build_warehouse(tmp_path / "left.duckdb")
+    args = harness.parse_arguments([str(database), "--audit-only", "--audit-platform", "postgresql"])
+    changes = tuple(args.audit_modifications)
+    profile = harness.audit_profile(changes)
+    assert len(harness.audit_statements(profile)) == 130
+    assert not harness.noop_modifications(changes)
+    rows = harness.run_official_audit(database, modifications=changes)
+    assert sorted(map(repr, rows)) == sorted(map(repr, harness.run_official_audit(database)))
+
+
 def test_broken_matrix_rejects_targets_already_failing_before_mutation(tmp_path, monkeypatch, capsys):
     exported = export_of(build_warehouse(tmp_path / "left.duckdb"), tmp_path / "export", monkeypatch)
     monkeypatch.setattr(harness, "targeted_broken_cases", lambda: {"unchanged": ([], ["DImessages batches"])})

@@ -9,7 +9,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -31,10 +31,12 @@ except ImportError:
 
 from benchbox.core.dataframe.schema_utils import extract_schema_columns
 from benchbox.core.errors import PlanCaptureError
+from benchbox.core.loaded_data import queried_file_layout
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
-from benchbox.platforms.base.arrow_result import ArrowRows, fetch_result
+from benchbox.platforms.base.arrow_result import fetch_result
 from benchbox.platforms.base.data_loading import (
     NO_BENCHMARK,
     DataSource,
@@ -43,6 +45,7 @@ from benchbox.platforms.base.data_loading import (
     prepare_local_load_file,
     resolve_csv_dialect,
 )
+from benchbox.platforms.base.execution import _throughput_benchmark_id
 from benchbox.platforms.base.local_sources import FILE_FORMATS, TABLE_FOLDER_FORMATS, exact_local_sources
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -370,7 +373,17 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.repartition_joins = bool(config.get("repartition_joins", True))
 
         self._table_schemas = {}
+        self._queried_files: dict[str, list[Path]] = {}
         self.working_dir.mkdir(parents=True, exist_ok=True)
+
+    def collect_queried_file_layout(self) -> dict[str, dict[str, Any]]:
+        return queried_file_layout(self._queried_files)
+
+    def apply_ctas_sort(self, table_name: str, tuning_config: Any, connection: Any) -> bool:
+        applied = super().apply_ctas_sort(table_name, tuning_config, connection)
+        if applied:
+            self._queried_files.pop(table_name, None)
+        return applied
 
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info = {
@@ -382,9 +395,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 "memory_limit": self.memory_limit,
                 "target_partitions": self.target_partitions,
                 "data_format": self.data_format,
-                "conversion_parquet_compression": (
-                    DEFAULT_OUTPUT_COMPRESSION_TYPE if self.data_format == "parquet" else None
-                ),
                 "temp_dir": self.temp_dir,
                 "batch_size": self.batch_size,
                 "result_cache_enabled": False,
@@ -756,6 +766,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             requested_format=self.requested_table_format,
         )
         data_source = resolver.resolve(benchmark, data_dir)
+        if self.table_mode == "external":
+            self._table_schemas = self._get_benchmark_schema(benchmark)
+        self._queried_files = {}
         deferred_staging = {name for name in self._table_schemas if self._is_primitive_staging_table(benchmark, name)}
 
         if not data_source or not data_source.tables:
@@ -784,20 +797,15 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 table_csv_format = data_source.table_formats.get(table_name_lower)
 
             if self.table_mode == "external":
-                self.record_external_format(
-                    dir_format
-                    or (
-                        "parquet"
-                        if all(detect_data_format(path) == "parquet" for path in file_paths)
-                        else table_csv_format or "csv"
-                    )
-                )
+                self.record_external_format(dir_format or detect_data_format(file_paths[0]))
 
             if dir_format == "delta":
                 row_count = self._load_table_delta(connection, table_name_lower, file_paths[0])
             elif dir_format == "iceberg":
                 row_count = self._load_table_iceberg(connection, table_name_lower, file_paths[0])
-            elif self.data_format == "parquet" or detect_data_format(file_paths[0]) == "parquet":
+            elif detect_data_format(file_paths[0]) == "parquet" or (
+                self.data_format == "parquet" and self.table_mode != "external"
+            ):
                 row_count = self._load_table_parquet(
                     connection,
                     table_name_lower,
@@ -842,7 +850,19 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         return table_stats, total_duration, per_table_timings
 
     def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
-        return exact_local_sources(tables, platform="datafusion", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS)
+        sources = exact_local_sources(tables, platform="datafusion", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS)
+        compressed = [
+            path.name
+            for paths in sources.values()
+            for path in paths
+            if path.is_file() and detect_compression(path) and detect_data_format(path) != "parquet"
+        ]
+        if compressed:
+            raise ValueError(
+                "DataFusion external mode cannot scan compressed text files "
+                f"({', '.join(sorted(compressed)[:3])}). Use --table-format parquet or generate uncompressed data."
+            )
+        return sources
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
@@ -881,20 +901,20 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         data_source: DataSource | None = None,
         benchmark: Any = None,
     ) -> int:
-        dialect = resolve_csv_dialect(
-            data_source or DataSource(source_type="datafusion_csv", tables={}),
-            table_name,
-            file_paths[0],
-            benchmark if benchmark is not None else NO_BENCHMARK,
-        )
+        source = data_source or DataSource(source_type="datafusion_csv", tables={})
+        bm = benchmark if benchmark is not None else NO_BENCHMARK
+        dialect = resolve_csv_dialect(source, table_name, file_paths[0], bm)
         delimiter = dialect.delimiter
+        external = self.table_mode == "external"
 
-        schema_info = self._table_schemas.get(table_name, {})
-        columns = schema_info.get("columns", [])
+        columns = self._table_schemas.get(table_name, {}).get("columns", [])
+        names = [col["name"].lower() for col in columns]
+        trailing = bool(columns) and (
+            not any(detect_compression(path) for path in file_paths)
+            and has_trailing_delimiter(file_paths[0], delimiter, names)
+        )
 
-        if any(detect_compression(path) for path in file_paths) or (
-            columns and has_trailing_delimiter(file_paths[0], delimiter, [col["name"] for col in columns])
-        ):
+        if not external and (trailing or any(detect_compression(path) for path in file_paths)):
             self.log_verbose(
                 f"{table_name}: compressed or trailing-delimiter source detected; loading via Parquet conversion"
             )
@@ -908,56 +928,57 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 benchmark=benchmark,
             )
 
-        if columns:
-            schema_clause = ", ".join([f"{col['name']} {self._map_to_arrow_type(col['type'])}" for col in columns])
-            schema_clause = f"({schema_clause})"
+        if dialect.null_marker:
+            raise ValueError(
+                f"DataFusion cannot apply the null marker {dialect.null_marker!r} while scanning the text of table "
+                f"{table_name}. Use --table-format parquet."
+            )
+
+        types = [self._map_to_arrow_type(col["type"]) for col in columns]
+        if external and dialect.normalize_booleans and "BOOLEAN" in types:
+            raise ValueError(
+                f"DataFusion external mode cannot normalize the boolean values in table {table_name}. "
+                "Use --table-format parquet."
+            )
+        declared = list(zip(names, types, strict=True))
+        if trailing:
+            declared.append((TRAILING_DUMMY_COLUMN, "VARCHAR"))
+        if declared:
+            clause = ", ".join(f"{self._quote_identifier(name)} {kind}" for name, kind in declared)
+            schema_clause = f"({clause})"
         else:
             schema_clause = ""
             self.log_verbose(f"Warning: No schema found for {table_name}, using schema inference")
 
-        header_flags = path_header_flags(
-            data_source or DataSource(source_type="datafusion_csv", tables={}),
-            table_name,
-            file_paths,
-            benchmark if benchmark is not None else NO_BENCHMARK,
-        )
-        if len(file_paths) > 1:
-            return self._create_external_table_union(
-                connection,
-                table_name,
-                file_paths,
-                schema_clause=schema_clause,
-                delimiter=delimiter,
-                header_flags=header_flags,
-            )
+        options = [f"'delimiter' '{delimiter}'"]
+        if trailing and get_data_extension(file_paths[0]) in {".tbl", ".dat"}:
+            options.append("'quote' '\x01'")
 
-        location = self._file_location(file_paths[0])
+        self._queried_files[table_name] = file_paths
+        header_flags = path_header_flags(source, table_name, file_paths, bm)
+        direct = len(file_paths) == 1 and not trailing
+        parts = [table_name] if direct else [f"{table_name}__shard_{index}" for index in range(len(file_paths))]
+        for part, path, has_header in zip(parts, file_paths, header_flags, strict=True):
+            create_sql = f"""
+                CREATE EXTERNAL TABLE {part} {schema_clause}
+                STORED AS CSV
+                LOCATION '{self._file_location(path)}'
+                OPTIONS ({", ".join([f"'has_header' '{str(has_header).lower()}'", *options])})
+            """
+            try:
+                connection.sql(create_sql)
+                self.log_very_verbose(f"Created external table: {part}")
+            except Exception as e:
+                self.log_verbose(f"Error creating external table {part}: {e}")
+                raise RuntimeError(f"Failed to create external table {part}: {e}") from e
 
-        options = [
-            f"'has_header' '{str(dialect.has_header).lower()}'",
-            f"'delimiter' '{delimiter}'",
-        ]
-
-        options_clause = ", ".join(options)
-
-        create_sql = f"""
-            CREATE EXTERNAL TABLE {table_name} {schema_clause}
-            STORED AS CSV
-            LOCATION '{location}'
-            OPTIONS ({options_clause})
-        """
-
-        try:
-            connection.sql(create_sql)
-            self.log_very_verbose(f"Created external table: {table_name}")
-        except Exception as e:
-            self.log_verbose(f"Error creating external table {table_name}: {e}")
-            raise RuntimeError(f"Failed to create external table {table_name}: {e}") from e
+        if not direct:
+            selected = ", ".join(self._quote_identifier(name) for name in names) if trailing else "*"
+            self._create_view(connection, table_name, [f"SELECT {selected} FROM {part}" for part in parts])
 
         try:
             result = connection.sql(f"SELECT COUNT(*) FROM {table_name}").collect()
-            row_count = int(result[0].column(0)[0])
-            return row_count
+            return int(result[0].column(0)[0])
         except Exception as e:
             self.log_verbose(f"Error counting rows in {table_name}: {e}")
             raise RuntimeError(f"Failed to count rows in {table_name}: {e}") from e
@@ -965,56 +986,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     @staticmethod
     def _file_location(path: Path) -> str:
         return path.absolute().as_uri()
-
-    def _create_external_table_union(
-        self,
-        connection: Any,
-        table_name: str,
-        file_paths: list[Path],
-        *,
-        schema_clause: str,
-        delimiter: str,
-        header_flags: Sequence[bool],
-    ) -> int:
-        shard_table_names: list[str] = []
-        for index, shard_path in enumerate(file_paths):
-            shard_options_clause = ", ".join(
-                (
-                    f"'has_header' '{str(header_flags[index]).lower()}'",
-                    f"'delimiter' '{delimiter}'",
-                )
-            )
-            shard_table = f"{table_name}__shard_{index}"
-            shard_sql = f"""
-                CREATE EXTERNAL TABLE {shard_table} {schema_clause}
-                STORED AS CSV
-                LOCATION '{self._file_location(shard_path)}'
-                OPTIONS ({shard_options_clause})
-            """
-            try:
-                connection.sql(shard_sql)
-            except Exception as e:
-                self.log_verbose(f"Error creating shard external table {shard_table}: {e}")
-                raise RuntimeError(f"Failed to create shard external table {shard_table}: {e}") from e
-            shard_table_names.append(shard_table)
-
-        union_body = " UNION ALL ".join(f"SELECT * FROM {name}" for name in shard_table_names)
-        view_sql = f"CREATE OR REPLACE VIEW {table_name} AS {union_body}"
-        try:
-            connection.sql(view_sql)
-            self.log_very_verbose(
-                f"Created external table view {table_name} unioning {len(shard_table_names)} shard(s)"
-            )
-        except Exception as e:
-            self.log_verbose(f"Error creating union view {table_name}: {e}")
-            raise RuntimeError(f"Failed to create union view {table_name}: {e}") from e
-
-        try:
-            result = connection.sql(f"SELECT COUNT(*) FROM {table_name}").collect()
-            return int(result[0].column(0)[0])
-        except Exception as e:
-            self.log_verbose(f"Error counting rows in {table_name} (union view): {e}")
-            raise RuntimeError(f"Failed to count rows in {table_name}: {e}") from e
 
     def _map_to_arrow_type(self, sql_type: str) -> str:
         sql_type_upper = sql_type.upper()
@@ -1074,44 +1045,78 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def _register_parquet_files(self, connection: Any, table_name: str, file_paths: list[Path]) -> int:
         import pyarrow.parquet as pq
 
-        if len(file_paths) == 1:
-            parquet_path = self._file_location(file_paths[0])
-            self.log_very_verbose(f"Registering existing Parquet file for {table_name}: {parquet_path}")
-            schema = pq.read_schema(file_paths[0])
-            if any(name != name.lower() for name in schema.names):
-                import pyarrow as pa
+        metadata = [pq.read_metadata(path) for path in file_paths]
+        row_count = sum(file_metadata.num_rows for file_metadata in metadata)
+        schemas = [file_metadata.schema.to_arrow_schema() for file_metadata in metadata]
+        self._require_matching_columns(table_name, file_paths, schemas)
+        names = [schema.names for schema in schemas]
+        order = [name.lower() for name in names[0]]
+        renamed = any(name != name.lower() for file_names in names for name in file_names)
+        directory = self._exact_parquet_directory(file_paths)
+        self._queried_files[table_name] = file_paths
+        if directory is not None and all(file_names == names[0] for file_names in names):
+            sources = [(directory, names[0], ".parquet")]
+        else:
+            sources = [(path, file_names, "") for path, file_names in zip(file_paths, names, strict=True)]
 
-                new_schema = pa.schema([field.with_name(field.name.lower()) for field in schema])
-                self.working_dir.mkdir(exist_ok=True)
-                norm_path = self.working_dir / f"{table_name}.parquet"
-                row_count = 0
-                pf = pq.ParquetFile(file_paths[0])
-                with pq.ParquetWriter(norm_path, new_schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE) as writer:
-                    for batch in pf.iter_batches():
-                        renamed = batch.rename_columns([c.lower() for c in batch.schema.names])
-                        writer.write_batch(renamed)
-                        row_count += renamed.num_rows
-                connection.register_parquet(table_name, self._file_location(norm_path))
-                return row_count
-            row_count = pq.read_metadata(file_paths[0]).num_rows
-            connection.register_parquet(table_name, parquet_path, file_extension="")
+        self.log_very_verbose(f"Registering existing Parquet for {table_name}: {[str(path) for path, _, _ in sources]}")
+        if len(sources) == 1 and not renamed:
+            path, _, extension = sources[0]
+            connection.register_parquet(table_name, self._parquet_location(path), file_extension=extension)
             return row_count
 
-        import pyarrow as pa
+        selects = []
+        for index, (path, file_names, extension) in enumerate(sources):
+            part = f"{table_name}__file_{index}"
+            connection.register_parquet(part, self._parquet_location(path), file_extension=extension)
+            by_name = {name.lower(): name for name in file_names}
+            columns = ", ".join(
+                f"{self._quote_identifier(by_name[name])} AS {self._quote_identifier(name)}" for name in order
+            )
+            selects.append(f"SELECT {columns} FROM {part}")
+        self._create_view(connection, table_name, selects)
+        return row_count
 
-        self.log_very_verbose(f"Concatenating {len(file_paths)} Parquet files for {table_name}")
-        tables = []
-        for fp in file_paths:
-            tables.append(pq.read_table(fp, partitioning=None))
-        combined = pa.concat_tables(tables)
-        if any(name != name.lower() for name in combined.schema.names):
-            combined = combined.rename_columns([c.lower() for c in combined.schema.names])
+    @staticmethod
+    def _require_matching_columns(table_name: str, file_paths: list[Path], schemas: list[Any]) -> None:
+        first = {field.name.lower(): field.type for field in schemas[0]}
+        for path, schema in zip(file_paths[1:], schemas[1:], strict=True):
+            columns = {field.name.lower(): field.type for field in schema}
+            if columns != first:
+                differing = sorted(
+                    name for name in first.keys() | columns.keys() if first.get(name) != columns.get(name)
+                )
+                raise ValueError(
+                    f"The Parquet files of table {table_name} do not have the same columns and types: "
+                    f"{file_paths[0]} and {path} differ in {', '.join(differing)}."
+                )
 
-        parquet_file = self.working_dir / f"{table_name}.parquet"
-        self.working_dir.mkdir(exist_ok=True)
-        pq.write_table(combined, parquet_file, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
-        connection.register_parquet(table_name, self._file_location(parquet_file))
-        return combined.num_rows
+    @staticmethod
+    def _exact_parquet_directory(file_paths: list[Path]) -> Path | None:
+        if len(file_paths) < 2:
+            return None
+        directory = file_paths[0].parent
+        listed = {path.absolute() for path in file_paths}
+        if {path.absolute() for path in directory.rglob("*.parquet")} != listed:
+            return None
+        return directory
+
+    def _parquet_location(self, path: Path) -> str:
+        location = self._file_location(path)
+        return f"{location}/" if path.is_dir() else location
+
+    @staticmethod
+    def _quote_identifier(name: str) -> str:
+        escaped = name.replace('"', '""')
+        return f'"{escaped}"'
+
+    def _create_view(self, connection: Any, table_name: str, selects: list[str]) -> None:
+        view_sql = f"CREATE OR REPLACE VIEW {table_name} AS {' UNION ALL '.join(selects)}"
+        try:
+            connection.sql(view_sql)
+        except Exception as e:
+            self.log_verbose(f"Error creating view {table_name}: {e}")
+            raise RuntimeError(f"Failed to create view {table_name}: {e}") from e
 
     @staticmethod
     def _detect_directory_format(file_paths: list[Path]) -> str | None:
@@ -1320,7 +1325,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         if is_trailing:
             parse_opts = csv.ParseOptions(delimiter=delimiter, quote_char=False)
         else:
-            parse_opts = csv.ParseOptions(delimiter=delimiter, quote_char='"', escape_char="\\")
+            parse_opts = csv.ParseOptions(delimiter=delimiter, quote_char='"')
         conv_opts = csv.ConvertOptions(
             null_values=[dialect.null_marker if dialect.null_marker is not None else ""],
             strings_can_be_null=True,
@@ -1356,6 +1361,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.log_very_verbose(f"Created Parquet file: {parquet_file} ({total_rows:,} rows)")
 
         self._register_parquet_or_cleanup(connection, table_name, parquet_file)
+        self._queried_files[table_name] = [parquet_file]
         return total_rows
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
@@ -1391,6 +1397,24 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         return DataFusionQueryPlanParser()
 
+    def _execute_single_query(
+        self,
+        benchmark: Any,
+        connection: Any,
+        query_id: str,
+        query_sql: str,
+        benchmark_type: str | None = None,
+        validate_row_count: bool = True,
+    ) -> dict[str, Any]:
+        return super()._execute_single_query(
+            benchmark,
+            connection,
+            query_id,
+            query_sql,
+            benchmark_type=benchmark_type or _throughput_benchmark_id(benchmark) or None,
+            validate_row_count=validate_row_count,
+        )
+
     def execute_query(
         self,
         connection: Any,
@@ -1404,8 +1428,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.log_verbose(f"Executing query {query_id}")
         self.log_very_verbose(f"Query SQL (first 200 chars): {query[:200]}{'...' if len(query) > 200 else ''}")
 
-        benchmark_slug = (benchmark_type or "").lower().replace("-", "")
-        if not benchmark_type or benchmark_slug == "tpch":
+        if (benchmark_type or "").lower().replace("-", "") == "tpch":
             from benchbox.platforms.datafusion_tpch_rewrites import rewrite_datafusion_tpch_query
 
             with outside_query_timer():
@@ -1436,11 +1459,10 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             ledger.add_request()
             df = connection.sql(query)
 
-            result_batches = df.collect()
             fetched = fetch_result(
                 self.fetch_mode,
-                fetch_rows=lambda: ArrowRows(_datafusion_batches_to_table(result_batches, df)),
-                fetch_arrow=lambda: _datafusion_batches_to_table(result_batches, df),
+                fetch_rows=DataFusionCursorCompat(df).fetchall,
+                fetch_arrow=lambda: _datafusion_batches_to_table(df.collect(), df),
             )
 
             actual_row_count = fetched.row_count
@@ -1456,7 +1478,11 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                     )
 
             timing_fields = self.timing_fields_for(
-                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time
+                connection,
+                ledger,
+                rows=fetched.rows,
+                elapsed_seconds=execution_time,
+                is_throughput=is_throughput_stream_active(),
             )
 
             result = self._build_query_result_with_validation(

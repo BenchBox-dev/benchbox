@@ -1,39 +1,17 @@
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any
 
 from benchbox.platforms.base.connection_lifecycle import ConnectionLifecycleMixin
-from benchbox.platforms.base.external_objects import DUCKDB_RELATION_KINDS_SQL
+from benchbox.platforms.base.external_objects import DUCKDB_CURRENT_NAMESPACE, DUCKDB_RELATION_KINDS_SQL
 
 _NAMESPACE_SQL = "SELECT current_database(), current_schema()"
-_NAMESPACE_AND_SEARCH_PATH_SQL = "SELECT current_database(), current_schema(), current_setting('search_path')"
 _RELATIONS_SQL = (
-    "SELECT database_name, schema_name, lower(table_name) FROM duckdb_tables() "
-    "UNION ALL SELECT database_name, schema_name, lower(view_name) FROM duckdb_views() WHERE NOT internal"
+    f"SELECT lower(table_name), database_name = 'temp', {DUCKDB_CURRENT_NAMESPACE} FROM ("
+    "SELECT database_name, schema_name, table_name FROM duckdb_tables() "
+    "UNION ALL SELECT database_name, schema_name, view_name FROM duckdb_views() WHERE NOT internal"
+    ") AS relations WHERE in_search_path(database_name, schema_name)"
 )
-
-
-def _names_written_elsewhere(query: Callable[[str], Any], names: set[str]) -> set[str]:
-    current = query(_NAMESPACE_AND_SEARCH_PATH_SQL)
-    if not (isinstance(current, list) and current and isinstance(current[0], tuple) and len(current[0]) == 3):
-        return set()
-    database, schema, search_path = current[0]
-    reachable = {database} | {
-        entry.split(".")[0].strip(' "') for entry in str(search_path or "").split(",") if "." in entry
-    }
-    here: set[str] = set()
-    elsewhere: set[str] = set()
-    temporary: set[str] = set()
-    for holder, namespace, name in query(_RELATIONS_SQL):
-        if name not in names:
-            continue
-        if holder == "temp":
-            temporary.add(name)
-        elif (holder, namespace) == (database, schema):
-            here.add(name)
-        elif holder in reachable:
-            elsewhere.add(name)
-    return temporary | (elsewhere - here)
 
 
 class DuckDBDialectMixin(ConnectionLifecycleMixin):
@@ -41,8 +19,14 @@ class DuckDBDialectMixin(ConnectionLifecycleMixin):
         raise NotImplementedError
 
     def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        here: set[str] = set()
+        elsewhere: set[str] = set()
+        temporary: set[str] = set()
+        for name, is_temp, is_current in self._dialect_rows(connection, _RELATIONS_SQL):
+            if name in names:
+                (temporary if is_temp else here if is_current else elsewhere).add(name)
         self._refuse_elsewhere(
-            _names_written_elsewhere(lambda sql: self._dialect_rows(connection, sql), names),
+            temporary | (elsewhere - here),
             "an unqualified insert would write to a temporary or attached table, or to another schema; drop or rename "
             "that table, detach that database, or switch back to the schema BenchBox loads into",
         )

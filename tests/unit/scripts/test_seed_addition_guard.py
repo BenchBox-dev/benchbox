@@ -594,6 +594,10 @@ def test_an_unread_addition_under_a_vendor_path_segment_is_refused(
         {"funding": "vendor-sponsored"},
         {"submitted_by": "someone"},
         {"manifest_version": "2.0"},
+        {"plan_tier": "free"},
+        {"self_run": False},
+        {"vendor_permission": "x"},
+        {"released_build": True},
     ],
 )
 def test_an_unread_manifest_may_not_carry_fields_the_stager_does_not_write(
@@ -603,6 +607,45 @@ def test_an_unread_manifest_may_not_carry_fields_the_stager_does_not_write(
     files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
 
     assert _main_with(tmp_path, monkeypatch, {}, files) == 1
+
+
+@pytest.mark.parametrize(
+    ("provenance", "outcome"),
+    [
+        ({"source": "maintainer"}, 0),
+        ({"source": "maintainer", "plan_tier": "paid", "self_run": True}, 0),
+        ({"vendor_permission": "x"}, 1),
+        ({"plan_tier": "free"}, 1),
+        ({"funding": "free-trial"}, 1),
+        ("text", 1),
+    ],
+)
+def test_an_unread_bundle_may_declare_only_what_results_data_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provenance: object, outcome: int
+) -> None:
+    files = {
+        f"{BUNDLE}.json": json.dumps({"run": 1, "provenance": provenance}) + "\n",
+        _sibling(f"{BUNDLE}.json"): _manifest("manual"),
+    }
+
+    assert _main_with(tmp_path, monkeypatch, {}, files) == outcome
+
+
+def test_declarations_that_results_data_checks_may_stay_unread(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    declared = {"plan_tier": "paid", "self_run": True, "repeatable_with_benchbox_version": "0.6.1"}
+    manifest = json.dumps({"producer": "manual", "result_source": "internal", **declared}) + "\n"
+    files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
+
+    assert _main_with(tmp_path, monkeypatch, {}, files) == 0
+
+
+def test_the_results_data_job_checks_vendor_declarations() -> None:
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    runs = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
+    step = next(step for step in runs if "scripts/vendor_condition_corpus_report.py" in step.get("run", ""))
+
+    assert step["id"] == "results-corpus"
+    assert not step.get("continue-on-error")
 
 
 def test_known_defects_are_unread_only_on_a_ci_claim_the_verifier_matched() -> None:
@@ -671,6 +714,92 @@ def test_every_other_change_to_a_ci_manifest_still_needs_proof(
     tmp_path: Path, manifest: dict | None, deleted: tuple[str, ...], edited: tuple[str, ...]
 ) -> None:
     assert _claims_after(tmp_path, manifest, deleted=deleted, edited=edited) == [SIBLING]
+
+
+UNRANKED = {
+    **CI_MANIFEST,
+    "known_defects": ["superseded-measurement-method"],
+    "known_defect_reason": "Measured with an XML reader BenchBox no longer uses.",
+}
+
+
+def test_a_ci_manifest_may_gain_the_reason_its_result_is_not_ranked(tmp_path: Path) -> None:
+    assert _claims_after(tmp_path, UNRANKED, deleted=()) == []
+
+
+@pytest.mark.parametrize(
+    ("manifest", "deleted", "edited"),
+    [
+        pytest.param({**UNRANKED, "known_defects": []}, (), (), id="no-defect-named"),
+        pytest.param({**CI_MANIFEST, "known_defect_reason": "Old."}, (), (), id="reason-alone"),
+        pytest.param({**UNRANKED, "bundle_hash": "d" * 64}, (), (), id="bundle-hash-changed"),
+        pytest.param({**UNRANKED, "funding": "personal"}, (), (), id="other-edit"),
+        pytest.param({**UNRANKED, "producer": "manual"}, (), (), id="producer-changed"),
+        pytest.param(UNRANKED, (), (f"{BUNDLE}.json",), id="primary-changed"),
+        pytest.param(UNRANKED, (f"{BUNDLE}.json",), (), id="primary-deleted"),
+    ],
+)
+def test_a_known_defect_covers_no_other_change_to_a_ci_manifest(
+    tmp_path: Path, manifest: dict, deleted: tuple[str, ...], edited: tuple[str, ...]
+) -> None:
+    assert _claims_after(tmp_path, manifest, deleted=deleted, edited=edited) == [SIBLING]
+
+
+IDENTITY = {
+    "bundle_file": f"{Path(BUNDLE).name}.json",
+    "bundle_hash": "a" * 64,
+    "manifest_version": "1.0",
+    "result_source": "internal",
+}
+UNRANKING = {**IDENTITY, "known_defects": ["superseded-measurement-method"]}
+OUTCOMES = {"results-data/compliance-classes.json": '{"results": {"changed": 1}}\n'}
+
+
+@pytest.mark.parametrize(
+    ("manifest", "others", "expected"),
+    [
+        pytest.param(UNRANKING, OUTCOMES, 0, id="only-unranks"),
+        pytest.param(UNRANKING, {}, 1, id="reviewed-outcomes-unchanged"),
+        pytest.param(IDENTITY, OUTCOMES, 1, id="names-no-defect"),
+        pytest.param({**UNRANKING, "known_defect_reason": "Measured with an old reader."}, OUTCOMES, 0, id="reason"),
+        pytest.param({**UNRANKING, "producer": "manual"}, OUTCOMES, 1, id="claims-manual"),
+        pytest.param({**UNRANKING, "producer": "ci"}, OUTCOMES, 1, id="claims-ci"),
+        pytest.param({**UNRANKING, "result_source": "community"}, OUTCOMES, 1, id="relabels-origin"),
+        pytest.param({k: v for k, v in UNRANKING.items() if k != "result_source"}, OUTCOMES, 1, id="drops-origin"),
+        pytest.param({**UNRANKING, "funding": "personal"}, OUTCOMES, 1, id="claims-funding"),
+        pytest.param(UNRANKING, {**OUTCOMES, f"{BUNDLE}.json": '{"changed": 1}\n'}, 1, id="bundle-changed"),
+    ],
+)
+def test_a_manifest_added_beside_a_published_bundle_may_only_unrank_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest: dict, others: dict[str, str], expected: int
+) -> None:
+    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": "{}\n", "results-data/compliance-classes.json": "{}\n"})
+    head = _seed(repo, {SIBLING: json.dumps(manifest) + "\n", **others})
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(guard, "await_verifier", lambda *_: False)
+    argv = _main_argv(repo, base, head)
+    Path(argv[1]).write_text(
+        "evidence:\n  validated_additions:\n    - name: s\n      added:\n"
+        "        - results-data/bundles/tpch/*/*/*.manifest.json\n      attested_by: results-data\n",
+        encoding="utf-8",
+    )
+
+    assert guard.main(argv) == expected
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        pytest.param(CI_MANIFEST, id="defect-removed"),
+        pytest.param({**UNRANKED, "known_defect_reason": "Another reason."}, id="reason-rewritten"),
+        pytest.param({**UNRANKED, "known_defects": ["superseded-data-generator"]}, id="defect-replaced"),
+    ],
+)
+def test_changing_a_recorded_defect_on_a_ci_manifest_needs_proof(tmp_path: Path, after: dict) -> None:
+    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": "{}\n", SIBLING: json.dumps(UNRANKED) + "\n"})
+    head = _seed(repo, {SIBLING: json.dumps(after) + "\n"})
+
+    assert guard.producer_findings(repo, base, head).claims_ci == [SIBLING]
 
 
 def test_a_new_ci_manifest_beside_a_deleted_plans_file_needs_proof(tmp_path: Path) -> None:
