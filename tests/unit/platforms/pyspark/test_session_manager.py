@@ -4,6 +4,7 @@ import gc
 import logging
 import os
 import threading
+from concurrent.futures import Future
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -397,13 +398,13 @@ def _acquire(master: str = "local[1]"):
 
 
 def _run_bounded(operation):
-    outcome: dict[str, object] = {}
+    outcome: Future = Future()
 
     def run() -> None:
         try:
-            outcome["result"] = operation()
+            outcome.set_result(operation())
         except Exception as error:
-            outcome["error"] = error
+            outcome.set_exception(error)
 
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
@@ -412,9 +413,7 @@ def _run_bounded(operation):
         SparkSessionManager._lock.release()
         thread.join(timeout=5)
         pytest.fail("collecting an unclosed adapter deadlocked the session manager")
-    if "error" in outcome:
-        raise outcome["error"]
-    return outcome.get("result")
+    return outcome.result()
 
 
 def test_collection_while_reusing_the_session_keeps_it_for_the_caller(
