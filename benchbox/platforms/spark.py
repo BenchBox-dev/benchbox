@@ -630,26 +630,51 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         return spark.catalog.tableExists(table_name) is False
 
     @staticmethod
-    def _stored_rows(folder: Path) -> int:
-        import pyarrow.parquet as pq
-
-        total = 0
+    def _stored_files(folder: Path) -> Iterable[Path]:
         for entry in folder.iterdir():
             if entry.is_symlink():
                 raise RuntimeError(f"Refusing to remove a link in the stored table: {entry}")
             if entry.is_dir():
-                total += SparkAdapter._stored_rows(entry)
-            elif entry.name == "_SUCCESS" or (entry.name.startswith(".") and entry.suffix == ".crc"):
+                if entry.name != "_temporary":
+                    yield from SparkAdapter._stored_files(entry)
+            elif not entry.is_file():
+                raise ValueError(f"unsupported file {entry}")
+            elif entry.name != "_SUCCESS" and not (entry.name.startswith(".") and entry.suffix == ".crc"):
+                yield entry
+
+    @staticmethod
+    def _stored_rows(spark: Any, folder: Path) -> int:
+        import pyarrow.parquet as pq
+
+        snapshot = None
+        if os.path.lexists(folder / "_delta_log"):
+            snapshot = "delta"
+        elif os.path.lexists(folder / "metadata"):
+            snapshot = "iceberg"
+
+        total = 0
+        for entry in SparkAdapter._stored_files(folder):
+            if snapshot:
                 continue
-            elif entry.suffix == ".parquet" and entry.is_file():
+            if entry.suffix == ".parquet":
                 total += pq.read_metadata(entry).num_rows
-            elif entry.suffix == ".orc" and entry.is_file():
+            elif entry.suffix == ".orc":
                 import pyarrow.orc as orc
 
                 total += orc.ORCFile(entry).nrows
             else:
                 raise ValueError(f"unsupported file {entry}")
-        return total
+        if not snapshot:
+            return total
+
+        from py4j.protocol import Py4JError
+        from pyspark.errors import PySparkException
+
+        try:
+            reader = spark.read.format(snapshot).options(ignoreMissingFiles=False, ignoreCorruptFiles=False)
+            return reader.load(folder.as_uri()).count()
+        except (Py4JError, PySparkException) as exc:
+            raise ValueError(f"unreadable {snapshot} snapshot: {exc}") from exc
 
     def _check_orphaned_tables(self, spark: Any, names: list[str], benchmark: Any) -> None:
         from benchbox.platforms.base.validation import benchmark_scale, excess_rows, row_count_strategy
@@ -663,7 +688,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             if folder is None or table in BOOKKEEPING_TABLES:
                 continue
             try:
-                count = self._stored_rows(folder)
+                count = self._stored_rows(spark, folder)
             except (OSError, ValueError) as exc:
                 raise RuntimeError(
                     f"Cannot check stored Spark table {table} in {folder}: {exc}. Nothing was removed. "

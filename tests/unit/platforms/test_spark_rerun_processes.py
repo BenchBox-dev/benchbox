@@ -49,6 +49,18 @@ def test_leftover_folders_are_cleared_before_any_table_is_created(
     assert not (database / "orders").exists()
 
 
+def test_interrupted_task_output_is_not_committed_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+    pending = database / "orders" / "_temporary" / "0" / "attempt"
+    pending.mkdir(parents=True)
+    (pending / "part-0.parquet").write_bytes(b"unfinished")
+    adapter = _adapter(monkeypatch)
+    adapter._clear_own_orphaned_tables(
+        _session(tmp_path, set()), _CREATED, TPCH(scale_factor=0.01, output_dir=tmp_path)
+    )
+    assert not (database / "orders").exists()
+
+
 @pytest.mark.parametrize("stored", ["excess", "corrupt", "unknown", "link"])
 def test_check_all_stored_tables_before_removing_any(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored: str

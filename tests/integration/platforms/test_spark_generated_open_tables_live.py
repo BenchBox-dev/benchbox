@@ -89,6 +89,26 @@ def _spark_adapter(benchmark: Any, config: BenchmarkConfig, work: Path) -> Itera
         spark.stop()
 
 
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_restart_counts_only_the_current_snapshot(tmp_path: Path, table_format: str) -> None:
+    from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+
+    config = _config({"table_format": table_format})
+    benchmark = _benchmark(config, tmp_path / "data")
+    warehouse = tmp_path / "warehouse"
+    orders = warehouse / "orders"
+    with _spark_adapter(benchmark, config, tmp_path) as (adapter, spark):
+        (warehouse / DATABASE_MARKER).mkdir(parents=True)
+        spark.range(15_001).write.format(table_format).mode("overwrite").save(orders.as_uri())
+        with pytest.raises(RuntimeError, match="15,001 rows, at most 15,000 expected"):
+            adapter._clear_own_orphaned_tables(spark, ["orders"], benchmark)
+        assert spark.read.format(table_format).load(orders.as_uri()).count() == 15_001
+
+        spark.range(2).write.format(table_format).mode("overwrite").save(orders.as_uri())
+        adapter._clear_own_orphaned_tables(spark, ["orders"], benchmark)
+        assert not orders.exists()
+
+
 def _load(directory: Path, config: BenchmarkConfig, work: Path) -> dict[str, tuple[int, int]]:
     from pyspark.sql import functions
 

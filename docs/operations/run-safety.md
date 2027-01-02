@@ -156,8 +156,9 @@ your administrator to recreate the missing database before you retry. A new run 
 database automatically.
 
 Local Spark can lose the catalog when the process stops while keeping the table folders. Before clearing
-those folders, BenchBox reads the Parquet row counts and checks them where a range is known. If the files
-cannot be checked, use a different warehouse, or back up the data and use `--force datagen` to rebuild.
+those folders, BenchBox checks the row counts where a range is known. It reads Parquet and ORC file metadata
+or the current Delta or Iceberg snapshot. It ignores unfinished Spark task output in `_temporary`.
+If the files cannot be checked, use a different warehouse, or back up the data and use `--force datagen` to rebuild.
 BenchBox does not remove a table through a symbolic link.
 
 QuestDB applies the same rule to its one database before it drops or creates a table. A complete load from an earlier
