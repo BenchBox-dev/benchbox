@@ -3,6 +3,11 @@
     "Reject 15,001 stored orders at a 15,000 limit before reuse and preserve them. Accept an in-range lake.",
     "Keep mismatched identity, unsupported force, view and secondary-connection behavior intact."
   ],
+  "acceptance_met": [
+    "Reject 15,001 stored orders at a 15,000 limit before reuse and preserve them. Accept an in-range lake.",
+    "Keep mismatched identity, unsupported force, view and secondary-connection behavior intact."
+  ],
+  "context": "59660c5ddf: the real PostgreSQL DuckLake catalog accepted 15,000 orders, refused 15,001 on reopen, and retained every row. https://github.com/BenchBox-dev/benchbox/actions/runs/53320320465/job/165127339750. Scoped local suite: 692 passed, including no-drop, force and identity controls. Lint, type and policy passed.",
   "decisions": [
     {
       "actor": "stored-safety-delivery-20270102",
@@ -43,6 +48,14 @@
       "generation": "378b7ab96ed84a22b329198274ce0819",
       "op": "take",
       "op_id": "c0be2338f691459988903ec65a8efbd3",
+      "session_id": "d8b24a1f2df348c6880a0f5355385901"
+    },
+    {
+      "actor": "lakecheck-20270102",
+      "at": "2027-01-02T15:57:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "766836eb8a4846e8881949894b244f1e",
       "session_id": "d8b24a1f2df348c6880a0f5355385901"
     }
   ]
