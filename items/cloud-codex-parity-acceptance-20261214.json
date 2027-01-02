@@ -43,6 +43,15 @@
       "session": "70d1151f3d4b482486eb60ed8d65ab87",
       "source": "Owner choice dialog: separate Claude proof from routing",
       "text": "Keep the two-run long preflight proof open for naturally long Claude handoffs. Do not replay old changes. This Claude-only evidence does not gate automatic routing. All other parity, safety and no-paid-fallback checks remain mandatory."
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T13:39:45Z",
+      "session": "70d1151f3d4b482486eb60ed8d65ab87",
+      "source": "2027-01-02 owner choice dialog: Choosing safe cloud publication boundary",
+      "text": "2027-01-02 owner choice: \"native\" — Keep direct Codex publication as the goal. Wait for you or the platform provider to establish that the runtime holds GitHub credentials outside reviewer reach, then revalidate on a fresh runtime. No new design or scope change. Leave #5769 unarmed, automatic routing off and preserve original builder work. No exemption."
     }
   ],
   "description": "Run a real low-risk committed docs/test handoff separate from the builder PR. Validate offline failure cases plus live evidence, using ordinary PR controls. No fabricated findings. A genuine Codex revision can come from either pilot; absent one, leave open. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -157,6 +166,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5bc5651f7d0b3d3892e0ef3305cef874",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-02T13:39:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4d35c64072d6ae686fcc16834bee57ed",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
