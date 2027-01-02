@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "It is known whether pg_mooncake itself drops the constraints or BenchBox does, with evidence from a real server.",
+    "Either all nine constraints are kept, or the run and the platform guide say which are lost."
+  ],
+  "description": "With tuning that enables foreign keys, pg_mooncake loads every TPC-H table, matches the untuned row counts and passes every query, but converting tables to columnstore keeps only four of the nine foreign keys. BenchBox does not report the loss. Evidence: hosted run 53251591689, made while verifying #5778.",
+  "sessions": [
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T14:52:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e52e1c8d5cae943835b63f0d60040c7f",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    }
+  ]
+}

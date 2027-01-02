@@ -54422,6 +54422,13 @@
       "status": "open",
       "title": "pg_mooncake: mooncake.create_table fails with backend error after earlier databases are dropped"
     },
+    "pg-mooncake-drops-foreign-keys-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "pg_mooncake keeps only four of nine TPC-H foreign keys after columnstore conversion"
+    },
     "pg-mooncake-migration-benchmark": {
       "claim": null,
       "needs": [],
