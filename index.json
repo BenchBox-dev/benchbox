@@ -62105,12 +62105,17 @@
       "title": "Open each Explorer page on the definition the results policy names, and correct the methodology page"
     },
     "results-policy-two-platforms-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T09:49:55Z",
+        "generation": "91a9708adc2048949d36743700f22d67",
+        "renewals": 0,
+        "worker": "results-policy-delivery"
+      },
       "needs": [
         "results-policy-adopt-20270102"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Rank a list only with two platforms, and drop the three-identity publishing limit"
     },
     "results-publishing-coverage-work": {
