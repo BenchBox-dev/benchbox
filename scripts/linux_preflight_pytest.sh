@@ -4,6 +4,15 @@ set -euo pipefail
 machine=${CI_LINUX_MACHINE:-${BENCHBOX_HEAVY_LINUX_MACHINE:-benchbox-agent}}
 export BENCHBOX_HEAVY_LINUX_MACHINE=$machine
 
+unverified() {
+  echo "WARNING: Linux not verified -- $1" >&2
+  echo "  The changed tests touch platform-branching code or platform skips; CI runs them on Linux." >&2
+  if [ -n "${2:-}" ]; then
+    printf '%s\n' "$2" >&2
+  fi
+  exit 0
+}
+
 if [ "${BENCHBOX_LINUX_INNER:-}" = "1" ]; then
   cd "$1"
   shift
@@ -19,18 +28,11 @@ if [ "${BENCHBOX_LINUX_INNER:-}" = "1" ]; then
   if [ "$status" -eq 5 ]; then
     echo "Mapped tests are all deselected by the default markers."
     status=0
+  elif [ "$status" -eq 76 ]; then
+    unverified "admission refused inside the Linux guest."
   fi
   exit "$status"
 fi
-
-unverified() {
-  echo "WARNING: Linux not verified -- $1" >&2
-  echo "  The changed tests touch platform-branching code or platform skips; CI runs them on Linux." >&2
-  if [ -n "${2:-}" ]; then
-    printf '%s\n' "$2" >&2
-  fi
-  exit 0
-}
 
 setup_steps="  One-time setup (Apple silicon, macOS 26+):
     brew install container
@@ -71,12 +73,12 @@ need_gib=$(uv run -- python -m benchbox.utils.host_lock machine-need --machine "
 need_gib=${need_gib:-${CI_LINUX_NEED_GIB:-2}}
 status=0
 uv run -- python -m benchbox.utils.host_lock run --phase linux-preflight --gate linux-preflight \
-  --admit --need-gib "$need_gib" --guard -- \
+  --admit --need-gib "$need_gib" --guard ${HEAVY_ADMIT_WAIT:+--admit-wait-minutes "$HEAVY_ADMIT_WAIT"} -- \
   bash "$top/scripts/linux_machine_run.sh" "$machine" \
   -e BENCHBOX_LINUX_INNER=1 -e BENCHBOX_TEST_LOCK_DIR=/tmp/benchbox-lock \
   -e BENCHBOX_HEAVY_ADMIT_MIN_GIB=1.5 -e BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=2 -- \
   bash "$top/scripts/linux_preflight_pytest.sh" "$top" "${tests[@]}" || status=$?
-if [ "$status" -eq 76 ]; then
-  unverified "admission refused (host or guest); the host is under memory or disk pressure or the guest could not start, so the Linux run did not start."
+if [ "$status" -eq 76 ] && [ -z "${HEAVY_ADMIT_WAIT:-}" ]; then
+  unverified "admission refused before the Linux run started."
 fi
 exit "$status"

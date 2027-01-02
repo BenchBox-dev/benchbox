@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import inspect
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -716,3 +717,34 @@ class TestSnowparkConnectAdapterConnectionParams:
         params = adapter._build_connection_parameters()
 
         assert params["authenticator"] == "externalbrowser"
+
+
+class TestQueryResultContract:
+    def _run(self, session, rows, **kwargs):
+        from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
+
+        adapter = SnowparkConnectAdapter(account="a", user="u", password="p")
+        session.sql.return_value.collect.return_value = rows
+        benchmark = SimpleNamespace(scale_factor=1.0)
+        result = adapter._execute_single_query(benchmark, session, "1", "SELECT 1", benchmark_type="tpch", **kwargs)
+        (execution,) = adapter._create_standard_execution_phase([result])
+        return execution
+
+    def test_wrong_row_count_fails_the_query(self, mock_snowpark):
+        execution = self._run(mock_snowpark, [(1,)])
+
+        assert execution.status == "FAILED"
+        assert execution.row_count_validation["status"] == "FAILED"
+        assert execution.row_count_validation["expected"] == 4
+
+    def test_expected_row_count_passes(self, mock_snowpark):
+        execution = self._run(mock_snowpark, [(1,)] * 4)
+
+        assert execution.status == "SUCCESS"
+        assert execution.row_count_validation["status"] == "PASSED"
+
+    def test_validation_can_be_turned_off(self, mock_snowpark):
+        execution = self._run(mock_snowpark, [(1,)], validate_row_count=False)
+
+        assert execution.status == "SUCCESS"
+        assert execution.row_count_validation is None

@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from benchbox.platforms.databend.adapter import DatabendAdapter
+from benchbox.utils.dialect_utils import sql_translation_context
 
 pytestmark = [
     pytest.mark.unit,
@@ -1128,3 +1129,43 @@ class TestDatabendIntervalLiterals:
         assert "INTERVAL '3' MONTH AND" in sent
         assert "'1 YEAR'" not in sent
         assert "note = 'interval'" in sent
+
+    @pytest.mark.parametrize(
+        ("literal", "sent"),
+        [
+            ("$$INTERVAL '90 days'$$", r"'INTERVAL \'90 days\''"),
+            ("\"INTERVAL '90 days'\"", "\"INTERVAL '90 days'\""),
+            ("'it''s INTERVAL '", r"'it\'s INTERVAL '"),
+        ],
+    )
+    def test_interval_text_inside_a_literal_is_untouched(self, literal, sent):
+        adapter = DatabendAdapter(host="localhost", ssl=False, password="")
+        connection = Mock()
+        connection.query_iter.return_value = [(1,)]
+
+        adapter.execute_query(connection, f"SELECT {literal}, d + INTERVAL '90 days' FROM t", "q1")
+
+        assert connection.query_iter.call_args.args[0] == f"SELECT {sent}, d + INTERVAL '90' DAYS FROM t"
+
+    def test_interval_text_inside_a_comment_is_kept(self):
+        adapter = DatabendAdapter(host="localhost", ssl=False, password="")
+        connection = Mock()
+        connection.query_iter.return_value = [(1,)]
+
+        adapter.execute_query(connection, "SELECT /* INTERVAL '90 days' */ d + INTERVAL '90 days' FROM t", "q1")
+
+        assert connection.query_iter.call_args.args[0] == (
+            "/* INTERVAL '90 days' */ SELECT d + INTERVAL '90' DAYS FROM t"
+        )
+
+    def test_unparseable_query_is_sent_as_written(self):
+        adapter = DatabendAdapter(host="localhost", ssl=False, password="")
+        connection = Mock()
+        connection.query_iter.return_value = [(1,)]
+        query = "DELETE FROM t WHERE d < CURRENT_DATE - INTERVAL '1 DAY' RETURNING d"
+
+        adapter.execute_query(connection, query, "q1")
+
+        assert connection.query_iter.call_args.args[0] == query
+        with sql_translation_context(strict=True), pytest.raises(Exception, match="Invalid expression"):
+            adapter.execute_query(connection, query, "q1")
