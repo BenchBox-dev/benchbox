@@ -8,6 +8,7 @@ from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.platforms.clickhouse.client import ClickHouseServerConnection
 from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
 from benchbox.utils.dialect_utils import apply_rewrites_or_original
+from tests.utilities.optional_engines import require_chdb
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -376,6 +377,7 @@ class _ScriptConnection:
     ],
 )
 def test_clickhouse_script_returns_the_rows_of_its_query(fetch_mode, script, statements, first_row):
+    require_chdb()
     from benchbox.platforms.clickhouse_local import ClickHouseLocalAdapter
 
     adapter = ClickHouseLocalAdapter()
