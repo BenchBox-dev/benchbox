@@ -10,6 +10,17 @@
     "Tests cover pass, block, no verdict within the limit, draft, ungated base, off switch and an unreadable status."
   ],
   "context": "2027-01-02: #5768 merged at 06:46 UTC as f428996ffc. Pass case, run 53259037214: review-gate passed 06:24:27, review-first ended 06:25:04, first long job 06:26:18, core passed. Block case, run 53247007524: the review blocked, every long job was skipped and core failed. Not seen live: rerunning the same head after a block is settled without a push (criterion 1); record the first real case. Weekly check from 2027-01-09: compare with 1010 full runs, 2666 runner-hours, 345 superseded (545 h), and median 4.1 h and p90 24.7 h from opening to merge for 3 December to 1 January. Report the share of runs that started long jobs at the 30 minute limit: on one head the review took over an hour.",
+  "decisions": [
+    {
+      "actor": "omp:workspace-review-20270101",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:06:11Z",
+      "session": "c75318f04c374b48b59f6de3016e7916",
+      "source": "Owner delivery form, 2027-01-02, workspace resilience and retirement",
+      "text": "Require a net reduction in runner minutes per comparable eligible run and no increase in comparable p90 ready-to-merge time; report all attempts, volume and queue wait. Inconclusive evidence is not a pass."
+    }
+  ],
   "description": "Problem: in the week from 2026-12-25, 34% of full CI runs were replaced by a newer push, and in 52% of those the hosted review had posted a finding while CI ran (see the measurement item). Long jobs then ran for commits that were about to change.\n\nOutcome: for a ready pull request into a gated base, lint, fast tests and path checks start at once; medium tests, Windows, correctness, UAT, data generation and TPC-DI jobs start when review-gate passes on that head. Every job stays required.\n\nConstraints\n- Fail closed on findings: if the review blocks, the long jobs do not run and core does not pass. Rerunning failed jobs on the same head must work after a dispute is settled.\n- Fail open on silence: with no verdict after a fixed limit the long jobs start, so a review outage cannot stop CI.\n- Drafts, fork pull requests and bases the review does not gate start everything at once.\n- Off switch: a repository variable restores the old order without a code change.\n- No required check is removed, renamed or reported as passed without running.\n- No new service, daemon or standing agent work.",
   "links": [
     ".github/workflows/ci.yml",
@@ -66,6 +77,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3c145bdb38094ad3a3ba555aeb686a30",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T15:06:12Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a150a547d8af44bfa1a5b1b9538ec60d",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
