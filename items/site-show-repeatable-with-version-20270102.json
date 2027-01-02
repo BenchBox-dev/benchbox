@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The read model carries repeatable_with_benchbox_version from the manifest.",
+    "The result page and its citation say that the run used a development build and name 0.6.1 as the release that repeats it, for the three results.",
+    "Results without the field look the same as before."
+  ],
+  "description": "The owner decided that the three BigQuery TPC-Havoc results are published with a statement that they ran on a development build and are repeatable with 0.6.1. The manifests carry it as repeatable_with_benchbox_version. The result pages do not show it: they say only \"BenchBox version 0.6.0\" and cite the result as BenchBox 0.6.0. A reader who installs 0.6.0 gets different SQL for 5 of the 219 variants.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5662",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5714",
+    "https://benchbox.dev/results/r/tpchavoc-bigquery-sf10.0-20261227-80a1f094"
+  ],
+  "sessions": [
+    {
+      "actor": "bigquery-publication-20270102",
+      "at": "2027-01-02T09:17:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "01f106914984445f93031c78e664e39f",
+      "session_id": "4ffee87a28214f348f3d9e0e3b2ba4cf"
+    }
+  ]
+}
