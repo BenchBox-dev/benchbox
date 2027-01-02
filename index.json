@@ -62634,10 +62634,15 @@
       "title": "Review whether the soundness-path list and its review cost are proportionate for agent-assisted delivery"
     },
     "review-sweep-stops-at-1000-runs-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T17:37:26Z",
+        "generation": "c20837d735424eacbf3f1b2a80043b91",
+        "renewals": 0,
+        "worker": "review-sweep-agent"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "The review sweep starts no retries once more than 1,000 review runs are in its window"
     },
     "review-verdict-prepare-fails-on-transient-503-20261112": {

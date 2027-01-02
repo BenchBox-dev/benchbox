@@ -64,6 +64,15 @@
       "op": "release",
       "op_id": "718d827ee21b452b85a51e6e1540eff2",
       "session_id": "4004e3b1fc57406ebcf47b21364bde14"
+    },
+    {
+      "actor": "review-sweep-agent",
+      "at": "2027-01-02T17:37:26Z",
+      "client": "omp-coding-agent",
+      "generation": "c20837d735424eacbf3f1b2a80043b91",
+      "op": "take",
+      "op_id": "2f90a183ba194c48bbdcdf1c151f5574",
+      "session_id": "e75eff000fd74c5f8311e2f81e7c4bde"
     }
   ]
 }
