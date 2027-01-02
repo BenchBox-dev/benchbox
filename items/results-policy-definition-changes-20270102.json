@@ -4,7 +4,7 @@
     "Stored results keep their rank and score.",
     "For each of the four engines, the item records the proof or 'not measured', and the outcome that rule 5 gives."
   ],
-  "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)",
+  "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)\n\nLinks: the site now reads workload=default for the original definition. Core must emit it in a cohort link whenever a newer definition exists for the same benchmark, scale and test type; otherwise the link opens the newer group.",
   "description": "PR #5689 moves the start of TPC-DS Throughput Test 2, which changes the benchmark definition under rule 4. Before any result made with it is published, the ranking's workload tag must read its marker so old and new scores rank in separate groups.\n\nPR #5748 speeds up TPC-DI on PostgreSQL, Databend, Doris and StarRocks. Apply rule 5: earlier runs of a row stop ranking once a new run is published, but only with the proof the rule asks for; otherwise they stay together. The StarRocks publication hold stays.\n\nBoth pull requests belong to other sessions; coordinate with them and do not edit their branches.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "op": "create",
       "op_id": "fec32c8f5c42b4c0007e7cd52b3fe24c",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T03:47:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "55ff03a2cf1a76b9e823550b04db8472",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
 }
