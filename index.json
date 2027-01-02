@@ -39146,15 +39146,10 @@
       "title": "Three documented surfaces do not exist: benchbox admin, explorer build, and the TPC-DI parallel API"
     },
     "decimal-rank-channel-and-filter-probes-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T05:13:24Z",
-        "generation": "4a6b8619eb9040cda52b771976927238",
-        "renewals": 0,
-        "worker": "load-safety-20261229"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Exercise Q49 in three channels and check decimal rank and filter boundaries"
     },
     "decision-clickbench-q43-limit-offset-20261203": {

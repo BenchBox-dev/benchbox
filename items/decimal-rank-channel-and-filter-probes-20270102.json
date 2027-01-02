@@ -9,6 +9,7 @@
     "Check Q75 includes 897/1000 but excludes 900/1000 and the Q49 currency ranks against exact arithmetic on supported probe targets. Record inaccessible targets honestly; track confirmed defects separately.",
     "The test PR passes required CI and review and merges."
   ],
+  "closing_note": "PR #5767 merged to develop as ab3f55cb16. All 8 DataFusion unit tests passed for web, store and catalog sales in standard and OBT Q49. Required checks and review cleared. Probe run 53244367282: Presto excluded 897 and 900 while Trino correctly included only 897; all four tested engines tied distinct Q49 ratios. Tracked in q75-presto-filter-rounding-20270102 and q49-close-currency-ranks-20270102. No cloud database tests or SQL changes.",
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.\n\nDataFusion: eight focused tests passed, both standard and OBT, including all three channels, exact ties, boundary and overflow. Hosted preflight started for 83e6ed4e51. SQL fragment probe run 53244367282.\n\nRun 53244367282: Trino included 897 and excluded 900, Presto excluded both. All four engines gave a false tie on the adjacent Q49 pair. See q75-presto-filter-rounding-20270102 and q49-close-currency-ranks-20270102. No Snowflake or other live cloud run. No arithmetic change. Test PR #5767.",
   "decisions": [
     {
@@ -92,6 +93,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "205db6ffbda4434bb356556acb0d6d98",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T05:13:33Z",
+      "client": "omp-coding-agent",
+      "generation": "4a6b8619eb9040cda52b771976927238",
+      "op": "finish",
+      "op_id": "6a642d02b7d449f6ad459bee20398889",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
