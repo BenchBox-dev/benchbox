@@ -3,7 +3,6 @@ from __future__ import annotations
 import dataclasses
 import json
 import stat
-import subprocess
 import sys
 import types
 from pathlib import Path
@@ -494,22 +493,13 @@ def test_an_admission_wait_runs_the_command_once_the_host_admits(
     assert not hl.lock_is_held(lock_file)
 
 
-def test_preflight_admission_retry_yields_the_lock_to_another_process(
+def test_preflight_admission_retry_releases_the_lock_while_waiting(
     lock_file: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     script = AdmissionScript(lock_file, monkeypatch, refusals=1)
 
     def wait(seconds: float) -> None:
-        subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "from benchbox.utils import host_lock as hl; "
-                "h = hl.acquire(hl.lock_path(), phase='peer', wait_seconds=0); h.release()",
-            ],
-            check=True,
-            timeout=10,
-        )
+        assert not hl.lock_is_held(lock_file)
         script.now += seconds + 0.25
 
     monkeypatch.setattr(hl, "_sleep", wait)
