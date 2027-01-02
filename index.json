@@ -55508,9 +55508,9 @@
     },
     "postgresql-tpch-foreign-keys-load-order-20270102": {
       "claim": {
-        "expires_at": "2027-01-03T03:50:12Z",
+        "expires_at": "2027-01-03T08:50:13Z",
         "generation": "ec975fcbceff491eb2f2d2587a0ff18e",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "ForeignKeyLoad-20270101"
       },
       "needs": [],
