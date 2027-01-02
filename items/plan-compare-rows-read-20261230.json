@@ -4,6 +4,11 @@
     "Runs without --analyze-plans show nothing instead of zero.",
     "Cross-engine comparisons do not rank rows read."
   ],
+  "acceptance_met": [
+    "Comparing two analyzed runs on DuckDB and PostgreSQL shows rows read for both sides (test).",
+    "Runs without --analyze-plans show nothing instead of zero.",
+    "Cross-engine comparisons do not rank rows read."
+  ],
   "context": "Source: comparison with the Delphi project, 2026-12-29 (work counters). The review recommended this after the access-path note.\n\n2027-01-02: in progress in the query-plan session, on branch feat/plan-compare-access-and-rows.",
   "description": "BenchBox already records row counts with --analyze-plans but does not show them when comparing two runs. Show rows read for each side on DuckDB and PostgreSQL first.\n\n## Limits\n- Compare rows only within one engine. Units differ between engines.\n- PostgreSQL reports averages per loop, so label the result as approximate.\n- This is information, not a verdict or a regression rule.",
   "links": [
@@ -34,6 +39,14 @@
       "generation": "c48b76b3a0b243a6a3ea4e1c81cee2cb",
       "op": "take",
       "op_id": "cf5ce76a4c2f41a2ab142f72c8059b29",
+      "session_id": "2259040c0bd64a9388e9eea8de4ab39d"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-compare",
+      "at": "2027-01-02T14:49:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f680fa171fd442ae8b041646493cfbc6",
       "session_id": "2259040c0bd64a9388e9eea8de4ab39d"
     }
   ]
