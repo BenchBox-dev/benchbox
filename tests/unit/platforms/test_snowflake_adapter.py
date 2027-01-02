@@ -1025,6 +1025,7 @@ benchbox-fixture-key-material
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
+        mock_cursor.sfqid = "test_query_id"
         mock_cursor.fetchall.return_value = [(1, "test"), (2, "test2")]
 
         adapter = SnowflakeAdapter(
@@ -1035,7 +1036,10 @@ benchbox-fixture-key-material
             database="TEST_DB",
         )
 
-        with patch.object(adapter, "_get_query_statistics") as mock_stats:
+        with (
+            patch.object(adapter, "timing_fields_for", return_value={}),
+            patch.object(adapter, "_get_query_statistics") as mock_stats,
+        ):
             mock_stats.return_value = {"snowflake_query_id": "test_query_id"}
 
             result = adapter.execute_query(mock_connection, "SELECT * FROM test", "q1")
