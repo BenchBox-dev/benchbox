@@ -797,7 +797,7 @@ def load_warehouse(path: Path, connection: Any, runtime: TPCDIRuntime, analyze: 
         for schema in CORE_TABLES.values():
             name = schema["name"]
             columns = [(column, kind) for column, kind, *_ in source.execute(f"DESCRIBE {quote(name)}").fetchall()]
-            as_text = ", ".join(f"CAST({quote(column)} AS VARCHAR) AS {column}" for column, _ in columns)
+            as_text = ", ".join(f"CAST({quote(column)} AS VARCHAR) AS {column.lower()}" for column, _ in columns)
             rows = source.sql(f"SELECT {as_text} FROM {quote(name)}").to_arrow_table()
             relation = f"proof_source_{name}"
             typed = ", ".join(
