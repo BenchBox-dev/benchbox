@@ -54865,6 +54865,13 @@
       "status": "done",
       "title": "Normalize unrecognized_step in plan signatures and stop Spark _SCAN_COLUMNS_RE before DataFilters"
     },
+    "plan-trino-presto-select-list-not-compared-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Compare the SELECT list in Trino and Presto plans"
+    },
     "plan-unknown-steps-compare-as-identical-20261230": {
       "claim": null,
       "needs": [],
