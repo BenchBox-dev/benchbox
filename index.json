@@ -31657,9 +31657,9 @@
     },
     "ci-long-jobs-after-review-20270102": {
       "claim": {
-        "expires_at": "2027-01-03T03:03:40Z",
-        "generation": "d7a56d6372b74087a9da7da9e684f536",
-        "renewals": 0,
+        "expires_at": "2027-01-03T06:46:29Z",
+        "generation": "fecf9cc3fb274dffbb87e817b2b308a1",
+        "renewals": 1,
         "worker": "omp:workspace-review-20270101"
       },
       "needs": [
