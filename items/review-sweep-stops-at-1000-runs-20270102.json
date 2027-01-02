@@ -5,6 +5,17 @@
     "The guidance in docs/agent/merge-authority.md matches the behaviour."
   ],
   "context": "Seen on 2027-01-02 at 02:42 UTC in run 53235245899, for #5645 at 5b22f7610e. The sweep code may belong to the shared review package, not this repository. Related: oracle-sweep-runs-listing-resilience-20261027 (done) added the fallback that skips these retries.",
+  "decisions": [
+    {
+      "actor": "release-session-061",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T14:50:59Z",
+      "session": "e9455dec911a46d4a37ac91f5eb5705e",
+      "source": "Joe Harris, 0.6.1 follow-up session, 2027-01-02, answer to a blocking question form",
+      "text": "Fix the retry sweep in the Theseus repository, then move BenchBox to the fixed version. The Theseus session declined the work, so it may be done from here."
+    }
+  ],
   "description": "## Problem\nWhen the review policy changes while a review is queued, the verdict says 'one automatic retry, then /review' and docs/agent/merge-authority.md tells the author to wait for the next sweep. The sweep lists the review-verdict runs of the last two days. GitHub returns at most 1,000 runs for such a listing. With 1,022 runs in the window the sweep reported 'the runs listing failed; this sweep dispatches only due retries and skips stateless retries' and 'dispatched 0 retries', and the job failed. Every held pull request then waits for a retry that does not come.\n\n## Change\nMake the listing work above 1,000 runs, for example by splitting the time window, and keep the existing protection against starting a review twice. If a sweep cannot list the runs, the verdict of a held head should say that /review is needed.",
   "links": [
     ".github/workflows/review-verdict.yml",
@@ -19,6 +30,14 @@
       "op": "create",
       "op_id": "6aa750cb2f9b40f9a22d23d22c222da9",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T14:51:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "124d89332e82a8332a24d7eb39edf745",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
 }
