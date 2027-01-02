@@ -7,7 +7,7 @@
     "Missing region with excess orders and refresh evidence stops before deletion in the output directory and keeps data on disk.",
     "Complete disposable refreshed files retain the existing rule. Keep outside-root protection, unreadable marker refusal, and explicit force policy."
   ],
-  "context": "4435818df9 passed 140 focused tests of complete and partial refreshed targets, shared server, ownership and validation. Lint, type, duplication and code policy passed.",
+  "context": "4435818df9 passed 140 focused tests of complete and partial refreshed targets, shared server, ownership and validation. Lint, type, duplication and code policy passed.\n\nPR #5807. Advisory about a missing tables_valid attribute rebutted: both production routes, base/connection_lifecycle.py:162 and bigquery.py:613, return DatabaseValidator.validate(), whose DatabaseValidationResult declares tables_valid with default None at base/models.py:74. Only literal True permits the exception. No fallback needed.",
   "decisions": [
     {
       "actor": "stored-safety-delivery-20270102",
@@ -56,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3b8ce7455d8c4830974023fbe29e00ae",
+      "session_id": "f84a3079b7d7401db577680adc79c151"
+    },
+    {
+      "actor": "partialcheck-20270102",
+      "at": "2027-01-02T15:58:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "420ece356f904b04ab78b0102051a27a",
       "session_id": "f84a3079b7d7401db577680adc79c151"
     }
   ]
