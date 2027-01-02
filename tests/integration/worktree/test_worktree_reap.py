@@ -644,7 +644,61 @@ def _assert_held(repo: Path, wt: Path) -> None:
     assert wt.exists()
 
 
-def test_detached_head_is_held_when_an_integration_ref_cannot_be_refreshed_after_force_push(tmp_path: Path) -> None:
+def _rewrite_on_origin(repo: Path, line: str, parent: str) -> str:
+    _git(["checkout", "-q", "--detach", parent], repo)
+    (repo / "rewritten.txt").write_text("rewritten\n", encoding="utf-8")
+    _git(["add", "rewritten.txt"], repo)
+    _git(["commit", "-q", "-m", "rewritten"], repo)
+    rewritten = _git(["rev-parse", "HEAD"], repo)
+    _git(["--git-dir", str(_origin(repo)), "fetch", "-q", str(repo), "HEAD"], repo)
+    _git(["--git-dir", str(_origin(repo)), "update-ref", f"refs/heads/{line}", rewritten], repo)
+    _git(["checkout", "-q", "develop"], repo)
+    return rewritten
+
+
+def _remote_refs(repo: Path) -> dict[str, str]:
+    lines = _git(["for-each-ref", "--format=%(refname) %(objectname)"], repo).splitlines()
+    return dict(line.split(" ", 1) for line in lines)
+
+
+def test_rewritten_release_line_releases_only_heads_in_its_new_tip(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    line, tracking = "release/0.5.x", "refs/remotes/origin/release/0.5.x"
+    _release_line(repo, line)
+    _release_line(repo, "release/0.4.x")
+    base = _git(["rev-parse", line], repo)
+    _git(["checkout", "-q", line], repo)
+    old_tip = _commit_on_develop_like(repo, "line-only", line)
+    _git(["checkout", "-q", "develop"], repo)
+    new_tip = _rewrite_on_origin(repo, line, base)
+    in_new = _detached_worktree(repo, "det-new-tip", new_tip)
+    in_old = _detached_worktree(repo, "det-old-tip", old_tip)
+    before = _remote_refs(repo)
+    assert before[tracking] == old_tip
+
+    verdicts = _verdicts(repo, _lookup({}))
+
+    assert verdicts[in_new.resolve()].verdict == REMOVE, verdicts[in_new.resolve()].reason
+    assert _remote_refs(repo) == {**before, tracking: new_tip}
+    _assert_held(repo, in_old)
+    assert remove_worktree(verdicts[in_new.resolve()], repo, SLUG, _lookup({})).status == "removed"
+    assert not in_new.exists()
+
+
+def test_rewritten_develop_is_never_forced_over_its_tracking_ref(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    base = _git(["rev-parse", "develop"], repo)
+    _commit_on_develop(repo, "develop-only")
+    old_tip = _git(["rev-parse", "develop"], repo)
+    wt = _detached_worktree(repo, "det-develop", _rewrite_on_origin(repo, "develop", base))
+    before = _remote_refs(repo)
+    assert before["refs/remotes/origin/develop"] == old_tip
+
+    _assert_held(repo, wt)
+    assert _remote_refs(repo) == before
+
+
+def test_detached_head_is_held_when_its_commit_left_the_release_line_after_force_push(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path / "repo")
     _release_line(repo)
     base = _git(["rev-parse", "release/0.5.x"], repo)
@@ -1051,6 +1105,88 @@ def test_idle_mode_holds_anything_that_could_lose_work(
         (git_dir / "MERGE_HEAD").write_text(_git(["rev-parse", "HEAD"], wt) + "\n", encoding="utf-8")
 
     assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.is_dir()
+
+
+def _batch_worktree(repo: Path, role: str) -> tuple[Path, str]:
+    wt, branch = _idle_worktree(repo, f"batch-{role}")
+    _git(["config", "--worktree", "benchbox.batch.id", "stopped-batch"], wt)
+    _git(["config", "--worktree", "benchbox.batch.role", role], wt)
+    return wt, branch
+
+
+@pytest.mark.parametrize("role", ["integration", "member"])
+def test_idle_apply_retires_an_aborted_batch_worktree_and_keeps_its_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _batch_worktree(repo, role)
+    tip = _git(["rev-parse", branch], repo)
+    monkeypatch.setattr(
+        reap, "read_batch_lifecycle", lambda batch_id: "aborted" if batch_id == "stopped-batch" else "active"
+    )
+
+    assert _run_idle(repo, monkeypatch) == 0
+    assert wt.is_dir()
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert not wt.exists()
+    assert _git(["rev-parse", branch], repo) == tip
+
+
+@pytest.mark.parametrize("state", ["active", "completed", None, "unreadable"])
+def test_idle_mode_leaves_other_batch_worktrees_to_the_leader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str | None
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _batch_worktree(repo, "member")
+
+    def read(_batch_id: str) -> str | None:
+        if state == "unreadable":
+            raise reap.LandingError("tracker is offline")
+        return state
+
+    monkeypatch.setattr(reap, "read_batch_lifecycle", read)
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.is_dir()
+
+
+@pytest.mark.parametrize("loss", ["dirty", "locked", "detached", "live", "ignored"])
+def test_an_aborted_batch_does_not_bypass_the_other_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, loss: str
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _batch_worktree(repo, "member")
+    monkeypatch.setattr(reap, "read_batch_lifecycle", lambda _: "aborted")
+    if loss == "dirty":
+        (wt / "notes.txt").write_text("unsaved\n", encoding="utf-8")
+    elif loss == "locked":
+        _git(["worktree", "lock", str(wt)], repo)
+    elif loss == "detached":
+        _git(["checkout", "-q", "--detach"], wt)
+    elif loss == "live":
+        start = lifecycle.process_start(os.getpid())
+        lifecycle._write_owner(wt, {"session": "working", "pid": os.getpid(), "start": start})
+    else:
+        (repo / ".git" / "info" / "exclude").write_text("*.db\n", encoding="utf-8")
+        (wt / "batch.db").write_text("precious\n", encoding="utf-8")
+
+    _run_idle(repo, monkeypatch, "--apply")
+    assert wt.is_dir()
+
+
+def test_idle_removal_rereads_the_batch_state_after_the_preview(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _batch_worktree(repo, "member")
+    entry = next(e for e in list_worktree_entries(repo) if Path(e["worktree"]).resolve() == wt.resolve())
+    monkeypatch.setattr(reap, "read_batch_lifecycle", lambda _: "aborted")
+    preview = reap.classify_idle_worktree(entry, repo.resolve(), None)
+    assert preview.verdict == REMOVE
+    monkeypatch.setattr(reap, "read_batch_lifecycle", lambda _: "active")
+
+    assert reap.remove_idle_worktree(preview, repo, None).status == "failed"
     assert wt.is_dir()
 
 
