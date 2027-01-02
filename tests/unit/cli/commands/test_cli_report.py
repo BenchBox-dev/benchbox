@@ -259,7 +259,6 @@ class TestReportTrends:
         assert result.exit_code == 0
         assert "No trend data found" in result.output
 
-    @pytest.mark.medium
     def test_trends_accepts_platform_id_for_stored_display_name(self, tmp_path):
         db_path = tmp_path / "test.db"
         ResultDatabase(db_path).store_result(

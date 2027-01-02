@@ -71,7 +71,6 @@ _STORED_PLATFORMS = [
 ]
 
 
-@pytest.mark.medium
 def test_platform_filter_selects_one_platform_in_every_history_method(tmp_path: Path) -> None:
     for index, (name, mode) in enumerate(_STORED_PLATFORMS):
         for run in range(3):
@@ -122,7 +121,6 @@ def test_platform_filter_selects_one_platform_in_every_history_method(tmp_path: 
         assert entry.run_id in {e.run_id for e in selected}, entry.platform_id
 
 
-@pytest.mark.medium
 def test_cli_platform_filter_accepts_id_and_lists_platforms_when_nothing_matches(tmp_path: Path) -> None:
     history = PlanHistory(tmp_path)
     for run_id, platform, mode in (("a", "DuckDB", "sql"), ("b", "DataFusion", "dataframe")):
