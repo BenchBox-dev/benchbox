@@ -56335,6 +56335,15 @@
       "status": "done",
       "title": "Land the vendor pricing re-verification PRs (#5129 and Firebolt)"
     },
+    "pricing-reverify-scheduled-pr-20270101": {
+      "claim": null,
+      "needs": [
+        "databricks-dbu-verifiable-provenance"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run the price re-check on a schedule and open a pull request with the result"
+    },
     "pricing-status-wiring-and-region-guard": {
       "claim": null,
       "needs": [

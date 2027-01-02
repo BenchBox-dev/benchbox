@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A scheduled workflow, which can also be started by hand, runs generate_pricing_data.py --reverify and opens or updates one pull request.",
+    "When a price has moved, the workflow fails with the name of the moved price and opens no pull request that hides it.",
+    "The pull request lists the tables that still need a check by hand.",
+    "One run started by hand is recorded here before 2027-03-18."
+  ],
+  "context": "Source: owner decision 2 on pricing-reverify-2027-q1, whose fourth acceptance criterion asks for this item.",
+  "description": "## Problem\nPublished price tables go stale on 2027-03-18. The owner decided on 2026-12-31 that `scripts/generate_pricing_data.py --reverify` should run on a schedule and open a pull request for review. No workflow runs it today.\n\n## Outcome\nA scheduled workflow runs the re-check before the staleness date and opens one pull request with the changed dates. A person reviews and merges it.\n\n## Limits\n- It never merges its own pull request.\n- If a price moved, `--reverify` refuses. The workflow then reports which price moved and does not change it.\n- Tables checked by hand on vendor pages (BigQuery on-demand, Firebolt, Snowflake, Databricks) are listed in the pull request as still to do.",
+  "sessions": [
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T00:01:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7cc73540065b49cbb691fdc8df4e19f6",
+      "session_id": "50dc1db52eca4e4d9ff2767c7ba15c43"
+    }
+  ]
+}
