@@ -19,6 +19,7 @@
     "Preserve the authoritative locked check, held-pressure rule, spin warning, watchdog and exit 76. Cover pressure returning, contention, bounded retries, timeout and disabled waiting. Reject invalid wait values without minting a receipt. Verify actual elapsed wait in the receipt, including a refusal.",
     "Use #5632 for pre-lock contention work and #5591 for marker changes; verify their merged status and combined behavior before attributing delivery. Do not duplicate pending implementations. Set the observation hold on heavy-admission-after-delivery-20261231 at deployment."
   ],
+  "closing_note": "Delivered by #5717 (4f236999d8) and #5632 (647ab348a4). make pr-preflight accepts HEAVY_ADMIT_WAIT, the receipt records the wait, and every refusal, including the early check before the lock, records its reason. On 647ab348a4, 100 admission and lock tests pass. Live refusals already record memory as the reason. The 14-day comparison is heavy-admission-after-delivery-20261231, held until 2027-01-16.",
   "context": "Owner chose 1–60 minute opt-in, 60 s retry with no lock held, no wait by default; keep lock queue timeout separate. Earlier disk and oscillating memory refusals explain why admission must run at the gate. Reuse host_lock, not an outer loop. Do not force or bypass admission. #5591 merged. External pre-lock owner confirmed the second PR to land must preserve exc.measurements on the early admission_finished event in _refuse_unready_host and run test_refused_run_records_causes_without_private_paths. #5632 is waiting on an unrelated terminal test timeout. Coordinate on merge.\n#5717 published at 9c8fc5233c. Native and Linux host waits and elapsed receipt fields; guest refusal remains unverified. Invalid settings cannot mint a receipt even without mapped tests. 100 local focused tests passed, 1 Linux-only skip, 26 related tests passed on final fixture correction. Mapped types and static gates passed with one known warning. Linux cloud preflight passed 2,365 tests, 7 skipped, 2 deselected; local review SHIP. No live VM run. Await hosted checks. Start the 14-day comparison only after both changes are effective.\n\n2027-01-02: #5717 merged at 01:46 UTC as 4f236999d83796aff7cd1086f260a0616f33c078. Criterion 0's test now checks the lock with lock_is_held, which opens the lock file again and tries to take it, instead of starting a second process; that keeps the test out of the always-selected list. Remaining: criterion 7. The #5632 session adds the refusal reasons to its early admission_finished event and sends its merge commit. Set the observation hold on heavy-admission-after-delivery-20261231 from the later merge.",
   "decisions": [
     {
@@ -227,6 +228,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2a16a506a6524aad9e61ae0c604b8c36",
+      "session_id": "1732ce599341435aa2fd4f335e4928ba"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-02T03:18:32Z",
+      "client": "omp-coding-agent",
+      "generation": "51fc5699282b4de8ac6e36d3d4d405a6",
+      "op": "finish",
+      "op_id": "f8911db7a60e4a0fa0b2c1d47c6b9fcd",
       "session_id": "1732ce599341435aa2fd4f335e4928ba"
     }
   ]
