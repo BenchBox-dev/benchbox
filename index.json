@@ -55464,9 +55464,9 @@
     },
     "polars-tbl-trailing-delimiter-20270102": {
       "claim": {
-        "expires_at": "2027-01-03T02:57:37Z",
-        "generation": "0b6fc77befc04ec6b30979ac3417e8ec",
-        "renewals": 0,
+        "expires_at": "2027-01-03T16:06:11Z",
+        "generation": "6a9499f4d0fb4df590372cef90b2b9ba",
+        "renewals": 1,
         "worker": "polarstbl-20270102"
       },
       "needs": [
