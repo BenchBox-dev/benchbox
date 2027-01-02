@@ -194,6 +194,8 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.cloud_provider = config.get("cloud_provider") or os.environ.get("FIREBOLT_CLOUD_PROVIDER")
         self.engine_type = config.get("engine_type")
         self.engine_size = config.get("compute_size")
+        self.node_family = config.get("node_family")
+        self.edition = config.get("edition")
 
         _validate_firebolt_mode_config(self)
 
@@ -316,6 +318,8 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 "cloud_region",
                 "cloud_provider",
                 "engine_type",
+                "node_family",
+                "edition",
                 "compute_size",
                 "s3_staging_url",
                 "s3_region",
@@ -358,6 +362,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     "cloud_provider": self.cloud_provider,
                     "engine_type": self.engine_type,
                     "engine_size": self.engine_size,
+                    "edition": self.edition,
                     "auth_method": "client_credentials",
                 }
             )
@@ -391,36 +396,59 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         return platform_info
 
+    def _query_firebolt_engine(self, cursor: Any) -> dict[str, Any]:
+        engine_name = str(self.engine_name or "").replace("'", "''")
+        cursor.execute(
+            "SELECT engine_name, type, family, nodes, status, min_clusters, max_clusters "
+            "FROM information_schema.engines "
+            f"WHERE engine_name = '{engine_name}'"
+        )
+        row = cursor.fetchone()
+        if not row or len(row) < 7:
+            return {}
+        return _compact_metadata(
+            {
+                "engine_name": row[0],
+                "node_type": row[1],
+                "node_family": str(row[2]).lower() if row[2] else None,
+                "node_count": row[3],
+                "engine_status": row[4],
+                "min_cluster_count": row[5],
+                "max_cluster_count": row[6],
+            }
+        )
+
+    def _query_firebolt_account_region(self, cursor: Any) -> str | None:
+        account_name = str(self.account_name or "").replace("'", "''")
+        try:
+            cursor.execute(f"SELECT region FROM information_schema.accounts WHERE account_name = '{account_name}'")
+            row = cursor.fetchone()
+        except Exception as e:
+            self.logger.debug(f"Could not fetch Firebolt account region: {e}")
+            return None
+        return str(row[0]) if row and row[0] else None
+
     def _collect_firebolt_cloud_engine_metadata(self, cursor: Any, platform_info: dict[str, Any]) -> None:
         try:
-            engine_name = str(self.engine_name or "").replace("'", "''")
-            cursor.execute(
-                "SELECT engine_name, engine_type, status "
-                "FROM information_schema.engines "
-                f"WHERE engine_name = '{engine_name}'"
-            )
-            engine_info = cursor.fetchone()
-            if not engine_info or len(engine_info) < 2:
-                platform_info["compute_configuration"] = {
-                    "engine_metadata_collection_status": "unavailable",
-                }
-                return
-
-            platform_info["compute_configuration"] = _compact_metadata(
-                {
-                    "engine_name": engine_info[0] if len(engine_info) > 0 else self.engine_name,
-                    "engine_type": engine_info[1] if len(engine_info) > 1 else None,
-                    "engine_status": engine_info[2] if len(engine_info) > 2 else None,
-                    "engine_metadata_collection_status": "available",
-                }
-            )
+            engine = self._query_firebolt_engine(cursor)
+            compute = {
+                **engine,
+                "engine_metadata_collection_status": "available" if engine else "unavailable",
+            }
         except Exception as e:
             self.logger.debug(f"Could not fetch Firebolt engine details: {e}")
-            platform_info["compute_configuration"] = {
+            compute = {
                 "engine_metadata_collection_status": "unavailable",
                 "engine_metadata_error_class": type(e).__name__,
                 "engine_metadata_error_message": str(e),
             }
+        if self.node_family:
+            compute["node_family"] = self.node_family
+        platform_info["compute_configuration"] = compute
+        if not self.region:
+            region = self._query_firebolt_account_region(cursor)
+            if region:
+                platform_info["configuration"]["region"] = region
 
     def get_normalized_result_metadata(
         self,
@@ -532,7 +560,12 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             {
                 "service_model": "managed" if is_cloud else "core",
                 "engine": compute.get("engine_name") or config.get("compute_resource") or config.get("engine_name"),
-                "engine_type": compute.get("engine_type") or config.get("engine_type"),
+                "engine_type": compute.get("node_type") or config.get("engine_type"),
+                "node_type": compute.get("node_type"),
+                "node_family": compute.get("node_family"),
+                "node_count": compute.get("node_count"),
+                "min_cluster_count": compute.get("min_cluster_count"),
+                "max_cluster_count": compute.get("max_cluster_count"),
                 "engine_size": config.get("compute_size") or config.get("engine_size"),
                 "engine_status": compute.get("engine_status"),
                 "result_cache_enabled": config.get("result_cache_enabled") if is_cloud else None,
@@ -1564,15 +1597,10 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 metadata["api_endpoint"] = self.api_endpoint
 
                 try:
-                    cursor.execute(
-                        "SELECT engine_name, engine_type, status "
-                        "FROM information_schema.engines "
-                        f"WHERE engine_name = '{self.engine_name}'"
-                    )
-                    engine_info = cursor.fetchone()
-                    if engine_info:
-                        metadata["engine_type"] = engine_info[1]
-                        metadata["engine_status"] = engine_info[2]
+                    engine = self._query_firebolt_engine(cursor)
+                    if engine:
+                        metadata["engine_type"] = engine.get("node_type")
+                        metadata["engine_status"] = engine.get("engine_status")
                 except Exception as e:
                     self.logger.debug(f"Could not fetch engine details: {e}")
             else:
@@ -1603,6 +1631,8 @@ _build_firebolt_config = make_registered_platform_config_builder(
         "cloud_region",
         "cloud_provider",
         "engine_type",
+        "node_family",
+        "edition",
         "compute_size",
         "s3_staging_url",
         "s3_region",

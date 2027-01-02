@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchbox.core.cost.calculator import CostCalculator
 from benchbox.core.cost.integration import _extract_platform_config_from_results
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -74,3 +75,47 @@ class TestGenericCloudRegionFallback:
         assert config["warehouse_size"] == "MEDIUM"
         assert config["cloud"] == "aws"
         assert config["region"] == "us-east-1"
+
+
+class TestDatabricksRecordedInputs:
+    def _config(self, **compute: object) -> dict:
+        results = _results_with(
+            {
+                "platform_type": "databricks",
+                "cloud_provider": "aws",
+                "region": "us-east-1",
+                "compute_configuration": compute,
+            }
+        )
+        return _extract_platform_config_from_results(results)
+
+    def test_missing_warehouse_size_has_no_estimate(self) -> None:
+        config = self._config(warehouse_type="PRO")
+
+        cost = CostCalculator().calculate_query_cost("databricks", {"execution_time_seconds": 60.0}, config)
+
+        assert cost is None
+        calculator = CostCalculator()
+        benchmark_cost = calculator.calculate_benchmark_cost([], {"platform": "databricks"})
+        _, warnings = calculator.calculate_normalized_benchmark_cost("databricks", benchmark_cost, config)
+        assert any("warehouse size is missing or unknown" in warning for warning in warnings)
+
+    def test_unrecorded_tier_and_unknown_warehouse_type_are_defaulted(self) -> None:
+        config = self._config(warehouse_type="TYPE_UNSPECIFIED", warehouse_size="Small")
+
+        assert {"tier", "workload_type"} <= set(config["_defaulted_fields"])
+
+
+@pytest.mark.parametrize("recorded", [{"min_cluster_count": 1}, {"max_cluster_count": 1}])
+def test_one_sided_cluster_count_is_not_a_single_cluster(recorded) -> None:
+    results = _results_with(
+        {
+            "platform_type": "databricks",
+            "cloud_provider": "aws",
+            "region": "us-east-1",
+            "compute_configuration": {"warehouse_type": "PRO", "warehouse_size": "Small", **recorded},
+        }
+    )
+    config = _extract_platform_config_from_results(results)
+
+    assert CostCalculator().calculate_query_cost("databricks", {"execution_time_seconds": 60.0}, config) is None

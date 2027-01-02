@@ -168,6 +168,7 @@ def _load_timing_field_helpers():
         module.supports_timing_fields,
         module.client_link_timing_problems,
         module.required_timing_problems,
+        module.EXTERNAL_SCAN_FIGURES,
         module.PLATFORM_TIMING_VALID_STATUS,
         module.THROUGHPUT_LOOKUP_SKIPPED,
     )
@@ -181,6 +182,7 @@ def _load_timing_field_helpers():
     supports_timing_fields,
     client_link_timing_problems,
     required_timing_problems,
+    EXTERNAL_SCAN_FIGURES,
     PLATFORM_TIMING_VALID_STATUS,
     THROUGHPUT_LOOKUP_SKIPPED,
 ) = _load_timing_field_helpers()
@@ -2119,6 +2121,43 @@ def _validate_redshift_query_ids(data: dict, vr: ValidationResult) -> None:
             f"{not_looked_up} measured Redshift queries have no query ID because BenchBox does not look up query "
             "history for throughput, refresh, maintenance or write operations"
         )
+
+
+def _has_external_scan_figures(timing: dict) -> bool:
+    return all(
+        type(fields.get(name)) in (int, float)
+        for request in timing["requests"]
+        if isinstance(request, dict) and request.get("kind") == "query"
+        for fields in [request["fields"] if isinstance(request.get("fields"), dict) else {}]
+        for name in EXTERNAL_SCAN_FIGURES
+    )
+
+
+def _validate_redshift_external_scans(data: dict, vr: ValidationResult) -> None:
+    platform, config = data.get("platform"), data.get("config")
+    if not isinstance(platform, dict) or str(platform.get("name")).lower() != "redshift":
+        return
+    if not isinstance(config, dict) or str(config.get("table_mode")).strip().lower() != "external":
+        return
+    writes_only = _bundle_benchmark_id(data) in ROWLESS_DML_BENCHMARKS
+    unmeasured: dict[str, list[str]] = {}
+    for q, timing in _measured_passing_queries(data):
+        if (
+            timing.get("cache_hit") is not True
+            and _has_trusted_query_id(timing)
+            and not _is_history_lookup_exempt(q, timing, writes_only)
+            and not _has_external_scan_figures(timing)
+        ):
+            reason = str(timing.get("reason") or "the result records no reason")
+            unmeasured.setdefault(reason, []).append(str(q.get("id")))
+    if not unmeasured:
+        return
+    causes = "; ".join(f"{', '.join(sorted(set(ids)))}: {reason}" for reason, ids in unmeasured.items())
+    vr.error(
+        f"{sum(map(len, unmeasured.values()))} measured Redshift queries on external tables have no scan figures "
+        f"although they were not served from the result cache ({causes}), so BenchBox cannot confirm how much data "
+        "they scanned; rerun and check that BenchBox can read SYS_EXTERNAL_QUERY_DETAIL"
+    )
 
 
 def _warn_empty_result_rows(data: dict[str, Any], vr: ValidationResult) -> None:
@@ -4203,6 +4242,7 @@ def _validate_bundle(
     if not allow_partial_validation:
         _validate_measured_cache_hits(data, vr)
         _validate_redshift_query_ids(data, vr)
+        _validate_redshift_external_scans(data, vr)
     _validate_summary_section(
         data.get("summary", {}),
         vr,

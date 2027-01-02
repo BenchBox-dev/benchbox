@@ -12,3 +12,8 @@ def is_valid_sql_identifier(identifier: str, *, max_length: int) -> bool:
     if len(identifier) > max_length:
         return False
     return bool(_VALID_IDENTIFIER_RE.match(identifier))
+
+
+def duckdb_identifier_matches(column: str, expression: str) -> str:
+    alphabet = "'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'"
+    return f"translate({column}, {alphabet}) = translate({expression}, {alphabet})"

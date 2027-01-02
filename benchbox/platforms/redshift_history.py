@@ -34,6 +34,17 @@ SCAN_MEASURES = {
     "external_partitions": "total_partitions",
     "external_partitions_scanned": "qualified_partitions",
 }
+SCAN_VIEW_UNREADABLE = "external scan figures are unavailable: SYS_EXTERNAL_QUERY_DETAIL could not be read"
+SCAN_ROWS_NOT_ARRIVED = (
+    "external scan figures are unavailable: SYS_EXTERNAL_QUERY_DETAIL had no rows for the query in time"
+)
+SCAN_FIGURES_CHANGING = (
+    "external scan figures are unavailable: SYS_EXTERNAL_QUERY_DETAIL figures were still changing "
+    "when BenchBox stopped reading them"
+)
+SCAN_FIGURES_NOT_RECORDED = (
+    "external scan figures are incomplete: SYS_EXTERNAL_QUERY_DETAIL recorded no value for some of them"
+)
 ROWS_READ_SQL = (
     "SELECT query_id, SUM(input_rows) FROM sys_query_detail "
     "WHERE query_id IN ({ids}) AND TRIM(step_name) = 'scan' AND table_id > 0 GROUP BY query_id"

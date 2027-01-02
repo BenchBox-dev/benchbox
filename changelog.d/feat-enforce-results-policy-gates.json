@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Refuse our own results that started on a busy machine, and keep auto-merge off results policy changes"
+}

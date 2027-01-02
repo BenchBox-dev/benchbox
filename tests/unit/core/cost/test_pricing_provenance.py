@@ -85,7 +85,7 @@ def test_golden_bigquery_us_multi_region():
 
 
 def test_golden_firebolt_fbu_price():
-    assert resolve_firebolt_fbu_price().value == 0.23
+    assert resolve_firebolt_fbu_price("us-east-1", "standard").value == 0.23
 
 
 def test_golden_redshift_rg_12xlarge():
@@ -101,7 +101,7 @@ def test_golden_snowflake_standard_us():
 
 
 def test_golden_databricks_sql_serverless():
-    assert resolve_databricks_dbu_price("aws", "premium", "serverless_sql").value == 0.70
+    assert resolve_databricks_dbu_price("aws", "premium", "serverless_sql", "us-east-1").value == 0.70
 
 
 def test_golden_athena_regional_rates():
@@ -114,3 +114,11 @@ def test_golden_synapse_serverless_regional_rates():
     assert resolve_synapse_serverless_price_per_tb("southeastasia").value == 6.75
     assert resolve_synapse_serverless_price_per_tb("canadacentral").value == 5.5
     assert resolve_synapse_serverless_price_per_tb("brazilsouth").value == 9.0
+
+
+def test_pricing_version_is_not_older_than_the_newest_table() -> None:
+    newest = max(
+        str(entry["retrieved"]) for entry in pricing.PRICE_TABLE_PROVENANCE.values() if entry["retrieved"] != "unknown"
+    )
+
+    assert newest[:7].replace("-", ".") <= pricing.PRICING_VERSION
