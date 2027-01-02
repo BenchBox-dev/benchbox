@@ -249,7 +249,7 @@ class LogicalOperator:
         node: dict[str, Any] = {"op": get_operator_type_str(self.operator_type)}
 
         if step := self.unrecognized_step:
-            node["step"] = step
+            node["step"] = norm(step)
 
         if self.table_name:
             node["table"] = self.table_name
@@ -303,7 +303,7 @@ class LogicalOperator:
         return node
 
 
-FINGERPRINT_VERSION = 3
+FINGERPRINT_VERSION = 4
 LEGACY_FINGERPRINT_VERSION = 1
 
 

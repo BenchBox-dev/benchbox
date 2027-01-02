@@ -1444,9 +1444,10 @@ class TestHandleExistingDatabase:
         return mock_conn
 
     def test_reuse_when_all_tables_have_data(self, questdb_stubs):
-        tables = ["region", "nation", "lineitem"]
+        tables = ["region", "nation", "lineitem", "merge_ops_target"]
         adapter = self._make_adapter_with_benchmark(questdb_stubs, tables)
-        existing = self._mock_connection(questdb_stubs, existing_tables=tables, empty_tables=set())
+        adapter.benchmark._impl._STAGING_TABLE_NAMES = ("merge_ops_target",)
+        existing = self._mock_connection(questdb_stubs, existing_tables=tables, empty_tables={"merge_ops_target"})
         metadata = Mock()
         metadata.cursor.return_value.fetchall.return_value = []
         metadata.cursor.return_value.fetchone.side_effect = [(1,), (0,), None]

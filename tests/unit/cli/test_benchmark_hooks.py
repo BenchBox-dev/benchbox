@@ -442,13 +442,15 @@ class TestRealBenchmarkSpecs:
         assert "dimensions" in specs
         assert specs["dimensions"].default == 128
 
-    def test_joinorder_force_regenerate_documents_download_cost(self):
+    def test_joinorder_force_regenerate_reaches_the_benchmark(self, tmp_path):
         from benchbox.core.joinorder.benchmark import JoinOrderBenchmark
 
-        specs = BenchmarkHookRegistry.list_option_specs("joinorder")
-        help_text = specs["force_regenerate"].help
-        assert "re-downloading" in help_text
-        assert "~1.2 GB" in help_text
+        parsed = BenchmarkHookRegistry.parse_options("joinorder", [("force_regenerate", "true")])
+        benchmark = JoinOrderBenchmark(
+            output_dir=tmp_path, **BenchmarkHookRegistry.constructor_arguments("joinorder", parsed)
+        )
+
+        assert benchmark.force_regenerate is True
 
     def test_benchmarks_without_specs_still_work(self):
         assert not BenchmarkHookRegistry.has_specs("tpcds")

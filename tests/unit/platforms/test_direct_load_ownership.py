@@ -6,13 +6,20 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import duckdb
 import pytest
 
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
-from benchbox.platforms.base.data_loading import DataSource
+from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.databend.adapter import DatabendAdapter
+from benchbox.platforms.databricks.adapter import DatabricksAdapter
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
+from benchbox.platforms.gizmosql import GizmoSQLAdapter
+from benchbox.platforms.hardcharger import HardchargerAdapter
+from benchbox.platforms.motherduck import MotherDuckAdapter
+from benchbox.platforms.redshift import RedshiftAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -259,17 +266,38 @@ def test_snowflake_load_cannot_fall_back_from_created_uppercase_name(
     assert server.tables["orders"] == ["mine"]
 
 
-def test_snowflake_create_proof_does_not_follow_connection_to_another_schema(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize(
+    ("adapter_class", "config", "namespace_sql"),
+    [
+        (
+            SnowflakeAdapter,
+            {"account": "a", "username": "u", "password": "p", "compute_resource": "w"},
+            "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()",
+        ),
+        (
+            RedshiftAdapter,
+            {"host": "h", "username": "u", "password": "p", "database": "shop"},
+            "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()",
+        ),
+        (
+            DatabricksAdapter,
+            {"server_hostname": "h", "http_path": "/p", "access_token": "t"},
+            "SELECT current_catalog(), current_schema()",
+        ),
+    ],
+    ids=["snowflake", "redshift", "databricks"],
+)
+def test_create_proof_does_not_follow_connection_to_another_schema(
+    adapter_class: type, config: dict[str, str], namespace_sql: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr("benchbox.platforms.snowflake.check_platform_dependencies", lambda *a, **k: (True, []))
-    adapter = _snowflake(monkeypatch, _Server({}))
+    monkeypatch.setattr(f"{adapter_class.__module__}.check_platform_dependencies", lambda *a, **k: (True, []))
+    adapter = adapter_class(**config)
     server = _Server({"someone_elses": ["row"]})
     namespace = ("DB", "FIRST")
     original = server.execute
 
     def execute(sql: str, params: Any = None) -> None:
-        if sql == "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()":
+        if sql == namespace_sql:
             server._result = [namespace]
         else:
             original(sql, params)
@@ -277,8 +305,9 @@ def test_snowflake_create_proof_does_not_follow_connection_to_another_schema(
     monkeypatch.setattr(server, "execute", execute)
     monkeypatch.setattr(adapter, "_get_existing_tables", lambda _: list(server.tables))
     monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: _DDL)
-    monkeypatch.setattr(adapter, "_create_database_container", lambda _: None)
+    monkeypatch.setattr(adapter, "_create_database_container", lambda _: None, raising=False)
     adapter.create_schema(SimpleNamespace(get_schema=lambda: {"orders": {}}), server)
+    assert "orders" in server.tables
 
     namespace = ("DB", "SECOND")
     server.tables = {"orders": ["mine"]}
@@ -286,9 +315,82 @@ def test_snowflake_create_proof_does_not_follow_connection_to_another_schema(
     data = tmp_path / "orders.tbl"
     data.write_text("1|\n")
     source = DataSource(source_type="test", tables={"orders": [data]})
-    monkeypatch.setattr(adapter, "_resolve_data_files", lambda *_: source)
+    for resolver in ("_resolve_data_files", "_resolve_databricks_data_files"):
+        monkeypatch.setattr(adapter, resolver, lambda *_: source, raising=False)
 
     with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
         adapter.load_data(SimpleNamespace(), server, tmp_path)
     assert server.tables["orders"] == ["mine"]
     assert server.changes == []
+
+
+class _DuckDBSession:
+    def __init__(self, connection: Any) -> None:
+        self._connection = connection
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._connection, name)
+
+    def cursor(self) -> _DuckDBSession:
+        return self
+
+    def close(self) -> None:
+        pass
+
+
+def _duckdb_engine(adapter_class: type, monkeypatch: pytest.MonkeyPatch) -> Any:
+    monkeypatch.setattr(
+        f"{adapter_class.__module__}.check_platform_dependencies", lambda *a, **k: (True, []), raising=False
+    )
+    return adapter_class(**_DUCKDB_ENGINES[adapter_class])
+
+
+_DUCKDB_ENGINES: dict[type, dict[str, str]] = {
+    DuckDBAdapter: {},
+    MotherDuckAdapter: {"token": "t"},
+    GizmoSQLAdapter: {"username": "u", "password": "p"},
+    HardchargerAdapter: {},
+}
+
+
+def _marked_duckdb() -> Any:
+    raw = duckdb.connect()
+    raw.execute(f"CREATE TABLE {DATABASE_MARKER} (marked INTEGER)")
+    return raw
+
+
+@pytest.mark.parametrize("adapter_class", _DUCKDB_ENGINES, ids=lambda cls: cls.__name__)
+def test_a_temporary_table_that_captures_the_name_is_refused(
+    adapter_class: type, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _duckdb_engine(adapter_class, monkeypatch)
+    raw = _marked_duckdb()
+    raw.execute("CREATE TABLE orders (o_orderkey INTEGER)")
+    raw.execute("CREATE TEMPORARY TABLE orders (o_orderkey INTEGER)")
+
+    with pytest.raises(RuntimeError, match=r"table\(s\) orders .*unqualified insert"):
+        adapter.require_ownership_to_load(SimpleNamespace(), _DuckDBSession(raw), ["orders"])
+
+
+def test_gizmosql_refuses_a_loader_session_that_reaches_an_attached_table(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _duckdb_engine(GizmoSQLAdapter, monkeypatch)
+    raw = _marked_duckdb()
+    raw.execute("ATTACH ':memory:' AS theirs")
+    raw.execute("CREATE TABLE theirs.main.orders (o_orderkey INTEGER)")
+    loader = raw.cursor()
+    loader.execute("SET search_path = 'memory.main,theirs.main'")
+    data = tmp_path / "orders.tbl"
+    data.write_text("1|\n")
+    source = DataSource(source_type="test", tables={"orders": [data]})
+    monkeypatch.setattr(DataSourceResolver, "resolve", lambda *_: source)
+    monkeypatch.setattr(adapter, "require_writable", lambda *_: None)
+    monkeypatch.setattr(adapter, "_connect", lambda **_: _DuckDBSession(loader))
+    monkeypatch.setattr(adapter, "_configure_session", lambda _: None)
+    loads: list[str] = []
+    monkeypatch.setattr(adapter, "load_table_files", lambda _, table, *a: loads.append(table) or 0)
+
+    with pytest.raises(RuntimeError, match=r"table\(s\) orders .*unqualified insert"):
+        adapter.load_data(SimpleNamespace(), _DuckDBSession(raw), tmp_path)
+    assert loads == []

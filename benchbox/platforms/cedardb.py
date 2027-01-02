@@ -5,8 +5,11 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Sequence
 from typing import Any
+
+from benchbox.utils.clock import elapsed_seconds, mono_time
 
 from .base.config_utils import (
     POSTGRES_CONNECTION_PLATFORM_FIELDS,
@@ -23,6 +26,21 @@ from .postgresql import (
 CEDARDB_DEFAULT_PORT = 5432
 _CEDARDB_RELEASE_TAG = re.compile(r"\bv\d{4}-\d{2}-\d{2}\b")
 _CEDARDB_NAMED_VERSION = re.compile(r"\bCedarDB\s+v?(\S+)", re.IGNORECASE)
+_DATABASE_IN_USE = "connections rely on it"
+_DATABASE_IN_USE_WAIT_SECONDS = 10.0
+_DATABASE_IN_USE_RETRY_SECONDS = 0.25
+
+
+def _drop_when_unused(cursor: Any, db_name: str) -> None:
+    started = mono_time()
+    while True:
+        try:
+            cursor.execute(f'DROP DATABASE IF EXISTS "{db_name}"')
+            return
+        except Exception as error:
+            if _DATABASE_IN_USE not in str(error) or elapsed_seconds(started) >= _DATABASE_IN_USE_WAIT_SECONDS:
+                raise
+        time.sleep(_DATABASE_IN_USE_RETRY_SECONDS)
 
 
 def parse_cedardb_version(version_string: str) -> str:
@@ -261,7 +279,7 @@ class CedarDBAdapter(PostgreSQLAdapter):
             admin_conn2 = psycopg.connect(**admin_params)
             admin_conn2.autocommit = True
             admin_cursor2 = admin_conn2.cursor()
-            admin_cursor2.execute(f'DROP DATABASE IF EXISTS "{db_name}"')
+            _drop_when_unused(admin_cursor2, db_name)
             admin_cursor2.close()
             admin_conn2.close()
             self.logger.info(f"Dropped database: {db_name}")

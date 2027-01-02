@@ -30772,19 +30772,6 @@
       "count": 1
     },
     {
-      "path": "tests/conftest.py",
-      "symbol": "_create_test_databases",
-      "text": "unresolved executable source: sys.executable",
-      "payload": "sha256:e6627d7d06ea719650955c7cc78580815cf9b22080dfb25afe117178146e7c3d",
-      "finding_kind": "payload-error",
-      "kind": "fixture",
-      "consumer": "tests/conftest.py",
-      "necessity": "In `_create_test_databases` the test starts a subprocess whose program or inline source (sys.executable) is assembled at runtime, so the checker cannot read it statically. The test exercises that runtime-built command; the fixture is bound to the test's complete AST digest.",
-      "alternative": "Rewrite the subprocess input as a static literal the checker can parse; that changes the test and was not taken in the cleanup.",
-      "owner": "comment-cleanup-test-support",
-      "removal": "Remove when the test's subprocess input becomes a static literal or the executable-payload adapter can reconstruct it."
-    },
-    {
       "path": "tests/fixtures/database_fixtures.py",
       "symbol": "_ensure_test_databases_exist",
       "text": "unresolved executable source: sys.executable",

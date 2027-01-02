@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -130,13 +131,6 @@ def test_introspector_override_delegates_to_gated_factory(
         returned = adapter.get_tuning_introspector()
     delegate.assert_called_once_with(*factory_args)
     assert returned is sentinel
-
-
-def _run_enhanced_benchmark_source() -> str:
-    source = ADAPTER_PATH.read_text(encoding="utf-8")
-    start = source.index("    def run_enhanced_benchmark(")
-    end = source.index("\n    def ", start + 1)
-    return source[start:end]
 
 
 def _fold_adapter(
@@ -411,26 +405,74 @@ def test_phase_producer_scan_accepts_closed_set_members_and_forwarding() -> None
     assert violations == []
 
 
-def test_run_enhanced_benchmark_routes_trust_through_tuning_trust() -> None:
-    body = _run_enhanced_benchmark_source()
-    assert "tuning_trust.read_back_applied_ledger(" in body
-    assert "tuning_trust.apply_phase_status(" in body
-    assert "_attach_applied_ledger_payload(" in body
-    assert "._applied_tuning_ledger.overall_status(" not in body
+def _run_tuned_fresh_load(tmp_path: Path) -> tuple[dict, list[str]]:
+    adapter = DuckDBAdapter(database_path=":memory:")
+    adapter.tuning_enabled = True
+    events: list[str] = []
+    config = MagicMock()
+    config.to_dict.return_value = {}
+    config.validate_for_platform_detailed.return_value = ([], [])
+
+    def connect(**_kwargs):
+        adapter.database_was_reused = False
+        return MagicMock()
+
+    def load(*_args):
+        events.append("load")
+        adapter._applied_tuning_ledger.record("CREATE INDEX i ON t (c)", PHASE_DDL, status=EXECUTED)
+        return 0.0, MagicMock(), 0.0, {"t": 1}, MagicMock(), True
+
+    def corroborate(_connection, _status):
+        events.append("read_back")
+        return "status-from-read-back", None
+
+    adapter.get_effective_tuning_configuration = lambda: config
+    adapter.create_connection = connect
+    adapter._create_enhanced_data_generation_phase = MagicMock()
+    adapter._setup_fresh_database_phases = load
+    adapter._create_enhanced_validation_phase = MagicMock()
+    adapter._check_validation_failure = MagicMock(return_value=False)
+    adapter._fold_layout_operations_into_ledger = lambda: events.append("fold")
+    adapter._reconcile_requested_tuning = lambda _config: events.append("reconcile")
+    adapter._run_queries_and_diagnostics = MagicMock(return_value=([], 0.0, None))
+    adapter._corroborate_applied_ledger = corroborate
+    benchmark = MagicMock()
+    benchmark.output_dir = tmp_path
+    benchmark.create_enhanced_benchmark_result.side_effect = lambda **kwargs: SimpleNamespace(**kwargs)
+
+    result = adapter.run_enhanced_benchmark(benchmark)
+
+    return vars(result), events
 
 
-def test_run_enhanced_benchmark_reconciles_once_after_load_and_layout_fold() -> None:
-    body = _run_enhanced_benchmark_source()
-    assert body.count("self._reconcile_requested_tuning(") == 1
-    load = body.index("self._setup_fresh_database_phases(")
-    fold = body.index("self._fold_layout_operations_into_ledger()")
-    reconcile = body.index("self._reconcile_requested_tuning(effective_tuning_config)")
-    read_back = body.index("tuning_trust.read_back_applied_ledger(")
-    assert load < fold < reconcile < read_back
+def test_run_enhanced_benchmark_routes_trust_through_tuning_trust(tmp_path: Path) -> None:
+    result, _events = _run_tuned_fresh_load(tmp_path)
+
+    assert result["tuning_validation_status"] == "status-from-read-back"
+    assert "CREATE INDEX i ON t (c)" in str(result["applied_tuning_ledger"])
+    assert result["applied_ledger_hash"]
 
 
-def test_apply_step_never_reconciles() -> None:
-    source = ADAPTER_PATH.read_text(encoding="utf-8")
-    start = source.index("    def _setup_fresh_database_phases(")
-    end = source.index("\n    def ", start + 1)
-    assert "reconcile" not in source[start:end]
+def test_run_enhanced_benchmark_reconciles_once_after_load_and_layout_fold(tmp_path: Path) -> None:
+    _result, events = _run_tuned_fresh_load(tmp_path)
+
+    assert events == ["load", "fold", "reconcile", "read_back"]
+
+
+def test_apply_step_never_reconciles(tmp_path: Path) -> None:
+    adapter = DuckDBAdapter(database_path=":memory:")
+    adapter.tuning_enabled = True
+    adapter.create_schema = MagicMock(return_value=0.0)
+    adapter.load_data = MagicMock(return_value=({"t": 1}, 0.0, {}))
+    adapter.apply_unified_tuning = MagicMock()
+    adapter.save_tuning_metadata = MagicMock(return_value=True)
+    adapter._create_enhanced_schema_creation_phase = MagicMock()
+    adapter._create_enhanced_data_loading_phase = MagicMock()
+    adapter._reconcile_requested_tuning = MagicMock()
+    benchmark = MagicMock()
+    benchmark.output_dir = tmp_path
+
+    adapter._setup_fresh_database_phases(benchmark, MagicMock(), MagicMock())
+
+    adapter.apply_unified_tuning.assert_called_once()
+    adapter._reconcile_requested_tuning.assert_not_called()

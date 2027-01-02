@@ -150,6 +150,27 @@ def test_materialize_rows_reports_missing_pandas_strings_as_none() -> None:
     assert math.isnan(rows[1][1])
 
 
+def test_materialize_rows_reads_a_spark_frame_that_answers_every_attribute() -> None:
+    import pyarrow as pa
+
+    class SparkFrame:
+        def __getattr__(self, name):
+            return object()
+
+        def collect(self):
+            return [(1,)]
+
+        def toArrow(self):
+            return pa.table({"value": [Decimal("1.50")]})
+
+    class LazyFrame:
+        def collect(self):
+            return SparkFrame()
+
+    assert materialize_rows(SparkFrame()) == [(1.5,)]
+    assert materialize_rows(LazyFrame()) == [(1.5,)]
+
+
 def test_materialize_rows_rejects_unknown_result() -> None:
     with pytest.raises(TypeError):
         materialize_rows(object())

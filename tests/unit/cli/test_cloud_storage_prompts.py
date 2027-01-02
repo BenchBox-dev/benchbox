@@ -178,15 +178,13 @@ class TestPromptCloudOutputLocation:
 
     @patch("benchbox.cli.cloud_storage.Confirm.ask")
     @patch("benchbox.cli.cloud_storage.Prompt.ask")
-    @patch("benchbox.cli.cloud_storage.is_cloud_path")
     @patch("benchbox.cli.cloud_storage.sys.stdin.isatty")
     @patch("benchbox.cli.cloud_storage.PlatformRegistry")
-    def test_supports_dbfs_volumes_path(self, mock_registry, mock_isatty, mock_is_cloud, mock_prompt, mock_confirm):
+    def test_supports_dbfs_volumes_path(self, mock_registry, mock_isatty, mock_prompt, mock_confirm):
 
         mock_registry.requires_cloud_storage.return_value = True
         mock_registry.get_cloud_path_examples.return_value = ["dbfs:/Volumes/catalog/schema/volume/benchbox"]
         mock_isatty.return_value = True
-        mock_is_cloud.return_value = True
         mock_confirm.side_effect = [True, True]
         mock_prompt.return_value = "dbfs:/Volumes/main/default/data/ssb"
 

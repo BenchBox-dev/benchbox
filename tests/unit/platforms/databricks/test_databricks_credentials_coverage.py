@@ -429,6 +429,15 @@ class TestSetupDatabricksCredentials:
             setup_databricks_credentials(mgr, console)
 
         mock_validate.assert_called_once()
+        saved = mgr.set_platform_credentials.call_args.args[1]
+        assert saved == {
+            "server_hostname": "auto.cloud.databricks.com",
+            "http_path": None,
+            "access_token": "tok",
+            "catalog": "main",
+            "schema": "benchbox",
+        }
+        assert [call.args[0] for call in mock_pwd.call_args_list] == ["Default catalog", "Default schema"]
 
 
 class TestPromptDefaultOutputLocation:

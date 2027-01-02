@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.tpcdi.ci_cells import ENGINE_SETTINGS
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from benchbox.utils.resource_limits import MemorySnapshot
@@ -251,6 +252,17 @@ def test_clickhouse_server_tpcdi_is_pruned_only_while_uat_launches_an_older_serv
     for scale in (0.01, 0.1, 1.0):
         rule = compatibility_rule_for("clickhouse-server", "tpcdi", info, scale=scale)
         assert (rule is not None) == older
+
+
+def test_velox_tpcdi_is_pruned_only_while_uat_launches_a_server_without_delta():
+    info = matrix.load_benchmarks()["tpcdi"]
+    needed = {Path(name).name for name in ENGINE_SETTINGS["velox"].compose_files}
+    launched = {path.name for path in docker_assets.docker_platform_spec("velox").compose_files}
+
+    for scale in (0.01, 0.1, 1.0):
+        rule = compatibility_rule_for("velox", "tpcdi", info, scale=scale)
+        assert (rule is None) == (needed <= launched)
+    assert compatibility_rule_for("velox", "tpch", matrix.load_benchmarks()["tpch"], scale=0.01) is None
 
 
 @pytest.mark.parametrize("platform", ["cedardb", "databend", "doris", "postgresql", "starrocks"])

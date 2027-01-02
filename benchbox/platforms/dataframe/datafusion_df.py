@@ -131,9 +131,9 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return "DataFusion"
 
     def tpcdi_hooks(self) -> Any:
-        from benchbox.platforms.dataframe.datafusion_df_tpcdi import DataFusionDataFrameTPCDIHooks
+        from benchbox.core.tpcdi.hooks import DataFrameTPCDIHooks
 
-        return DataFusionDataFrameTPCDIHooks()
+        return DataFrameTPCDIHooks("datafusion")
 
     @property
     def session_ctx(self) -> SessionContext:

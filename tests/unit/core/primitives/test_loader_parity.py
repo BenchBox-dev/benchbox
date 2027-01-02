@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import inspect
-
 import pytest
 
 from benchbox.core.primitives.catalog.loader import _parse_validation_queries as shared_parser
@@ -114,11 +112,10 @@ def test_shared_parser_rejects_empty_string_override() -> None:
 def test_write_primitives_loader_delegates_to_shared_parser() -> None:
     from benchbox.core.write_primitives.catalog import loader as write_loader
 
-    source = inspect.getsource(write_loader._parse_validation_queries)
-    assert "shared_parse_validation_queries" in source, (
-        "write_primitives loader must delegate to the shared parser; "
-        "if a divergent helper reappears here the parity contract is broken"
-    )
+    raw = [{"id": "v1", "sql": "SELECT 1", "platform_overrides": {"duckdb": ""}}]
+
+    with pytest.raises(write_loader.WritePrimitivesCatalogError, match=r"platform_overrides\['duckdb'\]"):
+        write_loader._parse_validation_queries("op", raw)
 
 
 def test_write_primitives_backcompat_helper_shims_stay_callable() -> None:

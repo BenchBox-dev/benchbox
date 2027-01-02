@@ -18,10 +18,12 @@ from benchbox.core.manifest import (
     write_manifest,
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
+from benchbox.core.native_dialects import declared_value_dialect
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
 from benchbox.utils.datagen_manifest import file_sha256, forget_replaced_files, layout_requested, read_source_manifest
-from benchbox.utils.datagen_version import native_source_staleness
+from benchbox.utils.datagen_version import PARQUET_WRITER, PARTITIONED_PARQUET_WRITER, native_source_staleness
+from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.format_converters import (
     ConversionOptions,
     ConversionResult,
@@ -31,6 +33,7 @@ from benchbox.utils.format_converters import (
     ParquetConverter,
     VortexConverter,
 )
+from benchbox.utils.format_converters.base import DEFAULT_NULL_MARKER
 from benchbox.utils.generation_marker import dataset_lock
 from benchbox.utils.native_datagen import (
     DELIMITED_EXTENSIONS,
@@ -76,6 +79,7 @@ def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
         "delimiter": options.delimiter,
         "has_header": options.has_header,
         "null_marker": options.null_marker,
+        "quote": options.quote,
         "file_headers": options.file_headers,
         "strict_schema": options.strict_schema,
     }
@@ -361,7 +365,7 @@ class FormatConversionOrchestrator:
             raise
         except Exception as e:
             logger.error(f"[{position}] ✗ Failed to convert {table_name}: {e}")
-            raise RuntimeError(f"Conversion failed for table {table_name}") from e
+            raise RuntimeError(f"Conversion failed for table {table_name}: {e}") from e
         if physical_options is not None:
             result.conversion_options["physical_options"] = physical_options
         compression_info = f"{result.compression_ratio:.2f}x" if result.compression_ratio > 0 else "N/A"
@@ -410,6 +414,7 @@ class FormatConversionOrchestrator:
         paths = [output_dir / entry.path for entry in existing]
         if not existing or not all(
             entry.conversion_options.get("physical_options") == physical_options
+            and entry.metadata.get("parquet_writer") in {PARQUET_WRITER, PARTITIONED_PARQUET_WRITER}
             and path.parent == output_root
             and path.is_file()
             for entry, path in zip(existing, paths, strict=True)
@@ -570,26 +575,39 @@ class FormatConversionOrchestrator:
             if isinstance(raw_header, bool):
                 has_header = raw_header
 
+        current = declared_value_dialect(manifest.benchmark)
         null_marker = base_opts.null_marker
-        if not null_marker:
-            raw_marker = entry_meta.get("csv_null_marker", extras.get("csv_null_marker"))
-            if isinstance(raw_marker, str):
-                null_marker = raw_marker
+        if null_marker is DEFAULT_NULL_MARKER:
+            declared = entry_meta if "csv_null_marker" in entry_meta else extras
+            null_marker = declared.get("csv_null_marker")
+            if null_marker is None:
+                null_marker = current.get("csv_null_marker")
+            if null_marker is None and "csv_null_marker" not in declared:
+                if not source_entries or is_tpc_format(source_entries[0].path):
+                    null_marker = ""
+
+        quote = base_opts.quote or entry_meta.get("csv_quote", extras.get("csv_quote")) or current.get("csv_quote")
 
         file_headers = dict(base_opts.file_headers)
         if base_opts.has_header is None:
             merged = merge_entry_metadata(source_entries or [])
             file_headers = (merged or {}).get(FILE_HEADERS_KEY) or file_headers
 
-        if (delimiter, has_header, null_marker, file_headers) == (
+        if (delimiter, has_header, null_marker, quote, file_headers) == (
             base_opts.delimiter,
             base_opts.has_header,
             base_opts.null_marker,
+            base_opts.quote,
             base_opts.file_headers,
         ):
             return base_opts
         return replace(
-            base_opts, delimiter=delimiter, has_header=has_header, null_marker=null_marker, file_headers=file_headers
+            base_opts,
+            delimiter=delimiter,
+            has_header=has_header,
+            null_marker=null_marker,
+            quote=quote,
+            file_headers=file_headers,
         )
 
     def _get_converter(self, format_name: str):
@@ -735,11 +753,7 @@ class FormatConversionOrchestrator:
         results: dict[str, ConversionResult],
         effective_options: ConversionOptions | None,
     ) -> None:
-        from benchbox.utils.datagen_version import (
-            PARQUET_WRITER,
-            PARTITIONED_PARQUET_WRITER,
-            native_parquet_identity,
-        )
+        from benchbox.utils.datagen_version import native_parquet_identity
 
         row_group_size: int | None = None
         if effective_options is not None and isinstance(effective_options.row_group_size, int):

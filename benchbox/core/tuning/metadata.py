@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterator, Optional
 from uuid import uuid4
 
+from benchbox.core.exceptions import TuningRecordIntegrityError
 from benchbox.core.primitives_benchmark_utils import failed_platform_error
 from benchbox.utils.dialect_utils import translate_ddl, translate_sql_query
 
@@ -184,6 +185,17 @@ def _normalize_platform_key(raw: object) -> str:
     return _PLATFORM_KEY_ALIASES.get(key, key)
 
 
+_SNOWFLAKE_NO_CURRENT_NAMESPACE_ERRNOS = frozenset({90105, 90106})
+_MAY_BE_A_DENIAL = ("access denied", "not authorized", "permission", "insufficient privileges", "or perhaps")
+
+
+def _spark_error_class(error: BaseException) -> Optional[str]:
+    for name in ("getCondition", "getErrorClass"):
+        if callable(getter := getattr(error, name, None)):
+            return getter()
+    return None
+
+
 def metadata_store_unsupported_reason(platform: object) -> Optional[str]:
     if _normalize_platform_key(platform) == "athena":
         return (
@@ -243,6 +255,7 @@ class _TuningSnapshot:
 class MetadataValidationResult:
     is_valid: bool = True
     errors: list[str] = field(default_factory=list)
+    check_error: str | None = None
     warnings: list[str] = field(default_factory=list)
     missing_tables: set[str] = field(default_factory=set)
     extra_tables: set[str] = field(default_factory=set)
@@ -324,6 +337,7 @@ class TuningMetadataManager:
             self._metadata_table_name = f"{schema}.{self._metadata_table_name}"
         self._table_exists = None
         self.last_load_error: str | None = None
+        self.last_load_records_invalid = False
         self.marker_save_failed = False
         self.pending_generation: tuple[int, str] | None = None
 
@@ -353,7 +367,11 @@ class TuningMetadataManager:
         while current is not None and id(current) not in seen:
             seen.add(id(current))
             message = str(current).lower()
+            if getattr(current, "errno", None) in _SNOWFLAKE_NO_CURRENT_NAMESPACE_ERRNOS:
+                return True
             if self._metadata_table_name.lower() in message:
+                if _spark_error_class(current) == "TABLE_OR_VIEW_NOT_FOUND" or "table_or_view_not_found" in message:
+                    return True
                 code = getattr(current, "sqlstate", None) or getattr(current, "pgcode", None)
                 errno = getattr(current, "errno", None) or getattr(current, "code", None)
                 if code == "42P01" or errno in {60, 1146}:
@@ -371,9 +389,27 @@ class TuningMetadataManager:
                         "invalid object name",
                     )
                 ):
+                    if any(phrase in message for phrase in _MAY_BE_A_DENIAL):
+                        return self._metadata_table_is_not_listed()
                     return True
             current = getattr(current, "orig", None) or current.__cause__ or current.__context__
         return False
+
+    def _metadata_table_is_not_listed(self) -> bool:
+        try:
+            with self._managed_connection() as conn:
+                listed = self.platform_adapter._get_existing_tables(conn)
+        except Exception as exc:
+            self.logger.debug(f"Could not list tables to tell a missing metadata table from a denied one: {exc}")
+            return False
+        table = self._metadata_table_name.split(".")[-1].strip('`"[]').lower()
+        if table in {str(name).strip('`"[]').lower() for name in listed}:
+            return False
+        self.logger.warning(
+            "No tuning records table is listed, although the server's message also fits a denial. If this role "
+            "cannot see the table, the database may hold records BenchBox cannot read."
+        )
+        return True
 
     def _platform_key(self) -> str:
         canonical = getattr(self.platform_adapter, "canonical_platform_type", None)
@@ -655,21 +691,20 @@ class TuningMetadataManager:
         return bool(active) and (not tables or self._UNSCOPED_TUNED_RUN in active or not tables.isdisjoint(active))
 
     def has_tuned_run_marker(self) -> bool:
-        try:
-            if not self._table_exists_check():
-                return False
-            query_sql = self._first_row_query(
-                "SELECT 1 FROM "
-                f"{self._metadata_table_name} "
-                f"WHERE table_name = '{self._SECTION_MARKER_TABLE}' "
-                f"AND ((tuning_type = '{self._TUNING_TYPE_RUN_KIND}' AND column_order = 0) "
-                f"OR (tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND "
-                f"(configuration_hash <> '{self._RETIRED_VALUE}' OR column_name = '{self._UNSCOPED_TUNED_RUN}')))"
-            )
-            with self._managed_connection() as conn:
-                return self._fetch_one(conn, query_sql) is not None
-        except Exception:
+        if not self._table_exists_check():
+            if self.last_load_error:
+                raise RuntimeError(f"Could not read the tuned-run marker: {self.last_load_error}")
             return False
+        query_sql = self._first_row_query(
+            "SELECT 1 FROM "
+            f"{self._metadata_table_name} "
+            f"WHERE table_name = '{self._SECTION_MARKER_TABLE}' "
+            f"AND ((tuning_type = '{self._TUNING_TYPE_RUN_KIND}' AND column_order = 0) "
+            f"OR (tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND "
+            f"(configuration_hash <> '{self._RETIRED_VALUE}' OR column_name = '{self._UNSCOPED_TUNED_RUN}')))"
+        )
+        with self._managed_connection() as conn:
+            return self._fetch_one(conn, query_sql) is not None
 
     def write_refresh_marker(self) -> bool:
         if not self.create_metadata_table():
@@ -883,7 +918,7 @@ class TuningMetadataManager:
                     if table not in records or sequence > records[table][0]:
                         records[table] = (sequence, layout)
                     elif sequence == records[table][0] and layout != records[table][1]:
-                        raise ValueError("Conflicting file layouts; database reuse is unsafe")
+                        raise TuningRecordIntegrityError("Conflicting file layouts; database reuse is unsafe")
         return records
 
     def _refreshed_tables(self) -> set[str | None]:
@@ -1166,6 +1201,8 @@ class TuningMetadataManager:
         except Exception as e:
             result = MetadataValidationResult(is_valid=False)
             result.add_error(f"Validation failed with error: {e}")
+            if not isinstance(e, TuningRecordIntegrityError):
+                result.check_error = str(e) or type(e).__name__
             return result
 
     def _format_literal(self, value: Any) -> str:
@@ -1249,10 +1286,12 @@ class TuningMetadataManager:
         self, tables: dict[int, set[str]], writers: dict[int, set[str]], snapshots: set[int]
     ) -> None:
         if tables.keys() != writers.keys() or not snapshots.issubset(tables):
-            raise ValueError("Missing table or writer records for a tuned generation; database reuse is unsafe")
+            raise TuningRecordIntegrityError(
+                "Missing table or writer records for a tuned generation; database reuse is unsafe"
+            )
         for generation, names in tables.items():
             if writers[generation] != {self._hash_section({"tables": sorted(names)})}:
-                raise ValueError("Incomplete tuning table membership; database reuse is unsafe")
+                raise TuningRecordIntegrityError("Incomplete tuning table membership; database reuse is unsafe")
 
     def _require_completed_members(self, members: dict[str, list[str]], settings: str) -> None:
         for values in members.values():
@@ -1260,7 +1299,7 @@ class TuningMetadataManager:
                 values != [self._RETIRED_VALUE, self._RETIRED_VALUE]
                 and (self._TUNED_RUN_VALUE not in values or settings not in values)
             ):
-                raise ValueError("Incomplete tuning generation; database reuse is unsafe")
+                raise TuningRecordIntegrityError("Incomplete tuning generation; database reuse is unsafe")
 
     def _check_snapshot_evidence(self, rows: list[tuple], generation: int, settings: str = "") -> dict[str, str]:
         tables: dict[int, set[str]] = {}
@@ -1287,19 +1326,19 @@ class TuningMetadataManager:
                 writers.setdefault(order, set()).add(value)
                 if order == generation:
                     if writer is not None:
-                        raise ValueError("Ambiguous tuning generation; database reuse is unsafe")
+                        raise TuningRecordIntegrityError("Ambiguous tuning generation; database reuse is unsafe")
                     writer = name
             elif order < 0:
                 snapshots.add(-order)
                 if order == -generation:
                     if kind in sections:
-                        raise ValueError("Ambiguous tuning generation; database reuse is unsafe")
+                        raise TuningRecordIntegrityError("Ambiguous tuning generation; database reuse is unsafe")
                     sections[kind] = value
                     if kind in (self._TUNING_TYPE_SCHEMA_VERSION, self._TUNING_TYPE_COLUMNS_HASH):
                         section_writers.add(name)
             elif not generation:
                 if kind in legacy:
-                    raise ValueError("Ambiguous legacy tuning metadata; database reuse is unsafe")
+                    raise TuningRecordIntegrityError("Ambiguous legacy tuning metadata; database reuse is unsafe")
                 legacy[kind] = value
         self._require_recorded_scopes(tables, writers, snapshots)
         self._require_completed_members(members, settings)
@@ -1315,9 +1354,11 @@ class TuningMetadataManager:
     ) -> None:
         required = self._required_sections(self._METADATA_SCHEMA_VERSION) | {self._TUNING_TYPE_COLUMNS_HASH}
         if writer is None or section_writers != {writer} or not required.issubset(sections):
-            raise ValueError("Incomplete tuning generation; database reuse is unsafe")
+            raise TuningRecordIntegrityError("Incomplete tuning generation; database reuse is unsafe")
         if writer.partition(":")[2] != self._legacy_boundary(rows):
-            raise ValueError("Legacy tuning records changed since the load started; database reuse is unsafe")
+            raise TuningRecordIntegrityError(
+                "Legacy tuning records changed since the load started; database reuse is unsafe"
+            )
 
     def _check_legacy_sections(self, markers: dict[str, str], scoped: bool) -> None:
         version = int(markers.get(self._TUNING_TYPE_SCHEMA_VERSION, "1"))
@@ -1325,7 +1366,7 @@ class TuningMetadataManager:
         if scoped:
             required.add(self._TUNING_TYPE_RUN_KIND)
         if version > self._METADATA_SCHEMA_VERSION or not required.issubset(markers):
-            raise ValueError("Incomplete tuning metadata section markers; database reuse is unsafe")
+            raise TuningRecordIntegrityError("Incomplete tuning metadata section markers; database reuse is unsafe")
 
     def _require_legacy_ownership(self, rows: list[tuple], scope: set[str], states: dict[str, tuple[int, str]]) -> None:
         names: set[str] = set()
@@ -1343,13 +1384,15 @@ class TuningMetadataManager:
             if kind == self._TUNING_TYPE_TUNED_TABLE:
                 incomplete = value in (self._TUNED_RUN_VALUE, self._RETIRED_VALUE)
                 if name in names or name == self._UNSCOPED_TUNED_RUN or incomplete:
-                    raise ValueError("Ambiguous legacy tunings; database reuse is unsafe")
+                    raise TuningRecordIntegrityError("Ambiguous legacy tunings; database reuse is unsafe")
                 names.add(name)
                 fingerprints.add(value)
         if not has_legacy and not columns:
             return
         if not columns.issubset(names) or len(fingerprints) != 1:
-            raise ValueError("Cannot establish table ownership for legacy tunings; database reuse is unsafe")
+            raise TuningRecordIntegrityError(
+                "Cannot establish table ownership for legacy tunings; database reuse is unsafe"
+            )
         self._require_retirement_boundary(rows, scope, states)
 
     def _require_retirement_boundary(
@@ -1366,7 +1409,9 @@ class TuningMetadataManager:
             if value == self._RETIRED_VALUE and writers.get(generation) == [boundary]
         }
         if not scope or not scope.issubset(retired):
-            raise ValueError("No recorded reset of legacy tunings for this scope; database reuse is unsafe")
+            raise TuningRecordIntegrityError(
+                "No recorded reset of legacy tunings for this scope; database reuse is unsafe"
+            )
 
     def _snapshot_records(self) -> list[tuple]:
         query_sql = f"""
@@ -1405,6 +1450,7 @@ class TuningMetadataManager:
     def _load_snapshot(self, benchmark_name: str | None) -> _TuningSnapshot | None:
         try:
             self.last_load_error = None
+            self.last_load_records_invalid = False
             if not self._table_exists_check():
                 return None
 
@@ -1422,13 +1468,15 @@ class TuningMetadataManager:
                 self._require_legacy_ownership(results, scope, states)
                 return None
             if active and settings in (self._TUNED_RUN_VALUE, self._RETIRED_VALUE):
-                raise ValueError("Incomplete tuning generation; database reuse is unsafe")
+                raise TuningRecordIntegrityError("Incomplete tuning generation; database reuse is unsafe")
             if generation:
                 tag = f"g:{generation}"
                 results = [row for row in results if row[4] == tag]
                 columns_hash = self._hash_section({"columns": sorted(row[:4] for row in results)})
                 if sections[self._TUNING_TYPE_COLUMNS_HASH] != columns_hash:
-                    raise ValueError("Incomplete or changed tuning column records; database reuse is unsafe")
+                    raise TuningRecordIntegrityError(
+                        "Incomplete or changed tuning column records; database reuse is unsafe"
+                    )
             else:
                 results = [row for row in results if not row[4].startswith("g:")]
             tunings = self._rebuild_tunings_from_records(results, benchmark_name or "loaded")
@@ -1436,6 +1484,7 @@ class TuningMetadataManager:
 
         except Exception as e:
             self.last_load_error = str(e) or type(e).__name__
+            self.last_load_records_invalid = isinstance(e, TuningRecordIntegrityError)
             self.logger.error(f"Failed to load tunings: {self.last_load_error}")
             return None
 
@@ -1537,6 +1586,8 @@ class TuningMetadataManager:
             if existing_tunings is None:
                 if self.last_load_error:
                     result.add_error(f"Failed to load tuning metadata: {self.last_load_error}")
+                    if not self.last_load_records_invalid:
+                        result.check_error = self.last_load_error
                 else:
                     result.add_error(NO_TUNING_METADATA_ERROR)
                 return result

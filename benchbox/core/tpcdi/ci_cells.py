@@ -10,6 +10,7 @@ COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
 IMAGE_MIRROR = "ghcr.io/benchbox-dev"
 SEED_SCALES: Mapping[str, tuple[str, ...]] = {REFERENCE_PLATFORM: ("5", "3")}
 SEED_DEFAULT_SCALES: tuple[str, ...] = ("3",)
+SEED_HOLDS: Mapping[str, str] = {"starrocks": "https://github.com/StarRocks/starrocks/issues/88425"}
 _PINNED_IMAGE = re.compile(r"^\s*image:\s*\$\{([A-Z_]+):-[^@}\s]+@(sha256:[0-9a-f]{64})\}\s*$", re.MULTILINE)
 
 
@@ -200,6 +201,8 @@ def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
 
     rows = []
     for cell in cells:
+        if cell.run_platform in SEED_HOLDS:
+            continue
         settings = _settings(cell)
         limit = profile_for(*cell.key).largest_scale_passed or 0
         for scale in (s for s in SEED_SCALES.get(cell.run_platform, SEED_DEFAULT_SCALES) if float(s) <= limit):

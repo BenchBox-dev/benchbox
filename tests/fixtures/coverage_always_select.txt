@@ -45,6 +45,7 @@ tests/unit/cli/commands/test_compare_query_times.py
 tests/unit/cli/test_cli_startup_imports.py
 tests/unit/cli/test_compute_settings_end_to_end.py
 tests/unit/cli/test_configuration_guidance.py
+tests/unit/cli/test_guided_platform_options.py
 tests/unit/cli/test_option_resolution.py
 tests/unit/cli/test_output_control_static.py
 tests/unit/cli/test_run_timeout_option.py
@@ -97,7 +98,6 @@ tests/unit/platforms/test_presto_trino_open_tables.py
 tests/unit/platforms/test_questdb_subquery_rewrites.py
 tests/unit/platforms/test_questdb_subquery_rewrites_medium.py
 tests/unit/platforms/test_spark_local_task_attempts.py
-tests/unit/platforms/test_spark_rerun_processes.py
 tests/unit/platforms/test_throughput_session_capability_sweep.py
 tests/unit/platforms/test_velox_adapter.py
 tests/unit/platforms/test_velox_native_share.py
@@ -254,5 +254,6 @@ tests/unit/workflows/test_validate_submission_changed_bundles.py
 tests/unit/workflows/test_validate_submission_corpus_allowlist.py
 tests/unit/workflows/test_validate_submission_git_errors.py
 tests/unit/workflows/test_validate_submission_merge_base.py
+tests/unit/workflows/test_validate_submission_trusted_checkout_medium.py
 tests/unit/workflows/test_workflow_expression_contexts.py
 tests/validation/test_qgen_integration.py

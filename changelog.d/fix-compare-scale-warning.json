@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox compare` now warns when results use different scale factors and shows both values. JSON reports include `scale_compatibility`."
+    }
+  ]
+}

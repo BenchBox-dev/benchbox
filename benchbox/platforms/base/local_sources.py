@@ -35,14 +35,37 @@ def exact_local_sources(tables: Mapping[str, Any], *, platform: str, formats: Co
         ignored = paths[1:] if paths[0].is_dir() else [path for path in paths if _source_format(path) != file_format]
         refuse_ignored_sources(table, file_format, ignored)
         if file_format not in formats:
-            raise ConfigurationError(
-                f"{platform} external mode cannot read the {file_format} source {paths[0]} of table '{table}'. "
-                f"It reads: {', '.join(sorted(formats))}."
-            )
+            raise _unreadable_format(table, paths[0], file_format, platform=platform, formats=formats)
         require_source_files(table, paths)
         _refuse_unreadable_compression(table, paths)
     require_hive_parquet_support(platform, exact)
     return exact
+
+
+def _unreadable_format(
+    table: str, source: Any, file_format: str, *, platform: str, formats: Collection[str]
+) -> ConfigurationError:
+    hint = " Pass --table-format parquet to convert the data." if file_format in {"tbl", "csv"} else ""
+    return ConfigurationError(
+        f"{platform} external mode cannot read the {file_format} source {source} of table '{table}'. "
+        f"It reads: {', '.join(sorted(formats))}.{hint}"
+    )
+
+
+def refuse_unreadable_data_files(tables: Mapping[str, Any], *, platform: str, formats: Collection[str]) -> None:
+    for table, listed in tables.items():
+        for source in listed if isinstance(listed, list) else [listed]:
+            path = Path(source)
+            if not path.is_dir():
+                files = [source]
+            elif is_table_format_dir(path):
+                continue
+            else:
+                files = sorted(entry for entry in path.rglob("*") if entry.is_file() and not _is_sidecar(entry))
+            for file in files:
+                file_format = detect_data_format(file)
+                if file_format not in formats and _is_data_shard(Path(file)):
+                    raise _unreadable_format(table, file, file_format, platform=platform, formats=formats)
 
 
 def parquet_source_files(tables: Mapping[str, Any], *, platform: str) -> dict[str, list[tuple[Path, str]]]:
@@ -113,4 +136,10 @@ def _source_format(path: Path) -> str:
     return "delta" if (path / "_delta_log").is_dir() else "iceberg"
 
 
-__all__ = ["FILE_FORMATS", "TABLE_FOLDER_FORMATS", "exact_local_sources", "parquet_source_files"]
+__all__ = [
+    "FILE_FORMATS",
+    "TABLE_FOLDER_FORMATS",
+    "exact_local_sources",
+    "parquet_source_files",
+    "refuse_unreadable_data_files",
+]

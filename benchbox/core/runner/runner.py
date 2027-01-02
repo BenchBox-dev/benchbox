@@ -36,7 +36,7 @@ from benchbox.core.contracts import (
 )
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
 from benchbox.core.library_synthetic import holds_synthetic_fallback, settle_source_binding
-from benchbox.core.loaded_tables import require_loaded_tables
+from benchbox.core.loaded_tables import loaded_row_total, require_loaded_tables
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.corpus_rule import row_count_reference_exists
 from benchbox.core.results.driver_metadata import apply_driver_metadata
@@ -589,8 +589,8 @@ def _collect_reused_table_stats(adapter: Any, benchmark: Any, connection: Any) -
         try:
             table_stats[table_name] = int(get_row_count(connection, table_name))
         except Exception as exc:
-            logger.debug("row count for reused table %s unavailable: %s", table_name, exc)
-            table_stats[table_name] = 0
+            logger.warning("Could not get row count for reused table %s: %s", table_name, exc)
+            table_stats[table_name] = None
     return table_stats
 
 
@@ -726,7 +726,7 @@ def _cached_format_unusable(
 
     table_mode = str(config_options.get("table_mode") or "native").strip().lower()
     supported = get_supported_formats(platform_name, table_mode=table_mode, platform_config=platform_config)
-    if not supported or "parquet" in supported:
+    if "parquet" in supported or not {"tbl", "csv"}.intersection(supported):
         return None
     return f"cached Parquet data cannot be loaded by {platform_name}; regenerating delimited files"
 
@@ -849,6 +849,7 @@ def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
         getattr(result, "vector_search", None),
         platform=getattr(result, "platform", None),
         hnsw_settings=optimizations.get("hnsw_settings"),
+        mode=(result.execution_metadata or {}).get("mode"),
     )
     if revisions and result.benchmark_id == "tpchavoc":
         from benchbox.core.results.query_normalizer import normalize_query_id
@@ -1209,7 +1210,7 @@ def _execute_load_only_mode(
                     phases["statistics"]["per_table_ms"] = statistics_phase.per_table_ms
                 statistics_time_seconds = (statistics_phase.duration_ms or 0) / 1000.0
 
-        total_rows = sum(table_stats.values()) if table_stats else 0
+        total_rows = loaded_row_total(table_stats)
         data_size_mb = 0.0
         if hasattr(adapter, "_calculate_data_size"):
             try:
@@ -1566,6 +1567,7 @@ def _build_run_config_from_options(
         analyze_plans=getattr(benchmark_config, "analyze_plans", None),
         strict_plan_capture=benchmark_config.strict_plan_capture,
         plan_capture_scope=getattr(benchmark_config, "plan_capture_scope", None),
+        plan_queries=getattr(benchmark_config, "plan_queries", None),
         normalize_plan_literals=bool(options.get("normalize_plan_literals", False)),
         gather_statistics=gather_statistics,
         stats_reset=getattr(benchmark_config, "stats_reset", None),
@@ -2041,9 +2043,10 @@ def _resolve_lifecycle_table_format(adapter: Any | None, options: dict[str, Any]
             platform_config=getattr(adapter, "__dict__", None),
         )
         if table_format not in supported:
+            advice = getattr(adapter, "refused_format_advice", None)
             raise RuntimeError(
                 f"Platform '{platform_name}' does not support table format '{table_format}'. "
-                f"Supported formats: {supported}"
+                f"Supported formats: {supported}" + (f". Run again with {advice}." if advice else "")
             )
         if note := unverified_support_note(platform_name, table_format):
             logger.warning(note)

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed installed BenchBox packages omitting the PySpark quiet and verbose logging settings, so Spark reported 'Reconfiguration failed' errors at startup and used its own default log profile.",
+      "platforms": ["pyspark"]
+    }
+  ]
+}

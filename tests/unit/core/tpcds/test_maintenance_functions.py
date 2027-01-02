@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.core.tpcds import maintenance_test as maintenance_test_module
 from benchbox.core.tpcds.maintenance_functions import (
     MAINTENANCE_FUNCTIONS,
     MAINTENANCE_FUNCTIONS_BY_NAME,
@@ -189,7 +188,12 @@ def test_statement_count_is_independent_of_refresh_row_count(tmp_path: Path, ref
         assert small_issued == large_issued == list(function.statements), function.name
 
 
-def test_maintenance_test_source_has_no_per_row_update() -> None:
-    source = Path(maintenance_test_module.__file__).read_text(encoding="utf-8")
+def test_maintenance_test_source_has_no_per_row_update(refresh_set: RefreshSet) -> None:
+    for function in MAINTENANCE_FUNCTIONS:
+        connection = _RecordingConnection()
+        harness = TPCDSMaintenanceTest(benchmark=None, connection_factory=lambda: connection, scale_factor=0.01)
 
-    assert "UPDATE " not in source
+        harness._execute_function(function, refresh_set)
+
+        assert connection.statements
+        assert not [sql for sql in connection.statements if sql.lstrip().upper().startswith("UPDATE")]

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import asdict, is_dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
@@ -23,6 +23,25 @@ ROW_COUNT_VALIDATION_STREAM_FIELDS = frozenset({"check", "bound", "seed", "strea
 ROW_COUNT_VALIDATION_CHECKS = frozenset({"exact", "invariant", "range", "never_empty", "structural"})
 ROW_COUNT_VALIDATION_COUNT_CHECKS = frozenset({"exact", "invariant"})
 ROW_COUNT_VALIDATION_BOUND_MAX_CHARS = 120
+
+PHASE_INSTRUMENTATION_FIELDS = (
+    "fetch_mode",
+    "execution_engine",
+    "request_count",
+    "result_bytes",
+    "platform_timing",
+    "result_digest",
+    "resource_usage",
+    "row_count_validation",
+)
+QUERY_PHASE_NAMES = (
+    "power_test",
+    "throughput_test",
+    "maintenance_test",
+    "power_test_2",
+    "throughput_test_2",
+    "maintenance_test_2",
+)
 
 COMPACT_V2_QUERY_FIELDS = frozenset(
     {
@@ -284,6 +303,17 @@ def _legacy_duration_ms(source: Mapping[str, Any]) -> float | None:
 
 def query_duration_ms_from_legacy(value: Any) -> float | None:
     return _legacy_duration_ms(legacy_query_execution_mapping(value))
+
+
+def iter_phase_query_executions(phases: Any) -> Iterator[tuple[str, Any, list[QueryExecution]]]:
+    for name in QUERY_PHASE_NAMES:
+        phase = getattr(phases, name, None)
+        if phase is None:
+            continue
+        if name.startswith("throughput_test"):
+            yield name, phase, [execution for stream in phase.streams for execution in stream.query_executions]
+        else:
+            yield name, phase, list(phase.query_executions)
 
 
 def _resolve_alias(
@@ -867,7 +897,10 @@ __all__ = [
     "DURATION_CONSISTENCY_TOLERANCE_MS",
     "LEGACY_IGNORED_EXTRA_FIELDS",
     "LEGACY_QUERY_FIELDS",
+    "PHASE_INSTRUMENTATION_FIELDS",
+    "QUERY_PHASE_NAMES",
     "QueryExecutionContractError",
+    "iter_phase_query_executions",
     "legacy_query_execution_mapping",
     "normalize_duration_ms",
     "normalize_non_negative_integer",

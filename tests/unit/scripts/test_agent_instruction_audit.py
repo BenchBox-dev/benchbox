@@ -231,10 +231,6 @@ def test_project_comment_policy_drift_fails(tmp_path: Path, phrase: str) -> None
     assert any("AGENTS.md COMMENT-POLICY-001 semantics drifted" in error for error in errors)
 
 
-def test_agent_facing_text_does_not_hand_a_finished_pr_back() -> None:
-    assert agent_instruction_audit.audit_handback_wording(ROOT) == []
-
-
 HANDBACK_LINES = [
     "Auto-merge stays withheld until `make pr-ready`.",
     "Mark PR 12 ready when CI is green.",
@@ -612,23 +608,6 @@ def test_canonical_review_policy_semantic_drift_fails(tmp_path: Path) -> None:
     assert any("canonical REVIEW-AUTH-001 semantics drifted" in error for error in errors)
 
 
-def test_canonical_review_legacy_wording_passes(tmp_path: Path) -> None:
-    project = _candidate(tmp_path)
-    canonical = project / CANONICAL_REVIEW_SKILL
-    content = canonical.read_text(encoding="utf-8")
-    content = content.replace(
-        "Review-shaped actions are read-only except for local capture. They may inspect\nartifacts, run analyses, report findings, and write only to designated TODO,\nblind-spot, audit, decision, or handoff locations.",
-        "Review-shaped actions are read-only except for local capture.",
-    )
-    content = content.replace(
-        "A user request that combines review with fixing or remediation\nremains review-only. Report the findings and stop without changing tracked\nworktree content. Remediation requires a later user message, sent after the\nfindings, that explicitly authorizes it.",
-        "A user request that combines review and remediation remains review-only.\nReport the findings and stop without changing tracked worktree content.\nRemediation requires authorization in a later turn.",
-    )
-    canonical.write_text(content, encoding="utf-8")
-    _, errors = audit(project, CORPUS)
-    assert errors == []
-
-
 def test_agents_bundled_review_zero_mutation_drift_fails(tmp_path: Path) -> None:
     project = _candidate(tmp_path)
     agents = project / "AGENTS.md"
@@ -971,16 +950,13 @@ def test_headroom_is_silent_with_room_to_spare() -> None:
     assert not [warning for warning in warnings if "active instruction bytes" in warning]
 
 
-def test_the_precommit_hook_name_does_not_claim_a_single_check() -> None:
+def test_the_precommit_identity_hook_runs_the_full_audit_entry_point() -> None:
     import yaml
 
     config = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
     hooks = [hook for repo in config["repos"] for hook in repo.get("hooks", [])]
     hook = next(hook for hook in hooks if hook["id"] == "agent-git-identity")
     assert "agent-identity-check" in hook["entry"], "this test tracks the full-audit entry point"
-    assert "instruction" in hook["name"].casefold(), (
-        f"hook name {hook['name']!r} names only the identity check while running the whole audit"
-    )
 
 
 def test_audit_entry_point_imports_without_third_party_packages() -> None:

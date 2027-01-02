@@ -37,16 +37,21 @@ from benchbox.core.nyctaxi.schema import (
     get_create_tables_sql,
 )
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.compression_mixin import extract_compression_kwargs
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     file_sha256,
     read_source_manifest,
     resolve_compression_metadata,
 )
+from benchbox.utils.datagen_version import PARQUET_WRITER, native_parquet_identity
 from benchbox.utils.native_datagen import (
+    DELIMITED_FORMATS,
+    PARQUET_ROW_GROUP_ROWS,
     load_benchbox_datagen,
+    manifest_matches_plain_output,
 )
 from benchbox.utils.organized_publication import owned_table_paths, record_replaceable_files, refuse_unlisted_files
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -166,6 +171,9 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         )
 
         self._synthetic_stats = None
+        for downloader in (self.downloader, self.green_downloader, self.hvfhv_downloader, self.fhv_downloader):
+            if downloader is not None:
+                downloader.parquet_codec = self._requested_parquet_codec()
         self._previous_csv_variants = self._verify_previous_csv_variants()
         try:
             self.tables = self._download_tables()
@@ -182,6 +190,12 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             self.logger.info(f"Data ready: year={stats['year']}, sample_rate={stats['sample_rate']:.4f}")
         self._write_manifest()
         return flatten_table_paths(self.tables)
+
+    def _requested_parquet_codec(self) -> str | None:
+        bound = resolve_bound_backend(self)
+        if bound.table_format != "parquet":
+            return None
+        return bound.parquet_codec or DEFAULT_OUTPUT_COMPRESSION_TYPE
 
     def _download_tables(self) -> dict[str, Path]:
         tables = self.downloader.download()
@@ -247,9 +261,9 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             before_unlink=self._verify_retired_csv_variant,
         )
         written = {path for value in tables.values() for path in (value if isinstance(value, list) else [value])}
-        for path, digest in earlier.items():
+        for path in {*earlier, *pending}:
             if path in written or not path.exists():
-                self.downloader.discard_replaced_contract(path, digest)
+                self.downloader.discard_replaced_contract(path)
         for path, receipt in pending.items():
             self.downloader.clear_pending_download(path, receipt)
         row_counts = load_benchbox_datagen().row_counts("nyctaxi", float(self.scale_factor))
@@ -265,17 +279,23 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         }
         return tables
 
-    @staticmethod
-    def _listed_csv_variants(table: str, listed: set[str]) -> set[str]:
-        return {name for name in listed if name == f"{table}.csv" or name.startswith(f"{table}.csv.")}
+    def _listed_download_variants(self, table: str, listed: set[str]) -> set[str]:
+        parquet = f"{table}.parquet"
+        return {
+            name
+            for name in listed
+            if name == f"{table}.csv"
+            or name.startswith(f"{table}.csv.")
+            or (name == parquet and self.downloader._contract_sidecar_path(self.output_dir / name).exists())
+        }
 
     def _verify_previous_csv_variants(self) -> dict[Path, tuple[list[int], str]]:
         manifest = read_source_manifest(self.output_dir)
         owned = owned_table_paths(self.output_dir, manifest)
         verified = {}
         for table in self._get_active_tables():
-            current = self.downloader.get_compressed_filename(f"{table}.csv")
-            for name in self._listed_csv_variants(table, owned.get(table, set())) - {current}:
+            current = self.downloader.output_filename(f"{table}.csv")
+            for name in self._listed_download_variants(table, owned.get(table, set())) - {current}:
                 candidate = self.output_dir / name
                 if not candidate.exists():
                     refuse_unlisted_files(self.output_dir, [name], ())
@@ -290,12 +310,12 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
     def _verify_retired_csv_variant(self, path: Path) -> None:
         table = path.name.partition(".")[0]
-        if path.name != self.downloader.get_compressed_filename(f"{table}.csv"):
+        if path.name != self.downloader.output_filename(f"{table}.csv"):
             self.verify_replaced_file(path)
 
     def verify_replaced_file(self, path: Path) -> None:
         table = path.name.partition(".")[0]
-        if path.parent != self.output_dir or not self._listed_csv_variants(table, {path.name}):
+        if path.parent != self.output_dir or not self._listed_download_variants(table, {path.name}):
             return
         evidence = self._previous_csv_variants.get(path)
         if evidence is None:
@@ -308,6 +328,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             or self.downloader._file_identity(path) != identity
         ):
             refuse_unlisted_files(path.parent, [path.name], ())
+        self.downloader._contract_sidecar_path(path).unlink(missing_ok=True)
 
     def _record_earlier_downloads(self, downloads: dict[str, Path]) -> dict[Path, str]:
         manifest = read_source_manifest(self.output_dir)
@@ -317,7 +338,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             if table == "taxi_zones":
                 continue
             listed = owned.get(table, set())
-            names = self._listed_csv_variants(table, listed)
+            names = self._listed_download_variants(table, listed)
             names.add(path.name)
             for name in names:
                 candidate = path.with_name(name)
@@ -350,6 +371,25 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         if self.fhv_downloader is not None:
             row_counts.update(self.fhv_downloader.get_download_stats().get("row_counts", {}))
 
+        codec = self.downloader.parquet_codec
+        parquet_stamp: dict[str, Any] = {}
+        parquet_metadata: dict[str, str] = {}
+        if codec:
+            parquet_stamp = {
+                "formats": ["parquet"],
+                "parquet_writer": PARQUET_WRITER,
+                "parquet_row_group_size": PARQUET_ROW_GROUP_ROWS,
+            }
+            parquet_metadata = {
+                "parquet_compression": codec,
+                "parquet_data_generation_identity_hash": native_parquet_identity(
+                    {"benchmark": "nyctaxi", "scale_factor": float(self.scale_factor)},
+                    parquet_writer=PARQUET_WRITER,
+                    parquet_row_group_size=PARQUET_ROW_GROUP_ROWS,
+                    table_layouts=None,
+                ),
+            }
+
         manifest = DataGenerationManifest(
             output_dir=self.output_dir,
             benchmark="nyctaxi",
@@ -357,7 +397,9 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             compression=resolve_compression_metadata(self.downloader),
             parallel=1,
             seed=self.seed,
+            **parquet_stamp,
             extra_metadata={
+                **parquet_metadata,
                 "source_provenance": {
                     "trips": self.downloader.source_provenance(),
                     **(
@@ -375,7 +417,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                         if self.fhv_downloader is not None
                         else {}
                     ),
-                }
+                },
             },
         )
 
@@ -385,7 +427,10 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 path,
                 row_count=row_counts.get(table, 0),
                 sha256=self.downloader.output_digest(path) if table != "taxi_zones" else None,
-                metadata={
+                format="parquet" if codec else "tbl",
+                metadata={"compression": codec}
+                if codec
+                else {
                     "csv_delimiter": ",",
                     "csv_has_header": True,
                     "csv_null_marker": "",
@@ -546,7 +591,11 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 and set(manifest.get("tables", {})) == set(self._get_active_tables())
                 and self._synthetic_source().manifest_matches_datagen_identity(manifest)
             )
-        return True
+        formats = [set(data.get("formats") or {}) for data in (manifest.get("tables") or {}).values()]
+        if not any("parquet" in names and not DELIMITED_FORMATS & names for names in formats):
+            return True
+        codec = self._requested_parquet_codec()
+        return codec is not None and manifest_matches_plain_output(manifest, "parquet", codec)
 
     def _load_data(self, connection: DatabaseConnection) -> None:
         logger = logging.getLogger(__name__)

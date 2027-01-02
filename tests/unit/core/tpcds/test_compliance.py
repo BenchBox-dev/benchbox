@@ -156,28 +156,16 @@ class TestOfficialFlagReachesTheClassifier:
         assert public_refusal("tpcds", 1.0) is None
         assert validate_tpcds_scale(1.0) is None
 
-    def test_both_construction_paths_carry_compliance_mode(self):
-        import inspect
+    def test_both_construction_paths_carry_compliance_mode(self, tmp_path):
+        from benchbox.cli.orchestrator import BenchmarkOrchestrator
+        from benchbox.core.benchmark_loader import get_benchmark_instance
+        from benchbox.core.schemas import BenchmarkConfig
 
-        from benchbox.cli import orchestrator
-        from benchbox.core import benchmark_loader
+        config = BenchmarkConfig(name="tpcds", display_name="TPC-DS", scale_factor=1.0, official=True)
+        orchestrator = BenchmarkOrchestrator(base_dir=str(tmp_path))
 
-        assert "compliance_mode_kwargs(config)" in inspect.getsource(benchmark_loader.get_benchmark_instance), (
-            "get_benchmark_instance does not apply compliance_mode_kwargs; CLI runs would be unsubmittable"
-        )
-        import ast
-
-        tree = ast.parse(inspect.getsource(orchestrator))
-        called = {
-            node.func.id if isinstance(node.func, ast.Name) else node.func.attr
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and isinstance(node.func, (ast.Name, ast.Attribute))
-        }
-        assert "get_benchmark_instance" in called
-        assert not called & {"benchmark_class", "instantiate_benchmark_class"}, (
-            "benchbox.cli.orchestrator builds benchmark instances outside get_benchmark_instance; "
-            "CLI runs would not carry compliance_mode_kwargs"
-        )
+        for instance in (get_benchmark_instance(config, None), orchestrator._get_benchmark_instance(config, None)):
+            assert instance.compliance_class is TpcdsComplianceClass.OFFICIAL
 
     def test_compliance_mode_kwargs_only_targets_gated_benchmarks(self):
         from benchbox.core.benchmark_loader import compliance_mode_kwargs

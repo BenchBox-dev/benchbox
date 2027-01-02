@@ -17,6 +17,7 @@ except ImportError:
 from benchbox.core.dataframe.data_loader import hive_arrow_keys
 from benchbox.core.dataframe.pandas_ops import decimals_to_float
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
+from benchbox.core.execution_variant import FLOAT_MONEY, engine_money_mode
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
 )
@@ -121,6 +122,10 @@ def _pandas_string_columns(
         if SchemaMapper.sql_type_to_pyarrow(str(sql_type)) == "string":
             string_columns.append(name)
     return string_columns
+
+
+def _in_money_mode(frame: PandasDF) -> PandasDF:
+    return decimals_to_float(frame) if engine_money_mode("pandas") == FLOAT_MONEY else frame
 
 
 def _pandas_exact_types(
@@ -244,9 +249,9 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         return "Pandas"
 
     def tpcdi_hooks(self) -> Any:
-        from benchbox.platforms.dataframe.pandas_df_tpcdi import PandasDataFrameTPCDIHooks
+        from benchbox.core.tpcdi.hooks import DataFrameTPCDIHooks
 
-        return PandasDataFrameTPCDIHooks()
+        return DataFrameTPCDIHooks("pandas")
 
     def create_etl_context(self) -> Any:
         from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
@@ -300,7 +305,7 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         return df
 
     def read_parquet(self, path: Path) -> PandasDF:
-        return decimals_to_float(pd.read_parquet(path, dtype_backend="pyarrow"))
+        return _in_money_mode(pd.read_parquet(path, dtype_backend="pyarrow"))
 
     def _load_hive_parquet_files(
         self, file_paths: list[Path], column_types: dict[str, str], columns: list[str] | None
@@ -320,10 +325,10 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         )
         table = dataset.to_table(columns=columns or list(column_types))
         target = pa.schema([keys.field(f.name) if f.name in keys.names else f for f in table.schema])
-        return decimals_to_float(table.cast(target).to_pandas(types_mapper=pd.ArrowDtype))
+        return _in_money_mode(table.cast(target).to_pandas(types_mapper=pd.ArrowDtype))
 
     def read_parquet_columns(self, path: Path, columns: list[str]) -> PandasDF:
-        return decimals_to_float(pd.read_parquet(path, columns=columns, dtype_backend="pyarrow"))
+        return _in_money_mode(pd.read_parquet(path, columns=columns, dtype_backend="pyarrow"))
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)

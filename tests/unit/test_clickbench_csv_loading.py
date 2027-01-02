@@ -148,12 +148,7 @@ class TestClickBenchDataIntegrity:
 
         query_manager = ClickBenchQueryManager()
 
-        try:
-            q29_sql = query_manager.get_query("Q29")
-            if q29_sql and "Referer" in q29_sql:
-                assert "<>" in q29_sql or "!=" in q29_sql or "WHERE" in q29_sql
-        except Exception:
-            pass
+        assert "WHERE Referer <> ''" in query_manager.get_query("Q29")
 
     def test_benchmark_integration_concept(self):
         from benchbox.core.clickbench.benchmark import ClickBenchBenchmark

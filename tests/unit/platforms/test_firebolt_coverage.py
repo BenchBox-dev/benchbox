@@ -52,52 +52,21 @@ def _make_cloud_adapter(**extra):
 
 
 class TestCheckServerDatabaseExistsCloud:
-    def test_cloud_database_exists_returns_true(self):
+    def test_cloud_database_exists_when_it_accepts_a_connection(self):
         adapter = _make_cloud_adapter()
 
-        mock_conn = Mock()
-        mock_cursor = Mock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = ("my_db",)
+        with patch("benchbox.platforms.firebolt.firebolt_connect") as connect:
+            assert adapter.check_server_database_exists(database="my_db") is True
 
-        with patch("benchbox.platforms.firebolt.firebolt_connect", return_value=mock_conn):
-            result = adapter.check_server_database_exists(database="my_db")
+        assert connect.call_args.kwargs["database"] == "my_db"
+        connect.return_value.close.assert_called_once()
 
-        assert result is True
-
-    def test_cloud_database_missing_returns_false(self):
-        adapter = _make_cloud_adapter()
-
-        mock_conn = Mock()
-        mock_cursor = Mock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = None
-
-        with patch("benchbox.platforms.firebolt.firebolt_connect", return_value=mock_conn):
-            result = adapter.check_server_database_exists(database="missing_db")
-
-        assert result is False
-
-    def test_cloud_connection_error_returns_false(self):
+    def test_cloud_connection_failure_stops_and_says_the_database_cannot_be_created(self):
         adapter = _make_cloud_adapter()
 
         with patch("benchbox.platforms.firebolt.firebolt_connect", side_effect=Exception("auth failed")):
-            result = adapter.check_server_database_exists(database="db")
-
-        assert result is False
-
-    def test_cloud_query_error_returns_false(self):
-        adapter = _make_cloud_adapter()
-
-        mock_conn = Mock()
-        mock_cursor = Mock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.execute.side_effect = Exception("query error")
-
-        with patch("benchbox.platforms.firebolt.firebolt_connect", return_value=mock_conn):
-            result = adapter.check_server_database_exists(database="db")
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="auth failed. BenchBox cannot create a Firebolt database"):
+                adapter.check_server_database_exists(database="db")
 
 
 class TestCheckServerDatabaseExistsCore:
@@ -127,13 +96,17 @@ class TestCheckServerDatabaseExistsCore:
 
         assert result is False
 
-    def test_core_connection_failure_returns_false(self):
+    @pytest.mark.parametrize("failing", ["connect", "query"])
+    def test_core_failed_check_stops(self, failing):
         adapter = _make_core_adapter()
+        error = TimeoutError("timed out")
+        connect = Mock(side_effect=error) if failing == "connect" else Mock()
+        if failing == "query":
+            connect.return_value.cursor.return_value.execute.side_effect = error
 
-        with patch("benchbox.platforms.firebolt.firebolt_connect", side_effect=Exception("docker not running")):
-            result = adapter.check_server_database_exists()
-
-        assert result is False
+        with patch("benchbox.platforms.firebolt.firebolt_connect", connect):
+            with pytest.raises(RuntimeError, match="Could not check whether database .*: timed out"):
+                adapter.check_server_database_exists()
 
 
 class TestDropDatabase:
@@ -172,7 +145,7 @@ class TestCreateConnectionResultCache:
             connection = adapter.create_connection()
 
         mock_disable.assert_called_once_with(mock_conn)
-        assert connection is mock_conn
+        assert connection.cursor() is mock_conn.cursor.return_value
 
     def test_core_does_not_disable_result_cache(self):
         adapter = _make_core_adapter(disable_result_cache=True)

@@ -463,6 +463,55 @@ def test_result_discloses_normal_and_audit_only_literal_settings(tmp_path):
     )
 
 
+@pytest.mark.parametrize("switch_after_connecting", [False, True])
+def test_publication_and_rollback_stay_in_the_active_catalog_and_schema(monkeypatch, switch_after_connecting):
+    datafusion = pytest.importorskip("datafusion")
+    schema = "public" if switch_after_connecting else "clearing"
+    config = datafusion.SessionConfig().with_target_partitions(1).set(PLAIN_STRING_TYPES_SETTING, "false")
+    config = config.with_default_catalog_and_schema("warehouse", schema)
+    connection = DataFusionConnectionCompat(datafusion.SessionContext(config), config)
+    if switch_after_connecting:
+        connection.execute("CREATE SCHEMA clearing")
+        connection.execute("SET datafusion.catalog.default_schema = 'clearing'")
+    connection.execute("CREATE SCHEMA unrelated")
+    connection.execute("CREATE TABLE unrelated.statustype AS SELECT 'untouched' st_id")
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks(), visibility_active=True)
+    TPCDISchemaManager().create_schema(connection, runtime.dialect)
+    reader = runtime.hooks.visibility_session(connection)
+    schemas = connection.catalog("warehouse").schema_names()
+    declared = connection.table("statustype").schema()
+
+    def published():
+        return runtime.hooks.execute(reader, "SELECT st_id, st_name FROM statustype").fetchall()
+
+    connection.execute("CREATE TABLE statustype__shadow AS SELECT arrow_cast('A', 'Utf8') st_id, 'first' st_name")
+    runtime.hooks.publish(connection, {"StatusType": "StatusType__shadow"})
+    assert published() == [("A", "first")]
+    assert connection.table("statustype").schema() == declared
+
+    connection.execute("CREATE TABLE statustype__shadow AS SELECT arrow_cast('B', 'Utf8') st_id, 'second' st_name")
+    connection.execute("CREATE TABLE dimessages__shadow AS SELECT * FROM dimessages")
+    execute = connection.execute
+
+    def fail_after_the_swap(sql, parameters=None):
+        if sql.startswith("INSERT INTO dimessages SELECT"):
+            assert execute("SELECT st_id FROM statustype").fetchall() == [("B",)]
+            raise RuntimeError("injected failure after the swap")
+        return execute(sql, parameters)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(connection, "execute", fail_after_the_swap)
+        with pytest.raises(RuntimeError, match="injected failure after the swap"):
+            runtime.hooks.publish(connection, {"StatusType": "StatusType__shadow", "DImessages": "DImessages__shadow"})
+
+    assert published() == [("A", "first")]
+    assert connection.catalog("warehouse").schema_names() == schemas
+    assert execute("SELECT st_id FROM unrelated.statustype").fetchall() == [("untouched",)]
+    runtime.hooks.publish(connection, {"StatusType": "StatusType__shadow"})
+    assert published() == [("B", "second")]
+    reader.close()
+
+
 def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehouse):
     connection, runtime = warehouse
     declared = connection.table("statustype").schema()

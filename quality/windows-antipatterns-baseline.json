@@ -299,12 +299,9 @@
       "WA003": 1
     },
     "tests/unit/platforms/test_compression_support.py": {
-      "WA003": 3
-    },
-    "tests/unit/platforms/test_ducklake_adapter.py": {
       "WA003": 1
     },
-    "tests/unit/platforms/test_physical_identifier_resolution_snowflake_redshift.py": {
+    "tests/unit/platforms/test_ducklake_adapter.py": {
       "WA003": 1
     },
     "tests/unit/platforms/test_physical_identifier_resolution_synapse_clickhouse.py": {

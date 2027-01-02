@@ -119,6 +119,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
     _staging_tables = STAGING_TABLES
 
     _STAGING_TABLE_NAMES = tuple(STAGING_TABLES)
+    _SOURCE_TABLE_NAMES = ("orders", "lineitem", "customer")
 
     def __init__(
         self,
@@ -246,21 +247,18 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         self,
         connection: DatabaseConnection,
         table_name: str,
-    ) -> int:
+    ) -> int | None:
         if table_name not in ["txn_orders", "txn_lineitem", "txn_customer"]:
             try:
                 quoted_empty = self._quote_identifier(table_name)
                 return fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_empty}")
             except Exception:
-                return 0
+                return None
 
         source_table = "orders" if "orders" in table_name else ("lineitem" if "lineitem" in table_name else "customer")
         quoted_table = self._quote_identifier(table_name)
 
-        try:
-            current_count = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_table}")
-        except Exception:
-            current_count = 0
+        current_count = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_table}")
 
         if current_count > 0:
             self.log_verbose(f"Table {table_name} already populated ({current_count} rows)")
@@ -297,7 +295,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
 
         dialect = self._adopt_dialect(connection, dialect)
 
-        required_tables = ["orders", "lineitem", "customer"]
+        required_tables = list(self._SOURCE_TABLE_NAMES)
         self._require_source_tables(connection, required_tables, dialect)
 
         if not self._acquire_setup_lock(connection, timeout_seconds=300, dialect=dialect):
@@ -425,7 +423,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 count = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted}")
                 if count <= 0:
                     return False
-            return self._staging_manifest_matches(connection, ["orders", "lineitem", "customer"])
+            return self._staging_manifest_matches(connection, list(self._SOURCE_TABLE_NAMES))
         except Exception:
             return False
 

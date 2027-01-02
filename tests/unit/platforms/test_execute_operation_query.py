@@ -11,6 +11,7 @@ import pytest
 from benchbox.core.operations.base import OperationExecutor
 from benchbox.platforms.base import PlatformAdapter, StreamConnectionCapability
 from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
+from benchbox.utils.printing import silence_output
 
 pytestmark = [
     pytest.mark.unit,
@@ -62,20 +63,23 @@ class _MockOpAdapter(PlatformAdapter):
 
 
 class _FakeOperationBenchmark(OperationExecutor):
-    def __init__(self):
+    def __init__(self, status: str = "SUCCESS", cleanup_warning: str | None = None):
         self.seen_connections: list[Any] = []
+        self.status = status
+        self.cleanup_warning = cleanup_warning
 
     def execute_operation(self, operation_id: str, connection: Any, **kwargs: Any) -> Any:
         self.seen_connections.append(connection)
         return SimpleNamespace(
-            status="SUCCESS",
-            success=True,
+            status=self.status,
+            success=self.status == "SUCCESS",
             write_duration_ms=4.0,
             rows_affected=1,
             error=None,
             validation_duration_ms=0.0,
             validation_passed=True,
             cleanup_duration_ms=0.0,
+            cleanup_warning=self.cleanup_warning,
             skip_reason=None,
         )
 
@@ -126,3 +130,21 @@ class TestExecuteOperationQueryConnectionAdaptation:
         (seen,) = benchmark.seen_connections
         assert isinstance(seen, PlatformAdapterConnection)
         assert result["status"] == "SUCCESS"
+
+
+@pytest.mark.parametrize(
+    ("status", "warning", "expected"),
+    [
+        ("SUCCESS", "cleanup failed: boom", "WARNING: cleanup failed: boom\n"),
+        ("VALIDATION_FAILED", "cleanup failed: boom", "WARNING: cleanup failed: boom\n"),
+        ("SUCCESS", None, ""),
+        ("FAILED", "cleanup failed: boom", ""),
+    ],
+)
+def test_a_failed_cleanup_after_a_completed_write_is_reported_in_quiet_runs(capsys, status, warning, expected):
+    benchmark = _FakeOperationBenchmark(status=status, cleanup_warning=warning)
+    with silence_output():
+        result = _MockOpAdapter()._execute_operation_query(benchmark, _DbapiStyleConnection(), "op_1")
+    assert result["status"] == status
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", expected)

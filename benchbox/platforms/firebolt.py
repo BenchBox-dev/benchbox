@@ -135,6 +135,17 @@ def _validate_firebolt_mode_config(adapter: FireboltAdapter) -> None:
             )
 
 
+class _AutocommitConnection:
+    def __init__(self, connection: Any) -> None:
+        self._connection = connection
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._connection, name)
+
+    def commit(self) -> None:
+        return None
+
+
 class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     connection_target_keys = ("database",)
     column_types_sql = PlatformAdapter.information_schema_column_types_sql
@@ -615,36 +626,23 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     conn.close()
             except Exception as e:
                 self.logger.debug(f"Core mode database existence check failed: {e}")
+                if f"Database '{database}' does not exist" in str(e):
+                    return False
                 return self._existence_check_failed(e)
 
-        cursor = None
-        conn = None
         try:
             params = self._get_connection_params()
-            check_params = params.copy()
-            check_params["database"] = "information_schema"
-
-            conn = firebolt_connect(**check_params)
-            cursor = conn.cursor()
-
-            database = connection_config.get("database", self.database)
-            database_literal = database.replace("'", "''")
-
-            cursor.execute(
-                f"SELECT database_name FROM information_schema.databases WHERE database_name = '{database_literal}'"
-            )
-            result = cursor.fetchone()
-
-            return result is not None
-
+            params["database"] = database
+            firebolt_connect(**params).close()
+            return True
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return self._existence_check_failed(e)
-        finally:
-            if cursor:
-                cursor.close()
-            if conn:
-                conn.close()
+            return self._existence_check_failed(
+                RuntimeError(
+                    f"{str(e) or type(e).__name__}. BenchBox cannot create a Firebolt database, so check that it "
+                    "exists and that you can use it"
+                )
+            )
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -693,11 +691,20 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 details=f"Connected to {endpoint}",
             )
 
-            return connection
+            return _AutocommitConnection(connection)
 
         except Exception as e:
             self.logger.error(f"Failed to connect to Firebolt: {e}")
             raise
+
+    def _create_database_container(self, connection: Any) -> None:
+        if self.deployment_mode != "core":
+            return
+        cursor = connection.cursor()
+        try:
+            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self._quote_identifier(self.database)}")
+        finally:
+            cursor.close()
 
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
@@ -1308,6 +1315,12 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         validate_row_count: bool = True,
         stream_id: int | None = None,
     ) -> dict[str, Any]:
+        if (benchmark_type or "").lower().replace("-", "") == "tpch":
+            from benchbox.platforms.firebolt_tpch_rewrites import rewrite_firebolt_tpch_query
+
+            with outside_query_timer():
+                query = rewrite_firebolt_tpch_query(query, query_id)
+
         return self.execute_query_with_plan_capture(
             self._execute_cursor_query,
             connection,

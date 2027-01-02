@@ -8,7 +8,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests import conftest as benchbox_conftest
 from tests.duration_policy import validate_markers
 
 pytestmark = [
@@ -172,15 +171,6 @@ def _function_arg_names(node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str
     return {arg.arg for arg in args}
 
 
-class _FakeCollectedItem:
-    def __init__(self, markers: set[str]) -> None:
-        self._markers = markers
-        self.nodeid = "tests/unit/test_marker_strategy.py::fake"
-
-    def get_closest_marker(self, name: str) -> object | None:
-        return object() if name in self._markers else None
-
-
 def test_conftest_has_no_collection_time_speed_marker_rewrite():
 
     text = (_TESTS_ROOT / "conftest.py").read_text(encoding="utf-8")
@@ -204,22 +194,6 @@ def test_quarantine_requires_owner_expiry_and_issue():
     assert any("owner" in error for error in errors)
     assert any("issue" in error for error in errors)
     assert any("expired" in error for error in errors)
-
-
-def test_conftest_database_setup_gate_uses_collected_item_markers(monkeypatch: pytest.MonkeyPatch):
-    calls = []
-
-    monkeypatch.setattr(benchbox_conftest, "_create_test_databases", lambda: calls.append("created"))
-
-    benchbox_conftest.pytest_collection_modifyitems(None, None, [_FakeCollectedItem({"unit", "fast"})])
-    assert calls == []
-
-    benchbox_conftest.pytest_collection_modifyitems(None, None, [_FakeCollectedItem({"database", "fast"})])
-    assert calls == ["created"]
-
-    calls.clear()
-    benchbox_conftest.pytest_collection_modifyitems(None, None, [_FakeCollectedItem({"integration", "medium"})])
-    assert calls == ["created"]
 
 
 def test_unit_integration_and_performance_modules_have_explicit_scope_markers():

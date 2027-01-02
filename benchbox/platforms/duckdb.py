@@ -31,8 +31,9 @@ from benchbox.utils.printing import diagnostic, emit
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.arrow_result import ArrowRows, fetch_result
-from .base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER, duckdb_names_written_elsewhere
+from .base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
+from .base.duckdb_dialect import DuckDBConnectionMixin
 from .base.external_scan import (
     detect_external_scan,
     get_benchmark_column_names,
@@ -394,20 +395,6 @@ def _create_duckdb_external_views(
     return table_stats, loading_time, None
 
 
-_UNQUALIFIED_ELSEWHERE = (
-    "an unqualified insert would write to a temporary or attached table, or to another schema; drop or rename "
-    "that table, detach that database, or switch back to the schema BenchBox loads into"
-)
-
-
-def duckdb_namespace(connection: Any) -> tuple[str, ...]:
-    execute = getattr(connection, "execute", None)
-    row = execute("SELECT current_database(), current_schema()").fetchone() if execute else None
-    if isinstance(row, (tuple, list)) and len(row) == 2 and all(isinstance(value, str) for value in row):
-        return tuple(row)
-    return ()
-
-
 def current_schema_holds(connection: Any, names: Iterable[str]) -> bool:
     wanted = ", ".join(f"'{name}'" for name in sorted(names))
     rows = connection.execute(
@@ -427,7 +414,7 @@ def relations_outside_current_schema(connection: Any) -> list[str]:
     return [row[0] for row in rows]
 
 
-class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
+class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     timing_method = TIMING_METHOD_QUERY_ONLY
     supports_external_tables = True
@@ -452,19 +439,10 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
         "UNION ALL SELECT 1 FROM duckdb_sequences() WHERE database_name IN (current_database(), 'temp'))"
     )
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return duckdb_namespace(connection) or super()._creation_target(connection)
-
     def _proves_ownership(self, connection: Any, existing: set[str]) -> bool:
         if self.database_marker_replaceable_sql:
             return self._is_marked_or_empty(connection) or current_schema_holds(connection, BOOKKEEPING_TABLES)
         return current_schema_holds(connection, {DATABASE_MARKER})
-
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
-        self._refuse_elsewhere(
-            duckdb_names_written_elsewhere(lambda sql: connection.execute(sql).fetchall(), names),
-            _UNQUALIFIED_ELSEWHERE,
-        )
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -1436,9 +1414,6 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
             "WHERE database_name = current_database()"
         ).fetchall()
         return [row[0] for row in rows]
-
-    def _get_existing_tables(self, connection) -> list[str]:
-        return [row[0].lower() for row in connection.execute("SHOW TABLES").fetchall()]
 
     def validate_platform_capabilities(self, benchmark_type: str):
         errors = []

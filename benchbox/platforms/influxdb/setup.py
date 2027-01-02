@@ -132,9 +132,7 @@ class InfluxDBSetupMixin:
             connection.connect()
             existing_tables = {str(table).lower() for table in self.get_tables(connection)}
         except Exception as e:
-            self.logger.debug(f"Error checking existing InfluxDB tables: {e}")
-            self.log_verbose("Unable to verify existing tables - treating as fresh database")
-            return False
+            raise RuntimeError(f"Could not check existing InfluxDB tables: {str(e) or type(e).__name__}") from e
         finally:
             if connection is not None:
                 self.close_connection(connection)

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 pytestmark = [
@@ -13,12 +15,6 @@ pytestmark = [
 
 
 class TestMetadataPrimitivesFacadeInstantiation:
-    def test_import_and_create_default(self):
-        from benchbox.metadata_primitives import MetadataPrimitives
-
-        obj = MetadataPrimitives()
-        assert obj is not None
-
     def test_create_with_scale_factor(self):
         from benchbox.metadata_primitives import MetadataPrimitives
 
@@ -29,7 +25,7 @@ class TestMetadataPrimitivesFacadeInstantiation:
         from benchbox.metadata_primitives import MetadataPrimitives
 
         obj = MetadataPrimitives(output_dir=tmp_path)
-        assert obj is not None
+        assert Path(obj.output_dir).resolve() == tmp_path.resolve()
 
     def test_internal_impl_created(self):
         from benchbox.metadata_primitives import MetadataPrimitives
@@ -52,7 +48,16 @@ class TestMetadataPrimitivesFacadeSchema:
         obj = MetadataPrimitives()
         names = obj.get_table_names()
         assert isinstance(names, list)
-        assert len(names) > 0
+        assert set(names) == {
+            "customer",
+            "lineitem",
+            "nation",
+            "orders",
+            "part",
+            "partsupp",
+            "region",
+            "supplier",
+        }
 
     def test_get_create_tables_sql_returns_string(self):
         from benchbox.metadata_primitives import MetadataPrimitives

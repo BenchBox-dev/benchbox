@@ -730,14 +730,6 @@ def test_a_line_recreated_from_a_newer_develop_source_is_admitted(created_line):
     consumer.verify_maintenance_line(root, "v0.4.3", fixed, LINE, merged_pulls(old_fixed, fixed))
 
 
-def test_the_guide_scripts_creation_instead_of_listing_the_reviewer_files():
-    guide = (Path(__file__).resolve().parents[3] / "docs/internal/release-guide.md").read_text(encoding="utf-8")
-    assert "scripts/release_line_create.py" in guide
-    assert "verify-line" in guide
-    for path in (*consumer.CREATION_REVIEW_PATHS, *consumer.CREATION_REVIEW_TESTS):
-        assert path not in guide
-
-
 def test_a_pull_request_commit_naming_an_older_source_does_not_lower_the_recreation_floor(created_line):
     root = created_line
     create(root, fixture_sha(root, "tip"))

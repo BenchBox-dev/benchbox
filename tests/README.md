@@ -227,6 +227,9 @@ COVERAGE_SCOPE=fast` covers fast tests only, for quick feedback. `make coverage`
 stress, resource-heavy and live tests. `make coverage COVERAGE_SCOPE=opt-in` covers the full tree, including opt-in stress,
 resource-heavy and live tests, and needs services and credentials. The final `pytest --cov` command is a direct
 equivalent that writes an HTML report.
+
+The fast lane does not import a test file that never contains the word `fast`. Write `pytest.mark.fast` in the test file
+itself, not only in a base class or a shared marker list. The lint job fails if a fast test is in a skipped file.
 ```bash
 make test-fast
 uv run -- python -m pytest -m fast
@@ -451,7 +454,7 @@ command line or environment, only the program name, `phase`/`gate` labels and ru
 | --- | --- |
 | `lock_requested` | The run asked for the lock (`wait_limit_seconds`, `phase`, `gate`, `program`, `admit`, `guard`). |
 | `lock_acquired` | `duration_seconds` is the **queue wait**; `outcome` is `acquired` or `inherited` (an ancestor holds it). |
-| `admission_finished` | `duration_seconds` is the admission check; `outcome` is `admitted` or `admission_refused`. |
+| `admission_finished` | `duration_seconds` is the admission check; `outcome` is `admitted` or `admission_refused`. Refusals record comma-separated `details.reasons` (`memory`, `disk`, `load`, or `unknown`), minimum free disk in GiB and available pressure measurements, not the affected disk paths. |
 | `guard_started` | Watchdog start time (`started` or `unavailable`). |
 | `execution_started` | The lock is held, admitted and guarded; the held-work interval starts (one row per run, also for `acquire`/`hold`). |
 | `cleanup_finished` | Guard teardown and lock release time; `outcome` is `released`, or `error` with `details.error` when teardown raised. |
@@ -517,8 +520,9 @@ machine-need --machine <m> --fallback-gib $CI_LINUX_NEED_GIB` as `--need-gib`. F
 the configured memory (3 GiB at 6G), because guest pages fault in gradually and the full size is rarely resident at
 boot; with the VM stopped, a 16 GiB Mac showed 4.2-4.4 GiB available at pressure 1, so neither the full 8 nor 6 GiB
 would admit. It prints the fallback (default 2) when the machine is already running, absent, unmeasured or
-`container` is missing. The documented machine is `--memory 6G`. `make pr-preflight` reports a Linux admission
-refusal (exit 76) as `Linux not verified -- admission refused` and does not fail; `make ci-linux` still exits 76.
+`container` is missing. The documented machine is `--memory 6G`. By default, `make pr-preflight` reports a Linux
+admission refusal as `Linux not verified -- admission refused`. An explicit `HEAVY_ADMIT_WAIT` makes host admission
+timeout fail the Linux step with exit 76. A guest refusal remains unverified. `make ci-linux` still exits 76.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -709,10 +713,11 @@ Global test configuration including:
 
 ### Assertion Usefulness Rule
 
-`scripts/check_added_test_usefulness.py` (CI `lint` job step, `make ci-lint`, and `make pr-preflight` when `tests/` changed) checks test functions and methods that a PR adds or modifies, in any tier, and blocks two newly introduced shapes (rules in `tests/usefulness_policy.py`, cases in `tests/unit/test_usefulness_rule.py`). For every modified or renamed module under `tests/`, it compares merge-base and head violations by qualified test name (including methods inherited from base classes and mixins; a renamed file is compared against its old path) and fails whenever an added or edited test introduces a new `S1` or `S2` violation that was not already present on that test at the merge base.
+`scripts/check_added_test_usefulness.py` (CI `lint` job step, `make ci-lint`, and `make pr-preflight` when `tests/` changed) checks test functions and methods that a PR adds or modifies, in any tier, and blocks three newly introduced shapes (rules in `tests/usefulness_policy.py`, cases in `tests/unit/test_usefulness_rule.py`). For every modified or renamed module under `tests/`, it compares merge-base and head violations by qualified test name (including methods inherited from base classes and mixins; a renamed file is compared against its old path) and fails whenever an added or edited test introduces a new `S1`, `S2` or `S3` violation that was not already present on that test at the merge base.
 
 - **S1, assertion-free**: no `assert`, `pytest.raises/warns/fail/deprecated_call`, `raise AssertionError`, or call whose name contains `assert` or starts with `check`, `verify`, `validate`, `ensure`, `expect` or `require`. Same-module functions, `self.` methods and functions imported from `tests.*` are followed up to four calls deep.
 - **S2, tautology**: `assert True` or another non-empty literal, `X or <truthy constant>`, identical call-free operands under `==`, `is`, `>=`, `<=`, `len(x) >= 0`, `isinstance(C(...), C)`, `C(...) is not None`, and a test whose only assertions are `x is not None`, `isinstance(x, C)` or bare `x` for an `x = C(...)` that is its only binding of `x`. Identical operands that contain calls (determinism and caching checks) are not flagged.
+- **S3, swallowed assertion**: every assertion is written directly in a `try` whose `except` catches `AssertionError` (also through `Exception`, `BaseException` or a bare `except`) and only passes, continues, returns, prints, warns or skips, so the test passes or skips when the product is wrong. The rule is deliberately narrow, because it blocks a PR: it accepts some misses so that it rarely flags a sound test. It never flags a test that asserts through a helper, `pytest.fail` or `pytest.raises`, a handler that does anything else, or an exception written as a qualified name such as `builtins.Exception`. Let the error escape, or assert after the `try`.
 
 Fix the test by asserting the outcome. Unchanged pre-existing violations on existing tests remain grandfathered against the merge base, so there is no whole-tree allowlist. Run it locally with `BASE_REF=origin/develop uv run -- python scripts/check_added_test_usefulness.py`.
 

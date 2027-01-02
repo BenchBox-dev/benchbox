@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,85 +10,6 @@ from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER, TUNING
 from benchbox.platforms.spark import SparkAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-_RUN = """
-import json
-import sys
-from pathlib import Path
-from types import SimpleNamespace
-
-from benchbox import TransactionPrimitives
-from benchbox.core.tuning.interface import UnifiedTuningConfiguration
-from benchbox.platforms.spark import SparkAdapter
-
-
-def load(adapter, root):
-    data = root / "orders.tbl"
-    data.write_text("4|\\n")
-    return adapter.open_loaded_database(SimpleNamespace(
-        name="rerun", _name="rerun", scale_factor=1.0, tables={"orders": data}, output_dir=root,
-        get_schema=lambda: {"orders": {"columns": [{"name": "id", "type": "INTEGER"}]}},
-        get_create_tables_sql=lambda *_, **__: "CREATE TABLE orders (id INTEGER)",
-    ))
-
-
-def stage(adapter, root):
-    session = adapter.create_connection()
-    adapter.create_schema(TransactionPrimitives(scale_factor=0.01, output_dir=root / "data"), session)
-    return session
-
-
-def run(case):
-    kind, tuning, database = case.split("-")
-    root = Path(sys.argv[1]) / case
-    root.mkdir(exist_ok=True)
-    adapter = SparkAdapter(
-        database=database, warehouse_dir=str(root / "warehouse"), master="local[1]", enable_ui=False,
-        tuning_enabled=tuning == "tuned",
-    )
-    if tuning == "tuned":
-        adapter.unified_tuning_configuration = UnifiedTuningConfiguration()
-    try:
-        session = {"load": load, "stage": stage}[kind](adapter, root)
-    except RuntimeError as error:
-        return {"error": str(error)}
-    table = {"load": "orders", "stage": "benchbox_staging_manifest_v3"}[kind]
-    facts = {
-        "rows": [[str(value) for value in row] for row in session.table(table).collect()],
-        "tables": sorted(item.name for item in session.catalog.listTables() if not item.isTemporary),
-    }
-    adapter.close_connection(session)
-    return facts
-
-
-print("FACTS", json.dumps({case: run(case) for case in sys.argv[2:]}))
-"""
-_LOADS = ["load-notuning-bench", "load-tuned-bench", "load-notuning-default", "load-tuned-default"]
-_STAGING = "stage-notuning-bench"
-
-
-def _run_in_a_new_process(root: Path, *cases: str) -> dict[str, Any]:
-    pytest.importorskip("pyspark")
-    done = subprocess.run(
-        [sys.executable, "-c", _RUN, str(root), *cases], capture_output=True, text=True, timeout=240, check=False
-    )
-    assert done.returncode == 0, done.stderr[-3000:]
-    return json.loads(next(line for line in done.stdout.splitlines() if line.startswith("FACTS")).removeprefix("FACTS"))
-
-
-@pytest.fixture(scope="module")
-def warehouses(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return tmp_path_factory.mktemp("warehouses")
-
-
-@pytest.fixture(scope="module")
-def first_process(warehouses: Path) -> dict[str, Any]:
-    return _run_in_a_new_process(warehouses, *_LOADS, _STAGING)
-
-
-@pytest.fixture(scope="module")
-def second_process(warehouses: Path, first_process: dict[str, Any]) -> dict[str, Any]:
-    return _run_in_a_new_process(warehouses, *_LOADS, _STAGING)
 
 
 def _leftover_warehouse(root: Path, *, marked: bool) -> Path:
@@ -181,44 +99,185 @@ def test_a_leftover_folder_that_cannot_be_removed_stops_the_load(
         _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
 
 
-def _assert_loaded(facts: dict[str, Any], case: str) -> None:
-    assert facts.get("rows") == [["4"]], facts
-    assert DATABASE_MARKER in facts["tables"]
-    assert TUNING_METADATA_TABLE in facts["tables"] or "-notuning-" in case
-
-
-def test_a_first_process_fills_every_warehouse(first_process: dict[str, Any]) -> None:
-    for case in _LOADS:
-        _assert_loaded(first_process[case], case)
-    assert first_process[_STAGING].get("rows"), first_process[_STAGING]
-
-
-@pytest.mark.parametrize("case", _LOADS)
-def test_a_new_process_reloads_the_warehouse_an_earlier_one_filled(second_process: dict[str, Any], case: str) -> None:
-    _assert_loaded(second_process[case], case)
-
-
-def test_a_new_process_replaces_the_staging_manifest_an_earlier_one_left(
-    first_process: dict[str, Any], second_process: dict[str, Any]
+@pytest.mark.parametrize("database", ["other", "default"])
+def test_a_qualified_name_is_looked_up_in_the_database_it_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, database: str
 ) -> None:
-    first, second = first_process[_STAGING], second_process[_STAGING]
+    folder = tmp_path / ("other.db/orders" if database == "other" else "orders")
+    folder.mkdir(parents=True)
 
-    assert "error" not in second, second
-    assert len(second["rows"]) == len(first["rows"]) > 0
+    found = _adapter(monkeypatch)._warehouse_table_dir(_session(tmp_path, set()), f"`{database}`.`orders`")
+
+    assert found == folder.resolve()
 
 
-def test_a_users_folder_without_the_marker_is_refused_and_kept(tmp_path: Path) -> None:
-    folders = {"load-notuning-bench": "bench.db", "load-notuning-default": "."}
-    kept = {case: tmp_path / case / "warehouse" / folder / "orders" / "mine.txt" for case, folder in folders.items()}
-    for mine in kept.values():
-        mine.parent.mkdir(parents=True)
-        mine.write_text("mine", encoding="utf-8")
+def test_the_current_databases_marker_does_not_clear_another_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _leftover_warehouse(tmp_path, marked=True)
+    theirs = tmp_path / "other.db" / "orders" / "mine.txt"
+    theirs.parent.mkdir(parents=True)
+    theirs.write_text("mine", encoding="utf-8")
 
-    facts = _run_in_a_new_process(tmp_path, *kept)
+    with pytest.raises(RuntimeError, match="refusing to replace table"):
+        _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), ["`other`.`orders`"])
 
-    for case, mine in kept.items():
-        assert "refusing to replace table(s) orders" in facts[case].get("error", ""), facts[case]
-        assert mine.read_text(encoding="utf-8") == "mine"
+    assert theirs.exists()
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"), [("skip_database_management", True), ("table_mode", "external")], ids=["skip", "external"]
+)
+def test_unmanaged_and_external_runs_remove_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str, value: object
+) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+    adapter = _adapter(monkeypatch, force=True)
+    setattr(adapter, setting, value)
+
+    adapter._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
+
+    assert (database / "orders" / "part-0.parquet").exists()
+
+
+def test_an_empty_marker_folder_as_spark_leaves_it_is_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database = _leftover_warehouse(tmp_path, marked=False)
+    (database / DATABASE_MARKER).mkdir()
+
+    _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
+
+    assert not (database / "orders").exists()
+
+
+def test_a_plain_file_is_not_a_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database = _leftover_warehouse(tmp_path, marked=False)
+    (database / DATABASE_MARKER).write_text("x", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="refusing to replace table"):
+        _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
+
+    assert (database / "orders" / "part-0.parquet").exists()
+
+
+def test_a_colliding_folder_is_left_alone_when_database_management_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+
+    def sql(statement: str) -> Any:
+        if statement.startswith("CREATE") and (database / "orders").exists():
+            raise RuntimeError("[LOCATION_ALREADY_EXISTS] location already exists")
+        return SimpleNamespace(collect=list)
+
+    session = _session(tmp_path, set())
+    session.sql = sql
+    adapter = _adapter(monkeypatch)
+    adapter.skip_database_management = True
+    for name, result in [
+        ("claim_database_for_schema", None),
+        ("_create_schema_with_tuning", "CREATE TABLE orders (id INTEGER)"),
+        ("may_replace_schema_tables", True),
+        ("require_ownership_to_drop", None),
+        ("_record_primitive_ddl", None),
+    ]:
+        monkeypatch.setattr(adapter, name, lambda *_, _result=result, **__: _result)
+
+    with pytest.raises(RuntimeError, match="LOCATION_ALREADY_EXISTS"):
+        adapter.create_schema(SimpleNamespace(), session)
+
+    assert (database / "orders" / "part-0.parquet").exists()
+
+
+def _linked_warehouse(root: Path, link: str, target: str, *, rows: bool = True) -> tuple[Path, Path]:
+    warehouse = root / "warehouse"
+    (warehouse / "bench.db" / DATABASE_MARKER).mkdir(parents=True)
+    kept = root / target
+    kept.mkdir(parents=True)
+    if rows:
+        (kept / "mine.txt").write_text("mine", encoding="utf-8")
+    (warehouse / link).symlink_to(kept, target_is_directory=True)
+    return warehouse, kept
+
+
+@pytest.mark.parametrize(
+    ("link", "target", "rows"),
+    [
+        ("bench.db/orders", "warehouse/prod.db/orders", True),
+        ("bench.db/orders", "elsewhere", True),
+        ("bench.db/orders", "elsewhere", False),
+        ("orders", "warehouse/prod.db/orders", True),
+    ],
+    ids=["inside-warehouse", "outside-warehouse", "empty-target", "default-database"],
+)
+def test_a_linked_table_folder_is_refused_and_its_target_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: str, target: str, rows: bool
+) -> None:
+    warehouse, kept = _linked_warehouse(tmp_path, link, target, rows=rows)
+    session = _session(warehouse, set())
+    if "/" not in link:
+        session.catalog.currentDatabase = lambda: "default"
+
+    with pytest.raises(RuntimeError, match="is a link or is reached through one"):
+        _adapter(monkeypatch, force=True)._clear_own_orphaned_tables(session, ["orders"])
+
+    assert (warehouse / link).is_symlink()
+    assert (kept / "mine.txt").exists() is rows
+
+
+def test_a_linked_database_folder_is_not_cleared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mine = tmp_path / "prod.db" / "orders" / "mine.txt"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("mine", encoding="utf-8")
+    (tmp_path / "bench.db").symlink_to(tmp_path / "prod.db", target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="is a link or is reached through one"):
+        _adapter(monkeypatch, force=True)._clear_own_orphaned_tables(_session(tmp_path, set()), ["orders"])
+
+    assert mine.exists()
+
+
+def test_a_linked_marker_folder_proves_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database = _leftover_warehouse(tmp_path, marked=False)
+    (tmp_path / "theirs").mkdir()
+    (database / DATABASE_MARKER).symlink_to(tmp_path / "theirs", target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="refusing to replace table"):
+        _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
+
+    assert (database / "orders" / "part-0.parquet").exists()
+
+
+def test_publishing_the_marker_does_not_delete_through_a_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    warehouse, kept = _linked_warehouse(tmp_path, f"bench.db/{TUNING_METADATA_TABLE}", "elsewhere")
+    (warehouse / "bench.db" / DATABASE_MARKER).rmdir()
+    (warehouse / "bench.db" / DATABASE_MARKER).symlink_to(kept, target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="is a link or is reached through one"):
+        _adapter(monkeypatch)._publish_server_marker(_session(warehouse, set()), False)
+
+    assert (kept / "mine.txt").exists()
+
+
+@pytest.mark.parametrize("name", ["bench.", ".", "..", "bench..", "orders/.."])
+def test_a_name_without_a_table_part_names_no_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+
+    _adapter(monkeypatch, force=True)._clear_own_orphaned_tables(_session(tmp_path, set()), [name])
+
+    assert (database / "orders" / "part-0.parquet").exists()
+
+
+def test_leftovers_are_cleared_when_the_warehouse_path_is_a_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = _leftover_warehouse(tmp_path / "real", marked=True)
+    (tmp_path / "warehouse").symlink_to(tmp_path / "real", target_is_directory=True)
+
+    _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path / "warehouse", set()), _CREATED)
+
+    assert not (database / "orders").exists()
 
 
 def test_tables_without_a_format_are_not_hive_tables_unless_the_user_asks(monkeypatch: pytest.MonkeyPatch) -> None:

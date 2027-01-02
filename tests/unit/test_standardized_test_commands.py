@@ -112,10 +112,6 @@ class TestStandardizedTestCommands:
         assert "python -m pytest" in makefile_content
         assert "run_tests.py" not in makefile_content
 
-    def test_no_legacy_run_tests_references(self):
-        run_tests_path = Path(__file__).resolve().parent.parent.parent / "run_tests.py"
-        assert not run_tests_path.exists(), "run_tests.py should not exist in project root"
-
     def test_pytest_configuration_is_valid(self):
         pytest_ini_path = Path(__file__).resolve().parent.parent.parent / "pytest.ini"
         assert pytest_ini_path.exists(), "pytest.ini should exist"
@@ -193,23 +189,25 @@ class TestMakefileCommands:
         assert "test-fast:" in makefile_content
         assert '-m "fast and not (slow or stress or resource_heavy or live_integration)" --tb=short' in makefile_content
 
-    def test_default_test_lanes_arm_explicit_timeouts(self):
+    @pytest.mark.parametrize(
+        "target",
+        [
+            "test-fast",
+            "test-medium",
+            "test-slow",
+            "test-stress",
+            "test-ci",
+            "test-all",
+            "ci-test",
+            "pr-preflight-fast-tests",
+        ],
+    )
+    def test_every_pytest_command_in_a_test_lane_sets_a_timeout(self, target):
         makefile_content = make_targets.makefile_sources(Path(__file__).resolve().parent.parent.parent)
-        expected = {
-            "test-fast": "--timeout=120",
-            "test-medium": "--timeout=60",
-            "test-slow": "--timeout=1200",
-            "test-stress": "--timeout=1800",
-            "test-ci": "--timeout=300",
-            "ci-test": "--timeout=120",
-            "pr-preflight-fast-tests": "--timeout=120",
-        }
-        for target, timeout in expected.items():
-            assert timeout in _makefile_target_body(makefile_content, target)
+        commands = _makefile_target_body(makefile_content, target).split("python -m pytest")[1:]
 
-        test_all = _makefile_target_body(makefile_content, "test-all")
-        assert "--timeout=300" in test_all
-        assert "--timeout=1200" in test_all
+        assert commands
+        assert all(re.search(r"--timeout=[1-9]", command) for command in commands)
 
     def test_pytest_ini_declares_baseline_timeout(self):
         repo_root = Path(__file__).resolve().parent.parent.parent
@@ -450,8 +448,8 @@ class TestMakefileCommands:
 
         assert "test-medium:" in makefile_content
         assert (
-            '-m "medium and not (slow or stress or resource_heavy or live_integration)" --tb=short --timeout=60 -n 5'
-            in makefile_content
+            '-m "medium and not (slow or stress or resource_heavy or live_integration)" '
+            "--tb=short --timeout=60 -n 5 --dist loadscope" in makefile_content
         )
 
     def test_every_speed_marker_tier_has_a_ci_consumer(self):
@@ -593,14 +591,6 @@ class TestMakefileCommands:
 
         assert "test-slow:" in makefile_content
         assert '-m "slow and not (stress or live_integration)" -n 0 --tb=short -v' in makefile_content
-
-    def test_runtime_no_longer_depends_on_generated_bucket_files(self):
-        assert not (
-            Path(__file__).resolve().parent.parent.parent / "_project" / "config" / "test_speed_buckets.json"
-        ).exists()
-        assert not (
-            Path(__file__).resolve().parent.parent.parent / "_project" / "scripts" / "generate_test_speed_buckets.py"
-        ).exists()
 
     def test_makefile_uses_pytest_consistently(self):
         makefile_content = make_targets.makefile_sources(Path(__file__).resolve().parent.parent.parent)

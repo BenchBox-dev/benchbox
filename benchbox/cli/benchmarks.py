@@ -20,7 +20,7 @@ from benchbox.core.benchmark_registry import (
 )
 from benchbox.core.constants import VALID_PHASES
 from benchbox.core.generation_estimate import generation_estimate_messages
-from benchbox.core.results.platform_options import sanitize_platform_options
+from benchbox.core.results.platform_options import is_secret_option_key, sanitize_platform_options
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS, BenchmarkConfig
 from benchbox.core.tpcdi.run_gate import scale_limit_warning
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
@@ -236,41 +236,6 @@ class BenchmarkManager:
         preview_text.append(f"~{est_mem:.1f} GB (at SF={benchmark_info['default_scale']})\n", style="yellow")
 
         console.print(Panel(preview_text, title=f"Preview: {benchmark_id}", border_style="cyan"))
-
-    def _show_benchmark_selection_help(self) -> None:
-        help_text = Text()
-        help_text.append("Benchmark Selection Help\n\n", style="bold cyan")
-
-        help_text.append("Available Commands:\n", style="bold yellow")
-        help_text.append("  [c] Category filter", style="white")
-        help_text.append(
-            " - Filter benchmarks by category (TPC, Academic, Industry, Primitives, Experimental)\n", style="dim"
-        )
-
-        help_text.append("  [s] Search", style="white")
-        help_text.append(" - Search benchmarks by name, description, or category\n", style="dim")
-
-        help_text.append("  [a] All (clear filters)", style="white")
-        help_text.append(" - Remove all active filters and show all benchmarks\n", style="dim")
-
-        help_text.append("  [p] Preview", style="white")
-        help_text.append(" - View detailed information about a benchmark before selecting\n", style="dim")
-
-        help_text.append("  [#] Select by number", style="white")
-        help_text.append(" - Enter a benchmark number to select it\n", style="dim")
-
-        help_text.append("  [?] Help", style="white")
-        help_text.append(" - Show this help message\n\n", style="dim")
-
-        help_text.append("Tips:\n", style="bold yellow")
-        help_text.append("  • Start with TPC-H for general OLAP testing\n", style="dim")
-        help_text.append("  • Use preview (p) to see query counts and resource requirements\n", style="dim")
-        help_text.append("  • Filter by category (c) to focus on specific benchmark types\n", style="dim")
-        help_text.append("  • Search (s) to quickly find benchmarks by name\n", style="dim")
-
-        console.print()
-        console.print(Panel(help_text, title="Help", border_style="blue"))
-        console.print()
 
     def _show_sample_queries(self, benchmark_id: str, limit: int = 3) -> None:
         try:
@@ -1199,10 +1164,10 @@ def _prompt_single_option(name: str, spec: Any, current: Any = None) -> Any:
     default_display = f" [default: {spec.default}]" if spec.default is not None else ""
     console.print(f"\n[cyan]{name}[/cyan]: {description}{default_display}")
 
-    if current not in (None, "", spec.default) and sanitize_platform_options({name: current})[name] != current:
-        value = Prompt.ask(
-            f"Enter {name} (a value is saved; leave empty to keep it)", default="", password=True, show_default=False
-        )
+    saved = current not in (None, "", spec.default)
+    if is_secret_option_key(name) or (saved and sanitize_platform_options({name: current})[name] != current):
+        hint = "a value is saved; leave empty to keep it" if saved else "input is hidden; leave empty to skip"
+        value = Prompt.ask(f"Enter {name} ({hint})", default="", password=True, show_default=False)
         return spec.parse(value) if value.strip() else _SENTINEL
 
     shown = spec.default if current is None else current

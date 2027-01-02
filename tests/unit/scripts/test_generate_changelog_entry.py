@@ -816,32 +816,3 @@ def test_require_prepared_refuses_a_missing_section_and_pending_fragments(
     monkeypatch.setattr(sys, "argv", args)
     assert generate_changelog_entry.main() == 1
     assert "feat-late.json" in capsys.readouterr().err
-
-
-def test_commit_subject_drafting_and_summarizer_are_gone() -> None:
-    removed_names = (
-        "RAW_PLACEHOLDER",
-        "_build_raw_changelog",
-        "_summarize_changelog_with_claude",
-        "summarize_skip_reason",
-        "_run_claude_cli",
-        "_patch_delta_commit_subjects",
-        "_resolve_log_range",
-        "generate_changelog_entry",
-    )
-    for name in removed_names:
-        assert not hasattr(generate_changelog_entry, name), name
-    assert hasattr(generate_changelog_entry, "_commits_since_ref")
-
-    forbidden = ("RAW_PLACEHOLDER", "CHANGELOG_SUMMARIZE", "claude --print", "--since-ref", "--since-tag", "SINCE_REF")
-    sources = [
-        REPO_ROOT / "scripts" / "generate_changelog_entry.py",
-        REPO_ROOT / "scripts" / "release_flow.py",
-        REPO_ROOT / "Makefile",
-        *sorted((REPO_ROOT / "make").glob("*.mk")),
-        REPO_ROOT / "docs" / "internal" / "release-guide.md",
-    ]
-    for path in sources:
-        text = path.read_text(encoding="utf-8")
-        for token in forbidden:
-            assert token not in text, f"{token} still referenced in {path.name}"

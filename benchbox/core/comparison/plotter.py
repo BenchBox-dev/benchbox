@@ -33,7 +33,7 @@ class UnifiedComparisonPlotter:
             normalized_from_unified,
         )
 
-        normalized = normalized_from_unified(self.results)
+        normalized = normalized_from_unified([r for r in self.results if r.completed_every_query])
         return generate_comparison_charts(normalized, output_dir, theme=self.theme)
 
 

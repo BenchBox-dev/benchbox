@@ -16,6 +16,7 @@ from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.arrow_result import ArrowRows, ArrowSource, fetch_result
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.file_format import DATA_FORMAT_EXTENSIONS, detect_compression, strip_compression_suffix
 
@@ -590,10 +591,6 @@ class SparkQueryExecutionMixin(ExecutionEngineHook):
             return "FAILED", validation_details
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        try:
-            safe_name = table.replace("`", "``")
-            result = connection.sql(f"SELECT COUNT(*) FROM `{safe_name}`").collect()
-            return result[0][0] if result else 0
-        except Exception as e:
-            self.log_verbose(f"Could not get row count for {table}: {e}")
-            return 0
+        safe_name = table.replace("`", "``")
+        result = connection.sql(f"SELECT COUNT(*) FROM `{safe_name}`").collect()
+        return require_count_result(result, table)[0][0]

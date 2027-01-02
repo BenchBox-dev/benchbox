@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Velox TPC-DI native operator share now counts Delta writes that read CSV staging files. A large burst of statements no longer stops collection, and Spark UI polling reuses one connection."
+    }
+  ]
+}

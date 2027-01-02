@@ -136,11 +136,15 @@ class TestGPUMetricsCollector:
 
         collector = GPUMetricsCollector(sample_interval_seconds=0.01)
         collector.start()
-        time.sleep(0.05)
+        deadline = time.monotonic() + 5
+        while not collector.get_samples() and time.monotonic() < deadline:
+            time.sleep(0.01)
         collector.stop()
 
         samples = collector.get_samples()
-        assert len(samples) >= 0
+        assert samples[0].memory_used_mb == 8000
+        time.sleep(0.05)
+        assert len(collector.get_samples()) == len(samples)
 
     @patch.object(GPUMetricsCollector, "_collect_sample")
     def test_get_aggregate(self, mock_collect):

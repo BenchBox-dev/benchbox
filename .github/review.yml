@@ -33,17 +33,17 @@ retry:
   backoff_start_minutes: 60
   sweep_max_dispatches: 5
 omp:
-  version: 19.8.9
+  version: 19.9.1
   builds:
     linux-x64:
-      url: https://build.stencil.so/d/omp/20261222-022134-c6884ae/omp-linux-x64
-      sha256: 9e7bc1217986edbf40c013fa89b41bced3b8befd427bace736d0aa74415108e9
+      url: https://build.stencil.so/d/omp/20261230-214951-a1f4b25/omp-linux-x64
+      sha256: 5a6c34dd6c44b823592db6e1d01814e6faa1350ca3789dbe800abf4ff6ea6e46
     linux-arm64:
-      url: https://build.stencil.so/d/omp/20261222-022134-c6884ae/omp-linux-arm64
-      sha256: 40f99ec25878ccbec94a0239f936a0150e2c608f3f57f81775a6554304769748
+      url: https://build.stencil.so/d/omp/20261230-214951-a1f4b25/omp-linux-arm64
+      sha256: 6ad67c90cc729bf432d5d9242c2d217c026f56b1929c85dedddc5e66221ebb86
     darwin-arm64:
-      url: https://build.stencil.so/d/omp/20261222-022134-c6884ae/omp-darwin-arm64
-      sha256: 7b297508471e12078e72c4abd7acf020f106075f8f2d3b28504a3d95a6211678
+      url: https://build.stencil.so/d/omp/20261230-214951-a1f4b25/omp-darwin-arm64
+      sha256: a4653c878286426d75613f17f7892c5012c99b59ff10eed4fb3712443b6a0a7f
 pools: [claude, codex]
 reviewers:
   trivial:
@@ -183,6 +183,7 @@ classifier:
     - .github/workflows/verify-seed-intake.yml
     - .github/workflows/seed-corpus.yml
     - scripts/seed_addition_guard.py
+    - scripts/vendor_condition_corpus_report.py
     - scripts/verify_seed_intake.py
     - tests/unit/scripts/test_seed_addition_guard.py
     - benchbox/core/tpcdi/ci_cells.py

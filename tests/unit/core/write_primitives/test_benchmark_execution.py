@@ -2336,7 +2336,7 @@ def test_execute_operation_none_sql_raises_via_exception_handler(fast_bench, fas
     assert result.success is False
 
 
-def test_populate_staging_tables_count_exception_treats_as_zero(fast_bench):
+def test_populate_staging_tables_stops_when_the_count_fails(fast_bench):
     call_count = [0]
 
     def execute_side(sql):
@@ -2354,9 +2354,10 @@ def test_populate_staging_tables_count_exception_treats_as_zero(fast_bench):
     conn.execute.side_effect = execute_side
 
     with patch.object(fast_bench, "_get_population_sql", return_value="INSERT INTO ..."):
-        result = fast_bench._populate_staging_tables(conn, {"update_ops_orders": "orders"})
+        with pytest.raises(Exception, match="table not found"):
+            fast_bench._populate_staging_tables(conn, {"update_ops_orders": "orders"})
 
-    assert result.get("update_ops_orders", 0) >= 0
+    assert conn.execute.call_count == 1
 
 
 def test_population_sql_runs_one_statement_per_call_on_databricks(fast_bench):

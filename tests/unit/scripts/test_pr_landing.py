@@ -1410,6 +1410,8 @@ if "scripts/changelog_fragments.py" in sys.argv and os.environ.get("REAL_ROOT"):
     import subprocess
     rest = sys.argv[sys.argv.index("scripts/changelog_fragments.py") + 1:]
     sys.exit(subprocess.call([sys.executable, os.environ["REAL_ROOT"] + "/scripts/changelog_fragments.py", *rest]))
+if "--check-create-only" in sys.argv:
+    sys.exit(int(os.environ.get("OPEN_PR_EXIT", "0")))
 if "--verify-parent" in sys.argv:
     sys.exit(int(os.environ.get("VERIFY_EXIT", "0")))
 if "cloud-gateway" in sys.argv:
@@ -1825,6 +1827,47 @@ def test_pr_open_still_refuses_unless_the_unavailable_exit_names_an_availability
     assert "local review did not clear this head" in result.stderr.decode()
     assert pushes == []
     assert not [args for _, args in calls if "scripts/pr_open_rest.py" in args]
+
+
+@requires_posix_make
+@pytest.mark.parametrize(
+    ("variables", "create_only"), [((), False), (("CREATE_ONLY=0",), False), (("CREATE_ONLY=1",), True)]
+)
+def test_pr_open_passes_create_only_to_the_publisher_only_when_set(
+    tmp_path: Path, variables: tuple[str, ...], create_only: bool
+) -> None:
+    result, calls, pushes = _run_pr_open_result(tmp_path, "created", 0, *variables)
+
+    result.check_returncode()
+    publishers = [args for _, args in calls if "scripts/pr_open_rest.py" in args]
+    assert ["--check-create-only" in args for args in publishers] == ([True, False] if create_only else [False])
+    assert ("--create-only" in publishers[-1]) is create_only
+    assert pushes
+
+
+@requires_posix_make
+@pytest.mark.parametrize("value", ["true", "yes", "1 "])
+def test_pr_open_refuses_an_unknown_create_only_value_before_any_push(tmp_path: Path, value: str) -> None:
+    result, calls, pushes = _run_pr_open_result(tmp_path, "created", 0, f"CREATE_ONLY={value}")
+
+    assert result.returncode == 2
+    assert "CREATE_ONLY must be 0 or 1" in result.stderr.decode()
+    assert pushes == []
+    assert not [args for _, args in calls if "scripts/pr_open_rest.py" in args]
+
+
+@requires_posix_make
+def test_pr_open_with_create_only_refuses_an_open_pr_before_any_push(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPEN_PR_EXIT", "1")
+    result, calls, pushes = _run_pr_open_result(tmp_path, "created", 0, "CREATE_ONLY=1")
+
+    assert result.returncode != 0
+    assert "Nothing was pushed" in result.stderr.decode()
+    assert pushes == []
+    (publisher,) = [args for _, args in calls if "scripts/pr_open_rest.py" in args]
+    assert "--check-create-only" in publisher
 
 
 @requires_posix_make

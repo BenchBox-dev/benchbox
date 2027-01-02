@@ -331,6 +331,7 @@ def test_pull_request_trigger_is_path_filtered_and_selects_only_new_jobs() -> No
         ".github/workflows/docker-integration.yml",
         "docker/firebolt/**",
         "benchbox/platforms/firebolt.py",
+        "benchbox/platforms/firebolt_*.py",
         "tests/integration/platforms/test_firebolt_core_live.py",
         "tests/integration/platforms/test_firebolt_core_native_load_live.py",
     } <= set(paths)
@@ -359,6 +360,7 @@ def test_firebolt_job_runs_native_load_verification_against_pinned_image() -> No
     text = "\n".join(str(step.get("run", "")) + str(step.get("uses", "")) for step in job["steps"])
     assert "docker/firebolt/docker-compose.yml" in text
     assert "tests/integration/platforms/test_firebolt_core_native_load_live.py" in text
+    assert "--platform firebolt:core --benchmark tpch" in text
     assert '-m "live_firebolt_core"' in text
     assert "actions/upload-artifact@" in text
     compose = yaml.safe_load((REPO_ROOT / "docker/firebolt/docker-compose.yml").read_text(encoding="utf-8"))

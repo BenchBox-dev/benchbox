@@ -4,12 +4,47 @@ import csv
 import io
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, BinaryIO
+
+from benchbox.utils.file_format import is_tpc_format
 
 DEFAULT_BATCH_ROWS = 65536
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
 _NONE_TYPE = type(None)
+BOOLEAN_TRUE_VALUES = ["1", "True", "true", "TRUE", "t", "T"]
+BOOLEAN_FALSE_VALUES = ["0", "False", "false", "FALSE", "f", "F"]
+
+
+def delimited_value_options(
+    path: Path,
+    *,
+    delimiter: str,
+    quote: str | None,
+    null_marker: str | None,
+    column_types: Any,
+    include_columns: list[str],
+) -> tuple[Any, Any]:
+    import pyarrow.csv as pacsv
+
+    quote_char = quote if quote else (False if is_tpc_format(path) else '"')
+    parse_options = pacsv.ParseOptions(
+        delimiter=delimiter,
+        quote_char=quote_char,
+        double_quote=bool(quote_char),
+        escape_char=False,
+        newlines_in_values=False,
+    )
+    convert_options = pacsv.ConvertOptions(
+        column_types=column_types,
+        include_columns=include_columns,
+        null_values=[] if null_marker is None else [null_marker],
+        strings_can_be_null=null_marker is not None,
+        true_values=BOOLEAN_TRUE_VALUES,
+        false_values=BOOLEAN_FALSE_VALUES,
+    )
+    return parse_options, convert_options
 
 
 def _column_to_arrow(values: Sequence[Any]):

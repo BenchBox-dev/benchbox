@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -200,12 +201,30 @@ class TestRemoteModeAnonymization:
 
 
 class TestChartOutputContract:
-    def test_renderer_is_constructed_without_color(self):
-        from benchbox.mcp.tools import visualization as visualization_module
+    def test_renderer_is_constructed_without_color(self, tmp_path: Path):
+        from benchbox.mcp.tools.visualization import _generate_ascii_chart
 
-        source = inspect.getsource(visualization_module._generate_ascii_chart)
+        result_file = tmp_path / "result.json"
+        result_file.write_text(
+            json.dumps(
+                {
+                    "version": "2.1",
+                    "benchmark": {"id": "tpch", "name": "TPC-H", "scale_factor": 1, "test_type": "power"},
+                    "platform": {"name": "DuckDB"},
+                    "summary": {"queries": {"total": 2, "passed": 2, "failed": 0}, "timing": {"total_ms": 100}},
+                    "queries": [
+                        {"id": "Q1", "ms": 12.0, "status": "SUCCESS"},
+                        {"id": "Q2", "ms": 88.0, "status": "SUCCESS"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
 
-        assert "ChartOptions(use_color=False)" in source
+        chart = _generate_ascii_chart([result_file], "query_histogram", [result_file.name])
+
+        assert chart["status"] == "generated", chart
+        assert "\x1b" not in chart["content"]
 
     def test_generate_chart_description_matches_the_renderer(self, tmp_path: Path):
         from benchbox.mcp import create_server

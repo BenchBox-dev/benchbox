@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Real NYC Taxi downloads requested as Parquet are now written directly as Parquet instead of as CSV that was converted afterwards.",
+      "details": [
+        "The default format stays CSV. The rows and values are the same in both formats.",
+        "Because no CSV copy is kept, a later run without a table format, or asking for another format or codec, does not reuse the Parquet-only dataset and downloads the data again."
+      ],
+      "benchmarks": ["nyctaxi"]
+    }
+  ]
+}

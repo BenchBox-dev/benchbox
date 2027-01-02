@@ -6,7 +6,6 @@ import pyarrow as pa
 import pytest
 
 from benchbox.utils.format_converters.base import (
-    DEFAULT_ROW_GROUP_SIZE,
     ArrowTypeMapper,
     BaseFormatConverter,
     ConversionError,
@@ -15,6 +14,7 @@ from benchbox.utils.format_converters.base import (
     SchemaError,
     normalize_schema_columns,
 )
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
 
 pytestmark = [
     pytest.mark.unit,
@@ -26,7 +26,7 @@ class TestConversionOptions:
     def test_default_options(self):
         opts = ConversionOptions()
         assert opts.compression == "zstd"
-        assert opts.row_group_size == DEFAULT_ROW_GROUP_SIZE
+        assert opts.row_group_size == PARQUET_ROW_GROUP_ROWS
         assert opts.row_group_size == 122_880
         assert opts.partition_cols == []
         assert opts.merge_shards is True

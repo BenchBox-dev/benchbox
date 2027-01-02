@@ -8,6 +8,7 @@ from benchbox.core.results.models import (
     QUERY_RUN_TYPE_SUMMARY,
     QUERY_RUN_TYPE_WARMUP,
     QUERY_RUN_TYPES,
+    QueryExecution,
 )
 from benchbox.core.results.query_execution import QueryExecutionContractError
 from benchbox.core.results.query_normalizer import (
@@ -473,3 +474,48 @@ class TestQueryResultInput:
         assert result.cost == 0.10
         assert result.run_type == "measurement"
         assert result.row_count_validation == {"status": "PASSED"}
+
+    def test_run_details_are_kept_and_unknown_names_are_rejected(self) -> None:
+
+        result = QueryResultInput("1", 1.0, 1, "SUCCESS", run=2, fetch_mode="arrow", execution_engine="streaming")
+
+        assert (result.run, result.fetch_mode, result.execution_engine) == (2, "arrow", "streaming")
+        with pytest.raises(TypeError):
+            QueryResultInput("1", 1.0, 1, "SUCCESS", unknown_detail="x")
+
+    def test_from_execution_preserves_every_field(self) -> None:
+
+        values = {
+            "query_id": "1",
+            "stream_id": 2,
+            "execution_order": 3,
+            "execution_time_ms": 4.5,
+            "status": "SUCCESS",
+            "rows_returned": 5,
+            "resource_usage": {"credits_used": 1.0},
+            "error_message": "message",
+            "iteration": 6,
+            "run_type": "measurement",
+            "row_count_validation": {"status": "SKIPPED"},
+            "cost": 0.5,
+            "query_plan": {"operator": "scan"},
+            "plan_fingerprint": "raw",
+            "plan_fingerprint_normalized": "normalized",
+            "plan_capture_time_ms": 7.0,
+            "plan_capture_error": "capture",
+            "dataframe_skip_summary": {"skipped": 1},
+            "result_digest": "digest",
+            "test_type": "power",
+            "error_type": "TypeError",
+            "execution_engine": "streaming",
+            "request_count": 8,
+            "result_bytes": 9,
+            "platform_timing": {"source": "history", "status": "unavailable", "reason": "none"},
+            "fetch_mode": "arrow",
+            "run": 2,
+        }
+        assert set(values) == set(QueryExecution.__dataclass_fields__)
+
+        normalized = QueryResultInput.from_execution(QueryExecution(**values))
+
+        assert {field: getattr(normalized, field) for field in values} == values

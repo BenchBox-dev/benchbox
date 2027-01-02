@@ -69,7 +69,8 @@ class QuantonAdapter(
 
     cloud_platform: ClassVar[CloudPlatform] = CloudPlatform.QUANTON
 
-    table_format: ClassVar[SparkTableFormat] = SparkTableFormat.ICEBERG
+    table_format: ClassVar[SparkTableFormat] = SparkTableFormat.DELTA
+    refused_format_advice: ClassVar[str] = "--table-format delta"
 
     def __init__(
         self,
@@ -77,7 +78,7 @@ class QuantonAdapter(
         s3_staging_dir: str | None = None,
         region: str = "us-east-1",
         database: str | None = None,
-        table_format: str = "iceberg",
+        table_format: str = "delta",
         compute_size: str = "small",
         timeout_minutes: int = 60,
         api_endpoint: str | None = None,
@@ -123,7 +124,7 @@ class QuantonAdapter(
             "hudi": SparkTableFormat.HUDI,
             "delta": SparkTableFormat.DELTA,
         }
-        self.__class__.table_format = format_mapping.get(self.table_format_str, SparkTableFormat.ICEBERG)
+        self.__class__.table_format = format_mapping.get(self.table_format_str, SparkTableFormat.DELTA)
 
         self.record_key = record_key
         self.precombine_field = precombine_field
@@ -235,7 +236,7 @@ class QuantonAdapter(
         return self._load_staged_tables(benchmark, connection, data_dir, file_format, self.table_format_str)
 
     def _readable_format_options(self, table_format: str) -> str:
-        return "--table-format delta --platform-option table_format=delta"
+        return self.refused_format_advice
 
     def _create_table_statement(self, qualified_name: str, table: str, location: str, file_format: str) -> str:
         if file_format != "hudi":
@@ -343,14 +344,16 @@ class QuantonAdapter(
 
         response = s3_client.list_objects_v2(Bucket=bucket, Prefix=prefix)
 
+        stored = [obj for obj in response.get("Contents", []) if obj["Key"].endswith(".json")]
+        if not stored:
+            raise RuntimeError(f"Quanton wrote no result file under {output_location}")
         results = []
-        for obj in response.get("Contents", []):
-            if obj["Key"].endswith(".json"):
-                obj_response = s3_client.get_object(Bucket=bucket, Key=obj["Key"])
-                content = obj_response["Body"].read().decode()
-                for line in content.strip().split("\n"):
-                    if line:
-                        results.append(json.loads(line))
+        for obj in stored:
+            obj_response = s3_client.get_object(Bucket=bucket, Key=obj["Key"])
+            content = obj_response["Body"].read().decode()
+            for line in content.strip().split("\n"):
+                if line:
+                    results.append(json.loads(line))
 
         return results
 
@@ -388,8 +391,8 @@ class QuantonAdapter(
         group.add_argument(
             "--table-format",
             choices=["iceberg", "hudi", "delta"],
-            default="iceberg",
-            help="Table format: iceberg, hudi, or delta (default: iceberg)",
+            default="delta",
+            help="Table format: iceberg, hudi, or delta (default: delta)",
         )
         group.add_argument(
             "--database",
@@ -421,7 +424,7 @@ class QuantonAdapter(
             "s3_staging_dir": config.get("s3_staging_dir"),
             "region": config.get("region", "us-east-1"),
             "database": config.get("database", "benchbox"),
-            "table_format": config.get("table_format", "iceberg"),
+            "table_format": config.get("table_format", "delta"),
             "compute_size": config.get("compute_size") or "small",
             "timeout_minutes": config.get("timeout_minutes", 60),
             "api_endpoint": config.get("api_endpoint"),

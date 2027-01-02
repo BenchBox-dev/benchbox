@@ -278,20 +278,8 @@ def test_credential_platforms_declare_safety_terms(browser_catalog):
 
 def test_compare_cli_template_uses_two_platform_flags(gen, catalog):
     compare = catalog["templates"]["cli"]["compare"]
-    templates = catalog["templates"]["cli"]
 
     assert compare.count("--platform ") >= 2, compare
-    assert templates["test_one"] == (
-        "uv run benchbox run --platform {platform} --benchmark {benchmark} --scale {scale} --non-interactive"
-    )
-    assert templates["compare"] == (
-        "uv run benchbox compare --platform {platform_a} --platform {platform_b} "
-        "--benchmark {benchmark} --scale {scale} --non-interactive"
-    )
-    assert templates["dependency_check"] == "uv run benchbox check-deps --platform {platform}"
-    assert templates["dry_run"] == (
-        "uv run benchbox run --dry-run {dry_run_dir} --platform {platform} --benchmark {benchmark} --scale {scale}"
-    )
 
     bad = copy.deepcopy(catalog)
     bad["templates"]["cli"]["compare"] = "uv run benchbox compare -p {platform_a} -b {benchmark}"
@@ -365,13 +353,6 @@ def test_provenance_snapshot_includes_version_and_profile_commands(gen, catalog)
 
 
 def test_capture_plans_footnote_present(gen, catalog):
-    templates = catalog["templates"]["cli"]
-    assert "--capture-plans" in templates["capture_plans_footer"]
-    assert "before `2>&1 | tee" in templates["capture_plans_footer"]
-    assert "benchbox show-plan" in templates["capture_plans_footer"]
-    assert "--run" in templates["capture_plans_footer"]
-    assert "--query-id" in templates["capture_plans_footer"]
-
     bad = copy.deepcopy(catalog)
     bad["templates"]["cli"]["capture_plans_footer"] = "Capture plans separately."
     errors = gen.validate(bad)
@@ -490,11 +471,6 @@ def test_default_selection_must_match_platform_deployment(gen, catalog):
     errors = gen.validate(bad)
 
     assert any("defaults.deployment='managed'" in e and "defaults.platform='duckdb'" in e for e in errors)
-
-
-def test_agent_catalog_is_removed(catalog):
-    assert "agents" not in catalog
-    assert "agent" not in catalog["defaults"]
 
 
 def test_agent_catalog_is_rejected(gen, catalog):

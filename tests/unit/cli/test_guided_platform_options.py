@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+import os
+import select
+import subprocess
 import sys
 from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
@@ -14,13 +18,19 @@ import benchbox.cli.benchmarks as benchmarks_module
 import benchbox.cli.dryrun as dryrun_module
 import benchbox.cli.run_interactive as interactive_module
 from benchbox.cli.commands.run import run
+from benchbox.cli.commands.submit import _stage_submission_bundle
 from benchbox.cli.database import DatabaseManager
 from benchbox.cli.platform_hooks import PlatformHookRegistry
 from benchbox.cli.tuning_runtime import build_baseline_unified_config
 from benchbox.core.platform_config import dataframe_adapter_options, get_platform_config
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.results.anonymization import AnonymizationManager
+from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.platform_options import REDACTED_VALUE, build_platform_options_capture
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.platforms import get_platform_adapter
+from benchbox.utils.clock import mono_time
+from tests.fixtures.result_dict_fixtures import make_benchmark_results
 from tests.unit.cli.test_platform_options_reach_adapters import (
     CROSS_CUTTING_OPTIONS,
     OPTION_CASES,
@@ -193,6 +203,113 @@ def test_accepting_a_saved_external_setting_does_not_stop_a_native_run(credentia
     _, summary, recorded = _guided_run(tmp_path, "redshift", typed={})
 
     assert (summary, recorded) == (None, {})
+
+
+SECRET_OPTIONS = [
+    ("clickhouse-cloud", "oauth_token"),
+    ("databend", "dsn"),
+    ("ducklake", "azure_connection_string"),
+    ("ducklake", "s3_secret"),
+    ("firebolt", "client_secret"),
+    ("postgresql", "password"),
+    ("quanton", "api_key"),
+    ("questdb", "password"),
+    ("synapse", "storage_sas_token"),
+]
+ASK_SECRETS = """
+import json, pathlib, sys
+from benchbox.cli.benchmarks import _prompt_single_option
+from benchbox.cli.platform_hooks import PlatformHookRegistry
+answers = [
+    _prompt_single_option(name, PlatformHookRegistry.list_option_specs(platform)[name])
+    for platform, name in json.loads(sys.argv[1])
+]
+pathlib.Path(sys.argv[2]).write_text(json.dumps(answers), encoding="utf-8")
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX pseudo-terminal")
+def test_typed_secret_never_appears_on_a_real_terminal(tmp_path):
+    import pty
+    import termios
+
+    answers = tmp_path / "answers.json"
+    typed = [f"typed-secret-{index}-4b1d" for index in range(len(SECRET_OPTIONS))]
+    screen = bytearray()
+    keyboard, terminal = pty.openpty()
+    process = subprocess.Popen(
+        [sys.executable, "-c", ASK_SECRETS, json.dumps(SECRET_OPTIONS), str(answers)],
+        stdin=terminal,
+        stdout=terminal,
+        stderr=terminal,
+        start_new_session=True,
+    )
+
+    def read_screen_until(condition, expectation):
+        deadline = mono_time() + 60
+        while not condition():
+            assert mono_time() < deadline, f"{expectation}; screen: {screen.decode(errors='replace')[-400:]}"
+            if select.select([keyboard], [], [], 0.02)[0]:
+                screen.extend(os.read(keyboard, 4096))
+
+    def echoes():
+        return bool(termios.tcgetattr(terminal)[3] & termios.ECHO)
+
+    try:
+        for asked, ((platform, name), secret) in enumerate(zip(SECRET_OPTIONS, typed, strict=True), start=1):
+            read_screen_until(
+                lambda asked=asked: screen.count(b"Enter ") >= asked and not echoes(),
+                f"{platform} {name} was not asked for with hidden typing",
+            )
+            os.write(keyboard, f"{secret}\n".encode())
+        read_screen_until(lambda: process.poll() is not None, "the questions did not end")
+        while select.select([keyboard], [], [], 0)[0]:
+            screen.extend(os.read(keyboard, 4096))
+        typing_is_visible_again = echoes()
+    finally:
+        process.kill()
+        process.wait()
+        os.close(terminal)
+        os.close(keyboard)
+
+    assert json.loads(answers.read_text(encoding="utf-8")) == typed
+    assert typing_is_visible_again
+    assert all(name.encode() in screen for _, name in SECRET_OPTIONS)
+    assert b"typed-secret" not in screen
+
+
+@pytest.mark.parametrize("source", ["typed", "command line"])
+def test_entered_secret_reaches_the_adapter_without_being_printed(credentials, tmp_path, source):
+    shown = []
+    arguments = (
+        ("--platform", "singlestore", "--platform-option", "password=entered-secret-6e0a")
+        if source == "command line"
+        else ()
+    )
+    typed = {"password": "entered-secret-6e0a"} if source == "typed" else {}
+
+    config, summary, _ = _guided_run(tmp_path, "singlestore", *arguments, typed=typed, shown=shown)
+
+    assert config["password"] == "entered-secret-6e0a"
+    assert "entered-secret-6e0a" not in "\n".join([*shown, str(summary)])
+
+
+def test_typed_secret_is_in_no_export_or_submission(credentials, tmp_path):
+    config, _, recorded = _guided_run(tmp_path, "singlestore", typed={"password": "entered-secret-6e0a"})
+    captured, sources = build_platform_options_capture(requested_options=recorded, database_options=config)
+    result = make_benchmark_results(
+        execution_metadata={"run_config": {"platform_options": captured, "platform_option_sources": sources}}
+    )
+    exported = ResultExporter(output_dir=tmp_path / "exported").export_result(result, ["json", "csv", "html"])
+    staging = tmp_path / "submission"
+    staging.mkdir()
+    submitted, _ = _stage_submission_bundle(exported["json"], [], AnonymizationManager(), staging)
+
+    assert recorded["password"] == "entered-secret-6e0a"
+    assert json.loads(submitted.read_text(encoding="utf-8"))["config"]["platform_options"]["password"] == REDACTED_VALUE
+    assert set(exported) == {"json", "csv", "html"}
+    for path in [submitted, *(tmp_path / "exported").rglob("*")]:
+        assert path.is_dir() or b"entered-secret-6e0a" not in path.read_bytes(), path
 
 
 def test_saved_secret_is_kept_without_being_printed(credentials, tmp_path):

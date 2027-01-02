@@ -15,6 +15,7 @@ from click.testing import CliRunner
 from benchbox.cli.app import cli
 from benchbox.cli.exit_codes import ExitCode
 from tests.fixtures.result_dict_fixtures import make_v2_result_dict
+from tests.utilities.cli_help import listed_options
 
 __import__("benchbox.cli.commands.compare")
 _compare_module = _sys.modules["benchbox.cli.commands.compare"]
@@ -54,11 +55,7 @@ class TestCompareCommand:
         result = runner.invoke(cli, ["compare", "--help"])
 
         assert result.exit_code == 0
-        assert "Compare benchmark results" in result.output
-        assert "--fail-on-regression" in result.output
-        assert "--format" in result.output
-        assert "--output" in result.output
-        assert "--show-all-queries" in result.output
+        assert {"--fail-on-regression", "--format", "--output", "--show-all-queries"} <= listed_options(result.output)
 
     def test_compare_requires_two_files(self):
         runner = CliRunner()

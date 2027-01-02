@@ -9,6 +9,7 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.app import cli
+from tests.utilities.cli_help import listed_commands, listed_options
 
 __import__("benchbox.cli.commands.shell")
 _shell_module = _sys.modules["benchbox.cli.commands.shell"]
@@ -36,11 +37,7 @@ class TestDatagenCommand:
         result = runner.invoke(cli, ["datagen", "--help"])
 
         assert result.exit_code == 0
-        assert "Generate benchmark data" in result.output
-        assert "--benchmark" in result.output
-        assert "--scale" in result.output
-        assert "--output" in result.output
-        assert "--seed" in result.output
+        assert {"--benchmark", "--scale", "--output", "--seed"} <= listed_options(result.output)
 
     def test_datagen_requires_benchmark_and_scale(self):
         runner = CliRunner()
@@ -63,11 +60,7 @@ class TestAggregateCommand:
         result = runner.invoke(cli, ["aggregate", "--help"])
 
         assert result.exit_code == 0
-        assert "Aggregate multiple benchmark results" in result.output
-        assert "--input-dir" in result.output
-        assert "--output-file" in result.output
-        assert "--benchmark" in result.output
-        assert "--platform" in result.output
+        assert {"--input-dir", "--output-file", "--benchmark", "--platform"} <= listed_options(result.output)
 
     def test_aggregate_requires_input_and_output(self):
         runner = CliRunner()
@@ -313,8 +306,7 @@ class TestMetricsCommand:
         result = runner.invoke(cli, ["metrics", "--help"])
 
         assert result.exit_code == 0
-        assert "Calculate benchmark performance metrics" in result.output
-        assert "qphh" in result.output
+        assert {"qphh"} <= listed_commands(result.output)
 
     def test_metrics_qphh_help(self):
         runner = CliRunner()

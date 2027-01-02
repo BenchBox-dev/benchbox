@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import yaml
 
@@ -114,6 +114,23 @@ def _grouped_pandas_aggregates(
     for alias, count in non_null.items():
         result[alias] = result[alias].where(result[count] > 0)
     return result.drop(columns=list(counts))
+
+
+def _sql_merge(
+    left: Any,
+    right: Any,
+    *,
+    left_on: str | list[str],
+    right_on: str | list[str],
+    how: Literal["inner", "left"] = "inner",
+) -> Any:
+    right_keys = [right_on] if isinstance(right_on, str) else right_on
+    return left.merge(right.dropna(subset=right_keys), left_on=left_on, right_on=right_on, how=how)
+
+
+def _known_and_different(frame: Any, left: str, right: str) -> Any:
+    known = frame.dropna(subset=[left, right])
+    return known[known[left] != known[right]]
 
 
 _VELTKAMP_SPLITTER = float(2**27 + 1)
@@ -894,10 +911,14 @@ def _q80_channel_pandas(
     joined[returns_value_col] = joined[returns_value_col].fillna(0)
     joined[returns_loss_col] = joined[returns_loss_col].fillna(0)
     joined["profit_row"] = joined[sales_profit_col] - joined[returns_loss_col]
-    result = joined.groupby(dim_id_col, as_index=False).agg(
-        sales=(sales_value_col, "sum"),
-        returns=(returns_value_col, "sum"),
-        profit=("profit_row", "sum"),
+    result = _grouped_pandas_aggregates(
+        joined,
+        dim_id_col,
+        {
+            "sales": (sales_value_col, "sum"),
+            "returns": (returns_value_col, "sum"),
+            "profit": ("profit_row", "sum"),
+        },
     )
     result["channel"] = channel_name
     result["id"] = id_prefix + result[dim_id_col].astype(str)
@@ -1475,15 +1496,18 @@ def _web_multi_warehouse_pandas(
     if len(result) == 0:
         return pd.DataFrame({"order count": [0], "total shipping cost": [None], "total net profit": [None]})
     order_count, total_shipping, total_profit = materialize(
-        result["ws_order_number"].nunique(), result["ws_ext_ship_cost"].sum(), result["ws_net_profit"].sum()
+        result["ws_order_number"].nunique(),
+        result["ws_ext_ship_cost"].sum(min_count=1),
+        result["ws_net_profit"].sum(min_count=1),
     )
-    return pd.DataFrame(
-        {
-            "order count": [order_count],
-            "total shipping cost": [total_shipping],
-            "total net profit": [total_profit],
-        }
-    )
+    return _order_totals(order_count, total_shipping, total_profit)
+
+
+def _order_totals(order_count: Any, shipping: Any, profit: Any) -> Any:
+    import pandas as pd
+
+    totals = {"order count": [order_count], "total shipping cost": [shipping], "total net profit": [profit]}
+    return _none_for_null(pd.DataFrame(totals), ["total shipping cost", "total net profit"])
 
 
 def _inventory_item_expression(
@@ -2035,7 +2059,8 @@ def q25_pandas_impl(ctx: DataFrameContext) -> Any:
     merged = store_sales.merge(item, left_on="ss_item_sk", right_on="i_item_sk")
     merged = merged.merge(store, left_on="ss_store_sk", right_on="s_store_sk")
     merged = merged.merge(d1[["d_date_sk"]], left_on="ss_sold_date_sk", right_on="d_date_sk")
-    merged = merged.merge(
+    merged = _sql_merge(
+        merged,
         store_returns,
         left_on=["ss_customer_sk", "ss_item_sk", "ss_ticket_number"],
         right_on=["sr_customer_sk", "sr_item_sk", "sr_ticket_number"],
@@ -2216,11 +2241,11 @@ def q46_pandas_impl(ctx: DataFrameContext) -> Any:
         & (merged["s_city"].isin(cities))
         & ((merged["hd_dep_count"] == dep_count) | (merged["hd_vehicle_count"] == vehicle_count))
     ]
-    inner = (
-        filtered.groupby(["ss_ticket_number", "ss_customer_sk", "ss_addr_sk", "ca_city"], as_index=False)
-        .agg(amt=("ss_coupon_amt", "sum"), profit=("ss_net_profit", "sum"))
-        .rename(columns={"ca_city": "bought_city"})
-    )
+    inner = _grouped_pandas_aggregates(
+        filtered,
+        ["ss_ticket_number", "ss_customer_sk", "ss_addr_sk", "ca_city"],
+        {"amt": ("ss_coupon_amt", "sum"), "profit": ("ss_net_profit", "sum")},
+    ).rename(columns={"ca_city": "bought_city"})
     outer = inner.merge(customer, left_on="ss_customer_sk", right_on="c_customer_sk")
     outer = outer.merge(customer_address, left_on="c_current_addr_sk", right_on="ca_address_sk")
     outer = outer[
@@ -2228,7 +2253,7 @@ def q46_pandas_impl(ctx: DataFrameContext) -> Any:
     ]
     cols = ["c_last_name", "c_first_name", "ca_city", "bought_city", "ss_ticket_number", "amt", "profit"]
     result = outer[cols].sort_values(cols).head(100)
-    return _none_for_null(result, [column for column in result.columns if result[column].dtype == object])
+    return _none_for_null(result, list(result.columns))
 
 
 def q68_expression_impl(ctx: DataFrameContext) -> Any:
@@ -2284,15 +2309,15 @@ def q68_pandas_impl(ctx: DataFrameContext) -> Any:
         & (merged["s_city"].isin(cities))
         & ((merged["hd_dep_count"] == dep_count) | (merged["hd_vehicle_count"] == vehicle_count))
     ]
-    inner = (
-        filtered.groupby(["ss_ticket_number", "ss_customer_sk", "ss_addr_sk", "ca_city"], as_index=False)
-        .agg(
-            extended_price=("ss_ext_sales_price", "sum"),
-            list_price=("ss_ext_list_price", "sum"),
-            extended_tax=("ss_ext_tax", "sum"),
-        )
-        .rename(columns={"ca_city": "bought_city"})
-    )
+    inner = _grouped_pandas_aggregates(
+        filtered,
+        ["ss_ticket_number", "ss_customer_sk", "ss_addr_sk", "ca_city"],
+        {
+            "extended_price": ("ss_ext_sales_price", "sum"),
+            "list_price": ("ss_ext_list_price", "sum"),
+            "extended_tax": ("ss_ext_tax", "sum"),
+        },
+    ).rename(columns={"ca_city": "bought_city"})
     outer = inner.merge(customer, left_on="ss_customer_sk", right_on="c_customer_sk")
     outer = outer.merge(customer_address, left_on="c_current_addr_sk", right_on="ca_address_sk")
     outer = outer[
@@ -2309,7 +2334,7 @@ def q68_pandas_impl(ctx: DataFrameContext) -> Any:
         "list_price",
     ]
     result = outer[cols].sort_values(["c_last_name", "ss_ticket_number"]).head(100)
-    return _none_for_null(result, [column for column in result.columns if result[column].dtype == object])
+    return _none_for_null(result, list(result.columns))
 
 
 def q79_expression_impl(ctx: DataFrameContext) -> Any:
@@ -2446,7 +2471,8 @@ def q50_pandas_impl(ctx: DataFrameContext) -> Any:
     month = params.get("month", 9)
 
     store_sales, store_returns, store, date_dim = _tables(ctx, "store_sales", "store_returns", "store", "date_dim")
-    merged = store_sales.dropna(subset=["ss_customer_sk"]).merge(
+    merged = _sql_merge(
+        store_sales,
         store_returns,
         left_on=["ss_ticket_number", "ss_item_sk", "ss_customer_sk"],
         right_on=["sr_ticket_number", "sr_item_sk", "sr_customer_sk"],
@@ -2713,10 +2739,11 @@ def q6_pandas_impl(ctx: DataFrameContext) -> Any:
     merged = merged.merge(date_dim, left_on="ss_sold_date_sk", right_on="d_date_sk")
     merged = merged.merge(item_with_avg, left_on="ss_item_sk", right_on="i_item_sk")
 
+    month_dates = date_dim[(date_dim["d_year"] == year) & (date_dim["d_moy"] == month)]
+    month_seqs = _to_list(month_dates["d_month_seq"].dropna().unique())
+
     filtered = merged[
-        (merged["d_year"] == year)
-        & (merged["d_moy"] == month)
-        & (merged["i_current_price"] > 1.2 * merged["category_avg_price"])
+        merged["d_month_seq"].isin(month_seqs) & (merged["i_current_price"] > 1.2 * merged["category_avg_price"])
     ]
 
     grouped = filtered.groupby("ca_state", as_index=False, dropna=False).agg(cnt=("ss_sold_date_sk", "count"))
@@ -2835,7 +2862,8 @@ def q72_pandas_impl(ctx: DataFrameContext) -> Any:
     d2 = date_dim[["d_date_sk", "d_week_seq"]].rename(columns={"d_date_sk": "d2_date_sk", "d_week_seq": "inv_week_seq"})
     inv_with_d2 = inventory.merge(d2, left_on="inv_date_sk", right_on="d2_date_sk")
 
-    merged = cs_with_d1.merge(
+    merged = _sql_merge(
+        cs_with_d1,
         inv_with_d2,
         left_on=["cs_item_sk", "cs_week_seq"],
         right_on=["inv_item_sk", "inv_week_seq"],
@@ -3219,7 +3247,7 @@ def q13_pandas_impl(ctx: DataFrameContext) -> Any:
         mean(filtered["ss_quantity"]),
         mean(filtered["ss_ext_sales_price"]),
         mean(filtered["ss_ext_wholesale_cost"]),
-        filtered["ss_ext_wholesale_cost"].sum(),
+        filtered["ss_ext_wholesale_cost"].sum(min_count=1),
     )
     return pd.DataFrame(
         {
@@ -3362,7 +3390,8 @@ def q48_pandas_impl(ctx: DataFrameContext) -> Any:
         (merged["d_year"] == year) & (demo_cond1 | demo_cond2 | demo_cond3) & (addr_cond1 | addr_cond2 | addr_cond3)
     ]
 
-    return pd.DataFrame({"sum_ss_quantity": [materialize(filtered["ss_quantity"].sum())]})
+    total = materialize(filtered["ss_quantity"].sum(min_count=1))
+    return _none_for_null(pd.DataFrame({"sum_ss_quantity": [total]}), ["sum_ss_quantity"])
 
 
 def q34_expression_impl(ctx: DataFrameContext) -> Any:
@@ -3539,11 +3568,11 @@ def q45_pandas_impl(ctx: DataFrameContext) -> Any:
         & (merged["ca_zip"].str[:5].isin(zip_codes) | merged["i_item_id"].isin(item_ids))
     ]
 
-    grouped = filtered.groupby(["ca_zip", group_column], as_index=False, dropna=False).agg(
-        sum_ws_sales_price=("ws_sales_price", "sum")
+    grouped = _grouped_pandas_aggregates(
+        filtered, ["ca_zip", group_column], {"sum_ws_sales_price": ("ws_sales_price", "sum")}, dropna=False
     )
     ordered = _sort_null_largest_pandas(grouped, ["ca_zip", group_column], [False, False]).head(100)
-    return _none_for_null(ordered, ["ca_zip", group_column])
+    return _none_for_null(ordered, list(ordered.columns))
 
 
 def _q90_params() -> tuple[int, int, int, int, int]:
@@ -3664,7 +3693,8 @@ def q83_pandas_impl(ctx: DataFrameContext) -> Any:
     )
 
     date_dim["d_date_str"] = date_dim["d_date"].astype(str)
-    target_weeks = _to_list(date_dim[date_dim["d_date_str"].str[:10].isin(return_dates)]["d_week_seq"].unique())
+    return_days = date_dim[date_dim["d_date_str"].str[:10].isin(return_dates)]
+    target_weeks = _to_list(return_days["d_week_seq"].dropna().unique())
 
     valid_date_sks = _to_list(date_dim[date_dim["d_week_seq"].isin(target_weeks)]["d_date_sk"].unique())
 
@@ -4366,7 +4396,7 @@ def _rolling_average_pandas_impl(
     base = base.merge(item, left_on=item_sk_col, right_on="i_item_sk")
     base = base.merge(channel, left_on=channel_join_key_left, right_on=channel_join_key_right)
     partitions = base.npartitions if is_lazy_frame(base) else None
-    grouped = _grouped_pandas_aggregates(base, group_keys, {"sum_sales": (sales_price_col, "sum")})
+    grouped = _grouped_pandas_aggregates(base, group_keys, {"sum_sales": (sales_price_col, "sum")}, dropna=False)
     months = getattr(grouped, "native", grouped)
     order = ["diff", order_by]
     if partitions is None:
@@ -4801,16 +4831,8 @@ def q2_pandas_impl(ctx: DataFrameContext) -> Any:
     day_cols = ["sun_sales", "mon_sales", "tue_sales", "wed_sales", "thu_sales", "fri_sales", "sat_sales"]
 
     for day, day_col in zip(days, day_cols):
-        mask = joined["d_day_name"] == day
-        joined[day_col] = joined["sales_price"].where(mask)
-        joined[f"n_{day_col}"] = mask.astype(int)
-
-    agg_dict = dict.fromkeys(day_cols, "sum")
-    agg_dict.update({f"n_{day_col}": "sum" for day_col in day_cols})
-    wswscs = ctx.groupby_agg(joined, "d_week_seq", agg_dict, as_index=False)
-    for day_col in day_cols:
-        wswscs[day_col] = wswscs[day_col].where(wswscs[f"n_{day_col}"] > 0)
-    wswscs = wswscs.drop(columns=[f"n_{day_col}" for day_col in day_cols])
+        joined[day_col] = joined["sales_price"].where((joined["d_day_name"] == day).fillna(False))
+    wswscs = _grouped_pandas_aggregates(joined, "d_week_seq", {day_col: (day_col, "sum") for day_col in day_cols})
 
     year_weeks = date_dim[date_dim["d_year"] == year][["d_week_seq"]]
     next_year_weeks = date_dim[date_dim["d_year"] == year + 1][["d_week_seq"]]
@@ -4958,19 +4980,15 @@ def q31_pandas_impl(ctx: DataFrameContext) -> Any:
         ctx, "store_sales", "web_sales", "date_dim", "customer_address"
     )
 
-    ss = (
-        store_sales.merge(date_dim, left_on="ss_sold_date_sk", right_on="d_date_sk", how="inner")
-        .merge(customer_address, left_on="ss_addr_sk", right_on="ca_address_sk", how="inner")
-        .groupby(["ca_county", "d_qoy", "d_year"], as_index=False)
-        .agg(store_sales=("ss_ext_sales_price", "sum"))
-    )
+    def county_totals(sales: Any, prefix: str, address_key: str, total: str) -> Any:
+        dated = sales.merge(date_dim, left_on=f"{prefix}_sold_date_sk", right_on="d_date_sk")
+        located = dated.merge(customer_address, left_on=address_key, right_on="ca_address_sk")
+        return _grouped_pandas_aggregates(
+            located, ["ca_county", "d_qoy", "d_year"], {total: (f"{prefix}_ext_sales_price", "sum")}
+        )
 
-    ws = (
-        web_sales.merge(date_dim, left_on="ws_sold_date_sk", right_on="d_date_sk", how="inner")
-        .merge(customer_address, left_on="ws_bill_addr_sk", right_on="ca_address_sk", how="inner")
-        .groupby(["ca_county", "d_qoy", "d_year"], as_index=False)
-        .agg(web_sales=("ws_ext_sales_price", "sum"))
-    )
+    ss = county_totals(store_sales, "ss", "ss_addr_sk", "store_sales")
+    ws = county_totals(web_sales, "ws", "ws_bill_addr_sk", "web_sales")
 
     ss1 = ss[(ss["d_qoy"] == 1) & (ss["d_year"] == year)][["ca_county", "store_sales"]].rename(
         columns={"store_sales": "ss1_sales"}
@@ -5075,7 +5093,7 @@ def q33_pandas_impl(ctx: DataFrameContext) -> Any:
 
     date_dim, customer_address, item = _tables(ctx, "date_dim", "customer_address", "item")
 
-    mfg_ids = item[item["i_category"] == category]["i_manufact_id"].unique()
+    mfg_ids = item[item["i_category"] == category]["i_manufact_id"].dropna().unique()
     date_filter = date_dim[(date_dim["d_year"] == year) & (date_dim["d_moy"] == month)]
     addr_filter = customer_address[customer_address["ca_gmt_offset"] == gmt_offset]
 
@@ -5180,16 +5198,16 @@ def q71_pandas_impl(ctx: DataFrameContext) -> Any:
     item_filter = item[item["i_manager_id"] == 1]
     time_filter = time_dim[time_dim["t_meal_time"].isin(["breakfast", "dinner"])]
 
-    grouped = (
-        combined.merge(item_filter, left_on="sold_item_sk", right_on="i_item_sk", how="inner")
-        .merge(time_filter, left_on="time_sk", right_on="t_time_sk", how="inner")
-        .groupby(["i_brand_id", "i_brand", "t_hour", "t_minute"], as_index=False)
-        .agg(ext_price=("ext_price", "sum"), priced=("ext_price", "count"))
+    grouped = _grouped_pandas_aggregates(
+        combined.merge(item_filter, left_on="sold_item_sk", right_on="i_item_sk", how="inner").merge(
+            time_filter, left_on="time_sk", right_on="t_time_sk", how="inner"
+        ),
+        ["i_brand_id", "i_brand", "t_hour", "t_minute"],
+        {"ext_price": ("ext_price", "sum")},
+        dropna=False,
     )
-    grouped["ext_price"] = grouped["ext_price"].where(grouped["priced"] > 0)
-    grouped = grouped.drop(columns=["priced"])
     result = _sort_null_largest_pandas(grouped, ["ext_price", "i_brand_id"], [True, False])
-    return _none_for_null(result, ["ext_price"])
+    return _none_for_null(result, list(result.columns))
 
 
 _Q74_AGGREGATES = {"sum": "sum", "min": "min", "max": "max", "avg": "mean", "stddev_samp": "std"}
@@ -6125,8 +6143,8 @@ def _channel_year_total_pandas(ctx: DataFrameContext, channel: str, formula: str
         ) / 2
     else:
         frame["year_total"] = frame[f"{prefix}_ext_list_price"] - frame[f"{prefix}_ext_discount_amt"]
-    result = frame.groupby(_CUSTOMER_YEAR_COLS + ["d_year"], as_index=False, dropna=False).agg(
-        year_total=("year_total", "sum")
+    result = _grouped_pandas_aggregates(
+        frame, _CUSTOMER_YEAR_COLS + ["d_year"], {"year_total": ("year_total", "sum")}, dropna=False
     )
     result["sale_type"] = channel
     return result
@@ -6716,7 +6734,7 @@ def q10_pandas_impl(ctx: DataFrameContext) -> Any:
         "cd_dep_employed_count",
         "cd_dep_college_count",
     ]
-    result = ctx.groupby_size(base, group_cols, name="cnt")
+    result = base.groupby(group_cols, as_index=False, dropna=False).size().rename(columns={"size": "cnt"})
     for index in range(1, 7):
         result[f"cnt{index}"] = result["cnt"]
     select_cols = [
@@ -6746,6 +6764,11 @@ def _q35_aggregates(params: Any) -> tuple[str, str, str]:
     return params.get("aggone", "avg"), params.get("aggtwo", "max"), params.get("aggthree", "sum")
 
 
+def _q35_aggregate_expression(ctx: DataFrameContext, column: str, aggregate: str) -> Any:
+    value = ctx.col(column)
+    return _sum_or_null_expression(ctx, value) if aggregate == "sum" else getattr(value, aggregate)()
+
+
 def q35_expression_impl(ctx: DataFrameContext) -> Any:
     params = get_parameters(35)
     year = params.get("year", 2002)
@@ -6773,15 +6796,15 @@ def q35_expression_impl(ctx: DataFrameContext) -> Any:
         .agg(
             [
                 ctx.count().alias("cnt1"),
-                getattr(col("cd_dep_count"), aggone)().alias("aggone1"),
-                getattr(col("cd_dep_count"), aggtwo)().alias("aggtwo1"),
-                getattr(col("cd_dep_count"), aggthree)().alias("aggthree1"),
-                getattr(col("cd_dep_employed_count"), aggone)().alias("aggone2"),
-                getattr(col("cd_dep_employed_count"), aggtwo)().alias("aggtwo2"),
-                getattr(col("cd_dep_employed_count"), aggthree)().alias("aggthree2"),
-                getattr(col("cd_dep_college_count"), aggone)().alias("aggone3"),
-                getattr(col("cd_dep_college_count"), aggtwo)().alias("aggtwo3"),
-                getattr(col("cd_dep_college_count"), aggthree)().alias("aggthree3"),
+                _q35_aggregate_expression(ctx, "cd_dep_count", aggone).alias("aggone1"),
+                _q35_aggregate_expression(ctx, "cd_dep_count", aggtwo).alias("aggtwo1"),
+                _q35_aggregate_expression(ctx, "cd_dep_count", aggthree).alias("aggthree1"),
+                _q35_aggregate_expression(ctx, "cd_dep_employed_count", aggone).alias("aggone2"),
+                _q35_aggregate_expression(ctx, "cd_dep_employed_count", aggtwo).alias("aggtwo2"),
+                _q35_aggregate_expression(ctx, "cd_dep_employed_count", aggthree).alias("aggthree2"),
+                _q35_aggregate_expression(ctx, "cd_dep_college_count", aggone).alias("aggone3"),
+                _q35_aggregate_expression(ctx, "cd_dep_college_count", aggtwo).alias("aggtwo3"),
+                _q35_aggregate_expression(ctx, "cd_dep_college_count", aggthree).alias("aggthree3"),
             ]
         )
         .with_columns([col("cnt1").alias("cnt2"), col("cnt1").alias("cnt3")])
@@ -6844,7 +6867,7 @@ def q35_pandas_impl(ctx: DataFrameContext) -> Any:
         "aggtwo3": ("cd_dep_college_count", aggtwo),
         "aggthree3": ("cd_dep_college_count", aggthree),
     }
-    result = base.groupby(group_cols, as_index=False, dropna=False).agg(**agg_spec)
+    result = _grouped_pandas_aggregates(base, group_cols, agg_spec, dropna=False)
     result["cnt2"] = result["cnt1"]
     result["cnt3"] = result["cnt1"]
     result = _none_for_null(
@@ -6951,7 +6974,7 @@ def q69_pandas_impl(ctx: DataFrameContext) -> Any:
     base = base.merge(ctx.get_table("customer_demographics"), left_on="c_current_cdemo_sk", right_on="cd_demo_sk")
     base = base[base["c_customer_sk"].isin(customers)]
     group_cols = ["cd_gender", "cd_marital_status", "cd_education_status", "cd_purchase_estimate", "cd_credit_rating"]
-    result = base.groupby(group_cols, as_index=False).size().rename(columns={"size": "cnt1"})
+    result = base.groupby(group_cols, as_index=False, dropna=False).size().rename(columns={"size": "cnt1"})
     result["cnt2"] = result["cnt1"]
     result["cnt3"] = result["cnt1"]
     cols = [
@@ -7065,20 +7088,14 @@ def q40_pandas_impl(ctx: DataFrameContext) -> Any:
     result["sales_before_val"] = net_sales.where(before, 0)
     result["sales_after_val"] = net_sales.where(~before, 0)
 
-    result = result.groupby(["w_state", "i_item_id"], as_index=False).agg(
-        {
-            "sales_before_val": "sum",
-            "sales_after_val": "sum",
-        }
-    )
-    result = result.rename(
-        columns={
-            "sales_before_val": "sales_before",
-            "sales_after_val": "sales_after",
-        }
+    result = _grouped_pandas_aggregates(
+        result,
+        ["w_state", "i_item_id"],
+        {"sales_before": ("sales_before_val", "sum"), "sales_after": ("sales_after_val", "sum")},
+        dropna=False,
     )
 
-    return result.sort_values(["w_state", "i_item_id"]).head(100)
+    return _none_for_null(result.sort_values(["w_state", "i_item_id"]).head(100), list(result.columns))
 
 
 def q16_expression_impl(ctx: DataFrameContext) -> Any:
@@ -7177,15 +7194,10 @@ def q16_pandas_impl(ctx: DataFrameContext) -> Any:
     order_count = materialize(result["cs_order_number"].nunique())
     if len(result) == 0:
         return pd.DataFrame({"order count": [order_count], "total shipping cost": [None], "total net profit": [None]})
-    total_shipping, total_profit = materialize(result["cs_ext_ship_cost"].sum(), result["cs_net_profit"].sum())
-
-    return pd.DataFrame(
-        {
-            "order count": [order_count],
-            "total shipping cost": [total_shipping],
-            "total net profit": [total_profit],
-        }
+    total_shipping, total_profit = materialize(
+        result["cs_ext_ship_cost"].sum(min_count=1), result["cs_net_profit"].sum(min_count=1)
     )
+    return _order_totals(order_count, total_shipping, total_profit)
 
 
 def q17_expression_impl(ctx: DataFrameContext) -> Any:
@@ -7322,7 +7334,7 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
         right_on=["cs_bill_customer_sk", "cs_item_sk"],
     )
 
-    result = result.groupby(["i_item_id", "i_item_desc", "s_state"], as_index=False).agg(
+    result = result.groupby(["i_item_id", "i_item_desc", "s_state"], as_index=False, dropna=False).agg(
         {
             "ss_quantity": ["count", "mean", "std"],
             "sr_return_quantity": ["count", "mean", "std"],
@@ -7615,7 +7627,8 @@ def q29_pandas_impl(ctx: DataFrameContext) -> Any:
 
     sr_joined = store_returns.merge(d2, left_on="sr_returned_date_sk", right_on="d_date_sk")
 
-    ss_sr = ss_joined.merge(
+    ss_sr = _sql_merge(
+        ss_joined,
         sr_joined,
         left_on=["ss_customer_sk", "ss_item_sk", "ss_ticket_number"],
         right_on=["sr_customer_sk", "sr_item_sk", "sr_ticket_number"],
@@ -7925,7 +7938,7 @@ def q58_pandas_impl(ctx: DataFrameContext) -> Any:
     def channel(table: str, item_key: str, date_key: str, value_col: str, alias: str) -> Any:
         joined = ctx.get_table(table).merge(item, left_on=item_key, right_on="i_item_sk")
         joined = joined.merge(dates_in_week, left_on=date_key, right_on="d_date_sk")
-        return joined.groupby("i_item_id", as_index=False).agg(**{alias: (value_col, "sum")})
+        return _grouped_pandas_aggregates(joined, "i_item_id", {alias: (value_col, "sum")})
 
     result = channel("store_sales", "ss_item_sk", "ss_sold_date_sk", "ss_ext_sales_price", "ss_item_rev")
     result = result.merge(
@@ -8067,8 +8080,11 @@ def q54_pandas_impl(ctx: DataFrameContext) -> Any:
         left_on="c_current_addr_sk",
         right_on="ca_address_sk",
     )
-    my_revenue = my_revenue.merge(
-        store[["s_county", "s_state"]], left_on=["ca_county", "ca_state"], right_on=["s_county", "s_state"]
+    my_revenue = _sql_merge(
+        my_revenue,
+        store[["s_county", "s_state"]],
+        left_on=["ca_county", "ca_state"],
+        right_on=["s_county", "s_state"],
     )
     my_revenue = my_revenue.merge(
         store_sales[["ss_customer_sk", "ss_sold_date_sk", "ss_ext_sales_price"]],
@@ -8565,7 +8581,7 @@ def q85_pandas_impl(ctx: DataFrameContext) -> Any:
     country_filter = (ws_wr["ca_country"] == "United States") & state_filter
     filtered = ws_wr[demo_filter & country_filter]
 
-    result = filtered.groupby("r_reason_desc", as_index=False).agg(
+    result = filtered.groupby("r_reason_desc", as_index=False, dropna=False).agg(
         {
             "ws_quantity": "mean",
             "wr_refunded_cash": "mean",
@@ -8748,6 +8764,7 @@ def q66_pandas_impl(ctx: DataFrameContext) -> Any:
     carriers_str = ",".join(ship_carriers)
 
     month_names = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    sums = {f"{m}_{kind}": (f"{m}_{kind}", "sum") for kind in ("sales", "net") for m in month_names}
 
     def process_channel(sales_df, wh_col, date_col, time_col, sm_col, sales_col, net_col, qty_col):
         df = sales_df.merge(warehouse, left_on=wh_col, right_on="w_warehouse_sk")
@@ -8762,10 +8779,7 @@ def q66_pandas_impl(ctx: DataFrameContext) -> Any:
             df[f"{mname}_net"] = net.where(df["d_moy"] == month, 0)
 
         group_cols = ["w_warehouse_name", "w_warehouse_sq_ft", "w_city", "w_county", "w_state", "w_country", "d_year"]
-        agg_dict = {f"{m}_sales": "sum" for m in month_names}
-        agg_dict.update({f"{m}_net": "sum" for m in month_names})
-
-        result = df.groupby(group_cols, as_index=False, dropna=False).agg(agg_dict)
+        result = _grouped_pandas_aggregates(df, group_cols, sums, dropna=False)
         result["ship_carriers"] = carriers_str
         result["year"] = result["d_year"]
         return result
@@ -8802,10 +8816,7 @@ def q66_pandas_impl(ctx: DataFrameContext) -> Any:
         "ship_carriers",
         "year",
     ]
-    agg_dict = {f"{m}_sales": "sum" for m in month_names}
-    agg_dict.update({f"{m}_net": "sum" for m in month_names})
-
-    result = combined.groupby(group_cols, as_index=False, dropna=False).agg(agg_dict)
+    result = _grouped_pandas_aggregates(combined, group_cols, sums, dropna=False)
     for mname in month_names:
         result[f"{mname}_sales_per_sq_foot"] = ratio(result[f"{mname}_sales"], result["w_warehouse_sq_ft"])
     out_cols = (
@@ -8814,10 +8825,8 @@ def q66_pandas_impl(ctx: DataFrameContext) -> Any:
         + [f"{m}_sales_per_sq_foot" for m in month_names]
         + [f"{m}_net" for m in month_names]
     )
-    result = result[out_cols].sort_values("w_warehouse_name", na_position="last").head(100)
-    return _none_for_null(
-        result, ["w_warehouse_name", "w_warehouse_sq_ft"] + [f"{m}_sales_per_sq_foot" for m in month_names]
-    )
+    result = _collect(result[out_cols]).sort_values("w_warehouse_name", na_position="last").head(100)
+    return _none_for_null(result, out_cols)
 
 
 def q8_expression_impl(ctx: DataFrameContext) -> Any:
@@ -8852,17 +8861,15 @@ def q8_expression_impl(ctx: DataFrameContext) -> Any:
         col("ca_zip").cast_string().str.slice(0, 5).alias("zip5")
     )
 
-    valid_zips = target_zips.join(preferred_zips, on="zip5", how="semi")
+    matching_zips = target_zips.join(preferred_zips, on="zip5", how="semi").unique()
+    zip_prefixes = matching_zips.select(col("zip5").str.slice(0, 2).alias("zip2"))
 
     result = (
         store_sales.join(date_filtered, left_on="ss_sold_date_sk", right_on="d_date_sk")
         .join(store, left_on="ss_store_sk", right_on="s_store_sk")
         .with_columns(col("s_zip").cast_string().str.slice(0, 2).alias("store_zip2"))
+        .join(zip_prefixes, left_on="store_zip2", right_on="zip2")
     )
-
-    valid_zips_2char = valid_zips.with_columns(col("zip5").str.slice(0, 2).alias("zip2")).select("zip2").unique()
-
-    result = result.join(valid_zips_2char, left_on="store_zip2", right_on="zip2")
 
     return _sort_null_largest_expression(
         ctx, result.group_by("s_store_name").agg(ctx.sum("ss_net_profit").alias("sum_net_profit")), ["s_store_name"]
@@ -8889,25 +8896,18 @@ def q8_pandas_impl(ctx: DataFrameContext) -> Any:
     )
     ca_pref["zip5"] = ca_pref["ca_zip"].str[:5]
     zip_counts = ctx.groupby_size(ca_pref, "zip5", name="cnt")
-    preferred_zips = set(zip_counts[zip_counts["cnt"] > 10]["zip5"])
-
-    target_zips = {z[:5] for z in zip_codes}
-
-    valid_zips = target_zips & preferred_zips
-    valid_zips_2char = {z[:2] for z in valid_zips}
+    target_zips = {code[:5] for code in zip_codes}
+    matching_zips = zip_counts[(zip_counts["cnt"] > 10) & zip_counts["zip5"].isin(target_zips)]
+    zip_prefixes = matching_zips.assign(store_zip2=matching_zips["zip5"].str[:2])[["store_zip2"]]
+    store = store.assign(store_zip2=store["s_zip"].str[:2]).merge(zip_prefixes, on="store_zip2")
 
     result = store_sales.merge(date_filtered[["d_date_sk"]], left_on="ss_sold_date_sk", right_on="d_date_sk")
     result = result.merge(store, left_on="ss_store_sk", right_on="s_store_sk")
-    result["store_zip2"] = result["s_zip"].str[:2]
 
-    result = result[result["store_zip2"].isin(valid_zips_2char)]
-
-    return (
-        result.groupby("s_store_name", as_index=False)
-        .agg(sum_net_profit=("ss_net_profit", "sum"))
-        .sort_values("s_store_name")
-        .head(100)
+    grouped = _grouped_pandas_aggregates(
+        result, "s_store_name", {"sum_net_profit": ("ss_net_profit", "sum")}, dropna=False
     )
+    return _none_for_null(_collect(grouped).sort_values("s_store_name").head(100), ["s_store_name", "sum_net_profit"])
 
 
 def q9_expression_impl(ctx: DataFrameContext) -> Any:
@@ -9354,7 +9354,13 @@ def q14_pandas_impl(ctx: DataFrameContext) -> Any:
         "sum_number_sales": ("number_sales", "sum"),
     }
 
-    result = expand_rollup_pandas(combined, group_cols, agg_dict, ctx)
+    result = expand_rollup_pandas(
+        combined,
+        group_cols,
+        agg_dict,
+        ctx,
+        count_sources={"sum_sales": "sales", "sum_number_sales": "number_sales"},
+    )
     out_cols = [*group_cols, "sum_sales", "sum_number_sales"]
     return result[out_cols].sort_values(["channel", "i_brand_id", "i_class_id", "i_category_id"]).head(100)
 
@@ -9430,7 +9436,7 @@ def q14b_pandas_impl(ctx: DataFrameContext) -> Any:
 
     def store_week(week_year: int, side: str) -> Any:
         week = date_dim[(date_dim["d_year"] == week_year) & (date_dim["d_moy"] == 12) & (date_dim["d_dom"] == day)]
-        week_dates = date_dim[date_dim["d_week_seq"].isin(week["d_week_seq"])][["d_date_sk"]]
+        week_dates = date_dim[date_dim["d_week_seq"].isin(week["d_week_seq"].dropna())][["d_date_sk"]]
         df = store_sales.merge(week_dates, left_on="ss_sold_date_sk", right_on="d_date_sk")
         df = df[df["ss_item_sk"].isin(cross_item_sks)]
         df = df.merge(item[["i_item_sk", *keys]], left_on="ss_item_sk", right_on="i_item_sk")
@@ -9727,15 +9733,6 @@ def _q24_amount_column(params: Any) -> str:
     return amount
 
 
-def _only_row(collected: Any) -> Any:
-    kind = type(collected)
-    if hasattr(kind, "row"):
-        return collected.row(0)
-    if hasattr(kind, "column"):
-        return [column[0].as_py() for column in collected.columns]
-    return collected.first()
-
-
 def _q24_threshold(total: Any, count: int) -> Any:
     if not count:
         return None
@@ -9799,8 +9796,8 @@ def _q24_expression(ctx: DataFrameContext, color: str) -> Any:
         ]
     ).agg(ctx.when(col(amount).count() > lit(0)).then(col(amount).sum()).otherwise(lit(None)).alias("netpaid"))
 
-    totals = ssales_agg.select(col("netpaid").sum().alias("total"), col("netpaid").count().alias("n")).collect()
-    threshold = _q24_threshold(*_only_row(totals))
+    totals = ssales_agg.select(col("netpaid").sum().alias("total"), col("netpaid").count().alias("n")).first_row()
+    threshold = _q24_threshold(*totals)
 
     return _sort_null_largest_expression(
         ctx,
@@ -10237,10 +10234,8 @@ def q64_expression_impl(ctx: DataFrameContext) -> Any:
         .agg(
             [
                 _sum_or_null_expression(ctx, ctx.col("cs_ext_list_price")).alias("sale"),
-                (
-                    _sum_or_null_expression(ctx, ctx.col("cr_refunded_cash"))
-                    + _sum_or_null_expression(ctx, ctx.col("cr_reversed_charge"))
-                    + _sum_or_null_expression(ctx, ctx.col("cr_store_credit"))
+                _sum_or_null_expression(
+                    ctx, col("cr_refunded_cash") + col("cr_reversed_charge") + col("cr_store_credit")
                 ).alias("refund"),
             ]
         )
@@ -10464,17 +10459,15 @@ def q64_pandas_impl(ctx: DataFrameContext) -> Any:
         left_on=["cs_item_sk", "cs_order_number"],
         right_on=["cr_item_sk", "cr_order_number"],
     )
+    cs_cr["refund"] = cs_cr["cr_refunded_cash"] + cs_cr["cr_reversed_charge"] + cs_cr["cr_store_credit"]
     cs_agg = _grouped_pandas_aggregates(
         cs_cr,
         "cs_item_sk",
         {
             "sale": ("cs_ext_list_price", "sum"),
-            "refund_cash": ("cr_refunded_cash", "sum"),
-            "refund_charge": ("cr_reversed_charge", "sum"),
-            "refund_credit": ("cr_store_credit", "sum"),
+            "refund": ("refund", "sum"),
         },
     )
-    cs_agg["refund"] = cs_agg["refund_cash"] + cs_agg["refund_charge"] + cs_agg["refund_credit"]
     cs_ui_items = set(cs_agg[cs_agg["sale"] > 2 * cs_agg["refund"]]["cs_item_sk"])
 
     item_filtered = item[
@@ -10542,7 +10535,7 @@ def q64_pandas_impl(ctx: DataFrameContext) -> Any:
     ib2.columns = ["ib2_sk"]
     cross_sales = cross_sales.merge(ib2, left_on="hd2_ib_sk", right_on="ib2_sk")
 
-    cross_sales = cross_sales[cross_sales["cd1_marital_status"] != cross_sales["cd2_marital_status"]]
+    cross_sales = _known_and_different(cross_sales, "cd1_marital_status", "cd2_marital_status")
 
     grouped = _grouped_pandas_aggregates(
         cross_sales,

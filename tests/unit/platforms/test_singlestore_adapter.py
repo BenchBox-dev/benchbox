@@ -340,9 +340,8 @@ class TestSingleStoreDatabaseOperations:
 
         with patch("benchbox.platforms.singlestore._s2") as mock_s2:
             mock_s2.connect.side_effect = Exception("Connection refused")
-            result = adapter.check_server_database_exists()
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists()
 
     def test_check_server_database_exists_server_unreachable(self):
         adapter = SingleStoreAdapter()
@@ -1165,8 +1164,8 @@ class TestSingleStoreValidation:
         with patch("benchbox.platforms.singlestore._s2", mock_s2):
             result = adapter.validate_platform_capabilities("olap")
 
-        if result is not None:
-            assert result.is_valid
+        assert result is not None
+        assert result.is_valid
 
     def test_validate_connection_health_success(self):
         adapter = SingleStoreAdapter()

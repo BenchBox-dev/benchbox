@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Protected ignored files and active sessions during worktree cleanup. A failed finish now reports the remaining directory, registration and branch separately."
+    }
+  ]
+}

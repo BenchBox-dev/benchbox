@@ -310,7 +310,8 @@ class TestAIMLFunctionsBenchmarkAdditional:
         conn = MagicMock()
         conn.execute.return_value = MagicMock(fetchall=MagicMock(return_value=[]))
 
-        cats = bm.get_categories()
-        if cats:
-            result = bm.run_benchmark(conn, platform="snowflake", categories=[cats[0]], setup_data=False)
-            assert result is not None
+        category = bm.get_categories()[0]
+        expected_ids = [query.query_id for query in bm.query_manager.get_queries_by_category(category)]
+        result = bm.run_benchmark(conn, platform="snowflake", categories=[category], setup_data=False)
+        assert expected_ids
+        assert [query_result.query_id for query_result in result.query_results] == expected_ids

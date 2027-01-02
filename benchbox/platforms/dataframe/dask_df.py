@@ -40,13 +40,14 @@ except ImportError:
     pa = None
     PANDAS_AVAILABLE = False
 
-from benchbox.core.dataframe.pandas_ops import aggregate_exactly, decimals_to_float
+from benchbox.core.dataframe.pandas_ops import aggregate_exactly, aggregate_groups, decimals_to_float
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
     resolve_requested,
     supported_execution_engines,
 )
+from benchbox.core.execution_variant import FLOAT_MONEY, engine_money_mode
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.removed_options import reject_removed_keywords
 from benchbox.platforms.dataframe.pandas_df import _pandas_exact_types, _pandas_string_columns
@@ -458,9 +459,9 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return df.map_partitions(partial(_restore_partition_types, declared=declared), meta=df._meta)
 
     def tpcdi_hooks(self) -> Any:
-        from benchbox.platforms.dataframe.dask_df_tpcdi import DaskDataFrameTPCDIHooks
+        from benchbox.core.tpcdi.hooks import DataFrameTPCDIHooks
 
-        return DaskDataFrameTPCDIHooks()
+        return DataFrameTPCDIHooks("dask")
 
     def create_etl_context(self, partitions: int = 4) -> Any:
         from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
@@ -505,7 +506,8 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
         if decimal_types:
-            df = decimals_to_float(df.assign(**{name: df[name].astype(kind) for name, kind in decimal_types.items()}))
+            df = df.assign(**{name: df[name].astype(kind) for name, kind in decimal_types.items()})
+            df = decimals_to_float(df) if engine_money_mode("dask") == FLOAT_MONEY else df
 
         if TRAILING_DUMMY_COLUMN in df.columns:
             df = df.drop(columns=[TRAILING_DUMMY_COLUMN])
@@ -513,7 +515,8 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return df
 
     def read_parquet(self, path: Path) -> DaskDF:
-        return decimals_to_float(dd.read_parquet(_dask_path(path), dataset={"partitioning": None}))
+        df = dd.read_parquet(_dask_path(path), dataset={"partitioning": None})
+        return decimals_to_float(df) if engine_money_mode("dask") == FLOAT_MONEY else df
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)
@@ -719,13 +722,13 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 for name, spec in regular_aggs.items()
             }
             distinct_aggs = {name: regular_aggs[name] for name, alias in alias_of.items() if name == alias}
-            result = df.groupby(by_list, **kwargs).agg(**distinct_aggs)
+            result = aggregate_groups(df, by_list, distinct_aggs, **kwargs)
             if len(distinct_aggs) != len(regular_aggs):
                 result = result.assign(**{name: result[alias] for name, alias in alias_of.items() if name != alias})[
                     list(regular_aggs)
                 ]
         else:
-            result = df.groupby(by_list, **kwargs).agg(regular_aggs)
+            result = aggregate_groups(df, by_list, regular_aggs, **kwargs)
 
         return result
 

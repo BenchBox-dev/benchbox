@@ -119,9 +119,9 @@ class TestParquetConversionIsAtomic:
             raise OSError("no space left on device")
 
         with patch.object(pq.ParquetWriter, "write_table", failing_write_table):
-            status, rows = _convert(source, target)
+            with pytest.raises(OSError, match="no space left on device"):
+                _convert(source, target)
 
-        assert (status, rows) == (ConversionStatus.FAILED, 0)
         assert target.read_bytes() == previous
         assert _temp_files(tmp_path) == []
 

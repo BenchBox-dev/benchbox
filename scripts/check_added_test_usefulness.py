@@ -141,7 +141,7 @@ def added_violations(root: Path, base_ref: str) -> list[tuple[str, str]]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Flag added or modified test functions that introduce assertion-free or tautological bodies."
+        description="Flag added or modified test functions that introduce assertion-free, tautological or swallowed assertions."
     )
     parser.add_argument("--base-ref", default=os.environ.get("BASE_REF") or DEFAULT_BASE)
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
@@ -156,7 +156,9 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    print(f"No added or modified test introduces an assertion-free or tautological body against {args.base_ref}.")
+    print(
+        f"No added or modified test introduces an assertion-free, tautological or swallowed assertion against {args.base_ref}."
+    )
     return 0
 
 

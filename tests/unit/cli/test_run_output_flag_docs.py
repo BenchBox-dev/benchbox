@@ -1,22 +1,11 @@
 import pytest
-from click.testing import CliRunner
 
-from benchbox.cli.commands.run import _print_results_location, run
+from benchbox.cli.commands.run import _print_results_location
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
-
-
-def test_output_help_states_where_results_go():
-    result = CliRunner().invoke(run, ["--help"], terminal_width=400)
-    flat = " ".join(result.output.split())
-    assert "generated data and local database files" in flat
-    assert "Without --output, local database files go to the shared databases directory" in flat
-    assert "Result JSON is not written here" in flat
-    assert "BENCHBOX_OUTPUT_DIR" in flat
-    assert "absolute result path is printed" in flat
 
 
 def test_results_location_prints_absolute_directory(tmp_path, monkeypatch, capsys):

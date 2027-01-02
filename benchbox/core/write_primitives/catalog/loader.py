@@ -17,6 +17,7 @@ from benchbox.core.primitives.catalog.loader import (
 )
 
 CATALOG_FILENAME = "operations.yaml"
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 class WritePrimitivesCatalogError(RuntimeError):
@@ -80,7 +81,7 @@ def _load_catalog_payload() -> dict:
 
     try:
         with catalog_file.open("r", encoding="utf-8") as handle:
-            payload = yaml.safe_load(handle) or {}
+            payload = yaml.load(handle, Loader=_YAML_LOADER) or {}
     except OSError as exc:
         raise WritePrimitivesCatalogError("Unable to read write primitives operation catalog") from exc
     except yaml.YAMLError as exc:

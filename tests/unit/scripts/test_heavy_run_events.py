@@ -248,6 +248,7 @@ def test_admission_refusal_records_admission_duration_and_cleanup(
     assert "execution_started" not in by
     assert by["admission_finished"]["duration_seconds"] == 3.0
     assert by["admission_finished"]["outcome"] == "admission_refused"
+    assert by["admission_finished"]["details"]["reasons"] == "unknown"
     assert by["run_finished"]["outcome"] == "admission_refused"
     assert by["run_finished"]["details"]["admission_seconds"] == 3.0
     assert by["run_finished"]["details"]["execution_seconds"] == 0

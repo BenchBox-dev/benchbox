@@ -11,6 +11,18 @@ pytestmark = [
 ]
 
 
+def _write_result(*columns: tuple[str, str]) -> MagicMock:
+    fields = []
+    for name, type_name in columns:
+        field = MagicMock()
+        field.name = name
+        field.dataType.typeName.return_value = type_name
+        fields.append(field)
+    result = MagicMock(columns=[name for name, _ in columns])
+    result.schema.fields = fields
+    return result
+
+
 class TestLakeSailAdapter:
     @pytest.fixture
     def mock_pyspark(self):
@@ -408,7 +420,7 @@ class TestLakeSailAdapterExecution:
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         _, mock_spark_session = mock_pyspark
-        write_result = MagicMock(columns=["count"])
+        write_result = _write_result(("count", "long"))
         write_result.collect.side_effect = TypeError("uint64 is not supported in conversion to Arrow")
         write_result.selectExpr.return_value.collect.return_value = [(3,)]
         mock_spark_session.sql.return_value = write_result
@@ -419,6 +431,65 @@ class TestLakeSailAdapterExecution:
         assert result["first_row"] == (3,)
         mock_spark_session.sql.assert_called_once_with(statement)
         write_result.selectExpr.assert_called_once_with("CAST(`count` AS BIGINT) AS `count`")
+
+    def test_unsigned_fallback_leaves_other_columns_of_a_write_result_alone(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        _, mock_spark_session = mock_pyspark
+        write_result = _write_result(("name", "string"), ("rows", "long"), ("price", "decimal"))
+        write_result.collect.side_effect = TypeError("uint64 is not supported in conversion to Arrow")
+        write_result.selectExpr.return_value.collect.return_value = [("a", 3, 1)]
+        mock_spark_session.sql.return_value = write_result
+
+        result = LakeSailAdapter().execute_query(mock_spark_session, "CREATE TABLE t AS SELECT * FROM s", "metadata")
+
+        assert result["status"] == "SUCCESS", result
+        write_result.selectExpr.assert_called_once_with("`name`", "CAST(`rows` AS BIGINT) AS `rows`", "`price`")
+
+    def test_write_result_that_collects_needs_no_schema_request(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        _, mock_spark_session = mock_pyspark
+        write_result = MagicMock(spec=["collect", "selectExpr"])
+        write_result.collect.return_value = [("a",)]
+        mock_spark_session.sql.return_value = write_result
+
+        result = LakeSailAdapter().execute_query(mock_spark_session, "CREATE TABLE t AS SELECT 'a' AS x", "metadata")
+
+        assert result["status"] == "SUCCESS", result
+        assert result["first_row"] == ("a",)
+        write_result.selectExpr.assert_not_called()
+
+    def test_type_error_from_a_read_query_is_not_retried(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        _, mock_spark_session = mock_pyspark
+        read_result = _write_result(("count", "long"))
+        read_result.collect.side_effect = TypeError("unsupported")
+        mock_spark_session.sql.return_value = read_result
+
+        result = LakeSailAdapter().execute_query(mock_spark_session, "SELECT 1", "q1")
+
+        assert result["status"] == "FAILED"
+        read_result.selectExpr.assert_not_called()
+
+    def test_arrow_fetch_of_a_write_result_uses_the_arrow_table_as_is(self, mock_pyspark):
+        import pyarrow as pa
+
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        _, mock_spark_session = mock_pyspark
+        write_result = MagicMock(spec=["collect", "selectExpr", "toArrow", "schema"])
+        write_result.schema.fields = []
+        write_result.toArrow.return_value = pa.table({"count": pa.array([3], pa.uint64())})
+        mock_spark_session.sql.return_value = write_result
+        adapter = LakeSailAdapter(fetch_mode="arrow")
+
+        result = adapter.execute_query(mock_spark_session, "INSERT INTO t VALUES (1)", "metadata")
+
+        assert result["status"] == "SUCCESS", result
+        assert result["first_row"] == (3,)
+        write_result.selectExpr.assert_not_called()
 
     def test_rejected_write_statement_still_fails(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter

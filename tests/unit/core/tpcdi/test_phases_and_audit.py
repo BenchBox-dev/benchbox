@@ -32,6 +32,7 @@ from benchbox.core.tpcdi.sources.recount import Difference
 from benchbox.core.tpcdi.validity import Validity, combined_status
 from benchbox.core.tpcdi.visibility import VisibilityEvidence, VisibilityExecution, evaluate_visibility
 from benchbox.platforms import duckdb_tpcdi
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
 from tests.fixtures.tpcdi_result import native_manifest
 
@@ -63,8 +64,7 @@ class Console:
 class DuckDBTarget:
     declared_decimal_money_type = None
 
-    def loaded_column_types(self, connection, table):
-        return ()
+    loaded_column_types = DuckDBAdapter.loaded_column_types
 
     def resolve_physical_table(self, logical_name, connection=None):
         return logical_name
@@ -321,6 +321,16 @@ def test_initialization_writes_the_batch_zero_completion_record():
     ).fetchone() == (1,)
 
 
+def test_an_empty_column_lookup_leaves_money_unknown(tmp_path):
+    adapter = DuckDBTarget()
+    looked_up = []
+    adapter.loaded_column_types = lambda _connection, table: looked_up.append(table) or []
+    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+
+    assert benchmark._sql_warehouse_money_type(adapter, warehouse()) == "unknown"
+    assert looked_up
+
+
 def test_staging_generated_at_another_scale_is_refused_before_initialization(tmp_path, monkeypatch):
     monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: {"scale_factor": 3})
     benchmark = TPCDIBenchmark(scale_factor=10, output_dir=tmp_path)
@@ -338,6 +348,30 @@ def test_a_phase_whose_batch_is_not_the_latest_is_refused():
     connection.execute("INSERT INTO DImessages VALUES (now(), 2, 'Phase', 'Batch two', 'Status', 'x')")
     with pytest.raises(PhaseOrderError, match="BatchID 1 as the latest"):
         phases.complete_phase(connection, phases.HISTORICAL_PHASE, phases.HISTORICAL_BATCH)
+
+
+@pytest.mark.parametrize(
+    ("messages", "allowed"),
+    [
+        ([(1, "PCR")], True),
+        ([(1, "Alert")], False),
+        ([(1, "PCR"), (2, "Alert"), (2, "PCR")], False),
+        ([(1, "PCR"), (3, "Alert")], False),
+    ],
+    ids=["normal order", "alerts without a completion record", "batch already completed", "later batch started"],
+)
+def test_an_update_needs_the_previous_batch_completed_and_nothing_after_it(messages, allowed):
+    connection = warehouse()
+    for batch_id, message_type in messages:
+        connection.execute(
+            "INSERT INTO DImessages VALUES (now(), ?, 'Phase', 'text', ?, 'x')", [batch_id, message_type]
+        )
+
+    if allowed:
+        phases.require_previous_batch(connection, "incremental", 2)
+    else:
+        with pytest.raises(PhaseOrderError, match="completion record of BatchID 1"):
+            phases.require_previous_batch(connection, "incremental", 2)
 
 
 def test_power_without_initialization_is_refused_with_the_owner_message(tmp_path):

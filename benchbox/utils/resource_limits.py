@@ -519,6 +519,7 @@ class AdmissionResult:
     pressure: HostPressure
     samples: int = 1
     forced: bool = False
+    reasons: tuple[str, ...] = ()
 
 
 def _float_setting(environ: Mapping[str, str], name: str, default: float) -> float:
@@ -719,6 +720,10 @@ def read_host_pressure(
 
 
 def evaluate_admission(pressure: HostPressure, policy: AdmissionPolicy) -> tuple[str, ...]:
+    return _admission_findings(pressure, policy)[0]
+
+
+def _admission_findings(pressure: HostPressure, policy: AdmissionPolicy) -> tuple[tuple[str, ...], tuple[str, ...]]:
     refusals: list[str] = []
     level = pressure.pressure_level
     if level is not None and level != NORMAL_PRESSURE_LEVEL:
@@ -731,10 +736,13 @@ def evaluate_admission(pressure: HostPressure, policy: AdmissionPolicy) -> tuple
         refusals.append(
             f"available memory {available:.2f} GiB below need {policy.need_gib:g} GiB ({ADMIT_MIN_GIB_ENV})"
         )
+    reasons: tuple[str, ...] = ("memory",) if refusals else ()
     groups: dict[object, list[DiskReading]] = {}
     for index, disk in enumerate(pressure.disks):
         if disk.free_gib is not None and disk.free_gib < policy.min_free_disk_gib:
             groups.setdefault(("dev", disk.device) if disk.device is not None else ("root", index), []).append(disk)
+    if groups:
+        reasons += ("disk",)
     for members in groups.values():
         names = ", ".join(f"{disk.label} ({disk.path})" for disk in members)
         lowest = min(disk.free_gib for disk in members if disk.free_gib is not None)
@@ -745,10 +753,11 @@ def evaluate_admission(pressure: HostPressure, policy: AdmissionPolicy) -> tuple
     load = pressure.load_average_5m
     cpus = pressure.cpu_count
     if load is not None and cpus and policy.max_load_ratio > 0 and load > policy.max_load_ratio * cpus:
+        reasons += ("load",)
         refusals.append(
             f"5-minute load average {load:.1f} above {policy.max_load_ratio:g} x {cpus} CPUs ({MAX_LOAD_RATIO_ENV})"
         )
-    return tuple(refusals)
+    return tuple(refusals), reasons
 
 
 def _fmt(value: float | int | None, unit: str = "") -> str:
@@ -812,9 +821,9 @@ def admit_heavy_work(
         pressure = read()
         samples += 1
         now = now_of()
-        refusals = evaluate_admission(pressure, policy)
+        refusals, reasons = _admission_findings(pressure, policy)
         if force:
-            return AdmissionResult(True, refusals, pressure, samples, forced=bool(refusals))
+            return AdmissionResult(True, refusals, pressure, samples, forced=bool(refusals), reasons=reasons)
         if not refusals:
             if stable_since is None:
                 stable_since = now
@@ -833,5 +842,5 @@ def admit_heavy_work(
         stable_since = None
         remaining = retry_window_seconds + (policy.hold_seconds if saw_clean else 0.0) - (now - started)
         if remaining <= 0:
-            return AdmissionResult(False, refusals, pressure, samples)
+            return AdmissionResult(False, refusals, pressure, samples, reasons=reasons)
         _sleep(min(retry_interval_seconds, remaining))

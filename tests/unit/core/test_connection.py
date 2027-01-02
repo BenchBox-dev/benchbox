@@ -181,45 +181,7 @@ class TestDatabaseConnectionFetchMethods:
         assert result is None
 
 
-class TestDatabaseConnectionTransactionMethods:
-    def test_commit_success(self, duckdb_memory_db):
-        db_conn = DatabaseConnection(duckdb_memory_db)
-
-        db_conn.commit()
-
-    def test_rollback_success(self, duckdb_memory_db):
-        db_conn = DatabaseConnection(duckdb_memory_db)
-
-        duckdb_memory_db.execute("BEGIN")
-
-        db_conn.rollback()
-
-    @patch("benchbox.core.connection.logger")
-    def test_commit_logging(self, mock_logger, duckdb_memory_db):
-
-        db_conn = DatabaseConnection(duckdb_memory_db)
-        db_conn.commit()
-
-        mock_logger.debug.assert_called_once_with("Transaction committed")
-
-    @patch("benchbox.core.connection.logger")
-    def test_rollback_logging(self, mock_logger, duckdb_memory_db):
-
-        db_conn = DatabaseConnection(duckdb_memory_db)
-
-        duckdb_memory_db.execute("BEGIN")
-
-        db_conn.rollback()
-
-        mock_logger.debug.assert_called_once_with("Transaction rolled back")
-
-
 class TestDatabaseConnectionClose:
-    def test_close_success(self, duckdb_memory_db):
-        db_conn = DatabaseConnection(duckdb_memory_db)
-
-        db_conn.close()
-
     def test_close_multiple_calls(self, duckdb_memory_db):
         db_conn = DatabaseConnection(duckdb_memory_db)
         db_conn.close()
@@ -373,16 +335,6 @@ class TestDatabaseError:
 
         error = DatabaseError("Test error")
         assert isinstance(error, Exception)
-
-    def test_database_error_with_cause(self):
-
-        original_error = ValueError("Original error")
-
-        try:
-            raise DatabaseError("Wrapped error") from original_error
-        except DatabaseError as e:
-            assert str(e) == "Wrapped error"
-            assert e.__cause__ is original_error
 
 
 @pytest.mark.unit

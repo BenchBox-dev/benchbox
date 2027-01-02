@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox compare -p` now runs the benchmark you choose on DataFrame platforms, honors `--iterations` and `--warmup` on SQL platforms, and accepts Q-prefixed query IDs for ClickBench and SSB. A query with any failed iteration counts as failed. Platforms with failed queries are not ranked or charted and show no overall time, and the command exits with status 1."
+    }
+  ]
+}

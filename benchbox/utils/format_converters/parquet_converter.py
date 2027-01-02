@@ -30,7 +30,7 @@ def _combine_group(batches: list[pa.RecordBatch], schema: pa.Schema) -> pa.Table
     return table.combine_chunks()
 
 
-def _row_groups(batches: Iterator[pa.RecordBatch], schema: pa.Schema, size: int) -> Iterator[pa.Table]:
+def iter_row_groups(batches: Iterator[pa.RecordBatch], schema: pa.Schema, size: int) -> Iterator[pa.Table]:
     buffer: list[pa.RecordBatch] = []
     buffered_rows = 0
     for batch in batches:
@@ -159,6 +159,7 @@ class ParquetConverter(BaseFormatConverter):
         writer_kwargs: dict[str, Any] = {
             "compression": compression,
             "use_dictionary": True,
+            "store_decimal_as_integer": True,
             "write_statistics": True,
         }
         if opts.data_page_version is not None:
@@ -185,7 +186,7 @@ class ParquetConverter(BaseFormatConverter):
         try:
             with pq.ParquetWriter(output_path, arrow_schema, **writer_kwargs) as writer:
                 writer.add_key_value_metadata({PARQUET_WRITER_METADATA_KEY: PARQUET_WRITER.encode()})
-                for group in _row_groups(_count_rows(), arrow_schema, row_group_target):
+                for group in iter_row_groups(_count_rows(), arrow_schema, row_group_target):
                     if progress_callback and rows_written == 0:
                         progress_callback("Writing Parquet file", 0.9)
                     writer.write_table(group, row_group_size=row_group_target)
@@ -351,6 +352,7 @@ class ParquetConverter(BaseFormatConverter):
                 file_options=ds.ParquetFileFormat().make_write_options(
                     compression=compression,
                     write_statistics=True,
+                    store_decimal_as_integer=True,
                     **({"data_page_version": opts.data_page_version} if opts.data_page_version else {}),
                 ),
             )

@@ -400,11 +400,11 @@ class TestTPCHBenchmark:
             mock_build.return_value = temp_dir / "dbgen"
             return TPCHBenchmark(scale_factor=small_scale_factor, output_dir=temp_dir)
 
-    def test_initialization(self, tpch_benchmark: TPCHBenchmark) -> None:
+    def test_initialization(self, tpch_benchmark: TPCHBenchmark, small_scale_factor: float) -> None:
 
-        assert tpch_benchmark.scale_factor == tpch_benchmark.scale_factor
+        assert tpch_benchmark.scale_factor == small_scale_factor
+        assert tpch_benchmark.data_generator.scale_factor == small_scale_factor
         assert hasattr(tpch_benchmark, "query_manager")
-        assert hasattr(tpch_benchmark, "data_generator")
 
     def test_init_with_verbose_and_parallel(self, temp_dir: Path) -> None:
 

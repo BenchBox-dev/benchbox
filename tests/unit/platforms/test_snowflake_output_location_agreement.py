@@ -2,8 +2,8 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
-import inspect
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -50,24 +50,37 @@ class TestRegistryExamplesAreAllUsable:
 
 
 class TestPromptUsesTheSharedSources:
-    def _prompt_source(self) -> str:
+    def _run_prompt(self, entered: str | None = None) -> tuple[MagicMock, MagicMock, str]:
         from benchbox.platforms.credentials import snowflake as snowflake_credentials
 
-        return inspect.getsource(snowflake_credentials._prompt_default_output_location)
+        console = MagicMock()
+        with (
+            patch.object(snowflake_credentials.Confirm, "ask", return_value=True) as confirm,
+            patch.object(
+                snowflake_credentials.Prompt, "ask", side_effect=lambda *_a, **kwargs: entered or kwargs["default"]
+            ) as prompt,
+        ):
+            snowflake_credentials._prompt_default_output_location(MagicMock(), console, {})
+        printed = "\n".join(str(call.args[0]) for call in console.print.call_args_list if call.args)
+        return prompt, confirm, printed
 
     def test_prompt_defaults_to_the_shared_constant(self):
-        source = self._prompt_source()
-        assert "SNOWFLAKE_DEFAULT_OUTPUT_LOCATION" in source
-        assert 'default="@~/benchbox"' not in source
+        prompt, _confirm, _printed = self._run_prompt()
+
+        assert prompt.call_args.kwargs["default"] == SNOWFLAKE_DEFAULT_OUTPUT_LOCATION
 
     def test_prompt_renders_examples_from_the_registry(self):
-        source = self._prompt_source()
-        assert 'get_cloud_path_examples("snowflake")' in source
+        _prompt, _confirm, printed = self._run_prompt()
 
-    def test_prompt_validates_with_the_run_path_classifier(self):
-        source = self._prompt_source()
-        assert "is_cloud_path(" in source
-        assert 'startswith("@~")' not in source
+        for example in SNOWFLAKE_EXAMPLES:
+            assert f"• [dim]{example}[/dim]" in printed
+
+    @pytest.mark.parametrize(("entered", "warns"), [("s3://bucket/path", False), ("relative/path", True)])
+    def test_prompt_validates_with_the_run_path_classifier(self, entered, warns):
+        _prompt, confirm, _printed = self._run_prompt(entered)
+
+        asked = [call.args[0] for call in confirm.call_args_list]
+        assert ("Use this path anyway?" in asked) is warns
 
 
 class TestOutputDirectoryConfigKeyIsGone:
@@ -77,11 +90,15 @@ class TestOutputDirectoryConfigKeyIsGone:
         default_config = ConfigManager._get_default_config(ConfigManager.__new__(ConfigManager))
         assert "directory" not in default_config.output
 
-    def test_output_dir_env_var_is_not_mapped_into_config(self):
-        from benchbox.cli import config as config_module
+    def test_output_dir_env_var_is_not_mapped_into_config(self, tmp_path, monkeypatch):
+        from benchbox.cli.config import load_config
 
-        source = inspect.getsource(config_module)
-        assert '"BENCHBOX_OUTPUT_DIR": ("output", "directory", str)' not in source
+        monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "env-output"))
+
+        config = load_config(config_file=tmp_path / "benchbox.yaml", validate=False)
+
+        assert "directory" not in config.output
+        assert "env-output" not in str(config.model_dump())
 
     def test_legacy_config_containing_the_key_still_loads(self, tmp_path):
         import yaml

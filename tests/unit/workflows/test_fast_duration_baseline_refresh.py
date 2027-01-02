@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ import pytest
 import yaml
 
 from scripts.build_fast_duration_baseline import MAX_SOURCE_RUNS
+from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -92,13 +94,6 @@ def test_refresh_rebuilds_and_gate_checks_the_baseline() -> None:
     assert "--collected-ids" in text
 
 
-def test_refresh_job_no_longer_touches_the_medium_durations() -> None:
-    text = all_run_text()
-    assert "medium-refresh" not in text
-    assert "t2-medium" not in text
-    assert "tests/fixtures/medium_shard_durations.json" not in text
-
-
 def test_refresh_only_commits_the_baseline() -> None:
     text = all_run_text()
     assert "git add tests/fixtures/fast_tier_baseline quality/docs-reference-inventory.json" in text
@@ -146,8 +141,67 @@ def test_medium_pr_body_reports_drift_and_the_before_after_ratio() -> None:
     assert "projected_max_to_mean_shard_seconds" in text
 
 
-def test_refresh_only_accepts_successful_source_runs() -> None:
-    assert '.conclusion == "success"' in step_named("Fetch recent merged-PR fast-junit artifacts")["run"]
+def _run_step(step: dict[str, Any], tmp_path: Path, stubs: dict[str, str], **env: str) -> subprocess.CompletedProcess:
+    skip_without_posix_shell()
+    bin_dir = tmp_path / "stubs"
+    bin_dir.mkdir()
+    for name, body in stubs.items():
+        stub = bin_dir / name
+        stub.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        stub.chmod(0o755)
+    script = step["run"].replace("${{ github.repository }}", "owner/repo").replace("${{ github.run_number }}", "7")
+    return run_posix_shell(
+        f'export PATH="$PWD/stubs:$PATH"\n{script}',
+        cwd=tmp_path,
+        env={**os.environ, **env},
+        capture_output=True,
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the source run step uses jq")
+def test_refresh_only_accepts_successful_source_runs(tmp_path: Path) -> None:
+    def source_run(run_id: int, conclusion: str) -> dict[str, Any]:
+        return {
+            "id": run_id,
+            "path": ".github/workflows/test.yml",
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": conclusion,
+            "head_sha": "abc",
+            "head_repository": {"full_name": "owner/repo"},
+            "created_at": f"2026-01-0{run_id}T00:00:00Z",
+        }
+
+    runs = tmp_path / "runs.json"
+    runs.write_text(
+        json.dumps({"workflow_runs": [source_run(1, "success"), source_run(2, "failure")]}), encoding="utf-8"
+    )
+    gh = f"""case "$*" in
+  "pr list"*) echo "5 abc 2026-01-09T00:00:00Z" ;;
+  *"runs?head_sha"*) cat "{runs.as_posix()}" ;;
+  *"/artifacts"*) echo 99 ;;
+  "api"*) echo "{{}}" ;;
+esac"""
+
+    result = _run_step(
+        step_named("Fetch recent merged-PR fast-junit artifacts"),
+        tmp_path,
+        {
+            "gh": gh,
+            "python3": 'echo "1 1 develop .github/workflows/test.yml"',
+        },
+        GITHUB_REPOSITORY="owner/repo",
+        GITHUB_OUTPUT=str(tmp_path / "output"),
+        GITHUB_STEP_SUMMARY=str(tmp_path / "summary"),
+        API_CALL_BUDGET="100",
+        MAX_PRS_SCAN="5",
+        TRUNK_RUNS="1",
+    )
+
+    manifest = tmp_path / "fast-refresh" / "manifest.json"
+    assert manifest.exists(), result.stdout + result.stderr
+    assert [entry["run_id"] for entry in json.loads(manifest.read_text(encoding="utf-8"))] == [1]
 
 
 def step_index(name_fragment: str, name: str = "refresh") -> int:
@@ -397,10 +451,42 @@ def test_summary_is_written_after_the_build_and_before_the_commit_without_runnin
     assert "npx" not in all_run_text()
 
 
-def test_refresh_commits_the_whole_baseline_directory_with_its_summary() -> None:
-    assert (
-        "git add tests/fixtures/fast_tier_baseline quality/docs-reference-inventory.json"
-        in (step_named("Create refresh PR")["run"])
+def test_refresh_commits_the_whole_baseline_directory_with_its_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    repo = tmp_path / "repo"
+    baseline = "tests/fixtures/fast_tier_baseline"
+    tracked = [f"{baseline}/existing.json", "quality/docs-reference-inventory.json", "unrelated.txt"]
+    for name in tracked:
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text("old\n", encoding="utf-8")
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, encoding="utf-8").stdout
+
+    git("init", "-q", "-b", "develop")
+    git("config", "user.email", "t@t")
+    git("config", "user.name", "t")
+    git("config", "commit.gpgsign", "false")
+    git("add", ".")
+    git("commit", "-q", "-m", "base")
+    git("init", "-q", "--bare", str(tmp_path / "origin.git"))
+    git("remote", "add", "origin", str(tmp_path / "origin.git"))
+    for name in [*tracked, f"{baseline}/added.json"]:
+        (repo / name).write_text("new\n", encoding="utf-8")
+    reports = repo / "fast-refresh"
+    reports.mkdir()
+    for name in ("source-runs.md", "report.md", "gate-report.json", "api-calls.log"):
+        (reports / name).write_text("", encoding="utf-8")
+
+    step = step_named("Create refresh PR")
+    step = {"run": f'cd "{repo.as_posix()}"\n{step["run"]}'}
+    result = _run_step(step, tmp_path, {"gh": "exit 0"}, ISSUE_NUMBER="")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert sorted(git("show", "--name-only", "--format=", "HEAD").split()) == sorted(
+        ["quality/docs-reference-inventory.json", f"{baseline}/added.json", f"{baseline}/existing.json"]
     )
 
 

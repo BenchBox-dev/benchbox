@@ -148,6 +148,14 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     assert manifest_path.read_bytes() == mixed_bytes
     assert {path: path.read_bytes() for path in raw_bytes} == raw_bytes
 
+    retired = json.loads(mixed_bytes)
+    retired["tables"][untreated]["formats"]["parquet"][0]["metadata"]["parquet_writer"] = (
+        "benchbox-pyarrow-streaming-v2"
+    )
+    manifest_path.write_text(json.dumps(retired), encoding="utf-8")
+    assert set(converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)) == {untreated}
+    assert read_parquet_writer(converted_path) == PARQUET_WRITER
+
     changed = ConversionOptions(compression="snappy", row_group_size=10)
     assert set(converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, changed)) == {untreated}
     updated = json.loads(manifest_path.read_bytes())

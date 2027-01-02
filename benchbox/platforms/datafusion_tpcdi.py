@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 
 _AUDIT_SETTINGS = MappingProxyType({DECIMAL_LITERALS_SETTING: "false"})
+_ACTIVE_NAMESPACE = "SELECT value FROM information_schema.df_settings WHERE name = 'datafusion.catalog.default_{}'"
 _CTAS = re.compile(r"^CREATE (OR REPLACE )?TABLE (\w+) AS\s+", re.IGNORECASE)
 
 
@@ -36,6 +37,15 @@ class _SharedCatalogSession(DataFusionConnectionCompat):
 
     def close(self) -> None:
         del self._context
+
+
+def _active_namespace(connection: DataFusionConnectionCompat) -> tuple[str, str]:
+    from datafusion import SessionContext
+
+    config = connection.copied_config().with_create_default_catalog_and_schema(True).with_information_schema(True)
+    settings = SessionContext(config)
+    catalog, schema = (settings.sql(_ACTIVE_NAMESPACE.format(name)).to_pylist() for name in ("catalog", "schema"))
+    return catalog[0]["value"], schema[0]["value"]
 
 
 def _csv_schema(spec: IngestSpec) -> pa.Schema:
@@ -196,20 +206,21 @@ class DataFusionTPCDIHooks(TPCDIHooks):
                 batches = _snapshot(rebuilt, declared)
                 connection.deregister_table(clone)
                 connection.register_record_batches(clone, batches)
+        catalog_name, schema_name = _active_namespace(connection)
         with self._visibility_lock:
-            catalog = connection.catalog()
-            current = catalog.schema()
+            catalog = connection.catalog(catalog_name)
+            current = catalog.schema(schema_name)
             published = Schema.memory_schema()
             clones = set(targets.values())
             for name in current.table_names():
                 if name not in clones:
                     published.register_table(name, connection.table_provider(targets.get(name, name)))
-            catalog.register_schema("public", published)
+            catalog.register_schema(schema_name, published)
             if messages:
                 try:
                     connection.execute(f"INSERT INTO {SHARED_APPEND_TABLE} SELECT * FROM {messages}")
                 except BaseException:
-                    catalog.register_schema("public", current)
+                    catalog.register_schema(schema_name, current)
                     raise
                 connection.deregister_table(messages)
 

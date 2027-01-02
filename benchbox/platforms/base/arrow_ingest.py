@@ -9,7 +9,7 @@ import pyarrow as pa
 import pyarrow.csv as pa_csv
 import pyarrow.parquet as pq
 
-from benchbox.utils.arrow_rows import open_csv_over_stream
+from benchbox.utils.arrow_rows import delimited_value_options, open_csv_over_stream
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
@@ -27,8 +27,6 @@ DEFAULT_INGEST_BATCH_BYTES = 8 * 1024 * 1024
 MAX_INGEST_BATCH_BYTES = 15 * 1024 * 1024
 MIN_INGEST_BATCH_BYTES = 64 * 1024
 PARQUET_READ_ROWS = 65536
-BOOLEAN_TRUE_VALUES = ["1", "True", "true", "TRUE", "t", "T"]
-BOOLEAN_FALSE_VALUES = ["0", "False", "false", "FALSE", "f", "F"]
 
 
 def plain_schema(schema: pa.Schema) -> pa.Schema:
@@ -79,22 +77,13 @@ def _csv_options(
         block_size=max_batch_bytes,
         encoding="utf8",
     )
-    quote_char = dialect.quote if dialect.quote else (False if is_tpc_format(path) else '"')
-    parse_options = pa_csv.ParseOptions(
+    parse_options, convert_options = delimited_value_options(
+        path,
         delimiter=dialect.delimiter,
-        quote_char=quote_char,
-        double_quote=bool(quote_char),
-        escape_char=False,
-        newlines_in_values=False,
-    )
-    null_values = [dialect.null_marker] if dialect.null_marker is not None else []
-    convert_options = pa_csv.ConvertOptions(
+        quote=dialect.quote,
+        null_marker=dialect.null_marker,
         column_types=column_types,
         include_columns=wanted,
-        null_values=null_values,
-        strings_can_be_null=dialect.null_marker is not None,
-        true_values=BOOLEAN_TRUE_VALUES,
-        false_values=BOOLEAN_FALSE_VALUES,
     )
     return read_options, parse_options, convert_options
 

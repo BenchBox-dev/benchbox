@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pyarrow as pa
@@ -550,11 +551,11 @@ class TestParquetPartitioning:
 
         from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
-        assert result.metadata["parquet_writer"] == "benchbox-pyarrow-partitioned-v2"
+        assert result.metadata["parquet_writer"] == "benchbox-pyarrow-partitioned-v3"
         assert compute_datagen_identity_hash(
             "tpch", parquet_writer=result.metadata["parquet_writer"], parquet_row_group_size=122_880, scale_factor=1.0
         ) != compute_datagen_identity_hash(
-            "tpch", parquet_writer="benchbox-pyarrow-streaming-v2", parquet_row_group_size=122_880, scale_factor=1.0
+            "tpch", parquet_writer="benchbox-pyarrow-streaming-v3", parquet_row_group_size=122_880, scale_factor=1.0
         )
 
     def test_convert_with_multiple_partition_columns(self, temp_dir, partitioned_schema):
@@ -860,12 +861,12 @@ class TestParquetStreamingAndBenchmarkCompatibility:
         assert updated["csv_delimiter"] == ","
         assert "parquet" in updated["formats"]
         assert updated["format_preference"][0] == "parquet"
-        assert updated["parquet_writer"] == "benchbox-pyarrow-streaming-v2"
+        assert updated["parquet_writer"] == "benchbox-pyarrow-streaming-v3"
         assert updated["parquet_row_group_size"] == 122_880
         assert "data_generation_identity_hash" not in updated
         assert updated["parquet_data_generation_identity_hash"] == compute_datagen_identity_hash(
             "joinorder_synthetic",
-            parquet_writer="benchbox-pyarrow-streaming-v2",
+            parquet_writer="benchbox-pyarrow-streaming-v3",
             parquet_row_group_size=122_880,
             scale_factor=0.01,
         )
@@ -951,7 +952,7 @@ class TestParquetStreamingAndBenchmarkCompatibility:
         )
         expected_pq_hash = compute_datagen_identity_hash(
             "tpch",
-            parquet_writer="benchbox-pyarrow-streaming-v2",
+            parquet_writer="benchbox-pyarrow-streaming-v3",
             parquet_row_group_size=122_880,
             scale_factor=1.0,
         )
@@ -1041,7 +1042,7 @@ class TestParquetStreamingAndBenchmarkCompatibility:
 
         streaming_pq_manifest = {
             **legacy_pq_manifest,
-            "parquet_writer": "benchbox-pyarrow-streaming-v2",
+            "parquet_writer": "benchbox-pyarrow-streaming-v3",
             "parquet_row_group_size": 122_880,
         }
         assert (
@@ -1068,13 +1069,13 @@ class TestParquetStreamingAndBenchmarkCompatibility:
             "scale_factor": 0.01,
             "skew_configuration": identity,
             "skew_configuration_hash": skew_cfg.datagen_identity_hash(),
-            "parquet_writer": "benchbox-pyarrow-streaming-v2",
+            "parquet_writer": "benchbox-pyarrow-streaming-v3",
             "parquet_row_group_size": 122_880,
             "data_generation_identity_hash": compute_datagen_identity_hash("tpch_skew", identity, scale_factor=0.01),
             "parquet_data_generation_identity_hash": compute_datagen_identity_hash(
                 "tpch_skew",
                 identity,
-                parquet_writer="benchbox-pyarrow-streaming-v2",
+                parquet_writer="benchbox-pyarrow-streaming-v3",
                 parquet_row_group_size=122_880,
                 scale_factor=0.01,
             ),
@@ -1115,7 +1116,7 @@ class TestParquetStreamingAndBenchmarkCompatibility:
                 options=ConversionOptions(output_dir=out_dir, row_group_size=2_048),
             )
             assert result.row_count == 9_000
-            assert result.metadata["parquet_writer"] == "benchbox-pyarrow-streaming-v2"
+            assert result.metadata["parquet_writer"] == "benchbox-pyarrow-streaming-v3"
             meta = pq.read_metadata(result.output_files[0])
             sizes = [meta.row_group(i).num_rows for i in range(meta.num_row_groups)]
             assert sizes[:-1] == [2_048] * (len(sizes) - 1)
@@ -1146,9 +1147,9 @@ class TestParquetStreamingAndBenchmarkCompatibility:
     @pytest.mark.parametrize("readers", [1, 2])
     def test_source_line_count_catches_rows_merged_by_a_stray_quote(self, tmp_path, readers):
         schema = {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "label", "type": "VARCHAR(25)"}]}
-        first = tmp_path / "t.tbl.1"
+        first = tmp_path / "t_1.csv"
         first.write_text("1|ok\n", encoding="utf-8")
-        merged = tmp_path / "t.tbl.2"
+        merged = tmp_path / "t_2.csv"
         merged.write_text('2|"open\nclose"\n3|ok\n', encoding="utf-8")
         converter = ParquetConverter()
         original = converter.iter_record_batches
@@ -1159,7 +1160,7 @@ class TestParquetStreamingAndBenchmarkCompatibility:
                 source_files=[first, merged],
                 table_name="t",
                 schema=schema,
-                options=ConversionOptions(output_dir=tmp_path / "out"),
+                options=ConversionOptions(output_dir=tmp_path / "out", delimiter="|"),
             )
         assert not (tmp_path / "out" / "t.parquet").exists()
 
@@ -1411,7 +1412,7 @@ class TestParquetValueSemantics:
         assert result.row_count == 2
 
     def test_quoted_delimiter_is_not_mistaken_for_a_trailing_delimiter(self, tmp_path):
-        source = tmp_path / "t.tbl"
+        source = tmp_path / "t.csv"
         source.write_text('1|"q|p"\n2|plain\n', encoding="utf-8")
 
         result = self._convert(
@@ -1498,9 +1499,165 @@ class TestParquetValueSemantics:
         )
 
 
+class TestNativeLayout:
+    COLUMNS = [
+        {"name": "id", "type": "INTEGER"},
+        {"name": "small", "type": "DECIMAL(9,2)"},
+        {"name": "money", "type": "DECIMAL(15,2)"},
+        {"name": "wide", "type": "DECIMAL(38,2)"},
+    ]
+
+    @pytest.mark.parametrize("partition_cols", [[], ["id"]])
+    def test_decimals_that_fit_are_stored_as_integers(self, tmp_path, partition_cols):
+        source = tmp_path / "t.tbl"
+        source.write_text("1|1.25|2.50|3.75|\n", encoding="utf-8")
+
+        result = ParquetConverter().convert(
+            [source],
+            "t",
+            {"columns": self.COLUMNS},
+            ConversionOptions(output_dir=tmp_path / "out", partition_cols=partition_cols),
+        )
+
+        output = result.output_files[0]
+        path = next(output.rglob("*.parquet")) if output.is_dir() else output
+        parquet_schema = pq.read_metadata(path).schema
+        physical = {
+            parquet_schema.column(i).name: parquet_schema.column(i).physical_type for i in range(len(parquet_schema))
+        }
+        assert physical["small"] == "INT32"
+        assert physical["money"] == "INT64"
+        assert physical["wide"] == "FIXED_LEN_BYTE_ARRAY"
+
+    def test_row_groups_span_source_files(self, tmp_path):
+        files = []
+        for part in range(3):
+            path = tmp_path / f"t.tbl.{part + 1}"
+            path.write_text("".join(f"{row}|\n" for row in range(100_000)), encoding="utf-8")
+            files.append(path)
+
+        result = ParquetConverter().convert(files, "t", {"columns": [{"name": "id", "type": "INTEGER"}]})
+
+        metadata = pq.read_metadata(result.output_files[0])
+        assert [metadata.row_group(i).num_rows for i in range(metadata.num_row_groups)] == [122_880, 122_880, 54_240]
+
+    @pytest.mark.parametrize(("suffix", "quoted"), [(".tbl", '"a"'), (".csv", "a")])
+    def test_quotes_follow_the_source_format(self, tmp_path, suffix, quoted):
+        source = tmp_path / f"t{suffix}"
+        source.write_text('1|"a"\n', encoding="utf-8")
+
+        result = ParquetConverter().convert(
+            [source],
+            "t",
+            {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "v", "type": "VARCHAR"}]},
+            ConversionOptions(output_dir=tmp_path / "out", delimiter="|"),
+        )
+
+        assert pq.read_table(result.output_files[0]).column("v").to_pylist() == [quoted]
+
+    @pytest.mark.parametrize(
+        ("suffix", "metadata", "expected"),
+        [
+            (".csv", {}, ""),
+            (".tbl", {"csv_null_marker": None}, ""),
+            (".tbl", {}, None),
+            (".csv", {"csv_null_marker": ""}, None),
+        ],
+    )
+    def test_empty_strings_follow_the_declared_null_marker(self, tmp_path, suffix, metadata, expected):
+        from benchbox.core.runner.conversion import FormatConversionOrchestrator
+
+        source = tmp_path / f"t{suffix}"
+        source.write_text("1|\n" if suffix == ".csv" else "1||\n", encoding="utf-8")
+        (tmp_path / "_datagen_manifest.json").write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "benchmark": "custom",
+                    "scale_factor": 1.0,
+                    "csv_delimiter": "|",
+                    **metadata,
+                    "tables": {
+                        "t": {
+                            "formats": {
+                                suffix[1:]: [{"path": source.name, "size_bytes": source.stat().st_size, "row_count": 1}]
+                            }
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        results = FormatConversionOrchestrator().convert_benchmark_tables(
+            manifest_path=tmp_path / "_datagen_manifest.json",
+            output_dir=tmp_path,
+            target_format="parquet",
+            schemas={"t": {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "v", "type": "VARCHAR"}]}},
+        )
+
+        assert pq.read_table(results["t"].output_files[0]).column("v").to_pylist() == [expected]
+
+
+class TestOlderManifests:
+    SCHEMAS = {"t": {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "v", "type": "INTEGER"}]}}
+
+    @staticmethod
+    def _convert(tmp_path, benchmark, name, content, schemas, metadata, **options):
+        from benchbox.core.runner.conversion import FormatConversionOrchestrator
+
+        source = tmp_path / name
+        source.write_text(content, encoding="utf-8")
+        entry = {"path": name, "size_bytes": source.stat().st_size, "row_count": 1}
+        manifest = tmp_path / "_datagen_manifest.json"
+        manifest.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "benchmark": benchmark,
+                    "scale_factor": 1.0,
+                    **metadata,
+                    "tables": {"t": {"formats": {source.suffix[1:]: [entry]}}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        results = FormatConversionOrchestrator().convert_benchmark_tables(
+            manifest_path=manifest,
+            output_dir=tmp_path,
+            target_format="parquet",
+            schemas=schemas,
+            options=ConversionOptions(**options),
+        )
+        return pq.read_table(results["t"].output_files[0]).to_pylist()
+
+    def test_data_vault_without_a_recorded_quote_is_still_unquoted(self, tmp_path):
+        schemas = {"t": {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "v", "type": "VARCHAR"}]}}
+
+        rows = self._convert(tmp_path, "datavault", "t.tbl", '1|"Manufacturer#1"\n', schemas, {"csv_delimiter": "|"})
+
+        assert rows == [{"id": 1, "v": "Manufacturer#1"}]
+
+    @pytest.mark.parametrize("dataset", ["nyctaxi", "flightdata"])
+    @pytest.mark.parametrize("metadata", [{}, {"csv_null_marker": None}])
+    def test_blank_number_uses_the_benchmark_null_marker(self, tmp_path, dataset, metadata):
+        rows = self._convert(tmp_path, dataset, "t.csv", "1,\n", self.SCHEMAS, metadata)
+
+        assert rows == [{"id": 1, "v": None}]
+
+    def test_blank_number_without_any_declaration_names_the_manifest_key(self, tmp_path):
+        with pytest.raises(RuntimeError, match='"csv_null_marker": ""'):
+            self._convert(tmp_path, "custom", "t.csv", "1,\n", self.SCHEMAS, {})
+
+    def test_explicit_empty_null_marker_from_the_caller_is_kept(self, tmp_path):
+        rows = self._convert(tmp_path, "custom", "t.csv", "1,\n", self.SCHEMAS, {}, null_marker="")
+
+        assert rows == [{"id": 1, "v": None}]
+
+
 class TestRowGroupSlicing:
     def test_row_groups_preserve_exact_boundaries_across_irregular_batches(self):
-        from benchbox.utils.format_converters.parquet_converter import _row_groups
+        from benchbox.utils.format_converters.parquet_converter import iter_row_groups
 
         schema = pa.schema([("id", pa.int64()), ("label", pa.string())])
         batch_sizes = [0, 3, 10, 1, 7, 4]
@@ -1518,19 +1675,19 @@ class TestRowGroupSlicing:
             )
             cursor += count
 
-        groups = list(_row_groups(iter(batches), schema, size=6))
+        groups = list(iter_row_groups(iter(batches), schema, size=6))
         assert [group.num_rows for group in groups] == [6, 6, 6, 6, 1]
         combined = pa.concat_tables(groups)
         assert combined.column("id").to_pylist() == list(range(25))
         assert combined.column("label").to_pylist() == [f"row-{idx}" for idx in range(25)]
 
     def test_row_groups_empty_stream_yields_nothing(self):
-        from benchbox.utils.format_converters.parquet_converter import _row_groups
+        from benchbox.utils.format_converters.parquet_converter import iter_row_groups
 
         schema = pa.schema([("id", pa.int64())])
-        assert list(_row_groups(iter([]), schema, size=4)) == []
+        assert list(iter_row_groups(iter([]), schema, size=4)) == []
         empty_batch = pa.record_batch([pa.array([], type=pa.int64())], schema=schema)
-        assert list(_row_groups(iter([empty_batch]), schema, size=4)) == []
+        assert list(iter_row_groups(iter([empty_batch]), schema, size=4)) == []
 
 
 class TestStreamingReaderMemoryControls:

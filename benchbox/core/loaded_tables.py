@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from typing import Any
 from unittest.mock import NonCallableMock
 
@@ -13,6 +14,11 @@ def is_data_loading_skipped(benchmark: Any) -> bool:
     if isinstance(benchmark, NonCallableMock):
         return False
     return bool(getattr(benchmark, "SKIP_DATA_LOADING", False))
+
+
+def loaded_row_total(table_stats: dict[str, Any] | None, reused: Collection[str] = ()) -> int | None:
+    counts = [rows for name, rows in (table_stats or {}).items() if name not in reused]
+    return None if None in counts else sum(counts)
 
 
 def _holds_rows(rows: Any) -> bool:

@@ -61,6 +61,9 @@ class _Server:
             return [(name,) for name in self.external_schemas if name != self.params[0]]
         return []
 
+    def commit(self):
+        pass
+
     def rollback(self):
         self.rollbacks += 1
         self.aborted = False

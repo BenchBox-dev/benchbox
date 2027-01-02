@@ -207,7 +207,6 @@ def test_ci_step_runs_only_when_an_input_of_an_admitted_cell_changes() -> None:
         "benchbox/core/tpcdi/hooks.py",
         "benchbox/core/tpcdi/dataframe/export_session.py",
         "benchbox/core/dataframe/window_spec.py",
-        "benchbox/platforms/dataframe/polars_tpcdi.py",
         "benchbox/platforms/dataframe/shared_loading.py",
         "benchbox/platforms/polars_platform.py",
         "benchbox/platforms/cedardb.py",
@@ -244,14 +243,16 @@ def test_an_engine_without_a_settings_entry_is_named() -> None:
         ci_cells.seed_matrix([cell])
 
 
-def test_seed_matrix_is_exactly_the_admitted_profiles_plus_the_larger_reference_scale() -> None:
+def test_seed_matrix_is_the_admitted_profiles_without_holds_plus_the_larger_reference_scale() -> None:
     from benchbox.cli.platform_hooks import PlatformHookRegistry
 
     cells = ci_cells.admitted_ci_cells()
     rows = ci_cells.seed_matrix(cells)
     published = [(row["platform"], row["scale_factor"]) for row in rows]
 
-    assert sorted(published) == sorted([(cell.run_platform, "3") for cell in cells] + [("duckdb", "5")])
+    admitted = {cell.run_platform for cell in cells}
+    assert "starrocks" in admitted
+    assert sorted(published) == sorted([(name, "3") for name in admitted - {"starrocks"}] + [("duckdb", "5")])
     for row in rows:
         assert row["timeout_minutes"] == (120 if row["platform"] in ci_cells.CI_COMPOSE_ENGINES else 60)
         assert "password" not in json.dumps(row)

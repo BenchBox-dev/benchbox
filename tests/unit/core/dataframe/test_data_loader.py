@@ -221,13 +221,11 @@ class TestFormatConverter:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmpdir = Path(tmpdir)
 
-            status, row_count = FormatConverter.convert_csv_to_parquet(
-                source_path=tmpdir / "nonexistent.csv",
-                target_path=tmpdir / "out.parquet",
-            )
-
-            assert status == ConversionStatus.FAILED
-            assert row_count == 0
+            with pytest.raises(FileNotFoundError):
+                FormatConverter.convert_csv_to_parquet(
+                    source_path=tmpdir / "nonexistent.csv",
+                    target_path=tmpdir / "out.parquet",
+                )
 
     def test_convert_csv_to_parquet_date_column_types(self):
         import pyarrow.parquet as pq

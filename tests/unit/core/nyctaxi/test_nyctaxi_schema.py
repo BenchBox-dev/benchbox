@@ -52,8 +52,11 @@ class TestSchemaDefinition:
         assert set(columns.keys()) == expected_columns
 
     def test_trips_table_has_primary_key(self):
-        assert "primary_key" in NYC_TAXI_SCHEMA["trips"]
-        assert NYC_TAXI_SCHEMA["trips"]["primary_key"] == ["trip_id"]
+        primary_key = NYC_TAXI_SCHEMA["trips"]["primary_key"]
+
+        assert primary_key
+        assert set(primary_key) <= set(NYC_TAXI_SCHEMA["trips"]["columns"])
+        assert f"PRIMARY KEY ({', '.join(primary_key)})" in get_create_tables_sql()
 
     def test_taxi_zones_has_primary_key(self):
         assert "primary_key" in NYC_TAXI_SCHEMA["taxi_zones"]

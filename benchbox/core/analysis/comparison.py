@@ -32,7 +32,7 @@ from benchbox.core.analysis.statistics import (
 from benchbox.core.cost.models import published_total_cost
 from benchbox.core.results.comparison_modes import results_mode_differences, results_storage_warning
 from benchbox.core.results.execution_variant import read_table_mode
-from benchbox.core.results.models import BenchmarkResults
+from benchbox.core.results.models import QUERY_RUN_TYPE_WARMUP, BenchmarkResults
 from benchbox.core.results.query_execution import (
     DURATION_CONSISTENCY_TOLERANCE_MS,
     query_execution_from_legacy_dict,
@@ -42,6 +42,7 @@ from benchbox.core.results.query_workload_policy import (
     find_results_query_revision_transitions,
     match_query_transition,
 )
+from benchbox.core.results.scale_compatibility import recorded_scale
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tpcdi_bundle
 from benchbox.core.results.tuning_compatibility import check_tuning_compatibility
 
@@ -78,6 +79,7 @@ class PlatformComparison:
         self._workload_transitions: dict[str, dict[str, Any]] = {}
         self._common_query_ids: set[str] = set()
         self._tuning_warnings: list[str] = []
+        self._recorded_scales: set[float] | None = None
 
     @classmethod
     def from_files(
@@ -107,6 +109,7 @@ class PlatformComparison:
                 raise ValueError(LEGACY_TPCDI_REFUSAL)
 
         comparison = cls(results, config)
+        comparison._recorded_scales = {scale for bundle in bundles if (scale := recorded_scale(bundle)) is not None}
         for result, bundle in zip(results[1:], bundles[1:]):
             warning = check_tuning_compatibility(bundles[0], bundle)["warning"]
             if warning:
@@ -164,7 +167,9 @@ class PlatformComparison:
         if storage_warning := results_storage_warning(self.results):
             warnings.append(storage_warning)
 
-        scale_factors = {r.scale_factor for r in self.results}
+        scale_factors = self._recorded_scales
+        if scale_factors is None:
+            scale_factors = {r.scale_factor for r in self.results}
         if len(scale_factors) > 1:
             warnings.append(f"Results have different scale factors: {scale_factors}")
 
@@ -739,11 +744,19 @@ def _is_comparable(execution) -> bool:
 
 def _comparable_samples(result: BenchmarkResults) -> Iterator[tuple[str, float]]:
     havoc = getattr(result, "benchmark_id", None) == "tpchavoc"
+    samples: list[tuple[str, float]] = []
+    failed: set[str] = set()
     for row in chain(result.query_results or (), result.per_query_timings or ()):
         execution = query_execution_from_legacy_dict(row)
-        if execution.query_id and _is_comparable(execution) and execution.execution_time_ms is not None:
-            key = normalize_query_id(execution.query_id) if havoc else execution.query_id
-            yield key, execution.execution_time_ms
+        if not execution.query_id:
+            continue
+        key = normalize_query_id(execution.query_id) if havoc else execution.query_id
+        if not _is_comparable(execution):
+            if execution.run_type != QUERY_RUN_TYPE_WARMUP:
+                failed.add(key)
+        elif execution.execution_time_ms is not None:
+            samples.append((key, execution.execution_time_ms))
+    return ((key, time_ms) for key, time_ms in samples if key not in failed)
 
 
 def _extract_query_ids(result: BenchmarkResults) -> list[str]:

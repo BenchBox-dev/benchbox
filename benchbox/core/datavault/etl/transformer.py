@@ -8,6 +8,7 @@ from benchbox.core.datavault.etl.hash_functions import (
     generate_hashdiff_sql,
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
+from benchbox.core.native_dialects import DATAVAULT_VALUE_DIALECT
 from benchbox.core.tpch.schema import TABLES as _TPCH_SCHEMA
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.compression_mixin import CompressionMixin
@@ -478,9 +479,8 @@ class DataVaultETLTransformer(CompressionMixin):
             else {
                 "csv_delimiter": "," if (output_format or "tbl").lower() == "csv" else "|",
                 "csv_has_header": False,
-                "csv_null_marker": "",
                 "csv_normalize_booleans": False,
-                "csv_quote": '"',
+                **DATAVAULT_VALUE_DIALECT,
             }
         )
         for name, path in table_paths.items():

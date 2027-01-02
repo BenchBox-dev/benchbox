@@ -28,7 +28,12 @@ def _codex_stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> P
     calls = tmp_path / "codex-args"
     monkeypatch.setenv(handoff.CODEX_ENV, "configured-env")
     stub = bin_dir / "codex"
-    stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{calls}"\n{body}\n', encoding="utf-8")
+    stub.write_text(
+        '#!/bin/sh\nif [ "$1" = login ]; then echo "Logged in using ChatGPT" >&2; exit 0; fi\n'
+        'if [ "$2" = --help ]; then echo "--cloud --json --env"; exit 0; fi\n'
+        f'printf "%s\\n" "$@" > "{calls}"\n{body}\n',
+        encoding="utf-8",
+    )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     return calls
@@ -55,15 +60,15 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert not calls.exists()
 
     monkeypatch.setattr(handoff, "_usage_reset", lambda: pytest.fail("Codex must not check Claude usage"))
-    assert handoff.main(["start", "--provider", "codex", "--model", "gpt-x"]) == 0
+    assert handoff.main(["start", "--provider", "codex", "--model", "gpt-x"]) == 2
     args = calls.read_text(encoding="utf-8").splitlines()
     assert args[:7] == ["exec", "--cloud", "--json", "--env", "configured-env", "--model", "gpt-x"]
     sent_prompt = "\n".join(args[7:])
     assert f"refs/heads/cloud-handoff/{sha}" in sent_prompt
-    assert "pending: Codex preflight running" in sent_prompt
+    assert "preflight env " in sent_prompt
     assert "Confirm privately that origin is the GitHub repository BenchBox-dev/benchbox." in sent_prompt
     assert "A new pull request needs a reachable gateway, pinned omp and a classifier key." in sent_prompt
-    assert 'BENCHBOX_GIT_EMAIL="$(git log -1 --format=%ae)" make cloud-bootstrap if its marker is absent' in sent_prompt
+    assert 'BENCHBOX_GIT_EMAIL="$(git log -1 --format=%ae)" make cloud-bootstrap' in sent_prompt
     assert f"printf '%s  %s\\n' {handoff.CODEX_GH_SHA256}" in sent_prompt
     assert f"mkdir -p {handoff.CODEX_GH_DIR} && gh release download" in sent_prompt
     assert "--clobber" in sent_prompt
@@ -77,7 +82,9 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert report is not None
     assert report[1].startswith("pending: Codex ")
     assert THREAD in report[1]
-    assert f"ACTION=wait SHA={sha}" in capsys.readouterr().out
+    output = capsys.readouterr()
+    assert f"ACTION=wait SHA={sha}" in output.out
+    assert "ended with a pending report" in output.err
 
     handoff.push_report(sha, "pending: Codex preflight running", report[0])
     pending = handoff.read_report(sha)
@@ -136,7 +143,57 @@ def test_codex_start_keeps_reservation_after_an_unknown_outcome(tmp_path: Path, 
     assert token not in error
     report = handoff.read_report(sha)
     assert report is not None
-    assert report[1] == "pending: Codex cloud session starting"
+    assert handoff.progress.parse(report[1], sha).phase == "launch"
     calls.unlink()
     assert handoff.main(["start", "--provider", "codex"]) == 2
     assert not calls.exists()
+
+
+@pytest.mark.parametrize("event", ["turn.failed", "error"])
+def test_terminal_error_stops_client_while_pipe_is_open(tmp_path, monkeypatch, event, capsys):
+    failure = json.dumps({"type": event, "message": "private-provider-output"})
+    _codex_stub(tmp_path, monkeypatch, f"{STARTED}\necho '{failure}'\nsleep 30")
+    monkeypatch.setattr(handoff, "push_report", lambda *_args: SHA)
+    started = time.monotonic()
+    with pytest.raises(handoff.HandoffError, match="ACTION=wait"):
+        handoff.run_codex(handoff.codex_command("publish"), SHA, timeout=10)
+    assert time.monotonic() - started < 5
+    error = capsys.readouterr().err
+    assert "private-provider-output" not in error
+    assert '"retry_safe": false' in error
+
+
+def test_unrelated_first_command_does_not_start_checkout_budget(tmp_path, monkeypatch):
+    _, sha = _codex_repo(tmp_path, monkeypatch)
+    event = json.dumps({"type": "item.started", "item": {"type": "command_execution"}})
+    action = f"echo '{event}'"
+    _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{action}\n{COMPLETED}")
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    state = handoff.progress.parse(handoff.read_report(sha)[1], sha)
+    assert state.phase == "workspace"
+    assert state.remaining(state.since + 120)[0] == 180
+
+
+@pytest.mark.parametrize("result", ["missing", "failure", "error", "success"])
+def test_stream_completion_needs_matching_success(tmp_path, monkeypatch, result):
+    _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{COMPLETED}")
+    state = handoff._initial("codex", SHA, "fix/example")
+    report = None if result == "missing" else ("oid", state.message(f"{result}: PR #123 opened"))
+    monkeypatch.setattr(handoff, "push_report", lambda *args: SHA)
+    monkeypatch.setattr(handoff, "_poll_report", lambda *args: report)
+    if result == "success":
+        handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+    else:
+        with pytest.raises(handoff.HandoffError, match=result):
+            handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+
+
+def test_codex_rejects_api_login_before_push(tmp_path, monkeypatch, capsys):
+    repo, _ = _codex_repo(tmp_path, monkeypatch)
+    _codex_stub(tmp_path, monkeypatch, "exit 1")
+    (tmp_path / "codex-bin" / "codex").write_text("#!/bin/sh\necho 'API key private-value' >&2\n", encoding="utf-8")
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    assert not _git(repo, "ls-remote", "origin")
+    error = capsys.readouterr().err
+    assert "private-value" not in error
+    assert '"retry_safe": true' in error

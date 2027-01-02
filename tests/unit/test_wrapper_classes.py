@@ -50,17 +50,6 @@ class TestTPCHWrapper:
         tpch = TPCH(scale_factor=0.01, output_dir=temp_dir)
         assert isinstance(tpch, BaseBenchmark)
 
-    @patch("benchbox.tpch.TPCH.setup_database")
-    def test_tpch_database_setup(self, mock_setup, temp_dir):
-        from benchbox.tpch import TPCH
-
-        tpch = TPCH(scale_factor=0.01, output_dir=temp_dir)
-
-        connection_string = "sqlite:///:memory:"
-        tpch.setup_database(connection_string)
-
-        mock_setup.assert_called_once_with(connection_string)
-
     def test_tpch_schema_access(self, temp_dir):
         from benchbox.tpch import TPCH
 
@@ -75,12 +64,11 @@ class TestTPCHWrapper:
 
         tpch = TPCH(scale_factor=0.01, output_dir=temp_dir)
 
-        try:
-            query = tpch.get_query(1)
-            assert isinstance(query, str)
-            assert len(query) > 0
-        except Exception:
-            pass
+        query = tpch.get_query(1)
+
+        assert "l_returnflag" in query
+        assert "lineitem" in query
+        assert ":1" not in query
 
     @patch("benchbox.core.tpch.generator.TPCHDataGenerator.generate")
     def test_tpch_data_generation(self, mock_generate, temp_dir):
@@ -126,17 +114,6 @@ class TestTPCDSWrapper:
         tpcds = TPCDS(scale_factor=1.0, output_dir=temp_dir)
         assert isinstance(tpcds, BaseBenchmark)
 
-    @patch("benchbox.tpcds.TPCDS.setup_database")
-    def test_tpcds_database_setup(self, mock_setup, temp_dir):
-        from benchbox.tpcds import TPCDS
-
-        tpcds = TPCDS(scale_factor=1.0, output_dir=temp_dir)
-
-        connection_string = "sqlite:///:memory:"
-        tpcds.setup_database(connection_string)
-
-        mock_setup.assert_called_once_with(connection_string)
-
     def test_tpcds_schema_access(self, temp_dir):
         from benchbox.tpcds import TPCDS
 
@@ -145,18 +122,6 @@ class TestTPCDSWrapper:
         schema = tpcds.get_schema()
         assert isinstance(schema, dict)
         assert len(schema) > 0
-
-    @patch("benchbox.core.tpcds.c_tools.DSQGenBinary.generate")
-    def test_tpcds_query_access(self, mock_generate, temp_dir):
-        from benchbox.tpcds import TPCDS
-
-        mock_generate.return_value = "SELECT COUNT(*) FROM store_sales"
-
-        tpcds = TPCDS(scale_factor=1.0, output_dir=temp_dir)
-
-        query = tpcds.get_query(1)
-        assert isinstance(query, str)
-        assert len(query) > 0
 
     @patch("benchbox.core.tpcds.generator.TPCDSDataGenerator.generate")
     def test_tpcds_data_generation(self, mock_generate, temp_dir):

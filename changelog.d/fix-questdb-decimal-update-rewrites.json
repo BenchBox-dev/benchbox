@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "QuestDB rewrites now keep `DOUBLE` arithmetic inside aggregates, windows and `ROUND` out of decimal literal conversion, and round integer-operand `UPDATE` assignments to the target decimal column scale."
+    }
+  ]
+}

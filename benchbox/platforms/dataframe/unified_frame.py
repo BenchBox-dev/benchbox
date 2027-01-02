@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar
@@ -124,14 +125,21 @@ def _pyspark_python_type(dtype: Any) -> Any:
     return _PYSPARK_PYTHON_TYPE_MAP[dtype]
 
 
+_PYSPARK_TRAILING_ALIAS = re.compile(r" AS (`(?:[^`]|``)*`|[^`'()]+)$")
+
+
 def _is_pyspark_column(expr: Any) -> bool:
     type_name = type(expr).__module__
     return "pyspark" in type_name and "Column" in type(expr).__name__
 
 
-def _pyspark_output_name(column: Any) -> str:
+def _pyspark_output_name(column: Any) -> str | None:
+    alias = getattr(vars(column).get("_expr"), "_alias", None)
+    if alias and len(alias) == 1:
+        return alias[0]
     described = str(column).removeprefix("Column<'").removesuffix("'>")
-    return described.rsplit(" AS ", 1)[-1].strip("`")
+    match = _PYSPARK_TRAILING_ALIAS.search(described)
+    return match[1].strip("`") if match else None
 
 
 def _null_for_zero(divisor: Any) -> Any:
@@ -918,46 +926,6 @@ class UnifiedExpr(_DeferredOperations):
             return _datafusion_division(self, other)
         divisor = other.cast_float64() if isinstance(other, UnifiedExpr) else other
         return UnifiedExpr(self.cast_float64()._expr / _null_for_zero(self._unwrap(divisor)))
-
-    def fixed_quotient(self, other: UnifiedExpr) -> UnifiedExpr:
-        result = self / other
-
-        def resolve(frame: Any) -> UnifiedExpr:
-            left, right = self.native, other.native
-            left_type, right_type = _native_type(frame, left), _native_type(frame, right)
-            if not any(str(kind).lower().startswith("decimal") for kind in (left_type, right_type)):
-                return _resolve_for_frame(self / other, frame)
-
-            from benchbox.core.dataframe.fixed_quotient import divide_fixed, fixed_quotient_type, spark_divide_fixed
-
-            if self._is_pyspark:
-                from pyspark.sql.types import DecimalType, IntegralType
-
-                if not all(isinstance(kind, (DecimalType, IntegralType)) for kind in (left_type, right_type)):
-                    raise TypeError("Fixed quotient requires exact decimal or integer operands")
-                return UnifiedExpr(spark_divide_fixed(left, right))
-
-            output_type = fixed_quotient_type()
-            if self._is_datafusion:
-                from datafusion import udf
-
-                quotient = udf(divide_fixed, [left_type, right_type], output_type, "immutable")
-                return UnifiedExpr(quotient(left, right))
-
-            import polars as pl
-
-            dtype = pl.Decimal(output_type.precision, output_type.scale)
-            return UnifiedExpr(
-                pl.map_batches(
-                    [left, right],
-                    lambda columns: pl.from_arrow(divide_fixed(*(column.to_arrow() for column in columns))),
-                    return_dtype=dtype,
-                    is_elementwise=True,
-                )
-            )
-
-        result._frame_resolver = resolve
-        return result
 
     def __rtruediv__(self, other: Any) -> UnifiedExpr:
         if self._is_datafusion:
@@ -2593,7 +2561,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
         if _is_pyspark_df(self._df):
             result = self._df
             for expr in unwrapped:
-                col_name = _pyspark_output_name(expr) if " AS " in str(expr) else None
+                col_name = _pyspark_output_name(expr)
                 result = result.withColumn(col_name, expr) if col_name else result.select("*", expr)
         elif _is_polars_df(self._df):
             result = self._df.with_columns(*unwrapped)
@@ -2822,6 +2790,15 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
             if hasattr(self._df, "collect"):
                 return self._df.collect()
             return self._df
+
+    def first_row(self) -> Sequence[Any]:
+        collected = self.collect()
+        kind = type(collected)
+        if hasattr(kind, "row"):
+            return collected.row(0)
+        if hasattr(kind, "column"):
+            return [column[0].as_py() for column in collected.columns]
+        return collected.first()
 
     def collect_column_as_list(self, column: str) -> list:
         if _is_pyspark_df(self._df):

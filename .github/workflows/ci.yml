@@ -172,7 +172,9 @@ jobs:
         if: ${{ !cancelled() && steps.results-inventory.conclusion == 'success' }}
         env:
           UV_PYTHON: "3.12"
-        run: uv run -- python results-data/validate_corpus.py
+        run: |
+          uv run -- python results-data/validate_corpus.py
+          uv run -- python scripts/vendor_condition_corpus_report.py
       - name: Corpus path permits and deleted-bundle companions
         id: results-permits
         if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' }}
@@ -209,8 +211,7 @@ jobs:
             tests/unit/scripts/test_site_inputs.py \
             tests/unit/scripts/explorer_pipeline \
             tests/unit/workflows/test_corpus_trust_boundary.py \
-            tests/unit/publication \
-            tests/unit/explorer
+            tests/unit/publication
       - name: Set up Python 3.11 for docs
         id: docs-python
         if: ${{ !cancelled() && steps.uv.conclusion == 'success' && needs.ci-paths.outputs.unit-docs == 'true' }}
@@ -312,6 +313,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Resolve the tested base commit
         id: merge-base
@@ -601,6 +603,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Resolve the tested base commit
         id: merge-base
@@ -815,6 +818,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Resolve the tested base commit
         id: merge-base
@@ -1132,6 +1136,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - name: Resolve the tested base commit
@@ -1278,6 +1283,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -1476,6 +1482,9 @@ jobs:
             -p scripts.pytest_shard_evidence \
             --assigned-nodeids "t2-artifacts/shard-${SHARD_INDEX}-nodeids.txt" \
             --shard-evidence "t2-artifacts/shard-${SHARD_INDEX}-execution.json" \
+            -p scripts.fast_tier_calibration \
+            --collection-timing "t2-artifacts/shard-${SHARD_INDEX}-collection.jsonl" \
+            --phases "t2-artifacts/shard-${SHARD_INDEX}-phases.jsonl" \
             --junitxml "t2-artifacts/shard-${SHARD_INDEX}-junit.xml" \
             --checked-sha "${{ github.sha }}" "${node_ids[@]}"
 
@@ -1664,6 +1673,14 @@ jobs:
         run: >
           uv run --with 'pyspark==4.1.*' -- python -m pytest
           tests/integration/platforms/test_spark_generated_open_tables_live.py
+          -m "" -n 0 -v --timeout=600
+
+      - name: Rerun loads over a local Spark warehouse
+        if: ${{ !cancelled() && matrix.partition == 'b' }}
+        timeout-minutes: 15
+        run: >
+          uv run -- python -m pytest
+          tests/integration/platforms/test_spark_rerun_processes_live.py
           -m "" -n 0 -v --timeout=600
 
       - name: Run the polars-df smoke and cross-surface gates on Polars 2.0.0
@@ -2449,7 +2466,7 @@ jobs:
         run: |
           uv build
           uv run -- python -m scripts.verify_sqlglot_runtime_distribution dist/*.whl dist/*.tar.gz
-          uv run -- python scripts/verify_distribution_binaries.py dist/*.whl dist/*.tar.gz
+          uv run -- python scripts/verify_distribution_binaries.py dist/*.whl dist/*.tar.gz --tracked-root .
 
       - name: Test package installation
         shell: bash
@@ -2483,6 +2500,20 @@ jobs:
           test -n "$result"
           cd "$GITHUB_WORKSPACE"
           uv run -- python -m scripts.check_result_row_counts_validated "$result"
+
+      - name: Write sorted Delta Lake and Iceberg tables with only the published extras
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel=$(find "$PWD/dist" -maxdepth 1 -name '*.whl' -print -quit)
+          tmpdir=$(mktemp -d)
+          cd "$tmpdir"
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python "$wheel[duckdb,table-formats]"
+          for format in delta iceberg; do
+            .venv/bin/benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate \
+              --table-format "$format" --presort "$format-sorted" --output "data/$format" --non-interactive
+          done
 
   dependency-audit:
     name: dependency-audit

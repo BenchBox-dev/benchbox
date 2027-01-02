@@ -483,7 +483,7 @@ def test_create_external_tables_via_s3_builds_view_sql(tmp_path: Path) -> None:
     assert stats["orders"] == 17
     assert metadata["loading_method"] == "s3_external_views"
     executed_sql = " ".join(call.args[0] for call in connection.execute.call_args_list)
-    assert "CREATE OR REPLACE VIEW orders AS SELECT * FROM s3(" in executed_sql
+    assert "CREATE VIEW orders AS SELECT * FROM s3(" in executed_sql
     assert "'Parquet'" in executed_sql
 
 
@@ -514,7 +514,7 @@ def test_create_external_tables_via_s3_builds_iceberg_view_sql(tmp_path: Path) -
     assert stats["orders"] == 4
     assert metadata["loading_method"] == "s3_external_views"
     executed_sql = " ".join(call.args[0] for call in connection.execute.call_args_list)
-    assert "CREATE OR REPLACE VIEW orders AS SELECT * FROM iceberg(" in executed_sql
+    assert "CREATE VIEW orders AS SELECT * FROM iceberg(" in executed_sql
 
 
 def test_load_data_via_s3_boto3_import_error() -> None:
@@ -993,7 +993,7 @@ def test_diagnostics_check_server_database_exists_false() -> None:
     assert result is False
 
 
-def test_diagnostics_check_server_database_exists_exception_returns_false() -> None:
+def test_diagnostics_check_server_database_exists_exception_raises() -> None:
 
     mock_driver = MagicMock()
     with patch.dict("sys.modules", {"clickhouse_driver": mock_driver}):
@@ -1002,9 +1002,8 @@ def test_diagnostics_check_server_database_exists_exception_returns_false() -> N
         adapter = ClickHouseAdapter(_deployment_selector="server", host="localhost", password="pass")
 
     with patch.object(adapter, "_create_admin_client", side_effect=ConnectionError("refused")):
-        result = adapter.check_server_database_exists(database="benchbox")
-
-    assert result is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists(database="benchbox")
 
 
 def _make_ch_server_adapter():
@@ -1175,7 +1174,7 @@ def test_create_external_tables_via_gcs_parquet_locals(tmp_path: Path) -> None:
     assert metadata["gcs_staging_url"] == "gs://gcs-bucket/staging/"
 
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
-    view_sql = next(s for s in executed_sqls if "CREATE OR REPLACE VIEW" in s)
+    view_sql = next(s for s in executed_sqls if "CREATE VIEW" in s)
     assert "lineitem" in view_sql
     assert "gcs(" in view_sql
     assert "'Parquet'" in view_sql
@@ -1200,7 +1199,7 @@ def test_create_external_tables_via_gcs_iceberg_local(tmp_path: Path) -> None:
 
     assert stats["orders"] == 7
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
-    view_sql = next(s for s in executed_sqls if "CREATE OR REPLACE VIEW" in s)
+    view_sql = next(s for s in executed_sqls if "CREATE VIEW" in s)
     assert "iceberg(" in view_sql
     assert "storage.googleapis.com" in view_sql
 
@@ -1224,7 +1223,7 @@ def test_create_external_tables_via_gcs_parquet_cloud_uris(tmp_path: Path) -> No
 
     assert stats["orders"] == 11
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
-    view_sql = next(s for s in executed_sqls if "CREATE OR REPLACE VIEW" in s)
+    view_sql = next(s for s in executed_sqls if "CREATE VIEW" in s)
     assert "gcs(" in view_sql
     assert "storage.googleapis.com" in view_sql
 
@@ -1248,7 +1247,7 @@ def test_create_external_tables_via_gcs_iceberg_cloud_uris(tmp_path: Path) -> No
 
     assert stats["orders"] == 3
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
-    view_sql = next(s for s in executed_sqls if "CREATE OR REPLACE VIEW" in s)
+    view_sql = next(s for s in executed_sqls if "CREATE VIEW" in s)
     assert "iceberg(" in view_sql
 
 
@@ -1348,7 +1347,7 @@ def test_create_external_tables_via_s3_parquet_cloud_uris(tmp_path: Path) -> Non
 
     assert stats["orders"] == 55
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
-    view_sql = next(s for s in executed_sqls if "CREATE OR REPLACE VIEW" in s)
+    view_sql = next(s for s in executed_sqls if "CREATE VIEW" in s)
     assert "s3(" in view_sql
     assert "'Parquet'" in view_sql
 
@@ -1383,7 +1382,7 @@ def test_create_external_tables_via_s3_parquet_cloud_uris_multiple_dirs(tmp_path
 
     assert stats["orders"] == 22
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
-    view_sql = next(s for s in executed_sqls if "CREATE OR REPLACE VIEW" in s)
+    view_sql = next(s for s in executed_sqls if "CREATE VIEW" in s)
     assert "s3('s3://bucket/data/{2024/orders.parquet,2025/orders.parquet}'" in view_sql
 
 
@@ -1408,7 +1407,7 @@ def test_create_external_tables_via_s3_iceberg_cloud_uris(tmp_path: Path) -> Non
 
     assert stats["orders"] == 9
     executed_sqls = [call.args[0] for call in connection.execute.call_args_list]
-    view_sql = next(s for s in executed_sqls if "CREATE OR REPLACE VIEW" in s)
+    view_sql = next(s for s in executed_sqls if "CREATE VIEW" in s)
     assert "iceberg(" in view_sql
 
 

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The `table-formats` and `all` extras now install everything that sorted, clustered, partitioned and converted Iceberg output needs. With 0.6.1, add it with `uv add 'pyiceberg[sql-sqlite]'`."
+    }
+  ]
+}

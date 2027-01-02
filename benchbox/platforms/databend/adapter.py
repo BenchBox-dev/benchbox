@@ -18,6 +18,7 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -37,6 +38,7 @@ from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
 )
+from benchbox.utils.dialect_utils import apply_rewrites_or_original
 
 try:
     import databend_driver
@@ -49,8 +51,6 @@ except ImportError:
 
 DEFAULT_DEPLOYMENT = "cloud"
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
-
-_QUOTED_INTERVAL = re.compile(r"\bINTERVAL\s+'\s*(-?\d+)\s+([A-Za-z]+)\s*'", re.IGNORECASE)
 
 
 class DatabendAdapter(PlatformAdapter):
@@ -591,7 +591,16 @@ class DatabendAdapter(PlatformAdapter):
     ) -> dict[str, Any]:
         with outside_query_timer():
             connection.exec(f"USE {self._quote_identifier(self.database)}")
-            statement = _QUOTED_INTERVAL.sub(r"INTERVAL '\1' \2", query)
+            statement = query
+            if "interval" in query.lower():
+                statement = apply_rewrites_or_original(
+                    query,
+                    self.get_target_dialect(),
+                    [("split_interval_amount_and_unit", {})],
+                    lambda error: self.log_very_verbose(
+                        f"Interval rewrite skipped (unparseable Databend SQL): {error}"
+                    ),
+                )
 
         ledger = RequestLedger()
         start_time = mono_time()
@@ -660,12 +669,8 @@ class DatabendAdapter(PlatformAdapter):
         return [str(row[0]).lower() for row in rows]
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        try:
-            rows = self.fetch_rows(connection, f"SELECT COUNT(*) FROM {self._quote_identifier(table.lower())}")
-            return int(rows[0][0]) if rows else 0
-        except Exception as e:
-            self.logger.debug(f"Failed to get row count for {table}: {e}")
-            return 0
+        rows = self.fetch_rows(connection, f"SELECT COUNT(*) FROM {self._quote_identifier(table.lower())}")
+        return int(require_count_result(rows, table)[0][0])
 
     def _validate_data_integrity(
         self, benchmark: Any, connection: Any, table_stats: dict[str, int]

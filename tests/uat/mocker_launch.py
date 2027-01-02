@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import re
@@ -184,26 +185,40 @@ def _build_arguments(raw: object, env: Mapping[str, str]) -> tuple[str, ...]:
     return ("-f", _expand(raw["dockerfile"], env), *stage, *arguments)
 
 
+_REMOTE_SOURCE = ("http://", "https://", "git@")
+
+
 def copied_sources(dockerfile: str, stage: str | None = None) -> list[str]:
-    stages: dict[str, tuple[list[str], list[str]]] = {}
-    current = ""
+    stages: list[tuple[list[str], list[str]]] = []
+    names: dict[str, int] = {}
     for line in dockerfile.replace("\\\n", " ").splitlines():
         instruction, *words = line.split() or [""]
         operands = [word for word in words if not word.startswith("--")]
         if instruction.upper() == "FROM":
-            current = operands[-1]
-            stages[current] = ([operands[0]], [])
-        elif instruction.upper() == "COPY":
-            origins = [word.removeprefix("--from=") for word in words if word.startswith("--from=")]
-            stages[current][0].extend(origins)
+            base, *alias = (word.lower() for word in operands)
+            position = len(stages)
+            stages.append(([str(names[base])] if base in names else [], []))
+            names[str(position)] = position
+            if alias:
+                names[alias[-1]] = position
+        elif instruction.upper() in {"ADD", "COPY"}:
+            origins = [word.removeprefix("--from=").lower() for word in words if word.startswith("--from=")]
+            stages[-1][0].extend(origins)
             if not origins:
-                stages[current][1].extend(source.lstrip("/") or "." for source in operands[:-1])
+                if operands[0].startswith("["):
+                    operands = json.loads(" ".join(operands))
+                local = (source for source in operands[:-1] if not source.startswith(_REMOTE_SOURCE))
+                stages[-1][1].extend(source.lstrip("/") or "." for source in local)
     sources: list[str] = []
-    needed = [stage or current]
+    needed = [len(stages) - 1 if stage is None else names[stage.lower()]]
+    seen: set[int] = set()
     while needed:
-        origins, copied = stages.pop(needed.pop(), ([], []))
-        needed += origins
-        sources += copied
+        position = needed.pop()
+        if position not in seen:
+            seen.add(position)
+            origins, copied = stages[position]
+            needed += [names[origin] for origin in origins if origin in names]
+            sources += copied
     return sources
 
 

@@ -42,11 +42,7 @@ Available fixtures:
 
 ## Automatic Database Management
 
-The test databases are managed automatically by the test framework:
-
-1. **Creation**: Databases are created before test sessions start (via `pytest_sessionstart`)
-2. **On-Demand**: If a database is missing during a test, it's created automatically
-3. **Cleanup**: All databases are removed after test sessions complete (via `pytest_sessionfinish`)
+A fixture creates the databases when a test first asks for one that is missing. They stay in this folder, which Git ignores, and later runs use them again. Delete the `.duckdb` files to create them afresh.
 
 ### Manual Database Creation
 

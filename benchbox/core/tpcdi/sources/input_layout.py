@@ -19,7 +19,6 @@ import pyarrow.parquet as pq
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, parse_file_layout
 from benchbox.core.data_organization.validation import resolve_data_organization
-from benchbox.core.tpcdi.dataframe.common import arrow_type
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
 from benchbox.core.tpcdi.etl.ingest_spec import (
     FINWIRE_PATTERN,
@@ -30,6 +29,7 @@ from benchbox.core.tpcdi.etl.ingest_spec import (
     resolve_paths,
 )
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, IngestStep
+from benchbox.core.tpcdi.schema import arrow_type
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 SORTABLE = HISTORICAL_PART_TABLES

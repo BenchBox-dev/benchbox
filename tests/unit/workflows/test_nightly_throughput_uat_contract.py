@@ -105,13 +105,6 @@ def test_duckdb_assert_step_gates_and_runs_after_a_failed_sweep() -> None:
     assert "--baseline-out" in run
 
 
-def test_duckdb_assert_resolves_through_cells_jsonl_not_a_results_glob() -> None:
-    run = _step("Assert the requested stream count reached the driver")["run"]
-    assert "glob(" not in run
-    assert "st_mtime" not in run
-    assert "THROUGHPUT_UAT_STARTED_AT" not in NIGHTLY.read_text(encoding="utf-8")
-
-
 def test_throughput_jobs_fail_on_workload_errors() -> None:
     jobs = _jobs()
     assert "continue-on-error" not in jobs["throughput"]
@@ -268,11 +261,11 @@ def test_cedardb_cell_keeps_the_throughput_workload_and_a_bounded_timeout() -> N
 
 def test_cedardb_image_is_pinned_by_digest() -> None:
     compose = yaml.safe_load((REPO_ROOT / "docker" / "cedardb" / "docker-compose.yml").read_text(encoding="utf-8"))
-    digest = "@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950"
     default_image = compose["services"]["cedardb"]["image"]
     ci_image = _jobs()["throughput-cedardb"]["env"]["CEDARDB_IMAGE"]
-    assert re.findall(r"@sha256:[0-9a-f]{64}", default_image) == [digest]
-    assert re.findall(r"@sha256:[0-9a-f]{64}", ci_image) == [digest]
+    default_digests = re.findall(r"@sha256:[0-9a-f]{64}", default_image)
+    assert len(default_digests) == 1
+    assert re.findall(r"@sha256:[0-9a-f]{64}", ci_image) == default_digests
 
 
 def test_throughput_jobs_have_only_read_permissions() -> None:

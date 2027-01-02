@@ -120,6 +120,9 @@ def _spark_upload(staging: CountingStaging, folder: Path) -> Path:
         def register_spark_tables(self, connection, table_uris, file_format):
             return {}
 
+        def _lookup_spark_tables(self, connection, database, tables):
+            return {}
+
     uris, _ = Spark().stage_and_register_tables(
         BENCHMARK, None, folder.parent, ["orders"], "parquet", "delta", data_files={"orders": [str(folder)]}
     )
@@ -136,7 +139,7 @@ def _clickhouse_upload(store: ObjectStore, folder: Path, data_dir: Path) -> str:
     benchmark = SimpleNamespace(name="tpch", scale_factor=1, tables={"orders": [str(folder)]})
     with (
         patch.dict("sys.modules", {"boto3": SimpleNamespace(client=lambda *_, **__: store)}),
-        patch.object(adapter, "_refuse_unreplaceable_views"),
+        patch.object(adapter, "_existing_file_views", return_value={}),
     ):
         adapter.create_external_tables(benchmark, connection, data_dir)
     return "\n".join(call.args[0] for call in connection.execute.call_args_list)

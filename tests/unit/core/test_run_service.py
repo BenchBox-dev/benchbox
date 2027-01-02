@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -31,12 +32,6 @@ def _config(**kwargs) -> BenchmarkConfig:
 
 
 class TestLayering:
-    def test_run_service_does_not_export_unused_request_or_plan_models(self):
-        import benchbox.core.run_service as run_service
-
-        assert not hasattr(run_service, "RunRequest")
-        assert not hasattr(run_service, "RunPlan")
-
     def test_run_service_imports_neither_platforms_nor_cli(self):
         tree = ast.parse(RUN_SERVICE_SOURCE.read_text(encoding="utf-8"))
         modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
@@ -100,13 +95,6 @@ class TestOrchestratorDelegatesRatherThanDuplicates:
         via_core = resolve_run_config(config, database_path=database_path, verbosity=orchestrator._verbosity)
 
         assert via_cli.model_dump() == via_core.model_dump()
-
-    def test_orchestrator_no_longer_defines_its_own_resolution(self):
-        source = (REPO_ROOT / "benchbox/cli/orchestrator.py").read_text(encoding="utf-8")
-
-        assert "resolve_run_config" in source
-
-        assert "GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS" not in source
 
 
 class TestExecutionPort:
@@ -383,14 +371,20 @@ class TestInteractionStaysInTheCli:
         assert "print" not in attribute_calls
         assert not any(m.startswith("rich") or m.endswith("printing") for m in modules)
 
-    def test_the_credential_retry_stayed_behind(self):
-        tree = ast.parse(RUN_SERVICE_SOURCE.read_text(encoding="utf-8"))
-        defined = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    def test_the_credential_retry_stayed_behind(self, tmp_path):
+        result = object()
+        with (
+            patch("rich.prompt.Confirm.ask", return_value=True) as ask,
+            patch("benchbox.cli.commands.setup.run_platform_credential_setup", return_value=True) as setup,
+        ):
+            returned, execute_run, _orchestrator = _execute_on_snowflake(
+                tmp_path, ["load", "power"], [RuntimeError("missing credentials"), result]
+            )
 
-        assert not any("credential" in name.lower() for name in defined)
-
-        cli_source = (REPO_ROOT / "benchbox/cli/orchestrator.py").read_text(encoding="utf-8")
-        assert "_offer_and_run_credential_setup" in cli_source
+        assert returned is result
+        assert execute_run.call_count == 2
+        ask.assert_called_once()
+        setup.assert_called_once()
 
     def test_the_cli_warns_on_variant_comparability_issues(self, tmp_path):
         from benchbox.cli.orchestrator import BenchmarkOrchestrator
@@ -430,11 +424,30 @@ class TestInteractionStaysInTheCli:
 
         assert printed == []
 
-    def test_the_cli_still_owns_the_load_phase_warning(self):
-        source = (REPO_ROOT / "benchbox/cli/orchestrator.py").read_text(encoding="utf-8")
+    def test_the_cli_still_owns_the_load_phase_warning(self, tmp_path):
+        _returned, _execute_run, orchestrator = _execute_on_snowflake(tmp_path, ["power"], [object()])
 
-        assert "_warn_on_execute_without_load" in source
-        assert "assuming data already exists" in source
+        printed = " ".join(str(call.args[0]) for call in orchestrator.console.print.call_args_list if call.args)
+        assert "assuming data already exists" in printed
+
+
+def _execute_on_snowflake(tmp_path, phases, outcomes):
+    from benchbox.cli.orchestrator import BenchmarkOrchestrator
+
+    orchestrator = BenchmarkOrchestrator(base_dir=str(tmp_path))
+    orchestrator.console = MagicMock()
+    database_config = MagicMock(options={}, connection_params={})
+    database_config.type = "snowflake"
+    database_config.name = "db"
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
+    with (
+        patch("benchbox.cli.orchestrator.execute_run", side_effect=outcomes) as execute_run,
+        patch.object(orchestrator, "_get_benchmark_instance", return_value=MagicMock(spec=[])),
+        patch.object(orchestrator, "_get_platform_config", return_value={}),
+        patch.object(orchestrator, "_apply_default_cloud_output_dir"),
+    ):
+        result = orchestrator.execute_benchmark(config, MagicMock(), database_config, phases)
+    return result, execute_run, orchestrator
 
 
 class TestTheExportedSurface:

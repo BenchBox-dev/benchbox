@@ -148,19 +148,6 @@ class TestDataGenerationErrors:
         ):
             benchmark.generate_data()
 
-    def test_interrupted_data_generation(self, temp_dir):
-        benchmark = WritePrimitives(scale_factor=0.01, output_dir=temp_dir)
-
-        with (
-            patch.object(
-                benchmark,
-                "generate_data",
-                side_effect=KeyboardInterrupt("User interrupted"),
-            ),
-            pytest.raises(KeyboardInterrupt),
-        ):
-            benchmark.generate_data()
-
     def test_corrupted_data_file_handling(self, temp_dir):
         ClickBench(scale_factor=0.01, output_dir=temp_dir)
 
@@ -302,17 +289,6 @@ class TestResourceExhaustionScenarios:
         except (RuntimeError, OSError, ValueError):
             pass
 
-    def test_network_timeout_handling(self):
-        benchmark = ClickBench(scale_factor=0.01)
-
-        assert benchmark is not None
-
-        with patch("urllib.request.urlopen", side_effect=TimeoutError("Network timeout")):
-            with pytest.raises(TimeoutError, match="Network timeout"):
-                import urllib.request
-
-                urllib.request.urlopen("http://example.com")
-
 
 @pytest.mark.unit
 class TestParameterValidationEdgeCases:
@@ -340,22 +316,20 @@ class TestParameterValidationEdgeCases:
         except (UnicodeError, OSError):
             pass
 
-    def test_null_and_empty_parameter_handling(self, temp_dir):
-        invalid_values = [None, "", [], {}, False]
+    @pytest.mark.parametrize(
+        "invalid_argument",
+        [{"scale_factor": None}, {"output_dir": []}, {"output_dir": {}}, {"output_dir": False}],
+    )
+    def test_null_and_empty_parameter_handling(self, temp_dir, invalid_argument):
+        arguments = {"scale_factor": 1.0, "output_dir": temp_dir, **invalid_argument}
 
-        for invalid_value in invalid_values:
-            try:
-                if invalid_value is None:
-                    with pytest.raises((TypeError, ValueError)):
-                        TPCH(scale_factor=invalid_value, output_dir=temp_dir)
-                elif invalid_value == "":
-                    benchmark = TPCH(scale_factor=1.0, output_dir=invalid_value)
-                    assert benchmark is not None
-                else:
-                    with pytest.raises((TypeError, ValueError)):
-                        TPCH(scale_factor=1.0, output_dir=invalid_value)
-            except (AssertionError, Exception):
-                pass
+        with pytest.raises((TypeError, ValueError)):
+            TPCH(**arguments)
+
+    def test_empty_output_dir_is_current_directory(self):
+        benchmark = TPCH(scale_factor=1.0, output_dir="")
+
+        assert str(benchmark.output_dir) == "."
 
 
 @pytest.mark.unit
@@ -371,16 +345,3 @@ class TestRecoveryAndCleanupScenarios:
             assert isinstance(result, (dict, list))
         except Exception as e:
             assert not isinstance(e, SystemError)
-
-    def test_cleanup_on_interruption(self, temp_dir):
-        benchmark = SSB(scale_factor=0.01, output_dir=temp_dir, compress_data=False, compression_type="none")
-
-        with patch.object(benchmark, "generate_data") as mock_generate:
-            mock_generate.side_effect = KeyboardInterrupt("User interrupted")
-
-            try:
-                benchmark.generate_data()
-            except KeyboardInterrupt:
-                assert temp_dir.exists()
-                temp_files = list(temp_dir.glob("*"))
-                assert len(temp_files) < 100

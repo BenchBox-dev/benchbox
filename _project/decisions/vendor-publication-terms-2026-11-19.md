@@ -254,6 +254,14 @@ benchmark clauses were read again on that day.
   files still record 0.6.0, which is the version the development build reported.
   Timings vary between runs, so they support no claim of a speed-up over the
   earlier results.
+- **Result files are not reviewed.** Owner decision, 2027-01-01. Result files
+  are too large for a reviewer. A pull request that adds only results under
+  `results-data/bundles/<benchmark>/<platform>/sf*/` leaves them and their
+  manifests unread, including the declarations `plan_tier`, `self_run` and
+  `repeatable_with_benchbox_version`. The required `results-data` job checks
+  those declarations with `scripts/vendor_condition_corpus_report.py`. It
+  cannot check whether a declared plan tier or self-run statement is true.
+  Other declarations still need a full review.
 - **Earlier results.** No new decision. The answer to question 3 above stands.
 
 ## Change on 2026-12-31

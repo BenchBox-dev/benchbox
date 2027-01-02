@@ -27,7 +27,7 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
 )
 from benchbox.utils.datagen_manifest import get_table_files
-from benchbox.utils.native_datagen import bind_datagen_backend
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, bind_datagen_backend
 from benchbox.utils.process_group import kill_process_group
 
 BENCHMARKS = [
@@ -461,7 +461,7 @@ def run_step(
     pq_dir: Path,
     timeout_s: int,
     *,
-    row_group_size: int = 122_880,
+    row_group_size: int = PARQUET_ROW_GROUP_ROWS,
     datagen_backend: str | None = None,
 ) -> dict[str, Any]:
     worker_cmd = [
@@ -707,7 +707,7 @@ def main() -> None:
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--sf1-timeout", type=int, default=300)
     parser.add_argument("--sf10-timeout", type=int, default=300)
-    parser.add_argument("--row-group-size", type=int, default=122_880)
+    parser.add_argument("--row-group-size", type=int, default=PARQUET_ROW_GROUP_ROWS)
     parser.add_argument("--skip-convert", action="store_true")
     parser.add_argument(
         "--datagen-backend",

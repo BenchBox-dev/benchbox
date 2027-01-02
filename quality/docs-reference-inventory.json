@@ -3003,21 +3003,13 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "unresolved": 3
+    "unresolved": 1
    },
-   "occurrences": 3,
+   "occurrences": 1,
    "path": "tests/unit/scripts/test_blind_spot_tools.py",
    "rule": "test-sample-data",
-   "target_count": 3,
+   "target_count": 1,
    "targets": [
-    {
-     "kind": "unresolved",
-     "target": "docs/development/agent-review-protocol.md"
-    },
-    {
-     "kind": "unresolved",
-     "target": "docs/development/review-protocol.md"
-    },
     {
      "kind": "unresolved",
      "target": "docs/x.md"
@@ -4159,9 +4151,9 @@
    "generated": 3,
    "pattern": 300,
    "root": 202,
-   "unresolved": 2102
+   "unresolved": 2100
   },
-  "references": 33219,
+  "references": 33217,
   "unclassified": 0
  }
 }

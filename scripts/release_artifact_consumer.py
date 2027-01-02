@@ -571,6 +571,7 @@ CREATION_LANDING_PATHS = (
     "scripts/pr_stale_base.py",
     "scripts/preflight_receipt.py",
     "scripts/trunk_revert.py",
+    "scripts/worktree_ignored_files.py",
     "scripts/worktree_lifecycle_metadata.py",
     "_project/scripts/check_suites.py",
     "_project/scripts/inert_paths.py",
@@ -603,6 +604,7 @@ CREATION_LANDING_TESTS = (
     "tests/unit/scripts/test_pr_preflight_base.py",
     "tests/unit/scripts/test_preflight_receipt.py",
     "tests/unit/test_release_infrastructure.py",
+    "tests/utilities/pr_repo.py",
 )
 
 

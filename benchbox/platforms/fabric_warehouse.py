@@ -350,14 +350,13 @@ class FabricWarehouseAdapter(PlatformAdapter):
                 "database": self.database,
             }
 
-    def check_server_database_exists(self) -> bool:
+    def check_server_database_exists(self, **connection_config) -> bool:
         try:
-            connection = self.create_connection()
+            connection = self.create_connection(**connection_config)
             connection.close()
             return True
         except Exception as e:
-            self.logger.debug(f"Database check failed: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def get_platform_info(self) -> dict[str, Any]:
         info = {
@@ -486,7 +485,10 @@ class FabricWarehouseAdapter(PlatformAdapter):
         self,
         connection: Any,
         query: str,
-        query_id: str | None = None,
+        query_id: str,
+        benchmark_type: str | None = None,
+        scale_factor: float | None = None,
+        validate_row_count: bool = True,
         stream_id: int | None = None,
         iteration: int | None = None,
     ) -> dict[str, Any]:
@@ -505,15 +507,23 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
             execution_time = elapsed_seconds(start_time)
 
-            result_dict = {
-                "query_id": query_id,
-                "stream_id": stream_id,
-                "iteration": iteration,
-                "status": "SUCCESS",
-                "execution_time_seconds": execution_time,
-                "rows_returned": row_count,
-                **self.timing_fields_for(connection, ledger, rows=rows, elapsed_seconds=execution_time),
-            }
+            validation_result = None
+            if validate_row_count and benchmark_type:
+                validation_result = self._validate_row_count_and_log(
+                    benchmark_type, query_id, row_count, scale_factor, stream_id
+                )
+
+            result_dict = self._build_query_result_with_validation(
+                query_id=query_id,
+                execution_time=execution_time,
+                actual_row_count=row_count,
+                first_row=rows[0] if rows else None,
+                validation_result=validation_result,
+                materialized_rows=rows,
+                timing_fields=self.timing_fields_for(connection, ledger, rows=rows, elapsed_seconds=execution_time),
+            )
+            result_dict["stream_id"] = stream_id
+            result_dict["iteration"] = iteration
 
         except pyodbc.Error as e:
             execution_time = elapsed_seconds(start_time)
@@ -557,6 +567,9 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
     def _replacement_advice(self, action: str) -> str:
         return " or an empty schema. --force datagen is refused on Fabric Warehouse, so it cannot replace them."
+
+    def execute_on_table(self, connection: Any, cursor: Any, sql: str, table: str) -> None:
+        super().execute_on_table(connection, cursor, sql, f"[{self.schema}].[{table}]")
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         return [name.lower() for name in self.get_existing_tables(connection)]

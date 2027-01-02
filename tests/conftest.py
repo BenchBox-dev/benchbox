@@ -55,6 +55,7 @@ import pytest
 
 pytest.register_assert_rewrite("tests.utilities.leak_detector")
 import benchbox.utils as _benchbox_utils
+from tests.utilities.fast_tier_collection import cannot_hold_fast_tests
 from tests.utilities.optional_engines import (
     chdb_loaded,
     chdb_open_connection_error,
@@ -119,7 +120,6 @@ def joinorder_canonical_tiny(tmp_path: Path) -> Path:
 
 
 _test_lock: Any = None
-_test_databases_created = False
 
 
 def _should_acquire_test_lock(config: pytest.Config) -> bool:
@@ -252,36 +252,8 @@ def _warn_on_unreasoned_skip_markers(items) -> None:
             )
 
 
-def _items_require_test_databases(items) -> bool:
-    return any(item.get_closest_marker("integration") or item.get_closest_marker("database") for item in items)
-
-
-def _create_test_databases() -> None:
-    global _test_databases_created
-    if _test_databases_created:
-        return
-
-    import subprocess
-    import sys
-
-    test_db_dir = Path(__file__).parent / "databases"
-    test_db_dir.mkdir(exist_ok=True)
-
-    create_script = test_db_dir / "create_test_databases.py"
-    if create_script.exists():
-        try:
-            result = subprocess.run(
-                [sys.executable, str(create_script)],
-                capture_output=True,
-                text=True,
-                cwd=str(Path(__file__).parent.parent),
-            )
-            if result.returncode != 0:
-                print(f"Warning: Failed to create test databases: {result.stderr}")
-        except Exception as e:
-            print(f"Warning: Error creating test databases: {e}")
-
-    _test_databases_created = True
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    return cannot_hold_fast_tests(collection_path, config) or None
 
 
 @pytest.hookimpl(trylast=True)
@@ -300,9 +272,6 @@ def pytest_collection_modifyitems(session, config, items) -> None:
             item.add_marker(pytest.mark.skip(reason=f"quarantined outside T3 ({tier})"))
     if violations:
         raise pytest.UsageError("test marker policy violations:\n" + "\n".join(violations))
-
-    if _items_require_test_databases(items):
-        _create_test_databases()
 
 
 def pytest_report_header(config) -> str:
@@ -402,19 +371,6 @@ def _restore_arrow_memory_pool():
     original = pa.default_memory_pool()
     yield
     pa.set_memory_pool(original)
-
-
-def pytest_sessionfinish(session, exitstatus) -> None:
-    from pathlib import Path
-
-    test_db_dir = Path(__file__).parent / "databases"
-
-    if test_db_dir.exists():
-        for db_file in test_db_dir.glob("*.duckdb"):
-            try:
-                db_file.unlink()
-            except Exception as e:
-                print(f"Warning: Could not remove {db_file}: {e}")
 
 
 def pytest_terminal_summary(terminalreporter, config, exitstatus) -> None:

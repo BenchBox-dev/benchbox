@@ -14,6 +14,7 @@ from benchbox.core.tuning.introspection import has_order_by_clause
 from benchbox.platforms.base.arrow_result import fetch_result
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.base.result_capture import strip_leading_sql_comments
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
 from benchbox.utils.dialect_utils import translate_ddl
@@ -674,15 +675,8 @@ class ClickHouseWorkloadMixin:
         return [table for table in tables if table != DATABASE_MARKER and not table.startswith(".inner")]
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        try:
-            result = connection.execute(f"SELECT COUNT(*) FROM {table}")
-            if result:
-                row = result[0]
-                return int(row[0])
-            return 0
-        except Exception as e:
-            self.logger.debug(f"Failed to get row count for {table}: {e}")
-            return 0
+        result = connection.execute(f"SELECT COUNT(*) FROM {table}")
+        return int(require_count_result(result, table)[0][0])
 
     def delta_native_registration(self, connection: Any) -> bool:
         from .delta_lake import delta_engine_probe_sql, delta_function_probe_sql, has_native_delta_registration
@@ -812,6 +806,10 @@ class ClickHouseWorkloadMixin:
             transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
             statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
             session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
+            if getattr(self, "dry_run_mode", False):
+                for statement in statements:
+                    self.capture_sql(statement, "query", None)
+                return self._build_dry_run_result(query_id)
             ledger = RequestLedger()
             rows, arrow = self._query_fetchers(connection, statements, ledger)
             start_time = mono_time()

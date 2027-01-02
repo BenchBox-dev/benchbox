@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from benchbox.core.comparison.plotter import UnifiedComparisonPlotter
 from benchbox.core.comparison.suite import UnifiedBenchmarkSuite, run_unified_comparison
 from benchbox.core.comparison.types import (
     PlatformType,
@@ -17,6 +18,7 @@ from benchbox.core.comparison.types import (
     UnifiedPlatformResult,
     UnifiedQueryResult,
 )
+from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -351,6 +353,28 @@ class TestRunDataframeComparison:
         assert results[0].platform == "polars-df"
         assert results[0].platform_type == PlatformType.DATAFRAME
 
+    @pytest.mark.parametrize("completed", [0, 1, 2])
+    def test_a_query_that_fails_in_a_later_iteration_reports_no_summary_timing(self, tmp_path, completed):
+        from benchbox.core.dataframe.benchmark_suite import DataFrameBenchmarkSuite
+
+        outcomes = [[1], *[[1]] * completed, RuntimeError("out of memory")]
+        query = MagicMock(execute=MagicMock(side_effect=outcomes))
+        config = UnifiedBenchmarkConfig(query_ids=["Q1"], warmup_iterations=1, benchmark_iterations=3)
+
+        with (
+            patch.object(DataFrameBenchmarkSuite, "_create_context", return_value=MagicMock()),
+            patch("benchbox.core.dataframe.benchmark_suite.QueryRegistry.get", return_value=query),
+        ):
+            (platform,) = UnifiedBenchmarkSuite(config)._run_dataframe_comparison(["pandas-df"], data_dir=tmp_path)
+
+        reported = platform.query_results[0].to_dict()
+        assert reported["status"] == "ERROR"
+        assert len(reported["execution_times_ms"]) == completed
+        assert [reported[f"{name}_time_ms"] for name in ("mean", "std", "min", "max")] == [0.0] * 4
+        progress = f"failed after {completed} of 3 measured iterations: " if completed else ""
+        assert reported["error_message"] == f"{progress}out of memory"
+        assert not platform.completed_every_query
+
     def test_auto_constructs_data_dir_when_none(self):
         suite = UnifiedBenchmarkSuite(config=UnifiedBenchmarkConfig(scale_factor=0.01))
         fake_result = SimpleNamespace(
@@ -368,6 +392,34 @@ class TestRunDataframeComparison:
 
         call_kwargs = mock_df_suite.run_comparison.call_args[1]
         assert "sf001" in str(call_kwargs.get("data_dir", ""))
+
+    def test_requested_benchmark_selects_the_dataframe_queries_and_data_dir(self):
+        suite = UnifiedBenchmarkSuite(config=UnifiedBenchmarkConfig(benchmark="tpcds", scale_factor=1.0))
+        with patch("benchbox.core.dataframe.benchmark_suite.DataFrameBenchmarkSuite") as df_suite:
+            df_suite.return_value.run_comparison.return_value = []
+            suite._run_dataframe_comparison(["polars-df"], data_dir=None)
+
+        assert df_suite.call_args.kwargs["config"].benchmark == "tpcds"
+        assert df_suite.return_value.run_comparison.call_args.kwargs["data_dir"] == get_benchmark_runs_datagen_path(
+            "tpcds", 1.0
+        )
+
+    @pytest.mark.parametrize(
+        ("existing", "expected"),
+        [
+            (["ssb_sf001__backend_native"], "ssb_sf001__backend_native"),
+            (["ssb_sf001", "ssb_sf001__backend_native"], "ssb_sf001"),
+            ([], "ssb_sf001"),
+        ],
+    )
+    def test_default_data_dir_finds_what_a_run_generated(self, tmp_path, monkeypatch, existing, expected):
+        monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+        for name in existing:
+            (tmp_path / "datagen" / name).mkdir(parents=True)
+            (tmp_path / "datagen" / name / "_datagen_manifest.json").write_text('{"version": 2}')
+        (tmp_path / "datagen" / "ssb_sf001" / "parquet").mkdir(parents=True, exist_ok=True)
+        suite = UnifiedBenchmarkSuite(config=UnifiedBenchmarkConfig(benchmark="ssb", scale_factor=0.01))
+        assert suite._default_data_dir() == tmp_path / "datagen" / expected
 
 
 class TestBenchmarkSqlPlatform:
@@ -430,12 +482,86 @@ class TestBenchmarkSqlPlatform:
         built = suite._build_platform_result("duckdb", PlatformType.SQL, results)
         assert built.success_rate == pytest.approx(50.0)
 
-    def test_query_ids_are_normalized_for_the_run_path(self):
-        suite = UnifiedBenchmarkSuite(config=UnifiedBenchmarkConfig(query_ids=["Q1", "6", "q22"]))
-        assert suite._normalized_query_ids() == ["1", "6", "22"]
+    @pytest.mark.parametrize("failed_iteration", [0, 1, 2])
+    def test_a_query_with_any_failed_iteration_is_reported_failed(self, failed_iteration):
+        rows = [
+            {"query_id": "Q1", "status": "SUCCESS", "execution_time_seconds": 0.1, "run_type": "measurement"}
+            for _ in range(3)
+        ]
+        rows[failed_iteration] = {"query_id": "Q1", "status": "FAILED", "error": "timeout", "run_type": "measurement"}
+        suite = UnifiedBenchmarkSuite()
+
+        (query,) = suite._to_unified_query_results(SimpleNamespace(query_results=rows), "duckdb")
+
+        assert query.status == "ERROR"
+        assert query.error_message == "1 of 3 measured iterations failed: timeout"
+        assert query.execution_times_ms == [100.0, 100.0]
+        assert query.mean_time_ms == 0.0
+        built = suite._build_platform_result("duckdb", PlatformType.SQL, [query])
+        assert built.success_rate == 0.0
+        assert built.geometric_mean_ms == 0.0
+
+    def test_a_failed_warmup_does_not_fail_the_query(self):
+        rows = [
+            {"query_id": "Q1", "status": "FAILED", "error": "cold", "run_type": "warmup"},
+            {"query_id": "Q1", "status": "SUCCESS", "execution_time_seconds": 0.1, "run_type": "measurement"},
+        ]
+        (query,) = UnifiedBenchmarkSuite()._to_unified_query_results(SimpleNamespace(query_results=rows), "duckdb")
+        assert query.status == "SUCCESS"
+
+    @pytest.mark.parametrize(
+        ("benchmark_id", "query_ids"), [("clickbench", ["Q1", "Q43"]), ("ssb", ["Q1.1", " Q4.3"]), ("h2odb", ["Q10"])]
+    )
+    def test_runner_receives_canonical_query_ids_and_warmups(self, benchmark_id, query_ids):
+        runner = MagicMock(return_value=SimpleNamespace(query_results=[]))
+        config = UnifiedBenchmarkConfig(benchmark=benchmark_id, query_ids=query_ids, warmup_iterations=4)
+        UnifiedBenchmarkSuite(config=config, platform_runner=runner)._benchmark_sql_platform("duckdb")
+
+        assert runner.call_args.kwargs["query_ids"] == [query_id.strip() for query_id in query_ids]
+        assert runner.call_args.kwargs["warmup_iterations"] == 4
 
     def test_no_query_ids_means_every_query(self):
-        assert UnifiedBenchmarkSuite(config=UnifiedBenchmarkConfig())._normalized_query_ids() is None
+        assert UnifiedBenchmarkSuite(config=UnifiedBenchmarkConfig())._requested_query_ids() is None
+
+
+class TestPartialFailuresAreNotRanked:
+    def _partial(self, platform: str) -> UnifiedPlatformResult:
+        queries = [_qr("Q1", platform, 1.0), _qr("Q2", platform, 0.0, status="ERROR")]
+        return UnifiedBenchmarkSuite()._build_platform_result(platform, PlatformType.SQL, queries)
+
+    def test_a_platform_with_failed_queries_cannot_be_fastest(self):
+        results = [self._partial("sqlite"), _pr_with_queries("duckdb", {"Q1": 10.0, "Q2": 10.0})]
+        summary = UnifiedBenchmarkSuite().get_summary(results)
+        assert summary.fastest_platform == "duckdb"
+        assert summary.slowest_platform is None
+        assert summary.speedup_ratio is None
+        assert summary.total_queries == 2
+
+    def test_reports_say_why_nothing_was_ranked(self):
+        results = [self._partial("sqlite"), self._partial("duckdb")]
+        suite = UnifiedBenchmarkSuite()
+        assert suite.get_summary(results).is_comparable is False
+        assert "no platform completed every query" in suite._generate_text_report(results)
+        assert "no platform completed every query" in suite._generate_markdown_report(results)
+
+    def test_outputs_give_no_overall_timing_for_a_platform_with_failed_queries(self):
+        partial = self._partial("sqlite")
+        complete = _pr("duckdb", 31.62, total=110.0)
+        suite = UnifiedBenchmarkSuite()
+
+        rows = [line for line in suite._generate_markdown_report([partial, complete]).splitlines() if "%" in line]
+        assert rows == ["| duckdb | 31.62 | 110.00 | 100.0% |", "| sqlite | N/A | N/A | 50.0% |"]
+        text_rows = [line.split() for line in suite._generate_text_report([partial, complete]).splitlines()]
+        assert ["sqlite", "N/A", "N/A", "50%"] in text_rows
+        assert partial.to_dict()["geometric_mean_ms"] is None
+        assert partial.to_dict()["total_time_ms"] is None
+        assert complete.to_dict()["geometric_mean_ms"] == 31.62
+
+    def test_charts_leave_out_platforms_with_failed_queries(self, tmp_path):
+        results = [self._partial("sqlite"), _pr_with_queries("duckdb", {"Q1": 10.0, "Q2": 10.0})]
+        with patch("benchbox.core.visualization.chart_generator.generate_comparison_charts") as generate:
+            UnifiedComparisonPlotter(results).generate_charts(tmp_path)
+        assert [r.platform for r in generate.call_args.args[0]] == ["duckdb"]
 
 
 class TestGenerateMarkdownReportBranches:

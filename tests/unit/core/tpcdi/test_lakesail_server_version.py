@@ -8,9 +8,9 @@ import pytest
 
 from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.hooks import DataFrameTPCDIHooks
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.sources.staging import StagingTamperedError
-from benchbox.platforms.dataframe.lakesail_df_tpcdi import LakeSailDataFrameTPCDIHooks
 
 pytestmark = [pytest.mark.medium, pytest.mark.unit, pytest.mark.tpcdi]
 
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[4]
 
 def _start(directory: Path, found: str | None) -> None:
     run = TPCDIBenchmark(scale_factor=0.01, output_dir=directory)
-    adapter = SimpleNamespace(tpcdi_hooks=LakeSailDataFrameTPCDIHooks, server_version=lambda: found)
+    adapter = SimpleNamespace(tpcdi_hooks=lambda: DataFrameTPCDIHooks("lakesail"), server_version=lambda: found)
     run.execute_dataframe_workload(ctx=None, adapter=adapter, benchmark_config=None)
 
 

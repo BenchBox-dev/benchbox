@@ -276,6 +276,7 @@ class TestEMRServerlessAdapterDataLoading:
             )
 
             mock_benchmark = SimpleNamespace(tables=["lineitem", "orders"])
+            adapter._query_table_details = MagicMock(return_value=[])
             counts = {"lineitem": 60175, "orders": 15000}
             with (
                 patch.object(adapter, "execute_query", side_effect=answer_row_counts(counts)),

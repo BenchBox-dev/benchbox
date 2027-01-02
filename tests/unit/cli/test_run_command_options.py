@@ -14,6 +14,7 @@ from click.testing import CliRunner
 from benchbox.cli.app import cli
 from benchbox.cli.commands.run import run
 from benchbox.cli.config import ConfigManager
+from tests.utilities.cli_help import listed_options
 
 _run_module = sys.modules["benchbox.cli.commands.run"]
 
@@ -736,12 +737,7 @@ class TestClientLinkLocalityOptions:
         runner = CliRunner()
         result = runner.invoke(run, ["--help"])
         assert result.exit_code == 0
-        assert "--client-region" in result.output
-        assert "Attested client cloud region" in result.output
-        assert "--client-cloud" in result.output
-        assert "Attested client cloud provider" in result.output
-        assert "--no-link-probe" in result.output
-        assert "Disable post-benchmark statement overhead" in result.output
+        assert {"--client-region", "--client-cloud", "--no-link-probe"} <= listed_options(result.output)
 
     def test_client_link_options_forwarded_to_benchmark_config(self):
         runner = CliRunner()

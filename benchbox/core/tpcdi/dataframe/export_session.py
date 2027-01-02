@@ -24,6 +24,12 @@ def _literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def open_connection() -> Any:
+    import duckdb
+
+    return duckdb.connect()
+
+
 class DuckDBExportSession:
     def __init__(self, warehouse: DeltaWarehouse, environment: Mapping[str, str | int] | None = None) -> None:
         profile = profile_for(AUDIT_ENGINE_PROFILE)
@@ -32,16 +38,19 @@ class DuckDBExportSession:
         self._environment = {name: str(value) for name, value in (environment or {}).items()}
         self._previous = {name: os.environ.get(name) for name in self._environment}
         os.environ.update(self._environment)
-        import duckdb
-
-        self.connection = duckdb.connect()
-        for statement in DELTA_EXTENSION_STATEMENTS:
-            self.connection.execute(statement)
-        schema = TPCDISchemaManager()
-        for statement in schema.get_create_table_ddl(profile.dialect, profile):
-            self.connection.execute(statement)
-        for table in DELTA_TABLES:
-            self._expose(table, warehouse)
+        self.connection = None
+        try:
+            self.connection = open_connection()
+            for statement in DELTA_EXTENSION_STATEMENTS:
+                self.connection.execute(statement)
+            schema = TPCDISchemaManager()
+            for statement in schema.get_create_table_ddl(profile.dialect, profile):
+                self.connection.execute(statement)
+            for table in DELTA_TABLES:
+                self._expose(table, warehouse)
+        except BaseException:
+            self.close()
+            raise
 
     def _expose(self, table: str, warehouse: DeltaWarehouse) -> None:
         columns = self.connection.execute(f"DESCRIBE {table}").fetchall()
@@ -79,12 +88,15 @@ class DuckDBExportSession:
             cursor.close()
 
     def close(self) -> None:
-        self.connection.close()
-        for name, value in self._previous.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
+        try:
+            if self.connection is not None:
+                self.connection.close()
+        finally:
+            for name, value in self._previous.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
 
 
 class ExportHooks(TPCDIHooks):

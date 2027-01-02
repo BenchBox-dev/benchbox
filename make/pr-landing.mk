@@ -69,6 +69,10 @@ pr-preflight:
 	exec 3> ".benchbox-preflight-receipt.$$$$"; \
 	mv -f ".benchbox-preflight-receipt.$$$$" .benchbox-preflight-receipt; \
 	python3 scripts/preflight_receipt.py invalidate; \
+	case "$${HEAVY_ADMIT_WAIT:-}" in \
+		""|[1-9]|[1-5][0-9]|60) ;; \
+		*) echo "pr-preflight: HEAVY_ADMIT_WAIT must be a whole number of minutes from 1 to 60" >&2; exit 2 ;; \
+	esac; \
 	sh scripts/check_primary_clone_clean.sh report; \
 	PREFLIGHT_BASE="$${PR_LANDING_BASE:-origin/develop}"; \
 	case "$${PR_LANDING_BASE:-}" in \
@@ -111,8 +115,8 @@ pr-preflight:
 			lint-markers) \
 				MARKER_FILES=$$(uv run -- python _project/scripts/preflight_targets.py marker-files --base-ref "$$PREFLIGHT_BASE"); \
 				echo "==> lint-markers (changed test modules)"; \
-				$$RECORD --name lint-markers --ok-codes 0,5 -- uv run -- python -m pytest --collect-only -q -p no:warnings --assert=plain -p tests.utilities.marker_manifest $$MARKER_FILES || [ "$$?" -eq 5 ] ;; \
-			lint-markers-strategy) echo "==> lint-markers (tree-wide marker strategy)"; $$RECORD --name lint-markers-strategy -- uv run -- python -m pytest tests/unit/test_marker_strategy.py -q ;; \
+				$$RECORD --name lint-markers --ok-codes 0,5 -- uv run -- python -m pytest --collect-only -q -n 0 -p no:warnings --assert=plain -p tests.utilities.marker_manifest $$MARKER_FILES || [ "$$?" -eq 5 ] ;; \
+			lint-markers-strategy) echo "==> lint-markers (tree-wide marker strategy)"; $$RECORD --name lint-markers-strategy -- uv run -- python -m pytest tests/unit/test_marker_strategy.py -q -n 0 ;; \
 			added-test-usefulness) echo "==> added or modified tests (assertion-free or tautological bodies)"; $$RECORD --name added-test-usefulness -- uv run -- python scripts/check_added_test_usefulness.py --base-ref "$$PREFLIGHT_BASE" ;; \
 			*) echo "pr-preflight: unknown lint step $$STEP" >&2; exit 2 ;; \
 		esac; \
@@ -133,7 +137,7 @@ pr-preflight:
 	echo "==> tests for changed files: $$(python3 scripts/preflight_receipt.py tests --stage "$$STAGE" --list "$$TEST_LIST")"; \
 	$$RECORD --name theseus-prefetch -- uv run -- python -m _project.scripts.theseus_prefetch; \
 	STATUS=0; \
-	$$RECORD --name pytest --ok-codes 0,5 -- env $$(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/-u \1/p') uv run -- python -m benchbox.utils.host_lock run --phase preflight-pytest --gate pr-preflight --admit --guard -- python -m pytest -q -n 0 -rs --tb=short --ff $$(cat "$$TEST_LIST") || STATUS=$$?; \
+	$$RECORD --name pytest --ok-codes 0,5 -- env $$(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/-u \1/p') uv run -- python -m benchbox.utils.host_lock run --phase preflight-pytest --gate pr-preflight --admit --guard $${HEAVY_ADMIT_WAIT:+--admit-wait-minutes "$$HEAVY_ADMIT_WAIT"} -- python -m pytest -q -n 0 -rs --tb=short --ff $$(cat "$$TEST_LIST") || STATUS=$$?; \
 	if [ "$$STATUS" -eq 5 ]; then echo "Mapped tests are all deselected by the default markers."; STATUS=0; fi; \
 	if [ "$$STATUS" -eq 0 ]; then \
 		uv run -- python _project/scripts/preflight_targets.py linux --base-ref "$$PREFLIGHT_BASE" > "$$LINUX_LIST"; \
@@ -243,6 +247,8 @@ pr-open: override TITLE := $(value TITLE)
 pr-open: export PR_OPEN_TITLE := $(TITLE)
 pr-open: override PR_BODY_FILE := $(value PR_BODY_FILE)
 pr-open: export PR_OPEN_BODY_FILE := $(PR_BODY_FILE)
+pr-open: override DRAFT := $(value DRAFT)
+pr-open: export PR_OPEN_DRAFT := $(DRAFT)
 pr-open: override PARENT := $(value PARENT)
 pr-open: export PR_OPEN_PARENT := $(PARENT)
 pr-open: override BASE := $(value BASE)
@@ -251,6 +257,8 @@ pr-open: override REBUTTALS_FILE := $(value REBUTTALS_FILE)
 pr-open: export PR_OPEN_REBUTTALS := $(REBUTTALS_FILE)
 pr-open: override ADJUDICATE := $(value ADJUDICATE)
 pr-open: export PR_OPEN_ADJUDICATE := $(ADJUDICATE)
+pr-open: override CREATE_ONLY := $(value CREATE_ONLY)
+pr-open: export PR_OPEN_CREATE_ONLY := $(CREATE_ONLY)
 pr-open:
 	@$(call PR_LANDING_DRY_RUN_SKIP,pr-open) set -eu; \
 	ROLE=$$(git config --worktree --get benchbox.batch.role 2>/dev/null || true); \
@@ -258,6 +266,17 @@ pr-open:
 		echo "Refusing: this is a batch member worktree. Members never open pull requests; the leader lands the member with batch-land and opens the final PR." >&2; \
 		exit 1; \
 	fi; \
+	case "$$PR_OPEN_DRAFT" in \
+		""|0) ;; \
+		1) if [ "$${READY:-}" = 1 ] || [ -n "$${EVIDENCE:-}" ]; then \
+			echo "DRAFT=1 cannot be combined with READY=1 or EVIDENCE." >&2; exit 2; \
+		fi ;; \
+		*) echo "DRAFT must be 0 or 1." >&2; exit 2 ;; \
+	esac; \
+	case "$$PR_OPEN_CREATE_ONLY" in \
+		""|0|1) ;; \
+		*) echo "CREATE_ONLY must be 0 or 1." >&2; exit 2 ;; \
+	esac; \
 	if [ -n "$(PR_OPEN_TITLE_IGNORED)" ]; then \
 		echo "Refusing: PR_OPEN_TITLE is set in the environment but pr-open reads TITLE and would ignore it; pass TITLE=<title> instead." >&2; \
 		exit 2; \
@@ -343,7 +362,7 @@ pr-open:
 	python3 scripts/preflight_receipt.py verify --head "$$REVIEWED" --allowlist "$$ALLOW_FILE" --base-ref "$$STACK_BASE" || { echo "Refusing to open PR: no passing preflight receipt matches the tree being pushed. Nothing was pushed." >&2; exit 1; }; \
 	TRUNK_MODE=$$(uv run -- python scripts/trunk_revert.py gate --branch "$$CURRENT" --repo "$$REPOSITORY"); \
 	DRAFT_FLAG=; \
-	if [ "$$TRUNK_MODE" = "draft" ] || [ -n "$$PR_OPEN_PARENT" ]; then DRAFT_FLAG=--draft; fi; \
+	if [ "$$TRUNK_MODE" = "draft" ] || [ -n "$$PR_OPEN_PARENT" ] || [ "$$PR_OPEN_DRAFT" = 1 ]; then DRAFT_FLAG=--draft; fi; \
 	RECORD_FILE=$$(mktemp); \
 	UNAVAILABLE_FILE=$$(mktemp); \
 	trap 'rm -f "$$RECORD_FILE" "$$UNAVAILABLE_FILE" "$$ALLOW_FILE"' EXIT; \
@@ -360,10 +379,16 @@ pr-open:
 		DRAFT_FLAG=--draft; \
 	fi; \
 	$(MAKE) -s pr-conflict-scan BRANCH="$$CURRENT" REPO="$$REPOSITORY" BASE="$$BASE_BRANCH" || true; \
+	CREATE_ONLY_FLAG=; \
+	if [ "$$PR_OPEN_CREATE_ONLY" = 1 ]; then \
+		CREATE_ONLY_FLAG=--create-only; \
+		uv run -- python scripts/pr_open_rest.py --repo "$$REPOSITORY" --head-owner "$$ORIGIN_OWNER" --branch "$$CURRENT" \
+			--head-spec "$$HEAD_SPEC" --check-create-only || { echo "Refusing to open PR: CREATE_ONLY=1 did not clear this branch. Nothing was pushed." >&2; exit 1; }; \
+	fi; \
 	git push origin "$$REVIEWED:refs/heads/$$CURRENT" || { echo "Push failed for $$CURRENT — aborting before opening a PR (remote branch may be stale)." >&2; exit 1; }; \
 	git branch --set-upstream-to="origin/$$CURRENT" "$$CURRENT" >/dev/null 2>&1 || true; \
 	PUBLISHED=$$(uv run -- python scripts/pr_open_rest.py --repo "$$REPOSITORY" --head-owner "$$ORIGIN_OWNER" \
-		--branch "$$CURRENT" --head-spec "$$HEAD_SPEC" --base "$$BASE_BRANCH" --title "$$PR_OPEN_TITLE" --body-file "$$PR_OPEN_BODY_FILE" --record-file "$$RECORD_FILE" $${UNAVAILABLE_CAUSE:+--local-review-unavailable "$$UNAVAILABLE_CAUSE"} $$DRAFT_FLAG $$PARENT_ARGS); \
+		--branch "$$CURRENT" --head-spec "$$HEAD_SPEC" --base "$$BASE_BRANCH" --title "$$PR_OPEN_TITLE" --body-file "$$PR_OPEN_BODY_FILE" --record-file "$$RECORD_FILE" $${UNAVAILABLE_CAUSE:+--local-review-unavailable "$$UNAVAILABLE_CAUSE"} $$DRAFT_FLAG $$CREATE_ONLY_FLAG $$PARENT_ARGS); \
 	PR_STATUS="$${PUBLISHED%% *}"; \
 	PR_NUMBER="$${PUBLISHED#* }"; \
 	URL="$${PR_NUMBER#* }"; \
@@ -378,6 +403,9 @@ pr-open:
 		echo "The local review was unavailable ($$UNAVAILABLE_CAUSE), so this PR is not armed and the hosted review-verdict decides. Mark it ready and arm it only after review-gate passes for this head."; \
 	elif [ "$$TRUNK_MODE" = "draft" ] && [ "$$REUSED_PR" != "1" ]; then \
 		echo "Opened as a draft because develop is red: mark it ready and arm it only after the owner authorizes this head (see docs/agent/merge-authority.md), or after develop is green."; \
+	elif [ "$$PR_OPEN_DRAFT" = 1 ]; then \
+		if [ "$$REUSED_PR" = 1 ]; then echo "DRAFT=1 only affects new pull requests. The existing PR's draft state is unchanged."; \
+		else echo "Opened as a draft. Auto-merge is off."; fi; \
 	elif [ "$${READY:-}" != "1" ]; then \
 		echo "Next: make pr-arm once the review fixes are pushed; auto-merge merges it when the required checks pass."; \
 	elif [ -n "$${EVIDENCE:-}" ]; then \

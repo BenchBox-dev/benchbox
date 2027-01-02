@@ -793,8 +793,6 @@ def test_prompt_carries_completed_sweep_patterns() -> None:
     prompt = pr_review_followups.build_executor_prompt(pending, repo="joeharris76/BenchBox", base="develop")
 
     assert "Do not commit, push, open a PR, or reply on GitHub" in prompt
-    assert "Historical DONE-item verification commands should stay executable" in prompt
-    assert "_project/DONE/main/active/codex-pr-review-followups-week-2026-05-01.yaml" in prompt
     assert "_project/audits/pr-review-sweep-template.md" in prompt
 
 

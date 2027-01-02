@@ -240,6 +240,7 @@ def test_run_platform_comparison_formats(monkeypatch: pytest.MonkeyPatch, tmp_pa
     class _Result:
         platform = "duckdb"
         success_rate = 100.0
+        completed_every_query = True
         query_results: list = []
 
         def to_dict(self):

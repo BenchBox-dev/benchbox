@@ -2,7 +2,6 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
-from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -50,16 +49,6 @@ class MockBenchmark(BaseBenchmark):
 
     def cleanup(self):
         self._resources = []
-
-
-@pytest.fixture
-def mock_db_connection():
-    conn = MagicMock()
-    cursor = MagicMock()
-    conn.cursor.return_value = cursor
-    cursor.execute.return_value = None
-    cursor.fetchall.return_value = [{"id": 1, "value": "test"}]
-    return conn
 
 
 @pytest.fixture
@@ -178,14 +167,6 @@ class TestErrorHandling:
 
         with pytest.raises(ValueError, match="Query ID .* not found"):
             base_benchmark.get_query(999)
-
-    def test_query_execution_error(self, base_benchmark, mock_db_connection):
-
-        mock_db_connection.cursor.return_value.execute.side_effect = Exception("DB Error")
-
-        with patch.object(base_benchmark, "execute_query", side_effect=Exception("DB Error")):
-            with pytest.raises(Exception, match="DB Error"):
-                base_benchmark.execute_query(1, mock_db_connection)
 
 
 class TestQueryManagement:

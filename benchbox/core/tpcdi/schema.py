@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import logging
+import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import yaml
 
@@ -9,11 +12,34 @@ from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_f
 from benchbox.sql_compat.rules.schema_emit.tpcdi_ddl import FLAG_BOOLEAN_PLATFORMS, TIME_AS_STRING_TYPES
 from benchbox.utils.dialect_utils import translate_ddl
 
+if TYPE_CHECKING:
+    import pyarrow as pa
+
 logger = logging.getLogger(__name__)
+
+_DECIMAL = re.compile(r"DECIMAL\((\d+),\s*(\d+)\)")
+_ARROW_FIXED_TYPES = {"BIGINT": "int64", "INTEGER": "int32", "SMALLINT": "int16", "BOOLEAN": "bool_", "DATE": "date32"}
 
 _FLAG_TYPE = "BOOLEAN"
 _FLAG_INTEGER_TYPE = "SMALLINT"
 _TIME_TYPE = "TIME"
+
+
+def arrow_type(sql_type: str, *, time_unit: str = "ns", large_strings: bool = True) -> pa.DataType:
+    import pyarrow as pa
+
+    base = sql_type.upper()
+    if base in _ARROW_FIXED_TYPES:
+        return getattr(pa, _ARROW_FIXED_TYPES[base])()
+    if base == "TIME":
+        return pa.time64(time_unit)
+    if base == "TIMESTAMP":
+        return pa.timestamp("us")
+    if match := _DECIMAL.fullmatch(base):
+        return pa.decimal128(int(match[1]), int(match[2]))
+    if base.startswith(("VARCHAR", "CHAR")):
+        return pa.large_string() if large_strings else pa.string()
+    raise ValueError(f"no Arrow type for SQL type {sql_type!r}")
 
 
 def _load_schema_specs() -> dict[str, Any]:

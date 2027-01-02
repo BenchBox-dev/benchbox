@@ -87,9 +87,14 @@ class TestCheckServerDatabaseExists:
         with patch.object(adapter, "create_connection", return_value=mock_conn):
             assert adapter.check_server_database_exists() is True
 
-    def test_returns_false_when_connection_fails(self, adapter):
-        with patch.object(adapter, "create_connection", side_effect=ConnectionError("fail")):
-            assert adapter.check_server_database_exists() is False
+    def test_stops_and_names_the_cause_when_connection_fails(self, adapter):
+        with (
+            patch.object(adapter, "create_connection", side_effect=ConnectionError("login denied")) as connect,
+            pytest.raises(RuntimeError, match="Could not check whether database .* exists: login denied"),
+        ):
+            adapter.check_database_exists(database="bench")
+
+        connect.assert_called_once_with(database="bench")
 
 
 class TestGetPlatformInfo:

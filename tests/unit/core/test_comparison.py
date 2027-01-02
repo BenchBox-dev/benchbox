@@ -382,16 +382,15 @@ class TestGetAvailablePlatforms:
         self.suite = UnifiedBenchmarkSuite()
 
     def test_sql_only_filter(self, monkeypatch):
+        monkeypatch.setattr("benchbox.platforms.list_available_platforms", lambda: ["sqlite", "duckdb"])
         monkeypatch.setattr(
-            "benchbox.core.comparison.suite.UnifiedBenchmarkSuite.get_available_platforms",
-            lambda self, platform_type=None: (
-                ["duckdb", "sqlite"] if platform_type == PlatformType.SQL else ["duckdb", "sqlite", "polars-df"]
-            ),
+            "benchbox.platforms.list_available_dataframe_platforms",
+            lambda: {"polars-df": True, "pandas-df": False},
         )
-        platforms = self.suite.get_available_platforms(PlatformType.SQL)
 
-        for p in platforms:
-            assert not p.endswith("-df") or p in platforms
+        assert self.suite.get_available_platforms(PlatformType.SQL) == ["duckdb", "sqlite"]
+        assert self.suite.get_available_platforms(PlatformType.DATAFRAME) == ["polars-df"]
+        assert self.suite.get_available_platforms() == ["duckdb", "polars-df", "sqlite"]
 
     def test_returns_list(self, monkeypatch):
         monkeypatch.setattr(

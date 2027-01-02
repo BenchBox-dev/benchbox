@@ -6,6 +6,8 @@ import click
 import pytest
 from click.testing import CliRunner
 
+from tests.utilities.cli_help import listed_commands
+
 auth_cmd = importlib.import_module("benchbox.cli.commands.auth")
 submit_auth = importlib.import_module("benchbox.cli.submit_auth")
 
@@ -162,7 +164,7 @@ def test_auth_command_registered_on_root_cli() -> None:
     result = CliRunner().invoke(cli, ["auth", "--help"])
 
     assert result.exit_code == 0
-    assert "Manage hosted result-submission credentials" in result.output
+    assert {"login", "status", "logout"} <= listed_commands(result.output)
 
 
 def test_auth_login_token_help_warns_about_command_line_secret_exposure() -> None:

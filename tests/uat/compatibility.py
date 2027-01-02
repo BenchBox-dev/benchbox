@@ -126,6 +126,10 @@ _TPCDI_UAT_SETUP_GATES = {
         "UAT launches Trino with catalog=memory, and TPC-DI needs an Iceberg catalog",
         "tests/uat/docker_assets.py _PLATFORM_STATIC_OPTS; TrinoTPCDIHooks refuses other connectors",
     ),
+    "velox": (
+        "UAT launches Velox without the Delta Lake SQL extension, and TPC-DI needs Delta tables",
+        "docker/velox/docker-compose.tpcdi.yml; the tpcdi-engine (velox) CI job runs it on that server",
+    ),
 }
 _SEMI_STRUCTURED_PLATFORM_EVIDENCE = "benchbox.core.semi_structured.run_gate.semi_structured_refusal"
 

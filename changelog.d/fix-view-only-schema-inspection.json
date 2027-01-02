@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Snowflake and Azure Synapse: if BenchBox cannot check object types in an existing schema and the schema holds views, the run now stops. The table listing leaves views out, so such a schema could be treated as empty and loaded into."
+    }
+  ]
+}

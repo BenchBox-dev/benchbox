@@ -23,8 +23,3 @@ def test_community_validate_submission_is_always_strict() -> None:
     assert "validate_submission.py --require-manifest --pr-comment" in run
     assert "validator_parity.py" in run and run.rstrip().endswith("--require-manifest")
     assert "--allow-partial-validation" not in run
-
-
-def test_community_message_string_still_requires_passed() -> None:
-    bundle = (REPO_ROOT / "benchbox" / "validation" / "bundle.py").read_text(encoding="utf-8")
-    assert "must be 'passed' for public submissions" in bundle

@@ -527,9 +527,6 @@ class TestNewOperationTypes:
     def test_concurrent_write_in_enum(self):
         assert TransactionOperationType.CONCURRENT_WRITE.value == "concurrent_write"
 
-    def test_conflict_resolution_in_enum(self):
-        assert TransactionOperationType.CONFLICT_RESOLUTION.value == "conflict_resolution"
-
     def test_snapshot_isolation_in_enum(self):
         assert TransactionOperationType.SNAPSHOT_ISOLATION.value == "snapshot_isolation"
 

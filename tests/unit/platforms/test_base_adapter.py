@@ -66,6 +66,9 @@ class MockPlatformAdapter(PlatformAdapter):
     def create_schema(self, benchmark, connection):
         return 0.1
 
+    def _get_existing_tables(self, connection):
+        return []
+
     def load_data(self, benchmark, connection, data_dir):
         return {"table1": 100}, 0.5, None
 
@@ -1725,15 +1728,14 @@ class TestThroughputPhaseCreation:
 
 
 class TestGetExistingTables:
-    def test_get_existing_tables_handles_exception(self):
+    def test_get_existing_tables_raises_when_the_listing_fails(self):
         adapter = MockPlatformAdapter()
-        mock_conn = Mock()
+        mock_conn = Mock(spec=["execute"])
 
         mock_conn.execute.side_effect = Exception("Database error")
 
-        result = adapter._get_existing_tables(mock_conn)
-
-        assert result == []
+        with pytest.raises(Exception, match="Database error"):
+            PlatformAdapter._get_existing_tables(adapter, mock_conn)
 
 
 class TestCalculateDataSize:
@@ -2891,6 +2893,7 @@ class TestTPCHAndTPCDSExecutionHelpers:
         with patch("benchbox.core.tpcds.maintenance_test.TPCDSMaintenanceTest", FakeTPCDSMaintenanceTest):
             results = adapter._execute_tpcds_maintenance_test(benchmark, connection, run_config)
 
+        assert adapter._last_maintenance_test_result["query_row_count"] == len(results) == 2
         assert captured["init"]["output_dir"] == Path(run_config["output_dir"])
         assert captured["init"]["dialect"] == "mock_dialect"
         assert captured["wrapped_connection"].benchmark_type == "tpcds"

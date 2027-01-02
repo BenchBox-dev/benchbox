@@ -261,6 +261,7 @@ class TestClickHouseAdapter:
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_tuning_disabled_is_baseline_only(self, mock_client_class):
         mock_client = Mock()
+        mock_client.execute.return_value = []
         mock_client_class.return_value = mock_client
 
         adapter = ClickHouseAdapter(_deployment_selector="server", strict_validation=False)
@@ -306,6 +307,7 @@ class TestClickHouseAdapter:
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_join_memory_uses_50_pct_multiplier(self, mock_client_class):
         mock_client = Mock()
+        mock_client.execute.return_value = []
         mock_client_class.return_value = mock_client
 
         adapter = ClickHouseAdapter(_deployment_selector="server", strict_validation=False)
@@ -647,6 +649,7 @@ class TestClickHouseAdapter:
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_optimize_table(self, mock_client_class):
         mock_client = Mock()
+        mock_client.execute.return_value = []
         mock_client_class.return_value = mock_client
 
         adapter = ClickHouseAdapter(_deployment_selector="server")
@@ -662,6 +665,7 @@ class TestClickHouseAdapter:
 
         def _factory(*args, **kwargs):
             client = Mock()
+            client.execute.return_value = []
             created.append(client)
             return client
 
@@ -679,6 +683,7 @@ class TestClickHouseAdapter:
     def test_test_connection(self):
         with patch("benchbox.platforms.clickhouse.setup.ClickHouseClient") as mock_client_class:
             mock_client = Mock()
+            mock_client.execute.return_value = []
             mock_client_class.return_value = mock_client
 
             adapter = ClickHouseAdapter(_deployment_selector="server")
@@ -691,6 +696,7 @@ class TestClickHouseAdapter:
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_apply_table_tunings_with_sorting(self, mock_client_class):
         mock_client = Mock()
+        mock_client.execute.return_value = []
         mock_client_class.return_value = mock_client
 
         mock_tuning = Mock()
@@ -725,6 +731,7 @@ class TestClickHouseAdapter:
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_apply_table_tunings_with_clustering(self, mock_client_class):
         mock_client = Mock()
+        mock_client.execute.return_value = []
         mock_client_class.return_value = mock_client
 
         mock_tuning = Mock()
@@ -770,6 +777,7 @@ class TestClickHouseAdapter:
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_apply_table_tunings_none(self, mock_client_class):
         mock_client = Mock()
+        mock_client.execute.return_value = []
         mock_client_class.return_value = mock_client
 
         adapter = ClickHouseAdapter(_deployment_selector="server")
@@ -1325,7 +1333,8 @@ class TestClickHouseWorkloadCoverage:
 
         conn3 = Mock()
         conn3.execute.side_effect = RuntimeError("boom")
-        assert adapter.get_table_row_count(conn3, "orders") == 0
+        with pytest.raises(RuntimeError, match="boom"):
+            adapter.get_table_row_count(conn3, "orders")
 
     def test_get_constraint_configuration_uses_effective_config(self):
         adapter = self._adapter()

@@ -76,7 +76,7 @@ class SchemaCreationPhase:
 
 @dataclass
 class TableLoadingStats:
-    rows: int
+    rows: int | None
     load_time_ms: int
     status: str
     error_type: str | None = None
@@ -90,7 +90,7 @@ class TableLoadingStats:
 class DataLoadingPhase:
     duration_ms: int
     status: str
-    total_rows_loaded: int
+    total_rows_loaded: int | None
     tables_loaded: int
     per_table_stats: dict[str, TableLoadingStats]
 
@@ -432,7 +432,7 @@ class BenchmarkResults:
     average_query_time: float = 0.0
     data_loading_time: float = 0.0
     schema_creation_time: float = 0.0
-    total_rows_loaded: int = 0
+    total_rows_loaded: int | None = 0
     data_size_mb: float = 0.0
     table_statistics: dict[str, int] = field(default_factory=dict)
     data_generation_version: int | None = None

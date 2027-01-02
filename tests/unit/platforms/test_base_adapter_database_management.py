@@ -237,6 +237,7 @@ def test_handle_existing_database_skips_in_dry_run(adapter):
 
 def test_unknown_managed_table_presence_still_requires_compatible_tuning(adapter):
     adapter.skip_database_management = True
+    adapter.benchmark = None
     adapter.check_database_exists = Mock(return_value=True)
     adapter._validate_database_tunings = Mock(return_value=SimpleNamespace(is_valid=False, errors=["pending load"]))
 
@@ -249,6 +250,10 @@ def test_unknown_managed_table_presence_still_requires_compatible_tuning(adapter
     adapter.handle_existing_database()
     adapter.check_database_exists.assert_not_called()
     assert adapter.database_was_reused is True
+
+    adapter.benchmark = SimpleNamespace()
+    with pytest.raises(RuntimeError, match="cannot tell whether its benchmark tables are loaded"):
+        adapter.handle_existing_database()
 
 
 def test_handle_existing_database_reuses_managed_database_without_marker_storage(adapter):

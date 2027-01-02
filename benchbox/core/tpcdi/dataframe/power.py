@@ -19,10 +19,9 @@ from benchbox.core.tpcdi.phases import (
     INCREMENTAL_PHASES,
     INITIALIZATION_BATCH,
     INITIALIZATION_PHASE,
-    PhaseOrderError,
     PhaseRecord,
     complete_phase,
-    latest_batch,
+    require_previous_batch,
 )
 from benchbox.core.tpcdi.platform_power import run_timed_phases
 from benchbox.core.tpcdi.run_gate import tpcdi_runtime
@@ -62,13 +61,18 @@ class PowerRun:
         shutil.rmtree(delta_root, ignore_errors=True)
         delta_root.mkdir(parents=True)
         self.delta_root = delta_root
-        self.delta = DeltaWarehouse(delta_root)
-        tables = {table: empty_table(table) for table in DELTA_TABLES}
-        self.delta.initialize(tables)
-        self.session = DuckDBExportSession(self.delta, environment)
-        self.family = FamilyRun(
-            ctx, Warehouse(sink=self.session.append_messages, tables=tables), staging_dir, self.delta.commit
-        )
+        self.session: DuckDBExportSession | None = None
+        try:
+            self.delta = DeltaWarehouse(delta_root)
+            tables = {table: empty_table(table) for table in DELTA_TABLES}
+            self.delta.initialize(tables)
+            self.session = DuckDBExportSession(self.delta, environment)
+            self.family = FamilyRun(
+                ctx, Warehouse(sink=self.session.append_messages, tables=tables), staging_dir, self.delta.commit
+            )
+        except BaseException:
+            self.close()
+            raise
 
     @property
     def runtime(self) -> TPCDIRuntime:
@@ -86,48 +90,48 @@ class PowerRun:
     def incremental(self, batch_id: int) -> PhaseRecord:
         name = INCREMENTAL_PHASES[batch_id]
         enter_run_phase(name)
-        latest = latest_batch(self.session.connection, self.runtime)
-        if latest != batch_id - 1:
-            raise PhaseOrderError(
-                f"The {name} phase needs the completion record of BatchID {batch_id - 1} as the latest in DImessages; "
-                f"the latest is {latest}"
-            )
+        require_previous_batch(self.session.connection, name, batch_id, self.runtime)
         steps = tuple(self.family.incremental(batch_id))
         return complete_phase(self.session.connection, name, batch_id, self.runtime, steps)
 
     def close(self) -> None:
-        self.session.close()
-        shutil.rmtree(self.delta_root, ignore_errors=True)
+        try:
+            if self.session is not None:
+                self.session.close()
+        finally:
+            shutil.rmtree(self.delta_root, ignore_errors=True)
 
 
 def execute_dataframe_power_test(benchmark: Any, adapter: Any, ctx: FamilyContext) -> list[dict[str, Any]]:
     require_dependencies()
     runtime = tpcdi_runtime(adapter)
-    benchmark.begin_dataframe_run(runtime.profile)
-    staging_dir = benchmark.etl_source_dir
-    run = PowerRun(
-        ctx, staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY, runtime.hooks.harness_settings()
-    )
     try:
-        initialization = run.initialize()
-        rows = run_timed_phases(
-            benchmark,
-            initialization,
-            {},
-            console=quiet_console,
-            historical=run.historical,
-            incremental=run.incremental,
-            visibility=lambda: VisibilityRunner(run.session.visibility_session(), run.runtime),
+        benchmark.begin_dataframe_run(runtime.profile)
+        staging_dir = benchmark.etl_source_dir
+        run = PowerRun(
+            ctx, staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY, runtime.hooks.harness_settings()
         )
-        benchmark.finish_power_test(
-            run.session.connection,
-            audit_runtime=run.runtime,
-            export_runtime=TPCDIRuntime(runtime.profile, ExportHooks(runtime.profile.platform, run.session)),
-            audit_engine=TPCDI_AUDIT_ROLE_EXPORT,
-            row_count=run.session.row_count,
-            tables=tuple(CORE_TABLES),
-        )
-        return rows
+        try:
+            initialization = run.initialize()
+            rows = run_timed_phases(
+                benchmark,
+                initialization,
+                {},
+                console=quiet_console,
+                historical=run.historical,
+                incremental=run.incremental,
+                visibility=lambda: VisibilityRunner(run.session.visibility_session(), run.runtime),
+            )
+            benchmark.finish_power_test(
+                run.session.connection,
+                audit_runtime=run.runtime,
+                export_runtime=TPCDIRuntime(runtime.profile, ExportHooks(runtime.profile.platform, run.session)),
+                audit_engine=TPCDI_AUDIT_ROLE_EXPORT,
+                row_count=run.session.row_count,
+                tables=tuple(CORE_TABLES),
+            )
+            return rows
+        finally:
+            run.close()
     finally:
-        run.close()
         benchmark.release_input_layout()

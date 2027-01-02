@@ -588,7 +588,7 @@ def _extract_timing_metrics(summary_section: dict[str, Any]) -> dict[str, Any]:
         "total_execution_time": timing.get("total_ms", 0.0) / 1000.0,
         "average_query_time": timing.get("avg_ms", 0.0) / 1000.0,
         "data_loading_time": data_section.get("load_time_ms", 0.0) / 1000.0,
-        "total_rows_loaded": data_section.get("rows_loaded", 0),
+        "total_rows_loaded": data_section.get("rows_loaded"),
     }
 
 

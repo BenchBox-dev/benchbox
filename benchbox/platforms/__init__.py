@@ -676,7 +676,7 @@ quanton|api_key|Onehouse API key (or set ONEHOUSE_API_KEY env var)|{}
 quanton|s3_staging_dir|S3 path for data staging (e.g., s3://bucket/path)|{}
 quanton|region|AWS region for cluster deployment|{'default': 'us-east-1'}
 quanton|database|Database name for benchmarks|{'default': 'benchbox'}
-quanton|table_format|Table format: iceberg, hudi, or delta|{'choices': ('iceberg', 'hudi', 'delta'), 'default': 'iceberg'}
+quanton|table_format|Table format: iceberg, hudi, or delta|{'choices': ('iceberg', 'hudi', 'delta'), 'default': 'delta'}
 clickhouse-cloud|host|ClickHouse Cloud hostname (e.g., abc123.us-east-2.aws.clickhouse.cloud)|{}
 clickhouse-cloud|password|ClickHouse Cloud password (or set CLICKHOUSE_CLOUD_PASSWORD env var)|{}
 clickhouse-cloud|username|Username (default: 'default')|{'default': 'default'}

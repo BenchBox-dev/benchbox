@@ -178,11 +178,8 @@ class TestDataVaultBenchmarkEdgeCases:
 
     def test_get_create_tables_sql_non_standard_dialect(self) -> None:
         bm = DataVaultBenchmark(scale_factor=0.01)
-        try:
-            ddl = bm.get_create_tables_sql(dialect="mysql")
-            assert "CREATE TABLE" in ddl
-        except Exception:
-            pass
+        ddl = bm.get_create_tables_sql(dialect="mysql")
+        assert "CREATE TABLE `hub_region`" in ddl
 
     def test_execute_query_with_mock_connection(self) -> None:
         from unittest.mock import MagicMock

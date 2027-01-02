@@ -7,12 +7,20 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
+from benchbox.platforms.base.external_objects import (
+    EXTERNAL_TABLE,
+    KEEP,
+    REPLACE,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+    UploadManifests,
+)
 from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
@@ -33,7 +41,7 @@ from .base.data_loading import (
     resolve_adapter_data_source,
     resolve_csv_dialect,
 )
-from .base.dataset_upload import upload_benchmark_tables
+from .base.dataset_upload import dataset_identity, upload_benchmark_tables
 from .base.local_sources import parquet_source_files
 from .base.remote_work import StartedRemoteWork
 from .base.tuning import make_informational_constraint_applier
@@ -48,6 +56,9 @@ try:
     import pyodbc
 except ImportError:
     pyodbc = None
+
+
+_DATABASE_COLLATION_SQL = "SELECT CONVERT(nvarchar(128), DATABASEPROPERTYEX(DB_NAME(), 'Collation'))"
 
 
 def _name_hash(*parts: str) -> str:
@@ -736,19 +747,29 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         return blob_service.get_container_client(self.container)
 
-    def _upload_external_tables(
-        self, benchmark: Any, files: dict[str, list[tuple[Path, str]]], data_dir: Path
-    ) -> dict[str, str]:
+    def _external_staging(self) -> Any:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
-        container_uri = f"wasbs://{self.container}"
-        root = posixpath.join(container_uri, self.storage_path.strip("/"), "datasets")
+        root = posixpath.join(f"wasbs://{self.container}", self.storage_path.strip("/"), "datasets")
         staging = CloudSparkStaging.from_uri(root)
         staging._client = self._blob_container_client()
+        return staging
+
+    def _upload_external_tables(
+        self,
+        benchmark: Any,
+        files: dict[str, list[tuple[Path, str]]],
+        data_dir: Path,
+        before_upload: Callable[[dict[str, str], dict[str, str]], None] | None = None,
+    ) -> dict[str, str]:
+        container_uri = f"wasbs://{self.container}"
+        root = posixpath.join(container_uri, self.storage_path.strip("/"), "datasets")
+        staging = self._external_staging()
         locations, _, _ = upload_benchmark_tables(
             staging,
             benchmark,
             root_uri=root,
+            before_upload=before_upload,
             file_format="parquet",
             platform_name=self.platform_name,
             tables=files,
@@ -757,14 +778,25 @@ class AzureSynapseAdapter(PlatformAdapter):
         )
         return {table: uri.removeprefix(container_uri) for table, uri in locations.items()}
 
-    def _resolve_external_credential_name(self, cursor: Any) -> str | None:
+    def _external_credential_name(self) -> str | None:
         if self.storage_credential:
             return self.storage_credential
+        if self.storage_sas_token:
+            return f"BENCHBOX_EXTERNAL_SAS_CRED_{_name_hash('SHARED ACCESS SIGNATURE', self.storage_sas_token)}"
+        if self.storage_account_key:
+            return f"BENCHBOX_EXTERNAL_KEY_CRED_{_name_hash(self.storage_account, self.storage_account_key)}"
+        return None
+
+    def _external_data_source_name(self) -> str:
+        credential_name = self._external_credential_name() or ""
+        return f"BENCHBOX_EXTERNAL_SOURCE_{_name_hash(self._external_source_location(), credential_name)}"
+
+    def _resolve_external_credential_name(self, cursor: Any) -> str | None:
+        credential_name = self._external_credential_name()
+        if self.storage_credential:
+            return credential_name
 
         if self.storage_sas_token:
-            credential_name = (
-                f"BENCHBOX_EXTERNAL_SAS_CRED_{_name_hash('SHARED ACCESS SIGNATURE', self.storage_sas_token)}"
-            )
             escaped_sas = self.storage_sas_token.replace("'", "''")
             cursor.execute(
                 f"""
@@ -778,7 +810,6 @@ class AzureSynapseAdapter(PlatformAdapter):
             return credential_name
 
         if self.storage_account_key:
-            credential_name = f"BENCHBOX_EXTERNAL_KEY_CRED_{_name_hash(self.storage_account, self.storage_account_key)}"
             escaped_key = self.storage_account_key.replace("'", "''")
             cursor.execute(
                 f"""
@@ -796,23 +827,77 @@ class AzureSynapseAdapter(PlatformAdapter):
     def _external_source_location(self) -> str:
         return f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net"
 
-    def _refuse_foreign_external_sources(self, cursor: Any, names: set[str]) -> set[str]:
+    def _existing_external_tables(self, cursor: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         escaped_schema = self.schema.replace("'", "''")
-        cursor.execute(
-            "SELECT t.name, s.location, t.location FROM sys.external_tables t "
-            "JOIN sys.external_data_sources s ON s.data_source_id = t.data_source_id "
-            f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}')"
+        with self.catalog_lookup(names):
+            cursor.execute(
+                "SELECT t.name, s.location, t.location, f.format_type, s.name, t.reject_value "
+                "FROM sys.external_tables t "
+                "JOIN sys.external_data_sources s ON s.data_source_id = t.data_source_id "
+                "JOIN sys.external_file_formats f ON f.file_format_id = t.file_format_id "
+                f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}')"
+            )
+            rows = [row for row in cursor.fetchall() if row[0].lower() in names]
+            if not rows:
+                return {}
+            cursor.execute(
+                "SELECT t.name, c.name, ty.name, c.max_length, c.precision, c.scale, c.collation_name "
+                "FROM sys.external_tables t "
+                "JOIN sys.columns c ON c.object_id = t.object_id "
+                "JOIN sys.types ty ON ty.user_type_id = c.user_type_id "
+                f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}') ORDER BY t.name, c.column_id"
+            )
+            column_rows = cursor.fetchall()
+            cursor.execute(_DATABASE_COLLATION_SQL)
+            database_collation = cursor.fetchone()[0]
+        columns: dict[str, list[tuple[str, str]]] = {}
+        settings: dict[str, list[str]] = {}
+        for table, column, kind, length, precision, scale, collation in column_rows:
+            if collation and collation != database_collation:
+                settings.setdefault(table.lower(), []).append(f"collation of {column}={collation}")
+            if kind in ("varchar", "char"):
+                kind = f"{kind}({length})"
+            elif kind in ("decimal", "numeric"):
+                kind = f"{kind}({precision},{scale})"
+            columns.setdefault(table.lower(), []).append((column, kind))
+        return {
+            table.lower(): ExternalDefinition(
+                f"{source.rstrip('/')}/{path.lstrip('/')}",
+                str(file_format),
+                tuple(columns.get(table.lower(), ())),
+                " ".join(
+                    [source_name, *([f"reject_value={reject}"] if reject else []), *settings.get(table.lower(), [])]
+                ),
+            )
+            for table, source, path, file_format, source_name, reject in rows
+        }
+
+    def _plan_synapse_tables(
+        self, benchmark: Any, existing: Mapping[str, ExternalDefinition], locations: Mapping[str, str]
+    ) -> dict[str, str]:
+        data_source_name = self._external_data_source_name()
+        source = self._external_source_location()
+        requested = {
+            table: ExternalDefinition(
+                f"{source}/{location.lstrip('/')}",
+                "parquet",
+                tuple(
+                    (name, self._map_external_column_type(column_type))
+                    for name, column_type in external_columns(benchmark, table, "Azure Synapse")
+                )
+                if table in existing
+                else (),
+                data_source_name,
+            )
+            for table, location in locations.items()
+        }
+        root = posixpath.join(source, self.storage_path.strip("/"), "datasets")
+        return self.plan_external_tables(
+            requested,
+            existing,
+            benchmark=dataset_identity(benchmark)[0],
+            manifests=UploadManifests(self._external_staging, root),
         )
-        locations = [
-            (name, f"{source.rstrip('/')}/{path.lstrip('/')}")
-            for name, source, path in cursor.fetchall()
-            if name.lower() in names
-        ]
-        self.refuse_foreign_external_tables(
-            locations,
-            posixpath.join(self._external_source_location(), self.storage_path.strip("/"), "datasets"),
-        )
-        return {name.lower() for name, _ in locations}
 
     def _remove_unused_external_objects(self, cursor: Any, current_source: str) -> None:
         try:
@@ -899,7 +984,7 @@ class AzureSynapseAdapter(PlatformAdapter):
         file_format_name = "BENCHBOX_PARQUET_FORMAT"
         credential_name = self._resolve_external_credential_name(cursor)
         location = self._external_source_location()
-        data_source_name = f"BENCHBOX_EXTERNAL_SOURCE_{_name_hash(location, credential_name or '')}"
+        data_source_name = self._external_data_source_name()
 
         credential_clause = f", CREDENTIAL = [{credential_name}]" if credential_name else ""
         cursor.execute(
@@ -941,32 +1026,38 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
-            self.refuse_to_replace_real_tables(connection, data_source.tables)
-            existing_tables = self._refuse_foreign_external_sources(
-                cursor, {name.lower() for name in data_source.tables}
-            )
             files = self._select_external_sources(benchmark, data_source.tables)
+            kinds = self.refuse_to_replace_tables_or_views(connection, data_source.tables)
+            existing = self._existing_external_tables(cursor, {name.lower() for name in data_source.tables})
+            self.refuse_unreadable(kinds, existing)
+            actions: dict[str, str] = {}
+
+            def plan_before_upload(uris: dict[str, str], _: dict[str, str]) -> None:
+                relative = {table: uri.removeprefix(f"wasbs://{self.container}") for table, uri in uris.items()}
+                actions.update(self._plan_synapse_tables(benchmark, existing, relative))
 
             self.record_external_format("parquet")
-            locations = self._upload_external_tables(benchmark, files, data_dir)
+            definitions = {table: self._build_external_column_definitions(benchmark, table) for table in files}
+            locations = self._upload_external_tables(benchmark, files, data_dir, plan_before_upload)
+            actions = actions or self._plan_synapse_tables(benchmark, existing, locations)
             data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
             for table_name_lower, location in locations.items():
-                columns = self._build_external_column_definitions(benchmark, table_name_lower)
                 qualified_table = f"[{self.schema}].[{table_name_lower}]"
 
-                if table_name_lower in existing_tables:
+                if actions[table_name_lower] == REPLACE:
                     cursor.execute(f"DROP EXTERNAL TABLE {qualified_table}")
-                cursor.execute(
-                    f"""
-                    CREATE EXTERNAL TABLE {qualified_table}
-                    ({columns})
-                    WITH (
-                        LOCATION = '{location}',
-                        DATA_SOURCE = [{data_source_name}],
-                        FILE_FORMAT = [{file_format_name}]
+                if actions[table_name_lower] != KEEP:
+                    cursor.execute(
+                        f"""
+                        CREATE EXTERNAL TABLE {qualified_table}
+                        ({definitions[table_name_lower]})
+                        WITH (
+                            LOCATION = '{location}',
+                            DATA_SOURCE = [{data_source_name}],
+                            FILE_FORMAT = [{file_format_name}]
+                        )
+                        """
                     )
-                    """
-                )
                 cursor.execute(f"SELECT COUNT(*) FROM {qualified_table}")
                 result = cursor.fetchone()
                 table_stats[table_name_lower] = int(result[0]) if result else 0
@@ -1114,23 +1205,43 @@ class AzureSynapseAdapter(PlatformAdapter):
         return match.group(1).strip() if match else None
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        objects = self.relation_objects(connection, names)
+        exact = any(name != name.lower() for name, _ in objects) and self._names_are_case_sensitive(connection, names)
+        return self.unambiguous_relation_kinds(objects, str.lower if exact else None)
+
+    def _names_are_case_sensitive(self, connection: Any, names: set[str]) -> bool:
+        cursor = connection.cursor()
+        try:
+            with self.catalog_lookup(names):
+                cursor.execute(_DATABASE_COLLATION_SQL)
+                collation = str(cursor.fetchone()[0]).upper()
+        finally:
+            cursor.close()
+        return "_CS" in collation or "_BIN" in collation
+
+    def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
         cursor = connection.cursor()
         try:
             escaped_schema = self.schema.replace("'", "''")
-            cursor.execute(
-                f"SELECT name, 0 FROM sys.external_tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
-                f"UNION ALL SELECT name, 1 FROM sys.views WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
-                f"UNION ALL SELECT name, 2 FROM sys.tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
-                "AND is_external = 0"
-            )
+            with self.catalog_lookup(names):
+                cursor.execute(
+                    f"SELECT name, 0 FROM sys.external_tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                    f"UNION ALL SELECT name, 1 FROM sys.views WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                    f"UNION ALL SELECT name, 2 FROM sys.tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                    "AND is_external = 0"
+                )
+                rows = cursor.fetchall()
             object_kinds = (EXTERNAL_TABLE, VIEW, TABLE)
-            return {name.lower(): object_kinds[code] for name, code in cursor.fetchall() if name.lower() in names}
+            return self.requested_objects(((name, object_kinds[code]) for name, code in rows), names)
         finally:
             cursor.close()
 
     def _creation_target(self, connection: Any) -> tuple[str, ...]:
         database = self._query_creation_target(connection, "SELECT DB_NAME()")[:1]
         return (*database, self.schema) if database else super()._creation_target(connection)
+
+    def execute_on_table(self, connection: Any, cursor: Any, sql: str, table: str) -> None:
+        super().execute_on_table(connection, cursor, sql, f"[{self.schema}].[{table}]")
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()
@@ -1144,6 +1255,21 @@ class AzureSynapseAdapter(PlatformAdapter):
             """
             )
             return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
+    def unlisted_views(self, connection: Any) -> set[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                f"""
+                SELECT TABLE_NAME
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_SCHEMA = '{self.schema}'
+                AND TABLE_TYPE = 'VIEW'
+            """
+            )
+            return {row[0].lower() for row in cursor.fetchall()}
         finally:
             cursor.close()
 

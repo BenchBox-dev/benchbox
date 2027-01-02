@@ -81,9 +81,20 @@ class TestTableExpectation:
         assert texp.min_file_size == 0
         assert texp.allow_zero_rows is False
 
-    def test_allow_zero_rows_flag(self):
-        texp = TableExpectation(name="empty_table", expected_rows=0, expected_files=[], allow_zero_rows=True)
-        assert texp.allow_zero_rows is True
+    @pytest.mark.parametrize("allow_zero_rows", [True, False])
+    def test_allow_zero_rows_flag(self, tmp_path, allow_zero_rows):
+        (tmp_path / "empty_table.tbl").write_text("")
+        expectation = TableExpectation(
+            name="empty_table",
+            expected_rows=0,
+            expected_files=["empty_table.tbl"],
+            allow_zero_rows=allow_zero_rows,
+        )
+
+        validator = BenchmarkDataValidator("tpch", 1.0)
+        validator.table_expectations = {"empty_table": expectation}
+
+        assert validator.validate_data_directory(tmp_path).valid is allow_zero_rows
 
 
 class TestValidatorInit:

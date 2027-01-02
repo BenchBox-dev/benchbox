@@ -6,7 +6,7 @@ import contextlib
 import itertools
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 import pytest
 
@@ -1176,11 +1176,15 @@ class TestDuckDBAdapter:
         adapter = DuckDBAdapter()
 
         mock_config = Mock()
-        mock_config.table_tunings = {"test_table": Mock()}
+        table_tuning = Mock()
+        mock_config.table_tunings = {"test_table": table_tuning}
 
-        with patch.object(adapter, "apply_table_tunings"):
-            with patch.object(adapter, "apply_platform_optimizations"):
+        with patch.object(adapter, "apply_table_tunings") as apply_table_tunings:
+            with patch.object(adapter, "apply_platform_optimizations") as apply_platform_optimizations:
                 adapter.apply_unified_tuning(mock_config, mock_connection)
+
+        apply_table_tunings.assert_called_once_with("test_table", table_tuning, ANY)
+        apply_platform_optimizations.assert_called_once_with(mock_config, ANY)
 
     @patch("benchbox.platforms.duckdb.duckdb")
     def test_apply_platform_optimizations(self, mock_duckdb):

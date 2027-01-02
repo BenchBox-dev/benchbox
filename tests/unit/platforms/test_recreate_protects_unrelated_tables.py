@@ -29,6 +29,8 @@ class _Server:
         self.sql: list[str] = []
 
     def connect(self, *args, **kwargs):
+        if self.deny_existence and "account_name" in kwargs:
+            raise PermissionError("existence check denied")
         return self
 
     def cursor(self, *args, **kwargs):
@@ -202,15 +204,15 @@ def test_forced_recreate_stops_when_existence_cannot_be_checked(name):
     assert server.destructive() == []
 
 
-def test_a_denied_bigquery_existence_check_stops_a_forced_run_only():
+def test_a_denied_bigquery_existence_check_stops_every_run():
     adapter = PlatformRegistry.get_adapter_class("bigquery").from_config(
         {"benchmark": "tpch", "scale_factor": 0.01, "project_id": "p", "dataset_id": "shared"}
     )
     adapter._create_admin_client = MagicMock(side_effect=PermissionError("denied"))
-    assert adapter.check_server_database_exists() is False
-    adapter.force_recreate = True
-    with pytest.raises(RuntimeError, match="Could not check whether database.*denied"):
-        adapter.check_server_database_exists()
+    for force_recreate in (False, True):
+        adapter.force_recreate = force_recreate
+        with pytest.raises(RuntimeError, match="Could not check whether database.*denied"):
+            adapter.check_server_database_exists()
 
 
 _NO_DROP = (

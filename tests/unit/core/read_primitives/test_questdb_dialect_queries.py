@@ -19,7 +19,6 @@ QUESTDB_VARIANTS = (
     "array_contains",
     "array_length",
     "array_slice",
-    "list_transform",
     "list_reduce",
     "unpivot_basic",
     "asof_join_basic",

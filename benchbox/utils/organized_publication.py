@@ -709,7 +709,9 @@ def verify_dataset_digests(manifest: dict[str, Any], output_dir: Path) -> None:
         if (
             not verified
             or members - {_CONVERSION_RECORDS[table_format]} - verified.keys()
-            or (table_format in _GENERATION_FORMATS and recorded_size(directory, entry) != entry["size_bytes"])
+            or (
+                table_format in _GENERATION_FORMATS and recorded_size(directory, entry, verified) != entry["size_bytes"]
+            )
         ):
             raise ValueError(f"Files changed since generation: ['{entry['path']}']")
     if entries or not converted:

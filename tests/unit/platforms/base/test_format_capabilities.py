@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from benchbox.core.manifest import (
@@ -6,6 +8,7 @@ from benchbox.core.manifest import (
     TableFormats,
     get_preferred_format as get_manifest_preferred_format,
 )
+from benchbox.core.runner.runner import _resolve_lifecycle_table_format
 from benchbox.platforms.base.format_capabilities import (
     PLATFORM_FORMAT_PREFERENCES,
     get_preferred_format,
@@ -92,7 +95,7 @@ class TestOpenFormatSupport:
             ("emr-serverless", {"delta", "iceberg", "hudi"}),
             ("dataproc", {"delta", "iceberg", "hudi"}),
             ("dataproc-serverless", {"delta", "iceberg", "hudi"}),
-            ("quanton", {"delta", "iceberg", "hudi"}),
+            ("quanton", {"delta", "hudi"}),
             ("trino", {"delta", "iceberg"}),
             ("presto", {"delta", "iceberg"}),
             ("datafusion", {"delta", "iceberg"}),
@@ -167,7 +170,6 @@ class TestPlatformFormatPreferences:
     def test_quanton_preferences(self):
 
         prefs = PLATFORM_FORMAT_PREFERENCES["quanton"]
-        assert "iceberg" in prefs
         assert "hudi" in prefs
         assert "delta" in prefs
 
@@ -259,10 +261,21 @@ class TestGetSupportedFormats:
 
     def test_quanton_supported_formats(self):
 
-        formats = get_supported_formats("quanton")
-        assert "iceberg" in formats
-        assert "hudi" in formats
-        assert "delta" in formats
+        assert set(get_supported_formats("quanton")) == {"hudi", "delta"}
+
+    @pytest.mark.parametrize(
+        ("platform_name", "table_format"),
+        [("DataFusion", "vortex"), *[("Quanton", name) for name in ("parquet", "tbl", "csv", "iceberg")]],
+    )
+    def test_run_refuses_a_format_the_loader_cannot_read(self, platform_name, table_format):
+        with pytest.raises(RuntimeError, match=f"does not support table format '{table_format}'"):
+            _resolve_lifecycle_table_format(
+                SimpleNamespace(platform_name=platform_name), {"table_format": table_format}, "native"
+            )
+
+    def test_cedardb_run_accepts_parquet(self):
+        adapter = SimpleNamespace(platform_name="CedarDB")
+        assert _resolve_lifecycle_table_format(adapter, {"table_format": "parquet"}, "native") == "parquet"
 
     def test_snowflake_supported_formats(self):
 
@@ -506,7 +519,7 @@ def test_motherduck_takes_only_parquet():
     assert get_supported_formats("MotherDuck") == ["parquet"]
 
 
-@pytest.mark.parametrize("platform", ["CedarDB", "cudf-df", "polars-df", "Pandas"])
+@pytest.mark.parametrize("platform", ["cudf-df", "polars-df", "Pandas"])
 def test_platforms_without_proof_claim_no_table_format(platform):
     assert get_supported_formats(platform) == []
 

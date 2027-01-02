@@ -146,6 +146,7 @@ tests/uat/
 | `ladder.py` | Per-(platform, benchmark) rung order; wall-clock and exit-code early-stop; pruning bookkeeping | 100 |
 | `preflight_budget.py` | Disk free-space floor budgeting and cell-key accounting | — |
 | `config_guard.py` | Guards gate-relevant keys (timeouts, memory limits, floors, validator, reserve, retries) in UAT configs and Docker compose files: diffs their values between two revisions so a change to them is reported | — |
+| `early_checks.py` | Checks run before a full release run: builds the images the release gate builds and runs the heaviest DataFrame cells under the release limits | — |
 | `infrastructure_retry.py` | One bounded retry for cells that failed with an infrastructure signature, plus retry accounting against the job budget | — |
 | `image_pins.py` | Finds floating (undigested) container image references in Docker compose files and Dockerfiles | — |
 | `failure_signature.py` | Shared failure-signature vocabulary: infrastructure versus product kinds and the timeout, memory, download, query, validation and crash signatures | — |

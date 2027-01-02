@@ -239,7 +239,12 @@ def test_motherduck_inserts_the_parquet_rows(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "module_name, class_name",
-    [("timescaledb", "TimescaleDBAdapter"), ("paradedb", "ParadeDBAdapter"), ("citus", "CitusAdapter")],
+    [
+        ("timescaledb", "TimescaleDBAdapter"),
+        ("paradedb", "ParadeDBAdapter"),
+        ("citus", "CitusAdapter"),
+        ("cedardb", "CedarDBAdapter"),
+    ],
 )
 def test_postgres_family_copies_parquet_rows_as_csv(
     title: Benchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module_name: str, class_name: str
@@ -511,7 +516,6 @@ NAME_VARIANTS = {
     "databricks-df": [{"execution_mode": mode} for mode in ("sql", "dataframe")],
 }
 UNRESOLVED_PLATFORMS = {
-    "CedarDB": "no loader test loads Parquet",
     "Polars": "no loader test loads Parquet",
 }
 

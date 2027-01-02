@@ -21,8 +21,17 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
+from benchbox.platforms.base.dataset_upload import dataset_identity
+from benchbox.platforms.base.external_objects import (
+    EXTERNAL_TABLE,
+    KEEP,
+    REPLACE,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+)
 from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
+from benchbox.platforms.base.local_sources import refuse_unreadable_data_files
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
@@ -45,7 +54,7 @@ from ..core.gateway import (
     is_loopback_host,
     resolve_gateway_endpoint,
 )
-from ..utils.cloud_storage import get_cloud_path_info, snowflake_stage_mode_error
+from ..utils.cloud_storage import get_cloud_path_info, is_cloud_path, snowflake_stage_mode_error
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from ..utils.sql_identifier import is_valid_sql_identifier
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -141,13 +150,27 @@ def _gateway_connector_params(endpoint: GatewayEndpoint, connector_major: int) -
     return params
 
 
-_EXTERNAL_ICEBERG_COMMENT = "BenchBox external table"
+_EXTERNAL_TABLE_MARK = "BenchBox external table"
+_EXTERNAL_MARK_RE = re.compile(rf"{_EXTERNAL_TABLE_MARK} benchmark=(.*?) definition=(.*)")
+
+
+def _external_mark(benchmark: str, definition: str) -> str:
+    return f"{_EXTERNAL_TABLE_MARK} benchmark={benchmark} definition={definition}".replace("'", "''")
+
+
+def _definition_hash(*parts: Any) -> str:
+    return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()[:16]
+
+
 _EXTERNAL_STAGE_PREFIX = "BENCHBOX_EXTERNAL_STAGE_"
 _INFER_FILE_FORMAT = "BENCHBOX_INFER_PARQUET"
 
 
 def _variant_value(stored_name: str) -> str:
     return 'VALUE:"' + stored_name.replace('"', '""') + '"'
+
+
+_SNOWFLAKE_MISSING_OBJECT_ERRNOS = frozenset({2003, 2043})
 
 
 class SnowflakeAdapter(PlatformAdapter):
@@ -821,8 +844,9 @@ class SnowflakeAdapter(PlatformAdapter):
 
                     if tables:
                         return True
-            except Exception:
-                pass
+            except Exception as exc:
+                if getattr(exc, "errno", None) not in _SNOWFLAKE_MISSING_OBJECT_ERRNOS:
+                    raise
 
             return False
 
@@ -863,7 +887,15 @@ class SnowflakeAdapter(PlatformAdapter):
             cursor = connection.cursor()
             cursor.execute(self._schema_tables_sql(f"{database}.information_schema", f"'{schema.upper()}'"))
             existing = {row[0].lower() for row in cursor.fetchall()}
-            if existing.intersection(table.lower() for table in tables):
+            names = {table.lower() for table in tables}
+            if existing & names:
+                if self.table_mode == "external":
+                    self.unambiguous_relation_kinds(
+                        self.relation_objects(
+                            connection, names, f"{database}.information_schema", f"'{schema.upper()}'"
+                        ),
+                        str.upper,
+                    )
                 self._require_staged_tables(cursor, f"{database}.{schema}")
             for table in tables:
                 self._drop_table_of_any_kind(cursor, f"{database}.{schema}.{table}")
@@ -976,13 +1008,12 @@ class SnowflakeAdapter(PlatformAdapter):
         if self.force_recreate:
             self.log_verbose("Force recreate enabled - schema creation required")
             return False
+        expected_tables = self._get_expected_tables(benchmark)
+        if not expected_tables:
+            return False
+
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
-
-            expected_tables = self._get_expected_tables(benchmark)
-            if not expected_tables:
-                return False
-
             for table_name in expected_tables:
                 table_upper = table_name.upper()
 
@@ -1002,13 +1033,11 @@ class SnowflakeAdapter(PlatformAdapter):
                 if row_count == 0:
                     self.log_verbose(f"Table {table_upper} empty - schema creation required")
                     return False
+        finally:
+            cursor.close()
 
-            self.log_verbose(f"All {len(expected_tables)} tables exist with data - skipping schema creation")
-            return True
-
-        except Exception as e:
-            self.log_very_verbose(f"Schema check failed: {e} - proceeding with creation")
-            return False
+        self.log_verbose(f"All {len(expected_tables)} tables exist with data - skipping schema creation")
+        return True
 
     def _create_database_container(self, connection: Any) -> None:
         self._guard_greybeam_database_write()
@@ -1024,8 +1053,7 @@ class SnowflakeAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
+    creation_target_sql = "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()"
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
         self._guard_greybeam_database_write()
@@ -1172,47 +1200,70 @@ class SnowflakeAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
-            self._refuse_unreplaceable_objects(connection, data_source.tables)
+            formats = {
+                table_name: self._detect_external_table_format(file_paths)
+                for table_name, file_paths in data_source.tables.items()
+            }
+            self.record_external_formats(formats)
+            existing, marks = self._existing_external_definitions(connection, data_source.tables)
+            stage_root, stage_name = self._external_stage(self.schema)
+            actions, comments, value_columns = self._plan_snowflake_tables(
+                benchmark, existing, marks, data_source.tables, stage_root
+            )
 
-            stage_root, stage_name = self._create_external_stage(cursor, self.schema)
+            if any(formats[table] == "iceberg" and actions[table.lower()] != KEEP for table in formats):
+                self._require_iceberg_options()
+
+            self._create_external_stage(cursor, self.schema)
+            for table_name, file_paths in data_source.tables.items():
+                if formats[table_name] == "parquet":
+                    table_path = f"{self.database.lower()}/{table_name.lower()}/"
+                    location = f"@{stage_name}/{table_path}"
+                    columns = value_columns[table_name.lower()]
+                    self._refuse_mismatched_staged_columns(cursor, table_name, location, columns)
+                    self._refuse_unreadable_staged_rows(
+                        cursor, table_name.upper(), location, f"{stage_root}/{table_path}", file_paths, columns
+                    )
 
             for table_name, file_paths in data_source.tables.items():
                 table_name_upper = table_name.upper()
                 table_path = f"{self.database.lower()}/{table_name.lower()}/"
-                source_format = self._detect_external_table_format(file_paths)
-                self.record_external_format(source_format)
+                source_format = formats[table_name]
+                action = actions[table_name.lower()]
                 if source_format == "iceberg":
-                    self._create_iceberg_table_from_metadata(
-                        cursor, table_name_upper, file_paths, f"{stage_root}/{table_path}"
-                    )
-                else:
-                    columns = self._external_value_columns(benchmark, table_name, file_paths)
-                    if source_format == "parquet":
-                        self._refuse_mismatched_staged_columns(
-                            cursor, table_name, f"@{stage_name}/{table_path}", columns
+                    if action != KEEP:
+                        self._create_iceberg_table_from_metadata(
+                            cursor,
+                            table_name_upper,
+                            file_paths,
+                            f"{stage_root}/{table_path}",
+                            comments[table_name.lower()],
+                            replace=action == REPLACE,
                         )
+                else:
+                    columns = value_columns[table_name.lower()]
                     definitions = ", ".join(
                         f"{name} {column_type} AS ({value}::{column_type})" for name, column_type, value in columns
                     )
                     table_format = f"TABLE_FORMAT={self.delta_table_format}" if source_format == "delta" else ""
-                    cursor.execute(f"""
-                        CREATE OR REPLACE EXTERNAL TABLE {table_name_upper} ({definitions})
-                        WITH LOCATION=@{stage_name}/{table_path}
-                        REFRESH_ON_CREATE=FALSE
-                        AUTO_REFRESH=FALSE
-                        FILE_FORMAT=(TYPE=PARQUET)
-                        {table_format}
-                    """)
+                    if action != KEEP:
+                        create = "CREATE OR REPLACE" if action == REPLACE else "CREATE"
+                        cursor.execute(f"""
+                            {create} EXTERNAL TABLE {table_name_upper} ({definitions})
+                            WITH LOCATION=@{stage_name}/{table_path}
+                            REFRESH_ON_CREATE=FALSE
+                            AUTO_REFRESH=FALSE
+                            FILE_FORMAT=(TYPE=PARQUET)
+                            {table_format}
+                            COMMENT='{comments[table_name.lower()]}'
+                        """)
                     cursor.execute(f"ALTER EXTERNAL TABLE {table_name_upper} REFRESH")
                     self._refuse_numeric_dates(cursor, table_name_upper, columns)
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name_upper}")
                 result = cursor.fetchone()
                 table_stats[table_name_upper] = int(result[0]) if result else 0
-                if not table_stats[table_name_upper] and self._local_parquet_rows(file_paths):
-                    raise RuntimeError(
-                        f"External table {table_name_upper} has no rows. Snowflake reads its files from "
-                        f"{stage_root}/{table_path}, and BenchBox does not upload them. Stage the files there."
-                    )
+                if not table_stats[table_name_upper]:
+                    self._refuse_empty_external_table(table_name_upper, f"{stage_root}/{table_path}", file_paths)
 
         finally:
             cursor.close()
@@ -1221,11 +1272,14 @@ class SnowflakeAdapter(PlatformAdapter):
         self.log_operation_complete("Snowflake external table registration", details=f"{len(table_stats)} tables")
         return table_stats, total_time, None
 
-    def _create_external_stage(self, cursor: Any, namespace: str) -> tuple[str, str]:
+    def _external_stage(self, namespace: str) -> tuple[str, str]:
         assert self.staging_root is not None
         stage_root = self.staging_root.rstrip("/")
         location_hash = hashlib.sha256(stage_root.encode("utf-8")).hexdigest()[:8].upper()
-        stage_name = f"{namespace}.{_EXTERNAL_STAGE_PREFIX}{location_hash}"
+        return stage_root, f"{namespace}.{_EXTERNAL_STAGE_PREFIX}{location_hash}"
+
+    def _create_external_stage(self, cursor: Any, namespace: str) -> tuple[str, str]:
+        stage_root, stage_name = self._external_stage(namespace)
         escaped_root = stage_root.replace("'", "''")
         cursor.execute(f"CREATE STAGE IF NOT EXISTS {stage_name} URL='{escaped_root}'")
         return stage_root, stage_name
@@ -1274,25 +1328,83 @@ class SnowflakeAdapter(PlatformAdapter):
         has_parquet = any(path.suffix == ".parquet" for path in self._local_parquet_files(file_paths))
         return has_parquet and not self._local_parquet_rows(file_paths)
 
-    def _refuse_unreplaceable_objects(self, connection: Any, table_names: Any) -> None:
+    def _existing_external_definitions(
+        self, connection: Any, table_names: Any
+    ) -> tuple[dict[str, ExternalDefinition], dict[str, str]]:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
         self.refuse_views(name for name, kind in kinds.items() if kind == VIEW)
-        if EXTERNAL_TABLE not in kinds.values():
-            return
+        external = {name for name, kind in kinds.items() if kind == EXTERNAL_TABLE}
+        found: dict[str, ExternalDefinition] = {}
+        marks: dict[str, str] = {}
+        if not external:
+            return found, marks
         cursor = connection.cursor()
         try:
-            cursor.execute(
-                "SELECT table_name, location FROM information_schema.external_tables "
-                "WHERE table_schema = CURRENT_SCHEMA()"
-            )
-            stages = {name.lower(): location or "" for name, location in cursor.fetchall()}
+            with self.catalog_lookup(external):
+                cursor.execute(
+                    "SELECT table_name, comment FROM information_schema.external_tables "
+                    "WHERE table_schema = CURRENT_SCHEMA()"
+                )
+                comments = {name.lower(): comment for name, comment in cursor.fetchall() if name.lower() in external}
+                if external - comments.keys():
+                    cursor.execute(
+                        "SELECT table_name, comment FROM information_schema.tables "
+                        "WHERE table_schema = CURRENT_SCHEMA() AND is_iceberg = 'YES'"
+                    )
+                    comments.update(
+                        (name.lower(), comment) for name, comment in cursor.fetchall() if name.lower() in external
+                    )
+            self.refuse_unreadable(kinds, comments)
+            for name, comment in comments.items():
+                marked = _EXTERNAL_MARK_RE.fullmatch(comment or "")
+                if marked:
+                    marks[name] = marked[1]
+                found[name] = ExternalDefinition(marked[2] if marked else "")
+            return found, marks
         finally:
             cursor.close()
-        self.refuse_foreign_objects(
-            (name for name in kinds if name in stages and _EXTERNAL_STAGE_PREFIX not in stages[name].upper()),
-            f"a {_EXTERNAL_STAGE_PREFIX}* stage",
+
+    def _plan_snowflake_tables(
+        self,
+        benchmark: Any,
+        existing: dict[str, ExternalDefinition],
+        marks: dict[str, str],
+        tables: Any,
+        stage_root: str,
+    ) -> tuple[dict[str, str], dict[str, str], dict[str, list[tuple[str, str, str]]]]:
+        name = dataset_identity(benchmark)[0]
+        requested = {}
+        comments = {}
+        value_columns: dict[str, list[tuple[str, str, str]]] = {}
+        for table_name, file_paths in tables.items():
+            table = table_name.lower()
+            table_path = f"{self.database.lower()}/{table}/"
+            source = f"{stage_root}/{table_path}"
+            source_format = self._detect_external_table_format(file_paths)
+            if source_format == "iceberg":
+                volume_path, content_hash = self._iceberg_metadata(table.upper(), file_paths, source)
+                digest = _definition_hash(
+                    source_format,
+                    source,
+                    self.iceberg_external_volume,
+                    self.iceberg_catalog,
+                    volume_path,
+                    content_hash,
+                )
+            else:
+                columns = value_columns[table] = self._external_value_columns(benchmark, table_name, file_paths)
+                digest = _definition_hash(source_format, source, columns, self.delta_table_format)
+            comments[table] = _external_mark(name, digest)
+            requested[table] = ExternalDefinition(digest)
+        actions = self.plan_external_tables(
+            requested,
+            existing,
+            benchmark=name,
+            marks=marks,
+            advice=". Drop them once; BenchBox marks the external tables it creates",
         )
+        return actions, comments, value_columns
 
     def _external_value_columns(self, benchmark: Any, table_name: str, file_paths: Any) -> list[tuple[str, str, str]]:
         stored = {name.lower(): name for name in self._local_parquet_columns(file_paths)}
@@ -1373,14 +1485,39 @@ class SnowflakeAdapter(PlatformAdapter):
             for part in candidate.parts[:-1]
         )
 
-    def _refuse_numeric_dates(self, cursor: Any, table_name: str, columns: list[tuple[str, str, str]]) -> None:
+    def _refuse_empty_external_table(self, table_name: str, staged_location: str, file_paths: Any) -> None:
+        if self._local_parquet_rows(file_paths):
+            raise RuntimeError(
+                f"External table {table_name} has no rows. Snowflake reads its files from "
+                f"{staged_location}, and BenchBox does not upload them. Stage the files there."
+            )
+
+    def _refuse_unreadable_staged_rows(
+        self,
+        cursor: Any,
+        table_name: str,
+        location: str,
+        staged_location: str,
+        file_paths: Any,
+        columns: list[tuple[str, str, str]],
+    ) -> None:
+        source = f"{location} (FILE_FORMAT => '{self.schema}.{_INFER_FILE_FORMAT}')"
+        cursor.execute(f"SELECT 1 FROM {source} LIMIT 1")
+        if not cursor.fetchone():
+            self._refuse_empty_external_table(table_name, staged_location, file_paths)
+        staged = [(name, column_type, f"$1:{value.partition(':')[2]}") for name, column_type, value in columns]
+        self._refuse_numeric_dates(cursor, table_name, staged, source)
+
+    def _refuse_numeric_dates(
+        self, cursor: Any, table_name: str, columns: list[tuple[str, str, str]], source: str | None = None
+    ) -> None:
         temporal = [
             (name, value) for name, column_type, value in columns if column_type.startswith(("DATE", "TIMESTAMP"))
         ]
         if not temporal:
             return
         probes = ", ".join(
-            f"(SELECT TYPEOF({value}) FROM {table_name} "
+            f"(SELECT TYPEOF({value}) FROM {source or table_name} "
             f"WHERE {value} IS NOT NULL AND NOT IS_NULL_VALUE({value}) LIMIT 1)"
             for _, value in temporal
         )
@@ -1393,9 +1530,23 @@ class SnowflakeAdapter(PlatformAdapter):
                 "wrong. Write these columns as Parquet DATE or TIMESTAMP values Snowflake can read, or use native mode."
             )
 
-    def _create_iceberg_table_from_metadata(
-        self, cursor: Any, table_name: str, file_paths: Any, staged_location: str
-    ) -> None:
+    def _iceberg_metadata(self, table_name: str, file_paths: Any, staged_location: str) -> tuple[str, str]:
+        table_dir = Path(file_paths[0] if isinstance(file_paths, list) else file_paths)
+        metadata_file = resolve_iceberg_metadata_file(table_dir)
+        if metadata_file is None:
+            raise ValueError(f"No Iceberg metadata file found for table '{table_name}' in {table_dir}")
+        content = metadata_file.read_bytes()
+        recorded = str(json.loads(content).get("location", "")).rstrip("/")
+        expected = staged_location.rstrip("/")
+        if recorded != expected:
+            raise ValueError(
+                f"Iceberg metadata for table '{table_name}' points to '{recorded}', but the staged copy is read from "
+                f"'{expected}'. Write the Iceberg table at the staging location."
+            )
+        volume_path = get_cloud_path_info(f"{expected}/metadata/{metadata_file.name}")["path"].strip("/")
+        return volume_path, hashlib.sha256(content).hexdigest()
+
+    def _require_iceberg_options(self) -> None:
         if not self.iceberg_external_volume:
             raise ValueError(
                 "Snowflake Iceberg external mode requires --platform-option iceberg_external_volume=<name>."
@@ -1405,25 +1556,27 @@ class SnowflakeAdapter(PlatformAdapter):
                 "Snowflake reads Iceberg files it does not manage only through a catalog integration for object "
                 "storage. Create one, then pass --platform-option iceberg_catalog=<integration name>."
             )
-        table_dir = Path(file_paths[0] if isinstance(file_paths, list) else file_paths)
-        metadata_file = resolve_iceberg_metadata_file(table_dir)
-        if metadata_file is None:
-            raise ValueError(f"No Iceberg metadata file found for table '{table_name}' in {table_dir}")
-        recorded = str(json.loads(metadata_file.read_text(encoding="utf-8")).get("location", "")).rstrip("/")
-        expected = staged_location.rstrip("/")
-        if recorded != expected:
-            raise ValueError(
-                f"Iceberg metadata for table '{table_name}' points to '{recorded}', but the staged copy is read from "
-                f"'{expected}'. Write the Iceberg table at the staging location."
-            )
-        volume_path = get_cloud_path_info(f"{expected}/metadata/{metadata_file.name}")["path"].strip("/")
+
+    def _create_iceberg_table_from_metadata(
+        self,
+        cursor: Any,
+        table_name: str,
+        file_paths: Any,
+        staged_location: str,
+        comment: str = "",
+        *,
+        replace: bool = False,
+    ) -> None:
+        self._require_iceberg_options()
+        volume_path, _ = self._iceberg_metadata(table_name, file_paths, staged_location)
+        create = "CREATE OR REPLACE" if replace else "CREATE"
         try:
             cursor.execute(f"""
-                CREATE OR REPLACE ICEBERG TABLE {table_name}
+                {create} ICEBERG TABLE {table_name}
                 EXTERNAL_VOLUME = '{self.iceberg_external_volume.replace("'", "''")}'
                 CATALOG = '{self.iceberg_catalog.replace("'", "''")}'
                 METADATA_FILE_PATH = '{volume_path.replace("'", "''")}'
-                COMMENT = '{_EXTERNAL_ICEBERG_COMMENT}'
+                COMMENT = '{comment}'
             """)
         except Exception as e:
             raise RuntimeError(
@@ -1473,7 +1626,18 @@ class SnowflakeAdapter(PlatformAdapter):
         """)
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> DataSource:
-        return resolve_adapter_data_source(self, benchmark, data_dir)
+        source = resolve_adapter_data_source(self, benchmark, data_dir)
+        if self.table_mode == "external":
+            self._select_external_sources(benchmark, source.tables)
+        return source
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> None:
+        refuse_unreadable_data_files(tables, platform="Snowflake", formats=("delta", "iceberg", "parquet"))
+
+    def _check_load_source(self, benchmark: Any) -> None:
+        super()._check_load_source(benchmark)
+        if self.table_mode == "external" and is_cloud_path(getattr(benchmark, "output_dir", "")):
+            self._select_external_sources(benchmark, getattr(benchmark, "tables", None) or {})
 
     _normalize_existing_files = staticmethod(normalize_existing_files)
 
@@ -1931,28 +2095,37 @@ class SnowflakeAdapter(PlatformAdapter):
             return query
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return self.unambiguous_relation_kinds(self.relation_objects(connection, names), str.upper)
+
+    def relation_objects(
+        self,
+        connection: Any,
+        names: set[str],
+        information_schema: str = "information_schema",
+        schema_sql: str = "CURRENT_SCHEMA()",
+    ) -> list[tuple[str, str]]:
         cursor = connection.cursor()
         try:
-            cursor.execute(
-                "SELECT table_name, table_type, is_iceberg, comment FROM information_schema.tables "
-                "WHERE table_schema = CURRENT_SCHEMA()"
-            )
-            rows = cursor.fetchall()
+            with self.catalog_lookup(names):
+                cursor.execute(
+                    f"SELECT table_name, table_type, is_iceberg, comment FROM {information_schema}.tables "
+                    f"WHERE table_schema = {schema_sql}"
+                )
+                rows = cursor.fetchall()
         finally:
             cursor.close()
-        kinds: dict[str, str] = {}
+        objects = []
         for name, table_type, is_iceberg, comment in rows:
-            if name.lower() not in names:
-                continue
             if table_type in ("VIEW", "MATERIALIZED VIEW"):
                 kind = VIEW
-            elif table_type == "EXTERNAL TABLE" or (is_iceberg == "YES" and comment == _EXTERNAL_ICEBERG_COMMENT):
+            elif table_type == "EXTERNAL TABLE" or (
+                is_iceberg == "YES" and str(comment).startswith(_EXTERNAL_TABLE_MARK)
+            ):
                 kind = EXTERNAL_TABLE
             else:
                 kind = TABLE
-            if kinds.get(name.lower()) != TABLE:
-                kinds[name.lower()] = kind
-        return kinds
+            objects.append((name, kind))
+        return self.requested_objects(objects, names)
 
     @staticmethod
     def _schema_tables_sql(information_schema: str, schema: str) -> str:
@@ -1966,6 +2139,17 @@ class SnowflakeAdapter(PlatformAdapter):
         try:
             cursor.execute(self._schema_tables_sql("information_schema", "CURRENT_SCHEMA()"))
             return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
+    def unlisted_views(self, connection: Any) -> set[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = CURRENT_SCHEMA() AND table_type LIKE '%VIEW'"
+            )
+            return {row[0].lower() for row in cursor.fetchall()}
         finally:
             cursor.close()
 

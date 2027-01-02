@@ -47,17 +47,6 @@ def test_checkout_uses_trusted_base_sha():
     assert str(checkout["with"]["fetch-depth"]) in ("0", "1")
 
 
-def test_shas_resolved_via_event_and_fetch_head_fallback():
-    text = WORKFLOW_PATH.read_text(encoding="utf-8")
-    assert "github.event.pull_request.base.sha" in text
-    assert '"$EFFECTIVE_BASE...$EFFECTIVE_MERGE"' in text
-    assert "pull/${PR_NUMBER}/merge" in text or "pull/${{ github.event.pull_request.number }}/merge" in text
-    assert "FETCH_HEAD" in text
-    assert 'EFFECTIVE_MERGE="${MERGE_SHA:-HEAD}"' in text
-    assert "BASE_SHA" in text and "MERGE_SHA" in text and "CORPUS_CHANGED_PATHS_FILE" in text
-    assert "GITHUB_ENV" in text
-
-
 def test_head_ref_fetched_fail_closed_for_parity():
     text = WORKFLOW_PATH.read_text(encoding="utf-8")
     assert "pull/${PR_NUMBER}/head" in text

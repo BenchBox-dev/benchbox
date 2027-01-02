@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
+from benchbox.core.validation.expected_tables import created_table_names
+from benchbox.platforms.base.phase_tracking import staging_tables_that_may_be_empty
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 from .base import DriverIsolationCapability
@@ -230,6 +232,37 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
                 manual_hint="Drop the benchmark's tables yourself.",
             )
         super().handle_existing_database(**connection_config)
+
+    def check_benchmark_tables_exist(self, **connection_config: Any) -> bool | None:
+        benchmark = self._current_benchmark()
+        if benchmark is None:
+            return None
+        expected = set(self._get_expected_tables(benchmark) or created_table_names(benchmark))
+        if not expected:
+            return None
+        expected |= set(getattr(getattr(benchmark, "_impl", benchmark), "_SOURCE_TABLE_NAMES", ()))
+        may_be_empty = staging_tables_that_may_be_empty(benchmark)
+
+        from benchbox.platforms.base.validation import ConnectionValidator
+
+        self._managed_load_retains_tables = False
+        try:
+            with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
+                present = expected & {name.lower() for name in self._get_existing_tables(connection)}
+                self._managed_load_retains_tables = bool(present) and not self.force_recreate
+                if present != expected:
+                    return False
+                with connection.cursor() as cursor:
+                    for table in sorted(present - may_be_empty):
+                        cursor.execute(f'SELECT 1 FROM "{self.schema}"."{table}" LIMIT 1')
+                        if cursor.fetchone() is None:
+                            return False
+        except Exception as e:
+            raise RuntimeError(
+                f"Could not check existing database '{self._server_database_name(**connection_config)}': "
+                f"{str(e) or type(e).__name__}. It was left unchanged. Fix the problem and re-run."
+            ) from e
+        return True
 
     def create_connection(self, **connection_config) -> Any:
         conn = super().create_connection(**connection_config)

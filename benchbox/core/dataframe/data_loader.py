@@ -29,9 +29,10 @@ from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.dataframe.tuning.write_config import (
     DataFrameWriteConfiguration,
 )
+from benchbox.core.execution_variant import FLOAT_MONEY, engine_money_mode
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
 from benchbox.core.results import normalize_benchmark_id
-from benchbox.utils.compression import CompressionError, CompressionManager
+from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_manifest import read_source_manifest, recorded_sha256
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
@@ -53,7 +54,6 @@ logger = logging.getLogger(__name__)
 DEFAULT_CACHE_DIR = Path("benchmark_runs") / "datagen"
 DATAFRAME_CACHE_VERSION = "v12"
 FLOAT_MONEY_CACHE_VERSION = f"{DATAFRAME_CACHE_VERSION}-float"
-FLOAT_MONEY_PLATFORMS = frozenset({"pandas", "dask"})
 DEFAULT_PARQUET_ROW_GROUP_SIZE = 1024 * 1024
 
 _KNOWN_FORMAT_DIRS = frozenset(f.value for f in DataFormat)
@@ -251,85 +251,72 @@ class FormatConverter:
         has_header: bool = False,
         money_as_float: bool = False,
     ) -> tuple[ConversionStatus, int]:
-        try:
-            import pyarrow.csv as pv
-        except ImportError as e:
-            logger.error(f"PyArrow not installed: {e}")
-            return ConversionStatus.FAILED, 0
+        import pyarrow.csv as pv
 
-        try:
-            format_type = detect_data_format(source_path)
-            is_tbl_file = format_type == "tbl"
-            has_trailing = (
-                is_tbl_file and bool(column_names) and has_trailing_delimiter(source_path, delimiter, column_names)
-            )
+        format_type = detect_data_format(source_path)
+        is_tbl_file = format_type == "tbl"
+        has_trailing = (
+            is_tbl_file and bool(column_names) and has_trailing_delimiter(source_path, delimiter, column_names)
+        )
 
-            actual_column_names = column_names
+        actual_column_names = column_names
+        if is_tbl_file and column_names and has_trailing:
+            actual_column_names = column_names + [TRAILING_DUMMY_COLUMN]
+
+        read_options = pv.ReadOptions(
+            column_names=actual_column_names if actual_column_names else None,
+            skip_rows=1 if (has_header and actual_column_names) else 0,
+        )
+        parse_options = pv.ParseOptions(delimiter=delimiter)
+        arrow_column_types = FormatConverter._resolve_arrow_types(column_types)
+
+        from benchbox.core.dataframe.csv_dialect import dialect_preserves_empty_strings
+
+        convert_options = pv.ConvertOptions(
+            auto_dict_encode=True,
+            null_values=[""] if not null_marker else ["", null_marker],
+            strings_can_be_null=not dialect_preserves_empty_strings(null_marker),
+            column_types=arrow_column_types,
+        )
+
+        float_array_columns = [
+            name for name, arrow_type in (column_types or {}).items() if arrow_type == FLOAT_ARRAY_ARROW_TYPE
+        ]
+        float_array_widths: dict[str, int] = {}
+
+        def finalize(table: Any) -> Any:
             if is_tbl_file and column_names and has_trailing:
-                actual_column_names = column_names + [TRAILING_DUMMY_COLUMN]
+                table = table.select(column_names)
+            table = convert_float_array_columns(table, float_array_columns, float_array_widths)
+            if null_marker and dialect_preserves_empty_strings(null_marker):
+                table = FormatConverter._null_marker_strings_to_null(table, null_marker)
+            if money_as_float:
+                table = FormatConverter._decimals_to_nearest_float(table)
+            return FormatConverter._coerce_time_columns_to_string(table)
 
-            read_options = pv.ReadOptions(
-                column_names=actual_column_names if actual_column_names else None,
-                skip_rows=1 if (has_header and actual_column_names) else 0,
+        if write_config:
+            if write_config.compression != "zstd":
+                compression = write_config.compression
+
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        logger.debug(f"Reading {source_path}")
+
+        if write_config and write_config.sort_by:
+            table = FormatConverter._read_csv_source(source_path, read_options, parse_options, convert_options, pv)
+            row_count = FormatConverter._write_with_layout(finalize(table), target_path, write_config, compression)
+        else:
+            row_count = FormatConverter._stream_csv_to_parquet(
+                source_path,
+                target_path,
+                (read_options, parse_options, convert_options),
+                finalize,
+                compression,
+                write_config,
             )
-            parse_options = pv.ParseOptions(delimiter=delimiter)
-            arrow_column_types = FormatConverter._resolve_arrow_types(column_types)
 
-            from benchbox.core.dataframe.csv_dialect import dialect_preserves_empty_strings
+        logger.info(f"Converted {source_path.name} → {target_path.name}: {row_count:,} rows")
 
-            convert_options = pv.ConvertOptions(
-                auto_dict_encode=True,
-                null_values=[""] if not null_marker else ["", null_marker],
-                strings_can_be_null=not dialect_preserves_empty_strings(null_marker),
-                column_types=arrow_column_types,
-            )
-
-            float_array_columns = [
-                name for name, arrow_type in (column_types or {}).items() if arrow_type == FLOAT_ARRAY_ARROW_TYPE
-            ]
-            float_array_widths: dict[str, int] = {}
-
-            def finalize(table: Any) -> Any:
-                if is_tbl_file and column_names and has_trailing:
-                    table = table.select(column_names)
-                table = convert_float_array_columns(table, float_array_columns, float_array_widths)
-                if null_marker and dialect_preserves_empty_strings(null_marker):
-                    table = FormatConverter._null_marker_strings_to_null(table, null_marker)
-                if money_as_float:
-                    table = FormatConverter._decimals_to_nearest_float(table)
-                return FormatConverter._coerce_time_columns_to_string(table)
-
-            if write_config:
-                if write_config.compression != "zstd":
-                    compression = write_config.compression
-
-            target_path.parent.mkdir(parents=True, exist_ok=True)
-            logger.debug(f"Reading {source_path}")
-
-            if write_config and write_config.sort_by:
-                table = FormatConverter._read_csv_source(source_path, read_options, parse_options, convert_options, pv)
-                if table is None:
-                    return ConversionStatus.FAILED, 0
-                row_count = FormatConverter._write_with_layout(finalize(table), target_path, write_config, compression)
-            else:
-                row_count = FormatConverter._stream_csv_to_parquet(
-                    source_path,
-                    target_path,
-                    (read_options, parse_options, convert_options),
-                    finalize,
-                    compression,
-                    write_config,
-                )
-                if row_count is None:
-                    return ConversionStatus.FAILED, 0
-
-            logger.info(f"Converted {source_path.name} → {target_path.name}: {row_count:,} rows")
-
-            return ConversionStatus.SUCCESS, row_count
-
-        except Exception as e:
-            logger.error(f"Conversion failed for {source_path}: {e}")
-            return ConversionStatus.FAILED, 0
+        return ConversionStatus.SUCCESS, row_count
 
     @staticmethod
     def rewrite_parquet(
@@ -447,17 +434,13 @@ class FormatConverter:
     def _read_csv_source(
         source_path: Path, read_options: Any, parse_options: Any, convert_options: Any, pv: Any
     ) -> Any:
-        try:
-            with FormatConverter._csv_input(source_path) as source:
-                return pv.read_csv(
-                    source,
-                    read_options=read_options,
-                    parse_options=parse_options,
-                    convert_options=convert_options,
-                )
-        except CompressionError as err:
-            logger.error(f"Failed to read compressed file {source_path}: {err}")
-            return None
+        with FormatConverter._csv_input(source_path) as source:
+            return pv.read_csv(
+                source,
+                read_options=read_options,
+                parse_options=parse_options,
+                convert_options=convert_options,
+            )
 
     @staticmethod
     def _decimals_to_nearest_float(table: Any) -> Any:
@@ -477,38 +460,34 @@ class FormatConverter:
         finalize: Callable[[Any], Any],
         compression: str,
         write_config: DataFrameWriteConfiguration | None,
-    ) -> int | None:
+    ) -> int:
         import pyarrow.csv as pv
         import pyarrow.parquet as pq
 
-        from benchbox.utils.format_converters.parquet_converter import _row_groups
+        from benchbox.utils.format_converters.parquet_converter import iter_row_groups
 
         read_options, parse_options, convert_options = csv_options
         row_group_size = (write_config.row_group_size if write_config else None) or DEFAULT_PARQUET_ROW_GROUP_SIZE
-        try:
-            with FormatConverter._csv_input(source_path) as source:
-                reader = pv.open_csv(
-                    source,
-                    read_options=read_options,
-                    parse_options=parse_options,
-                    convert_options=convert_options,
-                )
-                schema = finalize(reader.schema.empty_table()).schema
-                write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, schema.empty_table())
-                write_kwargs.pop("row_group_size", None)
-                row_count = 0
-                logger.debug(f"Streaming {target_path}")
-                with _atomic_cache_write(target_path) as tmp_path:
-                    with pq.ParquetWriter(tmp_path, schema, **write_kwargs) as writer:
-                        raw_schema = reader.schema
-                        for group in _row_groups(iter(reader), raw_schema, row_group_size):
-                            group = finalize(group)
-                            writer.write_table(group, row_group_size=row_group_size)
-                            row_count += group.num_rows
-                return row_count
-        except CompressionError as err:
-            logger.error(f"Failed to read compressed file {source_path}: {err}")
-            return None
+        with FormatConverter._csv_input(source_path) as source:
+            reader = pv.open_csv(
+                source,
+                read_options=read_options,
+                parse_options=parse_options,
+                convert_options=convert_options,
+            )
+            schema = finalize(reader.schema.empty_table()).schema
+            write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, schema.empty_table())
+            write_kwargs.pop("row_group_size", None)
+            row_count = 0
+            logger.debug(f"Streaming {target_path}")
+            with _atomic_cache_write(target_path) as tmp_path:
+                with pq.ParquetWriter(tmp_path, schema, **write_kwargs) as writer:
+                    raw_schema = reader.schema
+                    for group in iter_row_groups(iter(reader), raw_schema, row_group_size):
+                        group = finalize(group)
+                        writer.write_table(group, row_group_size=row_group_size)
+                        row_count += group.num_rows
+            return row_count
 
     @staticmethod
     def _apply_write_config(
@@ -719,14 +698,10 @@ def _supported_write_layout(write_config: DataFrameWriteConfiguration | None) ->
 
 def _require_layout_applied(
     write_config: DataFrameWriteConfiguration,
-    table_metadata: Mapping[str, Mapping[str, Any]],
     converted_files: Mapping[str, Path | list[Path]],
 ) -> None:
     import pyarrow.parquet as pq
 
-    failed = sorted(table for table, entry in table_metadata.items() if entry.get("status") == "FAILED")
-    if failed:
-        raise WriteLayoutError(f"Cannot apply the requested write layout: conversion failed for {', '.join(failed)}")
     written: set[str] = set()
     for paths in converted_files.values():
         for path in paths if isinstance(paths, list) else [paths]:
@@ -749,7 +724,7 @@ class DataFrameDataLoader:
     ):
         self.platform = platform.lower().replace("-df", "")
         self.cache = DataCache(cache_dir)
-        if self.platform in FLOAT_MONEY_PLATFORMS:
+        if engine_money_mode(self.platform) == FLOAT_MONEY:
             self.cache.cache_version = FLOAT_MONEY_CACHE_VERSION
         self.prefer_parquet = prefer_parquet
         self.force_regenerate = force_regenerate
@@ -1047,11 +1022,9 @@ class DataFrameDataLoader:
 
             if table_write_config and not table_write_config.is_default():
                 table_metadata[table_name]["write_config"] = table_write_config.to_dict()
-            if any(entry.get("status") == "FAILED" for entry in table_entries):
-                table_metadata[table_name]["status"] = "FAILED"
 
         if layout_requested:
-            _require_layout_applied(write_config, table_metadata, converted_files)
+            _require_layout_applied(write_config, converted_files)
 
         self.cache.save_manifest(
             benchmark=benchmark_name,
@@ -1105,35 +1078,39 @@ class DataFrameDataLoader:
 
             target_path = cache_path / _prepared_file_name(table_name, base_name, source_entry)
 
+            failure = f"Failed to convert table {table_name} from {source_entry.name} to Parquet"
             if format_type == "parquet":
-                status = ConversionStatus.SUCCESS
-                row_count = FormatConverter.rewrite_parquet(
-                    source_entry, target_path, table_write_config, declared_types or {}
-                )
+                try:
+                    row_count = FormatConverter.rewrite_parquet(
+                        source_entry, target_path, table_write_config, declared_types or {}
+                    )
+                except WriteLayoutError:
+                    raise
+                except Exception as exc:
+                    raise RuntimeError(f"{failure}: {exc}") from exc
             else:
-                status, row_count = FormatConverter.convert_csv_to_parquet(
-                    source_path=source_entry,
-                    target_path=target_path,
-                    column_names=column_names,
-                    delimiter=delimiter,
-                    write_config=table_write_config,
-                    column_types=column_types,
-                    null_marker=dialect.null_marker,
-                    has_header=(file_headers or {}).get(source_entry.name, dialect.has_header) and format_type == "csv",
-                    money_as_float=self.platform in FLOAT_MONEY_PLATFORMS,
-                )
+                try:
+                    _, row_count = FormatConverter.convert_csv_to_parquet(
+                        source_path=source_entry,
+                        target_path=target_path,
+                        column_names=column_names,
+                        delimiter=delimiter,
+                        write_config=table_write_config,
+                        column_types=column_types,
+                        null_marker=dialect.null_marker,
+                        has_header=(file_headers or {}).get(source_entry.name, dialect.has_header)
+                        and format_type == "csv",
+                        money_as_float=engine_money_mode(self.platform) == FLOAT_MONEY,
+                    )
+                except WriteLayoutError:
+                    raise
+                except Exception as exc:
+                    sorting = table_write_config is not None and not table_write_config.is_default()
+                    error = WriteLayoutError if sorting else RuntimeError
+                    raise error(f"{failure}: {exc}") from exc
 
-            if status == ConversionStatus.SUCCESS:
-                converted_list.append(target_path)
-                table_entries.append({"file": target_path.name, "row_count": row_count, "source": source_entry.name})
-            else:
-                if FLOAT_ARRAY_ARROW_TYPE in (column_types or {}).values():
-                    raise ValueError(f"Failed to convert {table_name} float arrays from {source_entry.name}")
-                logger.error(f"Failed to convert {table_name}, using source file")
-                converted_list.append(source_entry)
-                table_entries.append(
-                    {"file": source_entry.name, "row_count": 0, "source": source_entry.name, "status": "FAILED"}
-                )
+            converted_list.append(target_path)
+            table_entries.append({"file": target_path.name, "row_count": row_count, "source": source_entry.name})
 
         return converted_list, table_entries
 

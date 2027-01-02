@@ -21,7 +21,9 @@ from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.joinorder import JoinOrder
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.write_primitives import WritePrimitives
 from tests.unit.platforms.test_base_adapter_database_management import _TrackingAdapter
 from tests.unit.platforms.test_snowflake_shared_database import _ExistingTablesAdapter
 
@@ -42,6 +44,12 @@ NEVER_REPLACES_NATIVE_TABLES = {
     "QuantonAdapter",
     "SynapseSparkAdapter",
 }
+
+
+TUNING_RECORDS_DDL = (
+    "CREATE TABLE benchbox_tuning_metadata (table_name TEXT, tuning_type TEXT, column_name TEXT, "
+    "column_order INTEGER, configuration_hash TEXT, created_at TEXT, platform TEXT)"
+)
 
 
 class _ServerAdapter(_TrackingAdapter):
@@ -101,6 +109,26 @@ def test_an_incomplete_database_whose_object_types_cannot_be_read_is_kept(
 
     assert adapter.drop_calls == []
     assert storage.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("in_place", "extra", "named"),
+    [(False, ["payroll"], True), (False, [], False), (True, ["payroll"], False)],
+    ids=["whole-database", "nothing-to-lose", "resets-own-tables-only"],
+)
+def test_a_refusal_names_the_tables_that_forcing_a_rebuild_would_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_place: bool, extra: list[str], named: bool
+) -> None:
+    storage = tmp_path / "server"
+    _interrupted_load(storage, monkeypatch)
+    _sql(storage, "SELECT 1", *(f"CREATE TABLE {name} (id INTEGER)" for name in extra))
+    _deny_object_types(monkeypatch)
+    monkeypatch.setattr(_ServerAdapter, "resets_tables_in_place", in_place, raising=False)
+
+    with pytest.raises(RuntimeError, match="could not inspect") as refusal:
+        _ServerAdapter(storage).create_connection()
+
+    assert ("would also delete objects that do not belong to this benchmark: payroll." in str(refusal.value)) is named
 
 
 @pytest.mark.parametrize("tuned", [False, True])
@@ -327,7 +355,7 @@ def test_opening_a_database_without_a_benchmark_never_replaces_it(
 ) -> None:
     storage = tmp_path / "server"
     benchmark = _interrupted_load(storage, monkeypatch).benchmark_instance
-    _sql(storage, "CREATE TABLE benchbox_tuning_metadata (id INTEGER)")
+    _sql(storage, TUNING_RECORDS_DDL)
     adapter = _ServerAdapter(storage)
     adapter.benchmark = adapter.benchmark_instance = None
 
@@ -403,7 +431,8 @@ def test_a_database_with_only_bookkeeping_tables_is_not_dropped_when_object_type
     _sql(
         storage,
         "DROP TABLE orders",
-        "CREATE TABLE IF NOT EXISTS benchbox_tuning_metadata (id INTEGER)",
+        "DROP TABLE IF EXISTS benchbox_tuning_metadata",
+        TUNING_RECORDS_DDL,
         "CREATE VIEW orders AS SELECT 7 AS id",
     )
     _deny_object_types(monkeypatch)
@@ -669,7 +698,7 @@ def test_force_replaces_a_database_without_a_marker(tmp_path: Path) -> None:
 def test_a_tuning_table_does_not_make_a_users_database_replaceable(tmp_path: Path) -> None:
     storage = tmp_path / "server"
     _user_tables(storage)
-    _sql(storage, "CREATE TABLE benchbox_tuning_metadata (table_name TEXT)")
+    _sql(storage, TUNING_RECORDS_DDL)
     adapter = _ServerAdapter(storage)
 
     with pytest.raises(RuntimeError, match="benchbox_database_marker; benchbox_tuning_metadata does not count"):
@@ -918,3 +947,27 @@ def test_every_platform_is_guarded_or_listed_with_the_reason_it_is_not() -> None
     }
 
     assert unguarded == NEVER_REPLACES_NATIVE_TABLES
+
+
+class _NestedSchemaAdapter(_ServerAdapter):
+    def create_schema(self, benchmark: Any, connection: sqlite3.Connection) -> float:
+        return super().create_schema(benchmark, connection)
+
+
+@pytest.mark.parametrize("primitives", [TransactionPrimitives, WritePrimitives])
+@pytest.mark.parametrize("unrelated", [(), ("ledger",)], ids=["new database", "holds another table"])
+def test_a_schema_built_in_two_steps_warns_only_about_other_tables(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, primitives: type, unrelated: tuple[str, ...]
+) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, *(f"CREATE TABLE {name} (id INTEGER)" for name in unrelated), "SELECT 1")
+    adapter = _NestedSchemaAdapter(storage)
+    adapter.benchmark_instance = primitives(scale_factor=0.01, output_dir=tmp_path / "data")
+
+    with closing(sqlite3.connect(storage)) as connection, caplog.at_level("WARNING"):
+        adapter.create_schema(adapter.benchmark_instance, connection)
+        connection.commit()
+
+    assert "benchbox_staging_manifest_v3" in _tables(storage)
+    assert (DATABASE_MARKER in _tables(storage)) is not bool(unrelated)
+    assert ("Could not mark this database" in caplog.text) is bool(unrelated)

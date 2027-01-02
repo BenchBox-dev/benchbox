@@ -395,10 +395,14 @@ def test_execute_query_raises_on_failed_state() -> None:
     assert "job failed" in result["error"]
 
 
-def test_close_logs_total_job_time() -> None:
+def test_close_logs_total_job_time(caplog) -> None:
     adapter = _adapter()
     adapter._total_job_time_seconds = 42.5
-    adapter.close()
+
+    with caplog.at_level(logging.INFO, logger="benchbox.platforms.gcp.dataproc_adapter"):
+        adapter.close()
+
+    assert "Total job time: 42.5s" in caplog.messages
 
 
 def test_add_cli_arguments_registers_options() -> None:

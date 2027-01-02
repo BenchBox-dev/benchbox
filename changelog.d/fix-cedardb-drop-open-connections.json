@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "CedarDB: when BenchBox drops a database, it now waits up to 10 seconds for its own closing connection. A run could fail with \"Cannot drop database because connections rely on it\". Other people's connections are never ended; if one stays open, the drop still fails with that message."
+    }
+  ]
+}

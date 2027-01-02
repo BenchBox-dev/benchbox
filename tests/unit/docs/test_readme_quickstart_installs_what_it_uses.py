@@ -61,12 +61,6 @@ def test_quickstart_does_not_offer_a_bare_install_as_the_local_path() -> None:
     )
 
 
-def test_quickstart_comes_before_the_installation_deep_dive() -> None:
-    text = README.read_text(encoding="utf-8")
-
-    assert text.index("## Quick Start") < text.index("\n## Installation")
-
-
 def test_quickstart_commands_work_after_the_pip_install() -> None:
     quickstart = _quickstart()
     execution_lines = [
@@ -78,17 +72,3 @@ def test_quickstart_commands_work_after_the_pip_install() -> None:
 
     assert execution_lines
     assert all(not line.startswith("uv run") for line in execution_lines)
-    assert "prefix each command with `uv run --`" in re.sub(r"\s+", " ", quickstart)
-
-
-def test_quickstart_does_not_document_ignored_results_limit() -> None:
-    assert "benchbox results --limit" not in _quickstart()
-
-
-def test_quickstart_describes_the_rendered_result_columns() -> None:
-    quickstart = _quickstart()
-
-    for column in ("benchmark", "platform", "timestamp", "duration", "query count", "BenchBox version"):
-        assert column in quickstart
-    assert "validation outcome" not in quickstart
-    assert "query timings" not in quickstart

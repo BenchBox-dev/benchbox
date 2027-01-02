@@ -13,13 +13,21 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote, urlparse
 
+from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
-from benchbox.core.tuning.metadata import read_rows
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
+from benchbox.platforms.base.cloud_spark.external_tables import _read_options, parquet_source_columns
+from benchbox.platforms.base.external_objects import (
+    EXTERNAL_TABLE,
+    KEEP,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import DatabricksVolumeAdapter
+from benchbox.utils.hive_paths import hive_partition_keys
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import (
@@ -289,6 +297,9 @@ _QUERY_HISTORY_INITIAL_DELAY_SECONDS = 0.5
 _QUERY_HISTORY_MAX_DELAY_SECONDS = 4.0
 
 
+_DESCRIBED_TYPES = {"tinyint": "byte", "smallint": "short", "int": "integer", "bigint": "long", "float": "real"}
+
+
 class DatabricksAdapter(PlatformAdapter):
     marks_server_database = True
     resets_tables_in_place = True
@@ -303,6 +314,7 @@ class DatabricksAdapter(PlatformAdapter):
     supports_external_tables = True
     physical_identifier_case = "lower"
     post_load_connection_recording = False
+    column_types_sql = "DESCRIBE TABLE {table}"
 
     def __init__(self, **config):
         super().__init__(**config)
@@ -1109,9 +1121,6 @@ class DatabricksAdapter(PlatformAdapter):
             }
         )
 
-    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
-        return [(row[0], row[1]) for row in read_rows(self, connection, f"DESCRIBE TABLE {table}")]
-
     def get_target_dialect(self) -> str:
         return "databricks"
 
@@ -1240,9 +1249,10 @@ class DatabricksAdapter(PlatformAdapter):
             cursor.fetchall()
             self.log_very_verbose("Databricks connection test successful")
 
-            if not (getattr(self, "create_catalog", False) and not getattr(self, "database_was_reused", False)):
+            exists = getattr(self, "database_was_reused", False) or getattr(self, "_validating_database", False)
+            if exists or not getattr(self, "create_catalog", False):
                 cursor.execute(f"USE CATALOG {self.catalog}")
-                if not getattr(self, "database_was_reused", False) and not getattr(self, "_validating_database", False):
+                if not exists:
                     cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.catalog}.{self.schema}")
                 cursor.execute(f"USE SCHEMA {self.schema}")
             self.log_very_verbose(f"Set schema context to {self.catalog}.{self.schema}")
@@ -1406,8 +1416,10 @@ class DatabricksAdapter(PlatformAdapter):
         uc_volume_path: str,
         data_dir: Path,
         force_upload: bool = False,
+        *,
+        plan_only: bool = False,
     ) -> dict[str, str]:
-        workspace = self._get_workspace_client()
+        workspace = None if plan_only else self._get_workspace_client()
         volume_path = uc_volume_path.replace("dbfs:", "")
 
         from benchbox.utils.cloud_storage import DatabricksPath
@@ -1415,15 +1427,15 @@ class DatabricksAdapter(PlatformAdapter):
         if isinstance(data_dir, DatabricksPath):
             self.log_very_verbose(f"Using DatabricksPath local component: {data_dir._path}")
 
-        manifest_path = self._resolve_uc_manifest_path(data_dir)
-
         upload_root = self._resolve_local_upload_root(data_dir)
-        uc_manifest, stamps = self._build_uc_manifest(manifest_path, data_files, upload_root)
-        reuse_result = self._try_reuse_uc_volume_data(uc_volume_path, uc_manifest, force_upload, workspace)
-        if reuse_result is not None:
-            return reuse_result
-
-        self._delete_uc_manifest(uc_volume_path, workspace)
+        uc_manifest, stamps = None, {}
+        if not plan_only:
+            manifest_path = self._resolve_uc_manifest_path(data_dir)
+            uc_manifest, stamps = self._build_uc_manifest(manifest_path, data_files, upload_root)
+            reuse_result = self._try_reuse_uc_volume_data(uc_volume_path, uc_manifest, force_upload, workspace)
+            if reuse_result is not None:
+                return reuse_result
+            self._delete_uc_manifest(uc_volume_path, workspace)
         uploaded_files: dict[str, Any] = {}
         for table_name, file_path in data_files.items():
             local_paths = self._collect_local_paths_for_table(table_name, file_path)
@@ -1780,6 +1792,8 @@ class DatabricksAdapter(PlatformAdapter):
     ) -> None:
         if remote_paths is not None and len(remote_paths) != len(chunk_files):
             raise ValueError("remote_paths length must match chunk_files length")
+        if workspace is None:
+            return
 
         for index, chunk_file in enumerate(chunk_files):
             if not chunk_file.exists():
@@ -1815,6 +1829,8 @@ class DatabricksAdapter(PlatformAdapter):
 
         target_relative = remote_path or local_path.name
         target_path = self._join_uri_path(volume_path, target_relative)
+        if workspace is None:
+            return f"dbfs:{target_path}"
         self.log_verbose(f"Uploading {local_path.name} ({single_file_size:,} bytes) to {target_path}")
 
         try:
@@ -2093,7 +2109,9 @@ class DatabricksAdapter(PlatformAdapter):
                 )
         return has_local
 
-    def _maybe_upload_to_uc_volume(self, data_files: dict, stage_root: str, data_dir: Path, connection: Any) -> dict:
+    def _maybe_upload_to_uc_volume(
+        self, data_files: dict, stage_root: str, data_dir: Path, connection: Any, *, plan_only: bool = False
+    ) -> dict:
         from benchbox.utils.cloud_storage import DatabricksPath
 
         if not self._require_upload_files(data_files, stage_root):
@@ -2108,8 +2126,9 @@ class DatabricksAdapter(PlatformAdapter):
             return len(parts) >= 5
 
         if data_is_local and stage_root.startswith("dbfs:/Volumes/") and _is_complete_uc_volume_path(stage_root):
-            self.log_verbose(f"Uploading local data to UC Volume: {stage_root}")
-            self._ensure_uc_volume_exists(stage_root, connection)
+            if not plan_only:
+                self.log_verbose(f"Uploading local data to UC Volume: {stage_root}")
+                self._ensure_uc_volume_exists(stage_root, connection)
             force_upload = getattr(self, "force_upload", False)
             original_files = dict(data_files)
             uploaded_files = self._upload_to_uc_volume(
@@ -2117,9 +2136,9 @@ class DatabricksAdapter(PlatformAdapter):
                 stage_root,
                 data_dir,
                 force_upload=force_upload,
+                plan_only=plan_only,
             )
             data_files = uploaded_files if uploaded_files else original_files
-            self.log_verbose("Upload to UC Volume completed")
 
         return data_files
 
@@ -2440,26 +2459,119 @@ class DatabricksAdapter(PlatformAdapter):
         return unquote(f"dbfs:{uri}" if uri.startswith("/") else uri).rstrip("/")
 
     @staticmethod
-    def _recorded_location(description: list[Any]) -> str:
+    def _recorded_detail(description: list[Any], name: str) -> str:
         keys = [str(row[0]).strip().lower() for row in description]
         if "# detailed table information" not in keys:
             return ""
         details = description[keys.index("# detailed table information") :]
-        return next((str(row[1]).strip() for row in details if str(row[0]).strip().lower() == "location"), "")
+        return next((str(row[1]).strip() for row in details if str(row[0]).strip().lower() == name), "")
 
-    def _refuse_external_tables_elsewhere(self, connection: Any, locations: dict[str, str]) -> None:
-        kinds = self.relation_kinds(connection, set(locations))
-        foreign = []
+    @staticmethod
+    def _recorded_columns(description: list[Any]) -> list[tuple[str, str]]:
+        columns: dict[str, str] = {}
+        section = "columns"
+        for row in description:
+            name = str(row[0]).strip()
+            if name.lower() == "# partition information":
+                section = "partitions"
+            elif name.lower() == "# col_name":
+                continue
+            elif not name or name.startswith("#"):
+                if section == "partitions":
+                    break
+                section = "between"
+            elif section == "columns":
+                kind = str(row[1]).strip().lower()
+                columns[name] = _DESCRIBED_TYPES.get(kind, kind)
+            elif section == "partitions":
+                columns.pop(name, None)
+        return list(columns.items())
+
+    @staticmethod
+    def _recorded_partitions(description: list[Any]) -> list[str]:
+        names = [str(row[0]).strip() for row in description]
+        if "# partition information" not in [name.lower() for name in names]:
+            return []
+        section = names[[name.lower() for name in names].index("# partition information") + 1 :]
+        partitions = []
+        for name in section:
+            if name.lower() == "# col_name":
+                continue
+            if not name or name.startswith("#"):
+                break
+            partitions.append(name)
+        return partitions
+
+    @staticmethod
+    def _source_partition_keys(paths: Sequence[Any]) -> set[str] | None:
+        keys: set[str] = set()
+        for path in map(Path, paths):
+            if path.is_dir():
+                files = list(path.rglob("*.parquet"))
+            elif path.suffix == ".parquet":
+                files = [path]
+            else:
+                return None
+            keys.update(key.lower() for file in files for key in hive_partition_keys(file))
+        return keys
+
+    def _existing_external_definitions(
+        self, connection: Any, names: set[str], files: Mapping[str, list[Any]]
+    ) -> tuple[dict[str, ExternalDefinition], dict[str, set[str]]]:
+        kinds = self.relation_kinds(connection, names)
+        found = {}
+        partitioned = {}
         cursor = connection.cursor()
         try:
-            for name in (name for name, kind in kinds.items() if kind == EXTERNAL_TABLE):
-                cursor.execute(f"DESCRIBE TABLE EXTENDED {name.upper()}")
-                recorded = self._recorded_location(cursor.fetchall())
-                if self._comparable_uri(recorded) != self._comparable_uri(locations[name]):
-                    foreign.append(name)
+            external = [name for name, kind in kinds.items() if kind == EXTERNAL_TABLE]
+            with self.catalog_lookup(external):
+                for name in external:
+                    cursor.execute(f"DESCRIBE TABLE EXTENDED {self.catalog}.{self.schema}.{name.upper()}")
+                    description = cursor.fetchall()
+                    keys = self._source_partition_keys(files.get(name, []))
+                    recorded = {column.lower() for column in self._recorded_partitions(description)}
+                    partitioned[name] = recorded if keys is None else recorded & keys
+                    undeclared = [f"partition={column}" for column in sorted(recorded - partitioned[name])]
+                    options = _read_options(self._recorded_detail(description, "storage properties"))
+                    found[name] = ExternalDefinition(
+                        self._comparable_uri(self._recorded_detail(description, "location")),
+                        self._recorded_detail(description, "provider"),
+                        tuple(self._recorded_columns(description)),
+                        " ".join(filter(None, [options, *undeclared])),
+                    )
         finally:
             cursor.close()
-        self.refuse_foreign_objects(foreign, "this run's source folders")
+        return found, partitioned
+
+    def _plan_external_locations(
+        self, connection: Any, benchmark: Any, locations: Mapping[str, str], tables: Mapping[str, Any]
+    ) -> dict[str, str]:
+        files = {name.lower(): self._normalize_table_file_inputs(paths) for name, paths in tables.items()}
+        existing, partitioned = self._existing_external_definitions(connection, set(locations), files)
+        declared = get_benchmark_schema_columns(benchmark)
+        requested = {
+            name: ExternalDefinition(
+                self._comparable_uri(location),
+                "parquet",
+                tuple(
+                    (column, kind)
+                    for column, kind in (
+                        (parquet_source_columns(Path(path) for path in files[name]) if name in existing else ())
+                        or tuple((column["name"], "") for column in declared.get(name, []))
+                    )
+                    if column.lower() not in partitioned.get(name, set())
+                ),
+            )
+            for name, location in locations.items()
+        }
+        actions = self.plan_external_tables(requested, existing, benchmark="")
+        for table, action in actions.items():
+            unchecked = [column for column, kind in requested[table].columns if not kind]
+            if action == KEEP and unchecked:
+                self.logger.warning(
+                    f"Kept table {table} without comparing the types of column(s): {', '.join(unchecked)}"
+                )
+        return actions
 
     def _refuse_overlapping_folders(self, locations: dict[str, str]) -> None:
         folders = {name: f"{self._comparable_uri(location)}/" for name, location in locations.items()}
@@ -2524,24 +2636,31 @@ class DatabricksAdapter(PlatformAdapter):
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
             stage_root = self._resolve_stage_root(data_dir)
+            planned = self._maybe_upload_to_uc_volume(
+                data_source.tables, stage_root, data_dir, connection, plan_only=True
+            )
+            self.record_external_format("parquet")
+            locations, _ = self._external_sources(planned, stage_root)
+            self.refuse_to_replace_tables_or_views(connection, planned)
+            actions = self._plan_external_locations(connection, benchmark, locations, data_source.tables)
+
             data_source.tables = self._maybe_upload_to_uc_volume(data_source.tables, stage_root, data_dir, connection)
             locations, sources = self._external_sources(data_source.tables, stage_root)
-
             cursor.execute(f"USE CATALOG {self.catalog}")
             cursor.execute(f"USE SCHEMA {self.schema}")
-            self.record_external_format("parquet")
-            self.refuse_to_replace_real_tables(connection, data_source.tables)
-            self._refuse_external_tables_elsewhere(connection, locations)
-
             for table_name_lower, location in locations.items():
                 table_name_upper = table_name_lower.upper()
-                cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
-                location_sql = escape_sql_string_literal(location)
-                cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location_sql}'")
+                created = actions[table_name_lower] != KEEP
+                if created:
+                    location_sql = escape_sql_string_literal(location)
+                    cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location_sql}'")
+                else:
+                    cursor.execute(f"REFRESH TABLE {table_name_upper}")
                 try:
                     self._refuse_unexpected_files(cursor, table_name_upper, sources[table_name_lower])
                 except Exception:
-                    cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
+                    if created:
+                        cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
                     raise
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name_upper}")
                 result = cursor.fetchone()
@@ -2939,8 +3058,7 @@ class DatabricksAdapter(PlatformAdapter):
             self.log_very_verbose(f"Output alias and division rewrites skipped (unparseable Databricks SQL): {e}")
             return query
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT current_catalog(), current_schema()")
+    creation_target_sql = "SELECT current_catalog(), current_schema()"
 
     def _schema_ddl_options(self, schema_sql: str) -> dict[str, Any]:
         options: dict[str, Any] = {
@@ -3130,22 +3248,33 @@ class DatabricksAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
+    def _lacks_information_schema(self, error: Exception) -> bool:
+        if self.catalog.lower() in ("hive_metastore", "spark_catalog"):
+            return True
+        message = str(error).lower()
+        return "information_schema" in message and any(
+            condition in message for condition in ("table_or_view_not_found", "schema_not_found")
+        )
+
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
-        cursor = connection.cursor()
-        try:
+        with self.catalog_lookup(names):
+            cursor = connection.cursor()
             try:
-                escaped_schema = self.schema.replace("'", "''")
-                cursor.execute(
-                    f"SELECT table_name, table_type FROM {self.catalog}.information_schema.tables "
-                    f"WHERE table_schema = lower('{escaped_schema}')"
-                )
-                rows = cursor.fetchall()
-            except Exception as e:
-                self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
-                cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
-                rows = [(row[1], "MANAGED") for row in cursor.fetchall() if not row[2]]
-        finally:
-            cursor.close()
+                try:
+                    escaped_schema = self.schema.replace("'", "''")
+                    cursor.execute(
+                        f"SELECT table_name, table_type FROM {self.catalog}.information_schema.tables "
+                        f"WHERE table_schema = lower('{escaped_schema}')"
+                    )
+                    rows = cursor.fetchall()
+                except Exception as e:
+                    if not self._lacks_information_schema(e):
+                        raise
+                    self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
+                    cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
+                    rows = [(row[1], "MANAGED") for row in cursor.fetchall() if not row[2]]
+            finally:
+                cursor.close()
         kinds = {"EXTERNAL": EXTERNAL_TABLE, "VIEW": VIEW, "MATERIALIZED_VIEW": VIEW}
         return {name.lower(): kinds.get(table_type, TABLE) for name, table_type in rows if name.lower() in names}
 

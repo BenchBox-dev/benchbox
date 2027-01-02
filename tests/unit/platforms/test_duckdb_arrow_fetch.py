@@ -188,7 +188,15 @@ class TestEnvironmentSwitch:
         monkeypatch.setattr("benchbox.core.results.comparison_modes.results_mode_differences", lambda results: [])
         runner = _build_platform_runner("arrow")
         for platform in ("duckdb", "sqlite"):
-            runner(platform=platform, benchmark="tpch", scale_factor=0.01, query_ids=None, iterations=1, data_dir=None)
+            runner(
+                platform=platform,
+                benchmark="tpch",
+                scale_factor=0.01,
+                query_ids=None,
+                iterations=1,
+                warmup_iterations=0,
+                data_dir=None,
+            )
         calls = {call.args[0]: call.args[1] for call in manager.create_config.call_args_list}
         assert calls["duckdb"] == {"fetch_mode": "arrow"}
         assert calls["sqlite"] is None

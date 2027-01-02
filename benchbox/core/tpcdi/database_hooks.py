@@ -8,7 +8,7 @@ from itertools import islice
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
-from benchbox.core.tpcdi.schema import CORE_TABLES
+from benchbox.core.tpcdi.schema import CORE_TABLES, arrow_type
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -17,7 +17,6 @@ if TYPE_CHECKING:
 
 TPCDI_BENCHMARK_ID = "tpcdi"
 FILENAME_COLUMN = "filename"
-_DECIMAL = re.compile(r"^DECIMAL\((\d+),\s*(\d+)\)$")
 
 
 class HookSession:
@@ -39,26 +38,6 @@ class HookSession:
 
 def unwrap(connection: Any) -> Any:
     return connection.connection if isinstance(connection, HookSession) else connection
-
-
-def arrow_type(sql_type: str) -> pa.DataType:
-    import pyarrow as pa
-
-    upper = sql_type.upper()
-    decimal = _DECIMAL.match(upper)
-    if decimal:
-        return pa.decimal128(int(decimal[1]), int(decimal[2]))
-    if upper.startswith(("VARCHAR", "CHAR")):
-        return pa.string()
-    return {
-        "TIME": pa.time64("us"),
-        "BOOLEAN": pa.bool_(),
-        "SMALLINT": pa.int16(),
-        "INTEGER": pa.int32(),
-        "BIGINT": pa.int64(),
-        "DATE": pa.date32(),
-        "TIMESTAMP": pa.timestamp("us"),
-    }[upper]
 
 
 def arrow_value(value: Any, sql_type: str) -> Any:
@@ -198,7 +177,7 @@ class DatabaseAPIHooks(TPCDIHooks):
         arrays = [
             pa.array(
                 [arrow_value(row[position], str(column["type"])) for row in rows],
-                type=arrow_type(str(column["type"])),
+                type=arrow_type(str(column["type"]), time_unit="us", large_strings=False),
             )
             for position, column in enumerate(columns)
         ]

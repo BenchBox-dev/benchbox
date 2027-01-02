@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import pytest
+from click.testing import CliRunner
 
+from benchbox.cli.main import cli
 from tests.integration._cli_e2e_utils import run_cli_command
+from tests.utilities.cli_help import listed_commands, listed_options
 
 pytestmark = [
     pytest.mark.integration,
@@ -16,16 +19,7 @@ def test_platforms_command_help():
     result = run_cli_command(["platforms", "--help"])
 
     assert result.returncode == 0
-    assert "Manage database platform adapters" in result.stdout
-    assert "Commands:" in result.stdout
-
-    assert "list" in result.stdout
-    assert "status" in result.stdout
-    assert "enable" in result.stdout
-    assert "disable" in result.stdout
-    assert "install" in result.stdout
-    assert "check" in result.stdout
-    assert "setup" in result.stdout
+    assert {"list", "status", "enable", "disable", "install", "check", "setup"} <= listed_commands(result.stdout)
 
 
 @pytest.mark.integration
@@ -38,17 +32,6 @@ def test_platforms_list_command():
     assert "DuckDB" in result.stdout or "duckdb" in result.stdout.lower()
 
     assert "Platform" in result.stdout or "Status" in result.stdout or "✅" in result.stdout
-
-
-@pytest.mark.integration
-def test_platforms_list_help():
-
-    result = run_cli_command(["platforms", "list", "--help"])
-
-    assert result.returncode == 0
-    assert "List all available platforms" in result.stdout
-    assert "--all" in result.stdout
-    assert "--format" in result.stdout
 
 
 @pytest.mark.integration
@@ -73,15 +56,6 @@ def test_platforms_status_specific():
 
 
 @pytest.mark.integration
-def test_platforms_status_help():
-
-    result = run_cli_command(["platforms", "status", "--help"])
-
-    assert result.returncode == 0
-    assert "Show detailed status" in result.stdout
-
-
-@pytest.mark.integration
 def test_platforms_check_command():
 
     result = run_cli_command(["platforms", "check"])
@@ -89,45 +63,6 @@ def test_platforms_check_command():
     assert result.returncode in (0, 1)
 
     assert "Ready" in result.stdout or "Platform Check Results" in result.stdout
-
-
-@pytest.mark.integration
-def test_platforms_check_help():
-
-    result = run_cli_command(["platforms", "check", "--help"])
-
-    assert result.returncode == 0
-    assert "Check platform availability" in result.stdout
-    assert "--enabled-only" in result.stdout
-
-
-@pytest.mark.integration
-def test_platforms_enable_help():
-
-    result = run_cli_command(["platforms", "enable", "--help"])
-
-    assert result.returncode == 0
-    assert "Enable a database platform" in result.stdout
-    assert "--force" in result.stdout
-
-
-@pytest.mark.integration
-def test_platforms_disable_help():
-
-    result = run_cli_command(["platforms", "disable", "--help"])
-
-    assert result.returncode == 0
-    assert "Disable a database platform" in result.stdout
-
-
-@pytest.mark.integration
-def test_platforms_install_help():
-
-    result = run_cli_command(["platforms", "install", "--help"])
-
-    assert result.returncode == 0
-    assert "Guide installation" in result.stdout or "installation" in result.stdout.lower()
-    assert "--dry-run" in result.stdout
 
 
 @pytest.mark.integration
@@ -144,6 +79,35 @@ def test_platforms_setup_help():
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("command", "options"),
+    [
+        ("list", {"--all", "--format"}),
+        ("status", set()),
+        ("check", {"--enabled-only"}),
+        ("enable", {"--force"}),
+        ("disable", set()),
+        ("install", {"--dry-run"}),
+    ],
+)
+def test_platforms_subcommand_help_lists_options(command, options):
+
+    result = CliRunner().invoke(cli, ["platforms", command, "--help"])
+
+    assert result.exit_code == 0
+    assert options <= listed_options(result.output)
+
+
+@pytest.mark.integration
+def test_root_help_lists_platforms():
+
+    result = CliRunner().invoke(cli, ["--help"])
+
+    assert result.exit_code == 0
+    assert any(line.split()[:1] == ["platforms"] for line in result.output.splitlines())
+
+
+@pytest.mark.integration
 def test_platforms_install_specific():
 
     result = run_cli_command(["platforms", "install", "duckdb"])
@@ -151,16 +115,6 @@ def test_platforms_install_specific():
     assert result.returncode == 0
 
     assert "duckdb" in result.stdout.lower() or "DuckDB" in result.stdout
-
-
-@pytest.mark.integration
-def test_platforms_command_appears_in_main_help():
-
-    result = run_cli_command(["--help"])
-
-    assert result.returncode == 0
-    assert "platforms" in result.stdout
-    assert "Manage database platform adapters" in result.stdout
 
 
 @pytest.mark.integration

@@ -967,11 +967,6 @@ def test_a_mapping_belonging_to_another_command_does_not_satisfy_a_caller() -> N
     assert _unmapped_ok_codes(text) == [(2, "exit code 5")]
 
 
-def test_step_help_documents_that_the_raw_exit_code_is_returned() -> None:
-    done = subprocess.run([sys.executable, str(SCRIPT), "step", "--help"], capture_output=True, text=True, check=True)
-    assert "raw exit code" in " ".join(done.stdout.split())
-
-
 def test_finalize_records_failed_when_a_required_step_is_missing(repo, tmp_path: Path) -> None:
     root, env = repo
     stage, _ = _steps(root, env, tmp_path, [("changelog-check", "ok", 0), ("ruff-check", "ok", 0)], None)

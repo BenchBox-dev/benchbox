@@ -18,6 +18,7 @@ _DECIMAL_TYPES = (
 _FLOATING_TYPES = (exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT)
 _COMPARISONS = (exp.EQ, exp.NEQ, exp.LT, exp.LTE, exp.GT, exp.GTE)
 _ARITHMETIC = (exp.Add, exp.Sub, exp.Mul, exp.Div)
+_SAME_TYPE_AS_INPUT = (exp.Abs, exp.Avg, exp.Max, exp.Min, exp.Neg, exp.Round, exp.Sum, exp.Window)
 
 
 @cache
@@ -32,6 +33,8 @@ def _money_columns() -> frozenset[str]:
 def _is_floating(node: exp.Expr) -> bool:
     if isinstance(node, (exp.Cast, exp.TryCast)):
         return node.args["to"].this in _FLOATING_TYPES
+    if isinstance(node, _SAME_TYPE_AS_INPUT):
+        return _is_floating(node.this)
     return not isinstance(node, _COMPARISONS) and any(_is_floating(value) for value in _value_arms(node))
 
 
@@ -43,20 +46,15 @@ def _is_decimal(node: exp.Expr) -> bool:
     if isinstance(node, exp.Subquery):
         projections = node.this.selects
         return len(projections) == 1 and _is_decimal(projections[0])
-    if isinstance(node, (exp.Window, exp.Alias, exp.Filter, exp.IgnoreNulls, exp.RespectNulls)):
+    wrappers = (exp.Alias, exp.Filter, exp.FirstValue, exp.IgnoreNulls, exp.LastValue, exp.NthValue)
+    if isinstance(node, (*_SAME_TYPE_AS_INPUT, *wrappers, exp.Paren, exp.RespectNulls)):
         return _is_decimal(node.this)
     if isinstance(node, (exp.Coalesce, exp.Greatest, exp.Least)):
         return _is_decimal(node.this) or any(_is_decimal(value) for value in node.expressions)
-    if isinstance(node, (exp.Lag, exp.Lead, exp.FirstValue, exp.LastValue, exp.NthValue)):
-        return _is_decimal(node.this)
-    if isinstance(node, (exp.Sum, exp.Avg, exp.Min, exp.Max, exp.Abs, exp.Neg, exp.Round)):
-        return _is_decimal(node.this)
-    if isinstance(node, exp.Paren):
+    if isinstance(node, (exp.Lag, exp.Lead, exp.Nullif)):
         return _is_decimal(node.this)
     if isinstance(node, (exp.Cast, exp.TryCast)):
         return node.args["to"].this in _DECIMAL_TYPES
-    if isinstance(node, exp.Nullif):
-        return _is_decimal(node.this)
     if isinstance(node, _ARITHMETIC):
         left, right = node.this, node.expression
         if isinstance(node, (exp.Mul, exp.Div)):
@@ -159,7 +157,7 @@ def _rewrite_insert(insert: exp.Insert) -> None:
 
 
 def transform(expression: exp.Expr) -> exp.Expr:
-    if not expression.find(exp.AggFunc, exp.Anonymous, exp.Div, exp.In) and not any(
+    if not expression.find(exp.AggFunc, exp.Anonymous, exp.Div, exp.In, exp.Update) and not any(
         _fractional_literal(literal) is not None for literal in expression.find_all(exp.Literal)
     ):
         return expression

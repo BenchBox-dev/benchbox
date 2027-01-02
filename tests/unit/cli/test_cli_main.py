@@ -13,6 +13,7 @@ from click.testing import CliRunner
 
 import benchbox
 from benchbox.cli.main import cli, run
+from tests.utilities.cli_help import listed_options
 
 __import__("benchbox.cli.commands.run")
 _run_module = _sys.modules["benchbox.cli.commands.run"]
@@ -121,13 +122,7 @@ class TestRunCommand:
         result = runner.invoke(run, ["--help"])
 
         assert result.exit_code == 0
-        assert "Run benchmarks" in result.output
-        assert "--platform" in result.output
-        assert "--benchmark" in result.output
-        assert "--scale" in result.output
-        assert "--output" in result.output
-        assert "--help" in result.output
-        assert "all" in result.output.lower()
+        assert {"--platform", "--benchmark", "--scale", "--output"} <= listed_options(result.output)
 
     @patch("benchbox.cli.main.get_config_manager")
     @patch.object(_run_module, "SystemProfiler")

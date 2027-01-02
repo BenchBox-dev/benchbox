@@ -13,6 +13,7 @@ import os
 import tempfile
 from collections.abc import Mapping
 from datetime import datetime
+from itertools import islice
 from pathlib import Path
 from typing import Any, Union
 
@@ -30,7 +31,9 @@ from benchbox.core.nyctaxi.schema import (
 )
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_manifest import file_entries, file_sha256, read_source_manifest, recorded_sha256
+from benchbox.utils.datagen_version import PARQUET_WRITER
 from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, PARQUET_WRITER_METADATA_KEY
 from benchbox.utils.organized_publication import (
     owned_table_paths,
     publishing_files,
@@ -51,6 +54,7 @@ _DOWNLOADER_SPECS = _load_downloader_specs()
 
 TLC_BASE_URL = _DOWNLOADER_SPECS["tlc_base_url"]
 SCALE_FACTOR_SAMPLE_DIVISOR = float(_DOWNLOADER_SPECS["scale_factor_sample_divisor"])
+PARQUET_SLICE_ROWS = 16_384
 
 _PINNED_SOURCE = _DOWNLOADER_SPECS.get("pinned_source") or {}
 PINNED_SOURCE_YEAR = int(_PINNED_SOURCE.get("year", 2019))
@@ -104,6 +108,63 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             )
         self._table_row_counts: dict[str, int] = {}
         self._content_hashes: dict[str, str] = {}
+        self.parquet_codec: str | None = None
+
+    def output_filename(self, filename: str) -> str:
+        if self.parquet_codec:
+            return f"{filename.removesuffix('.csv')}.parquet"
+        return self.get_compressed_filename(filename)
+
+    def _has_requested_layout(self, path: Path) -> bool:
+        if not self.parquet_codec:
+            return True
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        try:
+            metadata = pq.ParquetFile(path).metadata
+        except (OSError, pa.ArrowInvalid):
+            return False
+        if (metadata.metadata or {}).get(PARQUET_WRITER_METADATA_KEY) != PARQUET_WRITER.encode():
+            return False
+        if not metadata.num_row_groups:
+            return True
+        codec = metadata.row_group(0).column(0).compression.lower()
+        return ("none" if codec == "uncompressed" else codec) == self.parquet_codec
+
+    def _arrow_table(self, table_name: str, columns: list[Any]) -> Any:
+        import pyarrow as pa
+
+        schema = self._arrow_schema(table_name)
+        arrays = [
+            pa.array([None if value is None or value == "" else str(value) for value in values], pa.string()).cast(
+                field.type
+            )
+            for field, values in zip(schema, columns)
+        ]
+        return pa.Table.from_arrays(arrays, schema=schema)
+
+    @staticmethod
+    def _arrow_schema(table_name: str) -> Any:
+        from benchbox.utils.format_converters.base import ArrowTypeMapper
+
+        return ArrowTypeMapper.build_arrow_schema(NYC_TAXI_SCHEMA[table_name])
+
+    def _write_parquet(self, path: Path, table_name: str, batches: Any) -> int:
+        import pyarrow.parquet as pq
+
+        from benchbox.utils.format_converters.parquet_converter import iter_row_groups
+
+        schema = self._arrow_schema(table_name)
+        rows = 0
+        with pq.ParquetWriter(
+            path, schema, compression=self.parquet_codec, use_dictionary=True, store_decimal_as_integer=True
+        ) as writer:
+            writer.add_key_value_metadata({PARQUET_WRITER_METADATA_KEY: PARQUET_WRITER.encode()})
+            for group in iter_row_groups(batches, schema, PARQUET_ROW_GROUP_ROWS):
+                writer.write_table(group, row_group_size=PARQUET_ROW_GROUP_ROWS)
+                rows += group.num_rows
+        return rows
 
     def _default_months(self, year: int) -> list[int]:
         return list(PINNED_SOURCE_MONTHS)
@@ -266,9 +327,8 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             },
         )
 
-    def discard_replaced_contract(self, output_path: Path, digest: str) -> None:
-        receipt = self._read_receipt(output_path)
-        if receipt.get("replacement_pending") is True and receipt["output_sha256"] == digest:
+    def discard_replaced_contract(self, output_path: Path) -> None:
+        if self._read_receipt(output_path).get("replacement_pending") is True:
             self._contract_sidecar_path(output_path).unlink()
 
     def _owned_outputs(self) -> dict[str, set[str]]:
@@ -319,7 +379,7 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         return self._download_and_process_trips()
 
     def _download_and_process_trips(self) -> Path:
-        output_path = self.output_dir / self.get_compressed_filename(self._OUTPUT_FILENAME)
+        output_path = self.output_dir / self.output_filename(self._OUTPUT_FILENAME)
 
         self.check_pending_download(output_path)
         if output_path.exists() and not self.force_redownload and not self._read_pending_download(output_path):
@@ -334,8 +394,12 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
                     persisted_id[:12],
                     self.source_contract_id()[:12],
                 )
-            else:
+            elif self._has_requested_layout(output_path):
                 self._restore_persisted_provenance(output_path)
+                if self.parquet_codec:
+                    import pyarrow.parquet as pq
+
+                    self._table_row_counts[self._TABLE_NAME] = pq.ParquetFile(output_path).metadata.num_rows
                 self.log_verbose(self._SKIP_EXISTING_MESSAGE)
                 return output_path
 
@@ -343,8 +407,6 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         self.log_verbose(f"  Months: {self.months}")
         self.log_verbose(f"  Sample rate: {self.sample_rate:.4f}")
 
-        output_columns = type(self)._COLUMN_PROVIDER()
-        trip_id = 0
         total_rows = 0
         sidecar = self._contract_sidecar_path(output_path).name
         manifest = read_source_manifest(self.output_dir)
@@ -374,17 +436,15 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             self.output_dir, owned, [output_path.name], companions=[sidecar], before_publish=record_replacement
         ) as work:
             staged = work / output_path.name
-            with self.open_output_file(staged, "wt") as outf:
-                writer = csv.writer(outf)
-                writer.writerow(["trip_id"] + output_columns)
+            if self.parquet_codec:
+                total_rows = self._write_parquet(staged, self._TABLE_NAME, self._month_batches())
+            else:
+                with self.open_output_file(staged, "wt") as outf:
+                    writer = csv.writer(outf)
+                    writer.writerow(["trip_id"] + type(self)._COLUMN_PROVIDER())
 
-                for month in self.months:
-                    url = f"{TLC_BASE_URL}/{self._URL_PREFIX}_{self.year}-{month:02d}.parquet"
-                    self.log_verbose(f"  Processing {self.year}-{month:02d}...")
-
-                    month_rows = self._process_parquet_file(url, writer, trip_id)
-                    trip_id += month_rows
-                    total_rows += month_rows
+                    for month in self.months:
+                        total_rows += self._process_parquet_file(self._month_url(month), writer, total_rows)
             self._write_contract_sidecar(staged)
 
         self.clear_pending_download(output_path, pending)
@@ -409,7 +469,28 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             with contextlib.suppress(OSError):
                 os.unlink(tmp_name)
 
+    def _month_url(self, month: int) -> str:
+        url = f"{TLC_BASE_URL}/{self._URL_PREFIX}_{self.year}-{month:02d}.parquet"
+        self.log_verbose(f"  Processing {self.year}-{month:02d}...")
+        return url
+
+    def _month_batches(self) -> Any:
+        total = 0
+        for month in self.months:
+            df = self._read_month(self._month_url(month))
+            rows = self._map_frame_to_rows(df, total)
+            total += len(df)
+            del df
+            while chunk := list(islice(rows, PARQUET_SLICE_ROWS)):
+                yield from self._arrow_table(self._TABLE_NAME, list(zip(*chunk))).to_batches()
+            del rows
+
     def _process_parquet_file(self, url: str, writer: csv.writer, start_trip_id: int) -> int:
+        df = self._read_month(url)
+        writer.writerows(self._map_frame_to_rows(df, start_trip_id))
+        return len(df)
+
+    def _read_month(self, url: str) -> Any:
         try:
             df, actual_sha256 = self._fetch_month_frame(url)
         except ChecksumMismatchError:
@@ -425,9 +506,7 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         if self.sample_rate < 1.0:
             sample_size = max(1, int(len(df) * self.sample_rate))
             df = df.sample(n=sample_size, random_state=self.seed)
-
-        writer.writerows(self._map_frame_to_rows(df, start_trip_id))
-        return len(df)
+        return df
 
     @staticmethod
     def _clean_csv_value(value: Any, default: Any) -> Any:
@@ -587,21 +666,26 @@ class NYCTaxiDataDownloader(_TripDataDownloader):
         return tables
 
     def _generate_taxi_zones(self) -> Path:
-        output_path = self.output_dir / self.get_compressed_filename("taxi_zones.csv")
+        output_path = self.output_dir / self.output_filename("taxi_zones.csv")
 
-        if output_path.exists() and not self.force_redownload:
+        if output_path.exists() and not self.force_redownload and self._has_requested_layout(output_path):
+            if self.parquet_codec:
+                self._table_row_counts["taxi_zones"] = len(TAXI_ZONES_DATA)
             self.log_verbose("Taxi zones already exist, skipping")
             return output_path
 
         self.log_verbose("Generating taxi zones table")
 
-        with (
-            publishing_files(self.output_dir, self._owned_outputs(), [output_path.name]) as work,
-            self.open_output_file(work / output_path.name, "wt") as f,
-        ):
-            writer = csv.writer(f)
-            writer.writerow(["location_id", "borough", "zone", "service_zone"])
-            writer.writerows(TAXI_ZONES_DATA)
+        header = ["location_id", "borough", "zone", "service_zone"]
+        with publishing_files(self.output_dir, self._owned_outputs(), [output_path.name]) as work:
+            if self.parquet_codec:
+                table = self._arrow_table("taxi_zones", list(zip(*TAXI_ZONES_DATA)))
+                self._write_parquet(work / output_path.name, "taxi_zones", table.to_batches())
+            else:
+                with self.open_output_file(work / output_path.name, "wt") as f:
+                    writer = csv.writer(f)
+                    writer.writerow(header)
+                    writer.writerows(TAXI_ZONES_DATA)
 
         self._table_row_counts["taxi_zones"] = len(TAXI_ZONES_DATA)
         self.log_verbose(f"  taxi_zones: {len(TAXI_ZONES_DATA)} rows")

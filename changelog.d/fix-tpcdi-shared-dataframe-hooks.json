@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI no longer matches a company whose name looks like a number, such as 1e3 or +1000, to the company with that number. SQL and DataFrame runs now treat a company reference as a number only when it is all digits."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI on DataFusion publishes its tables into the active catalog and schema. A session that used another catalog or schema failed when it published a batch."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A TPC-DI incremental update now requires the completion record of the previous batch. A batch that had logged messages but had not finished was accepted before."
+    }
+  ]
+}

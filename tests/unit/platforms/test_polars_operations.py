@@ -506,3 +506,19 @@ class TestPolarsValidationAndDatabaseOps:
         with tempfile.TemporaryDirectory() as tmpdir:
             adapter = PolarsAdapter(working_dir=tmpdir)
             assert adapter.get_target_dialect() == "dataframe"
+
+    def test_external_tables_name_the_columns_of_delimited_files(self, tmp_path):
+        (tmp_path / "region.tbl").write_text("0|AFRICA|\n", encoding="utf-8")
+
+        class Benchmark:
+            tables = {"region": tmp_path / "region.tbl"}
+
+            def get_schema(self):
+                return {"region": {"columns": [{"name": "r_regionkey"}, {"name": "r_name"}]}}
+
+        adapter = PolarsAdapter(working_dir=str(tmp_path), table_mode="external")
+        context = PolarsDataFrameContext(adapter)
+
+        adapter.create_external_tables(Benchmark(), context, tmp_path)
+
+        assert context.get_table("region").collect_schema().names() == ["r_regionkey", "r_name"]

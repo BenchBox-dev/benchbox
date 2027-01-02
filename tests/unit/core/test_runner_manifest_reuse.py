@@ -865,7 +865,7 @@ def test_result_records_the_format_of_the_loaded_files(tmp_path):
     _write_tbl_and_alternate_manifest(tmp_path, "parquet")
     path = tmp_path / "_datagen_manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    manifest.update(parquet_writer="benchbox-pyarrow-streaming-v2", parquet_row_group_size=122_880)
+    manifest.update(parquet_writer="benchbox-pyarrow-streaming-v3", parquet_row_group_size=122_880)
     path.write_text(json.dumps(manifest), encoding="utf-8")
     benchmark = SimpleNamespace(output_dir=tmp_path, tables={"customer": tmp_path / "customer.parquet"})
 
@@ -911,7 +911,7 @@ def test_parquet_only_platforms_check_and_measure_the_parquet_they_load(tmp_path
     (tmp_path / "customer.parquet").write_bytes(b"PAR1 data")
     path = tmp_path / "_datagen_manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    manifest.update(parquet_writer="benchbox-pyarrow-streaming-v2", parquet_row_group_size=122_880)
+    manifest.update(parquet_writer="benchbox-pyarrow-streaming-v3", parquet_row_group_size=122_880)
     manifest["tables"]["customer"]["formats"]["parquet"] = [
         {"path": "customer.parquet", "size_bytes": 9, "row_count": 1}
     ]

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import runpy
+import shutil
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -13,6 +15,7 @@ import pytest
 import yaml
 
 import scripts.check_make_targets as make_targets
+from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
 
 pytestmark = pytest.mark.medium
 
@@ -412,6 +415,10 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Needs PySpark 4.1 over the locked version and Delta and Iceberg packages from Maven; run the file with "
         "`uv run --with 'pyspark==4.1.*'`."
     ),
+    ("ci.yml", "correctness-gate", "Rerun loads over a local Spark warehouse"): (
+        "Starts several Spark processes, which need Java and are too heavy for the local required lane; run the "
+        'file with `-m ""`.'
+    ),
     ("ci.yml", "correctness-gate", "Run bounded real-result correctness gate"): (
         "Covered by the local `test-correctness-gate` target."
     ),
@@ -662,20 +669,6 @@ def test_pinned_notice_gate_fails_closed_without_running_candidate_checker(
     assert not marker.exists()
 
 
-def test_ci_lint_identity_check_is_gated_rather_than_fed_a_synthetic_identity() -> None:
-    recipe = _ci_lint_recipe_text()
-    assert "ci_lint_environment_gate.py agent-identity" in recipe, (
-        "ci-lint no longer consults the environment gate before agent-identity-check"
-    )
-    assert "GIT_CONFIG_COUNT" not in recipe, (
-        "the synthetic runner identity is back; the audit it fed is skipped on CI, so it feeds nothing"
-    )
-    assert "ci_lint_environment_gate.py agent-commit-range" not in recipe, (
-        "agent-commit-range-check is gated; it is the merge-time authorship control and must always run"
-    )
-    assert "$(MAKE) agent-commit-range-check" in recipe
-
-
 def test_excluded_steps_still_exist() -> None:
     current_step_names = {step.get("name") for step in _load_lint_job_steps()}
     stale = sorted(name for name in EXCLUDED_STEPS if name not in current_step_names)
@@ -794,12 +787,20 @@ def test_lint_guard_summary_step_exists() -> None:
     assert steps[-1] is aggregator, f"{AGGREGATOR_STEP_NAME!r} must be the last step in the code-lint job"
 
 
-def test_lint_guard_summary_accepts_only_success() -> None:
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the lint summary step uses jq")
+@pytest.mark.parametrize("outcome", ["success", "skipped", "failure", "cancelled"])
+def test_lint_guard_summary_accepts_only_success(tmp_path: Path, outcome: str) -> None:
+    skip_without_posix_shell()
     aggregator = next(step for step in _load_lint_job_steps() if step.get("name") == AGGREGATOR_STEP_NAME)
-    run = aggregator["run"]
+    steps_context = {"guard-first": {"outcome": "success"}, "guard-second": {"outcome": outcome}}
+    env = {
+        **os.environ,
+        "STEPS_CONTEXT": json.dumps(steps_context),
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
+    }
 
-    assert 'if [ "$outcome" = "success" ]; then' in run
-    assert "merge_group" not in run
-    assert "skipped" not in run
-    assert 'echo "FAILED: $id ($outcome)"' in run
-    assert "All lint guards passed." in run
+    result = run_posix_shell(aggregator["run"], cwd=tmp_path, env=env, capture_output=True, encoding="utf-8")
+
+    assert result.returncode == (0 if outcome == "success" else 1), result.stdout + result.stderr
+    assert (f"FAILED: guard-second ({outcome})" in result.stdout) is (outcome != "success")

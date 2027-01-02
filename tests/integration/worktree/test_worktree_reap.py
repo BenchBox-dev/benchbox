@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import os
 import subprocess
 import sys
+import threading
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -705,6 +709,40 @@ def test_detached_head_is_held_during_a_paused_interactive_rebase(tmp_path: Path
     _assert_held(repo, wt)
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "data/precious",
+        "__pycache__/notes",
+        "data/quoted\nname",
+        "benchbox.egg-info/key",
+        ".venv/notes",
+        ".import_linter_cache/local.json",
+        "quality/sqlglot-typing/benchbox/local.py",
+    ],
+)
+def test_merged_worktree_checks_individual_ignored_files_at_preview_and_apply(tmp_path: Path, name: str) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _feature_worktree(repo, "ignored")
+    lookup = _lookup({branch: [_merge(repo, branch, 85)]})
+    (repo / ".git/info/exclude").write_text(
+        "data/\n__pycache__/\nbenchbox.egg-info/\n.venv/\n.import_linter_cache/\nquality/sqlglot-typing/\n",
+        encoding="utf-8",
+    )
+    for generated in ("__pycache__/x.pyc", "benchbox.egg-info/PKG-INFO"):
+        path = wt / generated
+        path.parent.mkdir()
+        path.write_text("generated", encoding="utf-8")
+    candidate = _verdicts(repo, lookup)[wt.resolve()]
+    assert candidate.verdict == REMOVE
+    precious = wt / name
+    precious.parent.mkdir(parents=True, exist_ok=True)
+    precious.write_text("unique", encoding="utf-8")
+    assert _verdicts(repo, lookup)[wt.resolve()].verdict != REMOVE
+    assert remove_worktree(candidate, repo, SLUG, lookup).status == "failed"
+    assert precious.read_text(encoding="utf-8") == "unique"
+
+
 def test_detached_head_is_held_with_an_ignored_data_file(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path / "repo")
     (repo / ".gitignore").write_text("data/\n__pycache__/\n", encoding="utf-8")
@@ -787,3 +825,292 @@ def test_detached_worktree_without_a_head_reflog_is_held(tmp_path: Path) -> None
 
     assert res.status != "actionable"
     assert wt.exists()
+
+
+DEAD_OWNER = {"session": "gone", "pid": 2**22 + 12345, "start": "never"}
+
+
+def _idle_worktree(repo: Path, name: str) -> tuple[Path, str]:
+    wt, branch = _feature_worktree(repo, name)
+    lifecycle._write_owner(wt, DEAD_OWNER)
+    return wt, branch
+
+
+def _run_idle(repo: Path, monkeypatch: pytest.MonkeyPatch, *flags: str) -> int:
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(reap, "build_batch_pr_lookup", lambda *_: pytest.fail("idle mode must not query GitHub"))
+    return reap.main(["--idle", *flags])
+
+
+def test_idle_apply_removes_the_folder_and_keeps_unpublished_commits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _idle_worktree(repo, "unpublished")
+    tip = _git(["rev-parse", "HEAD"], wt)
+
+    assert _run_idle(repo, monkeypatch) == 0
+    assert wt.is_dir()
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+
+    assert not wt.exists()
+    assert _git(["rev-parse", f"refs/heads/{branch}"], repo) == tip
+    assert _git(["show", f"{branch}:unpublished.txt"], repo) == "unpublished"
+
+
+def _record_hash(line: str) -> str:
+    digest = hashlib.sha256(f"{line}\n".encode()).digest()
+    return "sha256=" + base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
+def _with_generated_files(repo: Path, name: str) -> Path:
+    archive = repo / "benchbox" / "_vendor" / "benchbox_sqlglot-1-py3-none-any.whl.zip"
+    archive.parent.mkdir(parents=True)
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("benchbox/_vendor/sqlglot/time.py", "source\n")
+    _git(["add", "benchbox"], repo)
+    _git(["commit", "-q", "-m", "archive"], repo)
+    wt, _ = _idle_worktree(repo, name)
+    (repo / ".git" / "info" / "exclude").write_text(".venv/\n/quality/\n.import_linter_cache/\n", encoding="utf-8")
+    packages = ".venv/lib/python3.12/site-packages"
+    for path, text in {
+        f"{packages}/tool/core.py": "code\n",
+        f"{packages}/tool-1.dist-info/RECORD": (
+            f"tool/core.py,{_record_hash('code')},5\n../../../bin/tool,{_record_hash('script')},7\ntool-1.dist-info/RECORD,,\n"
+        ),
+        ".venv/bin/tool": "script\n",
+        ".venv/pyvenv.cfg": "home = x\n",
+        ".import_linter_cache/benchbox.meta.json": "{}",
+        "quality/sqlglot-typing/benchbox/_vendor/sqlglot/time.py": "source\n",
+    }.items():
+        (wt / path).parent.mkdir(parents=True, exist_ok=True)
+        (wt / path).write_text(text, encoding="utf-8")
+    return wt
+
+
+def test_idle_mode_removes_a_worktree_holding_only_reproducible_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt = _with_generated_files(repo, "generated")
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert not wt.exists()
+
+
+@pytest.mark.parametrize(
+    "stray",
+    [
+        ".venv/notes.md",
+        ".venv/lib/python3.12/site-packages/tool/patch.py",
+        ".venv/lib/python3.12/site-packages/tool/core.py",
+        ".import_linter_cache/results.db",
+        "quality/sqlglot-typing/notes.md",
+        "quality/sqlglot-typing/benchbox/_vendor/sqlglot/time.py",
+    ],
+)
+def test_idle_mode_holds_a_file_added_or_edited_inside_a_generated_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stray: str
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt = _with_generated_files(repo, "stray")
+    (wt / stray).write_text("mine\n", encoding="utf-8")
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert (wt / stray).read_text(encoding="utf-8") == "mine\n"
+
+
+def test_idle_mode_holds_an_installed_file_replaced_by_a_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt = _with_generated_files(repo, "linked")
+    installed = wt / ".venv/lib/python3.12/site-packages/tool/core.py"
+    installed.unlink()
+    (tmp_path / "elsewhere.py").write_text("code\n", encoding="utf-8")
+    installed.symlink_to(tmp_path / "elsewhere.py")
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert installed.is_symlink()
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "untracked",
+        "modified",
+        "ignored",
+        "ignored-sibling",
+        "locked",
+        "detached",
+        "live",
+        "unowned",
+        "malformed",
+        "merging",
+        "picking",
+        "batch",
+        "hidden",
+        "controller",
+    ],
+)
+def test_idle_mode_holds_anything_that_could_lose_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, condition: str
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _idle_worktree(repo, "held")
+    git_dir = Path(_git(["rev-parse", "--absolute-git-dir"], wt))
+    if condition == "untracked":
+        (wt / "notes.md").write_text("notes\n", encoding="utf-8")
+    elif condition == "modified":
+        (wt / "held.txt").write_text("edited\n", encoding="utf-8")
+    elif condition.startswith("ignored"):
+        name = "data.db" if condition == "ignored" else "quality/sqlglot-typing/notes.db"
+        (repo / ".git" / "info" / "exclude").write_text("*.db\n", encoding="utf-8")
+        (wt / name).parent.mkdir(parents=True, exist_ok=True)
+        (wt / name).write_text("precious\n", encoding="utf-8")
+    elif condition == "locked":
+        _git(["worktree", "lock", str(wt)], repo)
+    elif condition == "detached":
+        _git(["checkout", "-q", "--detach"], wt)
+    elif condition == "live":
+        start = lifecycle.process_start(os.getpid())
+        lifecycle._write_owner(wt, {"session": "running", "pid": os.getpid(), "start": start})
+    elif condition == "unowned":
+        _git(["config", "--worktree", "--unset-all", "benchbox.worktree.owner"], wt)
+    elif condition == "malformed":
+        _git(["config", "--worktree", "benchbox.worktree.owner", "{not json"], wt)
+    elif condition == "batch":
+        _git(["config", "--worktree", "benchbox.batch.role", "member"], wt)
+    elif condition == "hidden":
+        _git(["update-index", "--assume-unchanged", "held.txt"], wt)
+        (wt / "held.txt").write_text("edited\n", encoding="utf-8")
+    elif condition == "controller":
+        _git(["config", "--worktree", "benchbox.worktree.controller-id", "run-1"], wt)
+    elif condition == "picking":
+        (git_dir / "sequencer").mkdir()
+    else:
+        (git_dir / "MERGE_HEAD").write_text(_git(["rev-parse", "HEAD"], wt) + "\n", encoding="utf-8")
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.is_dir()
+
+
+@pytest.mark.parametrize("change", ["ignored", "commit"])
+def test_idle_removal_rechecks_after_the_preview(tmp_path: Path, change: str) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _idle_worktree(repo, "late")
+    entry = next(e for e in list_worktree_entries(repo) if Path(e["worktree"]).resolve() == wt.resolve())
+    preview = reap.classify_idle_worktree(entry, repo.resolve(), None)
+    assert preview.verdict == REMOVE
+    if change == "ignored":
+        (repo / ".git" / "info" / "exclude").write_text("*.db\n", encoding="utf-8")
+        (wt / "late.db").write_text("precious\n", encoding="utf-8")
+    else:
+        _git(["commit", "-q", "--allow-empty", "-m", "late"], wt)
+
+    assert reap.remove_idle_worktree(preview, repo, None).status == "failed"
+    assert wt.is_dir()
+
+
+def test_idle_removal_waits_for_a_session_that_is_claiming_the_worktree(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _idle_worktree(repo, "claimed")
+    entry = next(e for e in list_worktree_entries(repo) if Path(e["worktree"]).resolve() == wt.resolve())
+    preview = reap.classify_idle_worktree(entry, repo.resolve(), None)
+    results: list[reap.RemovalOutcome] = []
+    removal = threading.Thread(target=lambda: results.append(reap.remove_idle_worktree(preview, repo, None)))
+    start = lifecycle.process_start(os.getpid())
+
+    with lifecycle.worktree_lock(wt):
+        removal.start()
+        removal.join(timeout=2)
+        lifecycle._write_owner(wt, {"session": "claiming", "pid": os.getpid(), "start": start})
+    removal.join(timeout=30)
+
+    assert [result.status for result in results] == ["failed"]
+    assert wt.is_dir()
+
+
+def test_idle_mode_holds_commits_made_off_the_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _idle_worktree(repo, "wandered")
+    _git(["checkout", "-q", "--detach"], wt)
+    _git(["commit", "-q", "--allow-empty", "-m", "made off the branch"], wt)
+    _git(["checkout", "-q", branch], wt)
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.is_dir()
+
+
+def test_idle_mode_accepts_an_amended_commit_that_the_branch_history_keeps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, branch = _idle_worktree(repo, "amended")
+    before = _git(["rev-parse", "HEAD"], wt)
+    _git(["commit", "-q", "--amend", "-m", "reworded"], wt)
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert not wt.exists()
+    assert before in _git(["reflog", "show", "--format=%H", branch], repo).split()
+
+
+@pytest.mark.parametrize("damage", ["manifest", "archive"])
+def test_idle_mode_holds_only_the_worktree_with_unreadable_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    damaged = _with_generated_files(repo, "damaged")
+    healthy, _ = _idle_worktree(repo, "healthy")
+    if damage == "manifest":
+        manifest = damaged / ".venv/lib/python3.12/site-packages/tool-1.dist-info/RECORD"
+        manifest.write_bytes(b"\xff\xfe,,\n")
+    else:
+        archive = next(damaged.glob("benchbox/_vendor/*.zip"))
+        archive.write_bytes(b"not an archive")
+        _git(["commit", "-q", "-am", "damage"], damaged)
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert damaged.is_dir()
+    assert not healthy.exists()
+
+
+def test_idle_mode_holds_a_worktree_a_process_is_working_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _idle_worktree(repo, "occupied")
+    (wt / "inside").mkdir()
+    occupant = subprocess.Popen([sys.executable, "-c", "input()"], cwd=wt / "inside", stdin=subprocess.PIPE)
+    try:
+        assert _run_idle(repo, monkeypatch, "--apply") == 0
+        assert wt.is_dir()
+    finally:
+        occupant.communicate(b"\n")
+
+    (wt / "inside").rmdir()
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert not wt.exists()
+
+
+def test_idle_mode_holds_a_controller_hidden_by_a_damaged_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    wt, _ = _idle_worktree(repo, "controlled")
+    _git(["config", "--worktree", "benchbox.worktree.base-oid", "damaged"], wt)
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.is_dir()
+
+
+def test_process_scan_skips_hidden_processes_but_not_other_errors(tmp_path: Path) -> None:
+    for name in ("self", "123", "456"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "456" / "cwd").symlink_to(tmp_path)
+    hidden = tmp_path / "123"
+    hidden.chmod(0)
+    try:
+        assert reap._process_folders(tmp_path) == [tmp_path]
+    finally:
+        hidden.chmod(0o700)
+
+    (hidden / "cwd").write_text("not a link", encoding="utf-8")
+    with pytest.raises(OSError):
+        reap._process_folders(tmp_path)

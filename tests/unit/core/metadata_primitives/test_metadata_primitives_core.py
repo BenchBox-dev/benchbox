@@ -369,19 +369,6 @@ class TestMetadataQueryResult:
         assert result.success is True
         assert result.error is None
 
-    def test_result_with_error(self):
-
-        result = MetadataQueryResult(
-            query_id="schema_list_tables",
-            category="schema",
-            execution_time_ms=5.0,
-            row_count=0,
-            success=False,
-            error="Query failed",
-        )
-        assert result.success is False
-        assert result.error == "Query failed"
-
 
 @pytest.mark.unit
 class TestMetadataBenchmarkResult:

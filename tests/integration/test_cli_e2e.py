@@ -27,7 +27,6 @@ def test_cli_help_command_runs_successfully():
 
     assert result.returncode == 0
     assert "Usage: python -m benchbox.cli.main" in result.stdout
-    assert "Interactive database benchmark runner." in result.stdout
 
 
 @pytest.mark.integration

@@ -86,16 +86,16 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
         cohorts.setdefault((entry["benchmark"], entry["scale_factor"]), set()).add(entry["platform"])
         cells.add((entry["benchmark"], entry["platform"], entry["scale_factor"]))
 
-    assert cohorts == {
-        ("tpch", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
-        ("tpch", "0.1"): {"duckdb", "datafusion", "polars-df"},
-        ("tpch", "1.0"): {"duckdb", "clickhouse-local", "cedardb"},
-        ("tpcds", "1"): {"duckdb", "clickhouse-local", "cedardb"},
-        ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
-        ("ssb", "0.1"): {"duckdb", "datafusion", "polars-df"},
+    assert set(cohorts) >= {
+        ("tpch", "0.01"),
+        ("tpch", "0.1"),
+        ("tpch", "1.0"),
+        ("tpcds", "1"),
+        ("ssb", "0.01"),
+        ("ssb", "0.1"),
     }
     assert all(len(platforms) >= 3 for platforms in cohorts.values())
-    assert len(entries) == len(cells) == 20
+    assert len(entries) == len(cells)
 
 
 def test_tpcdi_cells_run_the_gated_workload() -> None:

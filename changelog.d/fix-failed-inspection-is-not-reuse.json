@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BenchBox now stops when a check of an existing database, table, row count or tuning record fails, instead of treating the failure as a missing, reusable or empty database. A count of an existing table that fails is reported as unknown, not 0, and a file layout mismatch is reported as one.",
+      "details": [
+        "After a stop, fix the cause named in the message (usually permissions, connectivity or a timeout) and run again. To replace a database BenchBox created, re-run with --force datagen where the platform supports it; otherwise follow the message. Managed databases are never dropped: reset the benchmark tables yourself or use another database. On BigQuery, Athena, ClickHouse Cloud, Trino and Presto, a user who can use a database but is not allowed to check whether it exists now gets a stop. On Firebolt, BenchBox also stops when it cannot connect to the database; it cannot create one for you.",
+        "When a forced rebuild would also delete tables that do not belong to the benchmark, the message now names them.",
+        "BigQuery and Snowflake word a denial like a missing table. BenchBox then lists the tables to tell them apart; if a role cannot see the tuning records table in that listing, BenchBox treats it as absent and logs a warning.",
+        "On cloud platforms these stops were tested with stand-in connections, not with live services."
+      ]
+    }
+  ]
+}

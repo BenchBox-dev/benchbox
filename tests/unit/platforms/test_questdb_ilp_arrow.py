@@ -8,7 +8,7 @@ import threading
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -253,8 +253,15 @@ class TestIlpArrowParity:
         assert rows == 2500
         assert text.count("\n") == 2500
 
-    def test_each_write_is_capped_at_1000_rows(self):
-        assert questdb_module._ILP_SEND_ROWS == 1000
+    def test_each_write_is_capped_at_1000_rows(self, adapter, tmp_path):
+        path = tmp_path / "t.csv"
+        path.write_text("".join(f"{i},v{i}\n" for i in range(2500)), encoding="utf-8")
+        sock = MagicMock()
+
+        with patch.object(adapter, "_get_table_columns", return_value=["id", "name"]):
+            adapter._load_table_via_ilp("t", path, CsvDialect(",", False, None, False, None), sock=sock)
+
+        assert [call.args[0].count(b"\n") for call in sock.sendall.call_args_list] == [1000, 1000, 500]
 
 
 class TestParquetCsvParity:

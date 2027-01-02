@@ -208,7 +208,8 @@ accept digests first. It fails when a requested TPC-DI cell did not run.
 
 **StarRocks 4.1.8:** Keep the existing TPC-DI score and support listing with
 the [concurrent read limitation](https://github.com/StarRocks/starrocks/issues/88425).
-Do not merge a seed PR that publishes a new StarRocks TPC-DI result. Keep the
+`SEED_HOLDS` in `benchbox/core/tpcdi/ci_cells.py` keeps StarRocks out of the
+seed workflow. Do not merge a PR that publishes a new StarRocks TPC-DI result. Keep the
 engine in qualification and leave the reader assertion unchanged. The
 [isolated reproduction](https://github.com/BenchBox-dev/BenchBox/actions/runs/52149314651)
 returned a new count with an old maximum batch ID during an append, even

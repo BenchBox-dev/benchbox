@@ -27,36 +27,6 @@ _CREATED_TABLE_RE = re.compile(
 )
 
 
-_DUCKDB_NAMESPACE_SQL = "SELECT current_database(), current_schema(), current_setting('search_path')"
-_DUCKDB_RELATIONS_SQL = (
-    "SELECT database_name, schema_name, lower(table_name) FROM duckdb_tables() "
-    "UNION ALL SELECT database_name, schema_name, lower(view_name) FROM duckdb_views() WHERE NOT internal"
-)
-
-
-def duckdb_names_written_elsewhere(query: Callable[[str], Any], names: set[str]) -> set[str]:
-    current = query(_DUCKDB_NAMESPACE_SQL)
-    if not (isinstance(current, list) and current and isinstance(current[0], tuple) and len(current[0]) == 3):
-        return set()
-    database, schema, search_path = current[0]
-    reachable = {database} | {
-        entry.split(".")[0].strip(' "') for entry in str(search_path or "").split(",") if "." in entry
-    }
-    here: set[str] = set()
-    elsewhere: set[str] = set()
-    temporary: set[str] = set()
-    for holder, namespace, name in query(_DUCKDB_RELATIONS_SQL):
-        if name not in names:
-            continue
-        if holder == "temp":
-            temporary.add(name)
-        elif (holder, namespace) == (database, schema):
-            here.add(name)
-        elif holder in reachable:
-            elsewhere.add(name)
-    return temporary | (elsewhere - here)
-
-
 def _in_benchmark_runs_dir(path: str | Path) -> bool:
     from benchbox.utils.path_utils import resolve_benchmark_runs_dir
 
@@ -218,6 +188,11 @@ class ConnectionLifecycleMixin:
 
     def _check_managed_database(self, **connection_config: Any) -> None:
         tables_exist = self.check_benchmark_tables_exist(**connection_config)
+        if tables_exist is None and self._current_benchmark() is not None:
+            raise RuntimeError(
+                f"Could not check existing database '{self._server_database_name(**connection_config)}': "
+                f"{self.platform_name} cannot tell whether its benchmark tables are loaded. It was left unchanged."
+            )
         retains_tables = tables_exist is False and getattr(self, "_managed_load_retains_tables", False)
         if tables_exist is False and not retains_tables:
             self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
@@ -343,13 +318,13 @@ class ConnectionLifecycleMixin:
             self._check_load_source(benchmark)
 
     def _existence_check_failed(self, error: Exception) -> bool:
-        if not self.force_recreate:
-            return False
-        if self.drop_unrelated_tables:
+        if self.force_recreate and self.drop_unrelated_tables:
             return True
         failure = f"Could not check whether database '{self._server_database_name()}' exists: {error}. "
         if self._database_removed:
             raise RuntimeError(f"{failure}Fix the problem and re-run.") from error
+        if not self.force_recreate:
+            raise RuntimeError(f"{failure}It was left unchanged. Fix the problem and re-run.") from error
         raise RuntimeError(
             f"{failure}It was left unchanged. Fix the problem and re-run{self._replacement_advice('replace it')}"
         ) from error
@@ -385,8 +360,11 @@ class ConnectionLifecycleMixin:
         if tables and not self.drop_unrelated_tables:
             raise RuntimeError(self._unrelated_tables_refusal(tables))
 
+    @staticmethod
+    def _first_names(tables: tuple[str, ...]) -> str:
+        return ", ".join(tables[:10]) + (f" and {len(tables) - 10} more" if len(tables) > 10 else "")
+
     def _unrelated_tables_refusal(self, tables: tuple[str, ...]) -> str:
-        shown = ", ".join(tables[:10]) + (f" and {len(tables) - 10} more" if len(tables) > 10 else "")
         remedy = (
             self.manual_drop_hint + "."
             if self.manual_drop_hint
@@ -394,8 +372,8 @@ class ConnectionLifecycleMixin:
             "to delete everything."
         )
         return (
-            f"refusing to drop the database: it holds objects that do not belong to this benchmark ({shown}), "
-            f"and recreating it would delete them. {remedy}"
+            f"refusing to drop the database: it holds objects that do not belong to this benchmark "
+            f"({self._first_names(tables)}), and recreating it would delete them. {remedy}"
         )
 
     def _needs_replacing(self, validation_result: Any, db_info: str, is_file_based: Any) -> bool:
@@ -411,13 +389,22 @@ class ConnectionLifecycleMixin:
         self.log_operation_complete("Database validation", details="Existing database kept for loading")
         return False
 
+    def _rebuild_loss_warning(self, validation_result: Any) -> str:
+        unrelated = getattr(validation_result, "foreign_tables", None)
+        if not isinstance(unrelated, tuple) or not unrelated or self.manual_drop_hint or self.resets_tables_in_place:
+            return ""
+        return (
+            f" That option would also delete objects that do not belong to this benchmark: "
+            f"{self._first_names(unrelated)}."
+        )
+
     def _refuse_unsafe_replacement(self, validation_result: Any, db_info: str) -> None:
         check_error = getattr(validation_result, "check_error", None)
         if isinstance(check_error, str):
             raise RuntimeError(
                 f"Could not check existing database {db_info}: {check_error}. "
                 "BenchBox will not drop a database it could not inspect. Fix the problem and re-run"
-                f"{self._replacement_advice('replace it')}"
+                f"{self._replacement_advice('replace it')}{self._rebuild_loss_warning(validation_result)}"
             )
         issue = getattr(validation_result, "object_type_issue", None)
         if isinstance(issue, str):
@@ -425,7 +412,20 @@ class ConnectionLifecycleMixin:
             raise RuntimeError(
                 f"Existing database {db_info} cannot be used for {mode} run. {issue}. "
                 "BenchBox will not drop or replace it. Use another database or schema, or remove those objects"
-                f"{self._replacement_advice('recreate it')}"
+                f"{self._replacement_advice('recreate it')}{self._rebuild_loss_warning(validation_result)}"
+            )
+        extra_rows = getattr(validation_result, "extra_rows", None)
+        if (
+            isinstance(extra_rows, tuple)
+            and extra_rows
+            and getattr(validation_result, "refreshed", False) is not True
+            and getattr(self, "table_mode", "native") != "external"
+        ):
+            raise RuntimeError(
+                f"Existing database {db_info} holds more rows than this run loads: {', '.join(extra_rows)}. "
+                "They were added after BenchBox loaded it, or they come from a run at a larger scale. BenchBox will "
+                "not rebuild the database, because that would delete them. Nothing was changed. Use another database"
+                f"{self._replacement_advice('delete and rebuild it')}{self._rebuild_loss_warning(validation_result)}"
             )
 
     def _clear_stale_refresh_marker(self, **connection_config) -> None:
@@ -475,6 +475,12 @@ class ConnectionLifecycleMixin:
     ) -> None:
         try:
             may_remove = self.force_recreate or self.may_delete_database(**connection_config)
+            if may_remove and not self.force_recreate and (self.resets_tables_in_place or not foreign_tables):
+                self.logger.warning(
+                    "⚠️ Deleting and reloading "
+                    f"{db_path if is_file_based else self._server_database_name(**connection_config)}, because of the "
+                    "problems listed above. Any rows that BenchBox did not load into it are lost."
+                )
             if may_remove and not is_file_based and self.reset_database_in_place(**connection_config):
                 self._database_removed = True
                 self.logger.warning("Reset the existing tables in place; the database was kept for reload")
@@ -538,7 +544,7 @@ class ConnectionLifecycleMixin:
                 f"Could not check which tables database '{self._server_database_name()}' holds: {e}. "
                 "BenchBox will not load into a database it could not inspect."
             ) from e
-        if DATABASE_MARKER in existing:
+        if DATABASE_MARKER in existing or self._marker_is_pending(connection):
             return
         if not self.force_recreate:
             self._refuse_to_replace(self._tables_of_this_benchmark(existing))
@@ -551,13 +557,12 @@ class ConnectionLifecycleMixin:
             ):
                 raw = self._raw_schema_connection(connection)
                 namespace = self._creation_target(raw)
-                if not self._marker_is_pending(raw):
-                    if not defer:
-                        self._publish_server_marker(raw, commit_marker)
-                    self._new_marker_connection = raw
-                    self._new_marker_namespace = namespace
-                    self._deferred_marker = defer
-                    self._pending_marker_commit = commit_marker
+                if not defer:
+                    self._publish_server_marker(raw, commit_marker)
+                self._new_marker_connection = raw
+                self._new_marker_namespace = namespace
+                self._deferred_marker = defer
+                self._pending_marker_commit = commit_marker
                 marked = True
         except Exception as e:
             self.logger.debug(f"Could not mark the database: {e}")
@@ -670,7 +675,7 @@ class ConnectionLifecycleMixin:
             existing = {name.lower() for name in self._get_existing_tables(connection)}
             self._refuse_loads_written_elsewhere(connection, sources | created_table_names(benchmark), existing)
             targets = self._tables_of_this_benchmark(existing) | (existing & sources) - BOOKKEEPING_TABLES
-            self.require_ownership(connection, targets, existing)
+            self._require_proof(connection, targets, existing)
         finally:
             self.benchmark_instance = previous
 
@@ -753,6 +758,9 @@ class ConnectionLifecycleMixin:
             return
         if self._session_created_tables:
             self._scope_created_tables(connection)
+        self._require_proof(connection, table_names, existing)
+
+    def _require_proof(self, connection: Any, table_names: Iterable[str], existing: set[str] | None) -> None:
         unproven = {name.strip('"`').lower() for name in table_names} - self._session_created_tables
         if not unproven:
             return

@@ -243,6 +243,7 @@ class TestDataprocAdapterDataLoading:
             counts = {"lineitem": 60175, "orders": 15000}
             with (
                 patch.object(adapter, "_ensure_cluster_exists"),
+                patch.object(adapter, "_query_table_details", return_value=[]),
                 patch.object(adapter, "execute_query", side_effect=answer_row_counts(counts)),
             ):
                 result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
@@ -344,19 +345,6 @@ class TestDataprocAdapterTuning:
 
             assert adapter._benchmark_type == "tpch"
             mock_optimizer.for_tpch.assert_called_once()
-
-
-class TestDataprocAdapterCLI:
-    def test_add_cli_arguments(self):
-
-        from benchbox.platforms.gcp import DataprocAdapter
-
-        parser = MagicMock()
-        parser.add_argument_group.return_value = MagicMock()
-
-        DataprocAdapter.add_cli_arguments(parser)
-
-        parser.add_argument_group.assert_called_once_with("Dataproc Options")
 
 
 class TestDataprocAdapterFromConfig:

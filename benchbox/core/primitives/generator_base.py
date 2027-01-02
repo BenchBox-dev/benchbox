@@ -10,12 +10,14 @@ import json
 import logging
 import lzma
 import os
+import shutil
 import tempfile
 import time
 import zlib
 from collections.abc import Iterator, Mapping
 from copy import copy
 from decimal import Context, Decimal
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
@@ -400,8 +402,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         *,
         target_dir: Path | None = None,
     ) -> PathLike:
-        import pyarrow as pa
         import pyarrow.parquet as pq
+
+        from benchbox.utils.format_converters.parquet_converter import iter_row_groups
 
         output_path = (target_dir or self.output_dir) / f"{stage_key}.parquet"
         codec = self.tpch_generator.native_parquet_codec()
@@ -411,26 +414,24 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             self._ordered_arrow_source_batches(source_table, fmt, paths, limit) as batches,
             open(output_path, "wb") as sink,
         ):
-            writer = None
-            pending = None
-            for batch in batches:
-                batch = batch.slice(0, limit - written)
-                written += batch.num_rows
-                if writer is None:
-                    writer = pq.ParquetWriter(sink, batch.schema, compression=codec)
-                    pending = batch.schema.empty_table()
-                pending = pa.concat_tables([pending, pa.Table.from_batches([batch])])
-                while pending.num_rows >= PARQUET_ROW_GROUP_ROWS:
-                    writer.write_table(pending.slice(0, PARQUET_ROW_GROUP_ROWS))
-                    pending = pending.slice(PARQUET_ROW_GROUP_ROWS)
-                    row_groups += 1
-                if written >= limit:
-                    break
-            if writer is not None:
-                if pending.num_rows:
-                    writer.write_table(pending)
-                    row_groups += 1
-                writer.close()
+            source = iter(batches)
+            first = next(source, None)
+            if first is not None:
+
+                def limited() -> Iterator[pa.RecordBatch]:
+                    remaining = limit
+                    for batch in chain((first,), source):
+                        batch = batch.slice(0, remaining)
+                        remaining -= batch.num_rows
+                        yield batch
+                        if remaining <= 0:
+                            return
+
+                with pq.ParquetWriter(sink, first.schema, compression=codec, store_decimal_as_integer=True) as writer:
+                    for group in iter_row_groups(limited(), first.schema, PARQUET_ROW_GROUP_ROWS):
+                        writer.write_table(group)
+                        written += group.num_rows
+                        row_groups += 1
 
         self._staging_row_counts[stage_key] = written
         self._staging_parquet_metadata[stage_key] = {
@@ -1158,7 +1159,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if compression == "gzip":
             output_path = source_path.with_suffix(source_path.suffix + ".gz")
             with open(source_path, "rb") as f_in, gzip.open(output_path, "wb") as f_out:
-                f_out.writelines(f_in)
+                shutil.copyfileobj(f_in, f_out)
         elif compression == "zstd":
             output_path = source_path.with_suffix(source_path.suffix + ".zst")
             with open(source_path, "rb") as f_in, open(output_path, "wb") as f_out:
@@ -1166,7 +1167,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         elif compression == "bzip2":
             output_path = source_path.with_suffix(source_path.suffix + ".bz2")
             with open(source_path, "rb") as f_in, bz2.open(output_path, "wb") as f_out:
-                f_out.writelines(f_in)
+                shutil.copyfileobj(f_in, f_out)
         else:
             raise ValueError(f"Unsupported compression: {compression}")
 

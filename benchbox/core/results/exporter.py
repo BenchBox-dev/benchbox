@@ -42,8 +42,10 @@ from benchbox.core.results.normalizer import (
 )
 from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
+from benchbox.core.results.query_execution import query_duration_ms_from_legacy
 from benchbox.core.results.query_workload_policy import vector_recall_comparison
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
+from benchbox.core.results.scale_compatibility import check_scale_compatibility
 from benchbox.core.results.schema import (
     SchemaV2ValidationError,
     SchemaV2Validator,
@@ -85,7 +87,11 @@ def _redact_usernames(value: Any) -> Any:
 
 
 def compatibility_warnings(comparison: dict[str, Any]) -> list[tuple[str, str, str]]:
-    checks = (("Data generation", "generation_compatibility"), ("Tuning", "tuning_compatibility"))
+    checks = (
+        ("Data generation", "generation_compatibility"),
+        ("Tuning", "tuning_compatibility"),
+        ("Scale factor", "scale_compatibility"),
+    )
     recorded = ((label, comparison.get(key) or {}) for label, key in checks)
     return [
         (label, str(check.get("status") or "unknown"), str(check["warning"]))
@@ -403,15 +409,6 @@ class ResultExporter:
         ]
         outcome_columns = list(outcome_words(outcome_for_result(result)))
 
-        def _query_exec_time_ms(query: dict[str, Any]) -> float:
-            exec_time_ms = query.get("execution_time_ms")
-            if exec_time_ms is not None:
-                return float(exec_time_ms)
-            exec_time_seconds = query.get("execution_time_seconds")
-            if exec_time_seconds is not None:
-                return float(exec_time_seconds) * 1000.0
-            return 0.0
-
         if self.is_cloud_output:
             buffer = io.StringIO()
             writer = csv.writer(buffer)
@@ -421,7 +418,7 @@ class ResultExporter:
                 writer.writerow(
                     [
                         query.get("query_id", ""),
-                        _query_exec_time_ms(query),
+                        query_duration_ms_from_legacy(query) or 0.0,
                         query.get("rows_returned", 0),
                         query.get("status", "UNKNOWN"),
                         self._anonymize_free_text(query.get("error_message", "")),
@@ -444,7 +441,7 @@ class ResultExporter:
                 writer.writerow(
                     [
                         query.get("query_id", ""),
-                        _query_exec_time_ms(query),
+                        query_duration_ms_from_legacy(query) or 0.0,
                         query.get("rows_returned", 0),
                         query.get("status", "UNKNOWN"),
                         self._anonymize_free_text(query.get("error") or query.get("error_message", "")),
@@ -476,15 +473,7 @@ class ResultExporter:
             avg_time = result.average_query_time
         else:
             successes = [
-                (
-                    query.get("execution_time_ms")
-                    if query.get("execution_time_ms") is not None
-                    else (
-                        float(query.get("execution_time_seconds")) * 1000.0
-                        if query.get("execution_time_seconds") is not None
-                        else 0
-                    )
-                )
+                query_duration_ms_from_legacy(query) or 0.0
                 for query in self._iter_query_results(result)
                 if query.get("status") == "SUCCESS"
             ]
@@ -574,12 +563,9 @@ class ResultExporter:
     def _render_query_row(self, query: dict[str, Any]) -> str:
         status = query.get("status", "UNKNOWN")
         status_class = "success" if status == "SUCCESS" else "failed"
-        exec_time_ms = query.get("execution_time_ms")
-        exec_time_seconds = query.get("execution_time_seconds")
-        if exec_time_ms is None and exec_time_seconds is not None:
-            exec_time_ms = float(exec_time_seconds) * 1000.0
+        exec_time_ms = query_duration_ms_from_legacy(query)
 
-        time_display = f"{exec_time_ms:.1f}" if exec_time_ms is not None else ""
+        time_display = f"{exec_time_ms:.3f}" if exec_time_ms is not None else ""
         query_id = html_escape(str(query.get("query_id", "")), quote=True)
         rows_returned = html_escape(str(query.get("rows_returned", "")), quote=True)
         status_text = html_escape(str(status), quote=True)
@@ -1011,6 +997,7 @@ class ResultExporter:
             "current_version": current_version,
             "generation_compatibility": self._check_run_compatibility(baseline_data, current_data),
             "tuning_compatibility": check_tuning_compatibility(baseline_data, current_data),
+            "scale_compatibility": check_scale_compatibility(baseline_data, current_data),
             "performance_changes": self._performance_changes(perf_baseline, perf_current),
             "query_comparisons": [],
         }

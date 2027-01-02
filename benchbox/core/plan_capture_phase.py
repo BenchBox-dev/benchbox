@@ -121,6 +121,9 @@ def propagate_row_count_validation(source: Mapping[str, Any], target: dict[str, 
     evidence = source.get("row_count_validation")
     if isinstance(evidence, dict):
         target["row_count_validation"] = evidence
+        actual = evidence.get("actual")
+        if actual is not None and "result_count" in target:
+            target["result_count"] = actual
 
 
 def raise_for_failed_query(source: Mapping[str, Any], target: dict[str, Any], default_error: str) -> None:
@@ -139,7 +142,14 @@ def propagate_query_execution_metadata(source: Mapping[str, Any], target: dict[s
     resource_usage = source.get("resource_usage")
     if resource_usage is not None:
         target["resource_usage"] = resource_usage
-    for key in ("fetch_mode", "request_count", "result_bytes", "platform_timing"):
+    for key in (
+        "fetch_mode",
+        "execution_engine",
+        "request_count",
+        "result_bytes",
+        "platform_timing",
+        "result_digest",
+    ):
         value = source.get(key)
         if value is not None:
             target[key] = value

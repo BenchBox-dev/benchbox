@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Write Primitives starts faster because its operation catalog is read with the C YAML parser when that parser is installed.",
+      "benchmarks": ["write_primitives"]
+    }
+  ]
+}

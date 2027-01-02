@@ -427,6 +427,20 @@ class TestWritePrimitivesDuckDBBenchmarkRuns:
                    'comment ' || CAST(i AS VARCHAR)
             FROM range(100, 110) t(i)
         """)
+        conn.execute("""
+            CREATE TABLE supplier AS
+            SELECT i::INTEGER AS s_suppkey, 'Supplier#' || i AS s_name, 'Addr ' || i AS s_address,
+                   (i % 25)::INTEGER AS s_nationkey, '555-' || i AS s_phone,
+                   (i * 10.0)::DECIMAL(15,2) AS s_acctbal, 'comment ' || i AS s_comment
+            FROM range(201, 211) t(i)
+        """)
+        conn.execute("""
+            CREATE TABLE part AS
+            SELECT i::INTEGER AS p_partkey, 'Part#' || i AS p_name, 'Manufacturer#1' AS p_mfgr,
+                   'Brand#11' AS p_brand, 'STANDARD' AS p_type, 1 AS p_size, 'SM BOX' AS p_container,
+                   (i * 1.0)::DECIMAL(15,2) AS p_retailprice, 'comment ' || i AS p_comment
+            FROM range(1001, 1011) t(i)
+        """)
 
         write_bench = WritePrimitives(scale_factor=small_scale_factor, output_dir=temp_dir, quiet=True)
         write_bench.setup(conn, force=True)
@@ -482,6 +496,7 @@ class TestWritePrimitivesDuckDBBenchmarkRuns:
 
         for result in results:
             assert result.operation_id.startswith("insert")
+            assert result.success, f"{result.operation_id} failed: {result.error}"
 
     def test_run_benchmark_specific_operations(self, setup_env):
 

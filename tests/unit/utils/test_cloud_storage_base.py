@@ -231,9 +231,9 @@ class TestUsageGuides:
 class TestCloudPathIntegration:
     @pytest.mark.skipif(not validate_cloud_path_support(), reason="cloudpathlib not available")
     def test_cloud_path_creation_integration(self):
-        try:
-            handler = create_path_handler("s3://test-bucket/test-path")
-            assert handler is not None
-            assert hasattr(handler, "exists")
-        except Exception as e:
-            pytest.skip(f"CloudPath creation failed: {e}")
+        from cloudpathlib import S3Path
+
+        handler = create_path_handler("s3://test-bucket/test-path")
+
+        assert isinstance(handler, S3Path)
+        assert str(handler) == "s3://test-bucket/test-path"

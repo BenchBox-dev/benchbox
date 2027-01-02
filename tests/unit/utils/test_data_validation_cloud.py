@@ -72,17 +72,12 @@ class TestCloudPathValidation:
         assert result.valid is False
         assert not any("Cloud storage path detected" in issue for issue in result.issues)
 
-    def test_cloudpath_without_cloudpathlib_installed(self, validator):
-        mock_path = MagicMock()
-        mock_path.__class__.__name__ = "GCSPath"
+    def test_validation_works_without_cloudpathlib_installed(self, validator, tmp_path):
+        with patch.dict(sys.modules, {"cloudpathlib": None}):
+            result = validator.validate_data_directory(tmp_path)
 
-        with patch("benchbox.utils.data_validation.logger"):
-            with patch.dict(sys.modules, {"cloudpathlib": None}):
-                try:
-                    result = validator.validate_data_directory(mock_path)
-                    assert result is not None
-                except Exception:
-                    pass
+        assert result.valid is False
+        assert "Missing data files for table lineitem" in result.issues
 
     def test_cloud_path_preserves_benchmark_context(self, validator):
         from benchbox.utils.cloud_storage import DatabricksPath

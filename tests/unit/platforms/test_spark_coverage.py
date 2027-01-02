@@ -397,14 +397,15 @@ class TestCheckServerDatabaseExists:
         mock_session.catalog.listDatabases.return_value = [db]
         assert a.check_server_database_exists() is False
 
-    def test_exception_returns_false(self, mock_pyspark):
+    def test_exception_raises(self, mock_pyspark):
         _, mock_session = mock_pyspark
         from benchbox.platforms.spark import SparkAdapter
 
         a = SparkAdapter(database="mydb")
         a._spark_session = mock_session
         mock_session.catalog.listDatabases.side_effect = Exception("catalog error")
-        assert a.check_server_database_exists() is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            a.check_server_database_exists()
 
     def test_custom_database_in_kwargs(self, mock_pyspark):
         _, mock_session = mock_pyspark

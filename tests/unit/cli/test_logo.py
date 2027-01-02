@@ -4,8 +4,6 @@
 
 import io
 import json
-import re
-from pathlib import Path
 from unittest.mock import patch
 
 import click
@@ -20,15 +18,7 @@ from benchbox.cli.onboarding import _show_welcome_message
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-ROOT = Path(__file__).resolve().parents[3]
-README = ROOT / "README.md"
 LOGO_FIRST_ROW = LOGO.splitlines()[1]
-
-
-def test_logo_matches_readme() -> None:
-    match = re.search(r"```(?:text)?\n(.*?)\n```", README.read_text(encoding="utf-8"), re.DOTALL)
-    assert match is not None
-    assert match.group(1) == LOGO
 
 
 @pytest.mark.parametrize(("encoding", "expected"), [("utf-8", True), ("cp1252", False), ("ascii", False)])

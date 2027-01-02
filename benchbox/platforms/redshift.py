@@ -27,10 +27,14 @@ from benchbox.core.results.timer_scope import (
 from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.dataset_upload import (
     dataset_identity,
-    is_upload_location,
-    read_manifest,
     table_source_files,
     upload_benchmark_tables,
+)
+from benchbox.platforms.base.external_objects import (
+    KEEP,
+    REPLACE,
+    ExternalDefinition,
+    UploadManifests,
 )
 from benchbox.platforms.base.external_table_mixin import external_columns, map_external_column_type
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
@@ -114,12 +118,21 @@ def redshift_deployment_type(hostname: str | None) -> str:
 REDSHIFT_HISTORY_ATTEMPTS = 3
 REDSHIFT_HISTORY_RETRY_DELAY_SECONDS = 0.5
 _EXTERNAL_SCHEMA_RE = re.compile(r"[a-z_][a-z0-9_]*\Z")
+_ROW_PROPERTIES = (
+    "column_count_mismatch_handling",
+    "data_cleansing_enabled",
+    "invalid_char_handling",
+    "numeric_overflow_handling",
+    "surplus_bytes_handling",
+    "surplus_char_handling",
+)
 
 
 class ExternalTable(NamedTuple):
     location: str
     file_format: str
     metadata_location: str | None = None
+    settings: str = ""
 
     @classmethod
     def from_catalog(cls, location: str | None, input_format: str | None, parameters: str | None) -> ExternalTable:
@@ -130,7 +143,8 @@ class ExternalTable(NamedTuple):
         declared = (properties.get("table_type") or properties.get("spark.sql.sources.provider") or "").lower()
         if declared not in {"iceberg", "delta"}:
             declared = "parquet" if "parquet" in (input_format or "").lower() else "unknown"
-        return cls((location or "").strip(), declared, properties.get("metadata_location"))
+        settings = " ".join(f"{key}={properties[key]}" for key in _ROW_PROPERTIES if key in properties)
+        return cls((location or "").strip(), declared, properties.get("metadata_location"), settings)
 
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
@@ -987,13 +1001,15 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             **connection_config,
         )
 
-        if self.wlm_query_queue_name:
-            cursor = connection.cursor()
-            try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(f'SET search_path TO "{self.schema}"')
+            if self.wlm_query_queue_name:
                 queue_name_escaped = self.wlm_query_queue_name.replace("'", "''")
                 cursor.execute(f"SET query_group TO '{queue_name_escaped}'")
-            finally:
-                cursor.close()
+        finally:
+            cursor.close()
+        connection.commit()
 
         return connection
 
@@ -1552,7 +1568,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     @staticmethod
     def _map_external_column_type(column_type: str) -> str:
-        return map_external_column_type(column_type, text="VARCHAR(65535)", double="DOUBLE PRECISION")
+        mapped = map_external_column_type(column_type, text="VARCHAR(65535)", double="DOUBLE PRECISION")
+        return "VARCHAR(256)" if mapped == "VARCHAR" else mapped
 
     def _build_external_column_list(self, benchmark: Any, table_name: str) -> list[tuple[str, str]]:
         return [
@@ -1723,47 +1740,50 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         return row[0].strip()
 
     @staticmethod
-    def _glue_table(glue_client: Any, database: str, table: str) -> ExternalTable | None:
+    def _glue_entry(glue_client: Any, database: str, table: str) -> dict[str, Any] | None:
         try:
-            entry = glue_client.get_table(DatabaseName=database, Name=table)["Table"]
+            return glue_client.get_table(DatabaseName=database, Name=table)["Table"]
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") == "EntityNotFoundException":
                 return None
             raise
+
+    @staticmethod
+    def _glue_table(entry: Mapping[str, Any]) -> ExternalTable:
         return ExternalTable(
             (entry.get("StorageDescriptor") or {}).get("Location") or "",
             "iceberg",
             (entry.get("Parameters") or {}).get("metadata_location"),
         )
 
-    def _refuse_other_tables(self, staging: Any, benchmark: Any, existing: Mapping[str, ExternalTable]) -> None:
-        root = f"{staging.config.uri}/"
-        identity = dataset_identity(benchmark)
-        replaceable: dict[str, bool] = {}
-        refused = []
-        for table, entry in sorted(existing.items()):
-            if not is_upload_location(entry.location, root, table):
-                refused.append(table)
-                continue
-            fingerprint = entry.location.removeprefix(root).partition("/")[0]
-            if fingerprint not in replaceable:
-                stored = staging.list_stored_files(fingerprint)
-                try:
-                    holds_data = any(file.size for file in stored.values())
-                    manifest = read_manifest(staging, stored, fingerprint)[0] if holds_data else None
-                    replaceable[fingerprint] = (
-                        manifest is None or (manifest.get("benchmark"), manifest.get("scale")) == identity
-                    )
-                except ValueError:
-                    replaceable[fingerprint] = False
-            if not replaceable[fingerprint]:
-                refused.append(table)
-        if refused:
-            raise ValueError(
-                f"External table(s) {', '.join(refused)} in {self.external_schema} do not point at a BenchBox upload "
-                "of this benchmark and scale, so BenchBox will not change them. Attach to them, choose another "
-                "external_schema, or drop them yourself."
+    external_refusal_error = ValueError
+
+    def _external_definitions(
+        self, cursor: Any, existing: Mapping[str, ExternalTable], *, from_glue: Mapping[str, Any] | None
+    ) -> dict[str, ExternalDefinition]:
+        columns: dict[str, list[tuple[str, str]]] = {}
+        partitions: dict[str, list[str]] = {}
+        if existing and from_glue is None:
+            cursor.execute(
+                "SELECT tablename, columnname, external_type, part_key FROM svv_external_columns "
+                "WHERE redshift_database_name = current_database() AND schemaname = %s ORDER BY tablename, columnnum",
+                (self.external_schema,),
             )
+            for table, column, column_type, part_key in cursor.fetchall():
+                columns.setdefault(table.strip().lower(), []).append((column.strip(), column_type))
+                if part_key:
+                    partitions.setdefault(table.strip().lower(), []).append(f"partition={column.strip()}")
+        else:
+            columns = from_glue or {}
+        return {
+            table: ExternalDefinition(
+                entry.location,
+                entry.file_format,
+                tuple(columns.get(table, ())),
+                " ".join(filter(None, [entry.metadata_location, entry.settings, *partitions.get(table, [])])),
+            )
+            for table, entry in existing.items()
+        }
 
     def _confirm_registration(self, cursor: Any, registered: Mapping[str, ExternalTable]) -> None:
         visible = self._external_tables(cursor)
@@ -1793,13 +1813,50 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         staging._client = self._create_s3_client()
         glue_database = self._managed_glue_database(cursor)
         glue_client = self._create_glue_client() if file_format == "iceberg" else None
-        if glue_client is None:
-            existing = self._external_tables(cursor)
-        else:
-            entries = {table: self._glue_table(glue_client, glue_database, table) for table in files}
-            existing = {table: entry for table, entry in entries.items() if entry is not None}
+        glue_columns: dict[str, list[tuple[str, str]]] | None = None
+        with self.catalog_lookup(files):
+            if glue_client is None:
+                existing = self._external_tables(cursor)
+            else:
+                entries = {table: self._glue_entry(glue_client, glue_database, table) for table in files}
+                existing = {table: self._glue_table(entry) for table, entry in entries.items() if entry is not None}
+                glue_columns = {
+                    table: [
+                        (column["Name"], column.get("Type", ""))
+                        for column in (entry.get("StorageDescriptor") or {}).get("Columns", [])
+                    ]
+                    for table, entry in entries.items()
+                    if entry is not None
+                }
+            found = self._external_definitions(
+                cursor,
+                {name: existing[name] for name in files.keys() & existing.keys()},
+                from_glue=glue_columns,
+            )
+        columns = {table: self._build_external_column_list(benchmark, table) for table in files}
+        definitions = {table: self._build_external_column_definitions(benchmark, table) for table in files}
+        actions: dict[str, str] = {}
 
-        self._refuse_other_tables(staging, benchmark, {name: existing[name] for name in files.keys() & existing.keys()})
+        def plan(locations: dict[str, str], metadata_locations: dict[str, str]) -> None:
+            requested = {
+                table: ExternalDefinition(
+                    location,
+                    file_format,
+                    tuple(columns[table]) if table in found else (),
+                    metadata_locations.get(table) or "",
+                )
+                for table, location in locations.items()
+            }
+            actions.update(
+                self.plan_external_tables(
+                    requested,
+                    found,
+                    benchmark=dataset_identity(benchmark)[0],
+                    manifests=UploadManifests(lambda: staging, root),
+                    advice=f". They are in {self.external_schema}: attach to them or choose another external_schema",
+                )
+            )
+
         locations, metadata_locations, uploaded = upload_benchmark_tables(
             staging,
             benchmark,
@@ -1810,15 +1867,17 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             manifest_dir=data_dir,
             force=self.force_upload,
             iceberg_directories=directories,
+            before_upload=plan,
         )
+        if not actions:
+            plan(locations, metadata_locations)
 
         registered = {}
         unchanged = set()
         for table, location in locations.items():
             wanted = ExternalTable(location.rstrip("/"), file_format, metadata_locations.get(table))
             registered[table] = wanted
-            current = existing.get(table)
-            if current is not None and current._replace(location=current.location.rstrip("/")) == wanted:
+            if actions[table] == KEEP:
                 if not uploaded:
                     unchanged.add(table)
                 continue
@@ -1828,18 +1887,17 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     glue_database,
                     table,
                     location,
-                    self._build_external_column_list(benchmark, table),
+                    columns[table],
                     metadata_locations[table],
-                    exists=current is not None,
+                    exists=actions[table] == REPLACE,
                 )
                 continue
-            if current is not None:
+            if actions[table] == REPLACE:
                 cursor.execute(f"DROP TABLE {self._external_name(table)}")
-            definitions = self._build_external_column_definitions(benchmark, table)
             properties = " TABLE PROPERTIES ('table_type'='DELTA')" if file_format == "delta" else ""
             escaped = location.replace("'", "''")
             cursor.execute(
-                f"CREATE EXTERNAL TABLE {self._external_name(table)} ({definitions}) "
+                f"CREATE EXTERNAL TABLE {self._external_name(table)} ({definitions[table]}) "
                 f"STORED AS PARQUET LOCATION '{escaped}'{properties}"
             )
         self._confirm_registration(cursor, registered)
@@ -2397,8 +2455,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         finally:
             cursor.close()
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
+    creation_target_sql = "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()"
 
     def _native_tables(self, cursor: Any) -> list[str]:
         cursor.execute(

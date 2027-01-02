@@ -186,9 +186,8 @@ class TestTrinoAdapter:
         import benchbox.platforms.trino as trino_module
 
         with patch.object(trino_module.trino.dbapi, "connect", side_effect=Exception("Connection failed")):
-            result = adapter.check_server_database_exists(schema="default", catalog="hive")
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists(schema="default", catalog="hive")
 
     def test_validate_catalog_raises_when_server_unreachable(self):
         try:

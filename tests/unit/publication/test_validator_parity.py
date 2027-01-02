@@ -330,14 +330,29 @@ def test_a_bundle_submission_passes_the_parity_corpus_check_with_the_paths_the_w
     assert parity._validate_corpus_changed_paths(combined, base_sha, merge_sha) == 1
 
 
-def test_validator_parity_uses_three_dot_semantics() -> None:
-    text = SCRIPT.read_text(encoding="utf-8")
-    assert "BASE_SHA...MERGE_SHA" in text or "BASE_SHA...$MERGE_SHA" in text or "...MERGE_SHA" in text
-    assert "git show" in text or "git cat-file" in text
-    assert "git ls-tree" in text
-    assert "CHANGED_MANIFESTS" in text or "changed_manifests" in text.lower()
-    assert "validate_bundles" in text
-    assert "compare_head_merge_outcomes" in text
+def test_validator_parity_uses_three_dot_semantics(tmp_path: Path, monkeypatch) -> None:
+    repo = tmp_path / "diverged-repo"
+    bundles = repo / "results-data/bundles"
+    bundles.mkdir(parents=True)
+
+    def commit(name: str, content: str = "{}\n") -> str:
+        (bundles / name).write_text(content, encoding="utf-8")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-q", "-m", name)
+        return _git(repo, "rev-parse", "HEAD")
+
+    _git(tmp_path, "init", "-q", "-b", "main", str(repo))
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "test")
+    commit("existing.json")
+    _git(repo, "checkout", "-q", "-b", "pr")
+    head_sha = commit("pr_side.json")
+    _git(repo, "checkout", "-q", "main")
+    base_sha = commit("existing.json", '{"base": "moved"}\n')
+    parity = _load_parity_module()
+    monkeypatch.setattr(parity, "CHECKOUT_ROOT", repo)
+
+    assert parity._discover_changed_bundles(base_sha, head_sha) == ["results-data/bundles/pr_side.json"]
 
 
 def test_head_vs_merge_divergence_fails(monkeypatch) -> None:

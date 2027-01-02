@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,43 +30,19 @@ validate_blind_spot = _load_script("validate_blind_spot")
 sweep_blind_spots = _load_script("sweep_blind_spots")
 
 
-def test_blind_spot_command_uses_active_protocol() -> None:
+def test_blind_spot_command_names_only_existing_repo_paths() -> None:
     command_text = (REPO_ROOT / ".claude" / "commands" / "blind-spot.md").read_text(encoding="utf-8")
 
-    assert "docs/agent/review-protocol.md" in command_text
-    assert "docs/development/review-protocol.md" not in command_text
-    assert "docs/development/agent-review-protocol.md" not in command_text
-    assert "_project/blind-spots/README.md" in command_text
-    assert "~/.tractable/finding-drafts/benchbox" in command_text
-    assert "~/.benchbox/finding-drafts" not in command_text
-    assert ".claude/skills" not in command_text
-    assert (REPO_ROOT / "docs" / "agent" / "review-protocol.md").is_file()
+    named = re.findall(r"(?<![\w./~-])(?:\.claude|_project|benchbox|docs|scripts)/[\w./-]*\w", command_text)
+
+    assert named
+    assert [path for path in named if not (REPO_ROOT / path).exists()] == []
 
 
 def test_validator_default_drafts_dir_matches_capture_command() -> None:
     command_text = (REPO_ROOT / ".claude" / "commands" / "blind-spot.md").read_text(encoding="utf-8")
 
     assert validate_blind_spot.DEFAULT_DRAFTS_DIR in command_text
-
-
-def test_superseded_protocol_doc_is_demoted() -> None:
-    legacy = REPO_ROOT / "docs" / "agent" / "review-protocol-legacy.md"
-    if not legacy.is_file():
-        pytest.skip("legacy review-protocol.md fully retired")
-    text = legacy.read_text(encoding="utf-8")
-    head = "\n".join(text.splitlines()[:10]).casefold()
-    assert "non-authoritative" in head
-    assert "this file wins" not in text.casefold()
-    assert "canonical, unabridged" not in text.casefold()
-
-
-def test_blind_spot_command_forbids_direct_db_write() -> None:
-    command_text = (REPO_ROOT / ".claude" / "commands" / "blind-spot.md").read_text(encoding="utf-8")
-
-    assert "do not commit" in command_text
-    assert "todo finding sync" not in command_text
-    assert "separate, user-authorized step" in command_text
-    assert "local-only" in command_text
 
 
 def _finding_text(

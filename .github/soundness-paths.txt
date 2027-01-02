@@ -77,6 +77,7 @@ file	benchbox/sql_compat/decision.py
 file	benchbox/sql_compat/rules/_registration.py
 file	benchbox/core/results/anonymization.py
 file	benchbox/core/results/anonymization_specs.yaml
+file	benchbox/core/results/message_secrets.py
 file	benchbox/core/results/provenance.py
 file	benchbox/core/results/status.py
 file	benchbox/core/results/query_status.py
@@ -111,6 +112,9 @@ file	scripts/tpcdi/select_evidence_engines.py
 file	scripts/tpcdi/evidence_rules.py
 file	scripts/tpcdi/local_server.py
 file	benchbox/core/tpcdi/sources/recount.py
+file	benchbox/platforms/spark.py
+file	benchbox/platforms/_spark_helpers.py
+file	tests/integration/platforms/test_spark_rerun_processes_live.py
 file	scripts/generate_corpus_rule_data.py
 file	scripts/corpus_compliance_snapshot.py
 file	results-data/compliance-classes.json
@@ -132,6 +136,7 @@ file	benchbox/core/results/environment.py
 file	_project/scripts/explorer_publish.py
 file	scripts/generate_corpus_inventory.py
 file	scripts/validate_submission.py
+file	scripts/vendor_condition_corpus_report.py
 file	scripts/verify_seed_intake.py
 file	scripts/site_inputs.py
 file	scripts/docs_history_filter.py

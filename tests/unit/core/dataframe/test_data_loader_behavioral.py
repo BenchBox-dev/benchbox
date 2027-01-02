@@ -89,17 +89,16 @@ class TestFormatConverterFormats:
         assert table.schema.field("order_date").type == pa.date32()
         assert table.schema.field("amount").type == pa.float64()
 
-    def test_convert_unsupported_file_format_returns_failed(self, tmp_path):
+    def test_convert_missing_file_raises_and_leaves_no_target(self, tmp_path):
         missing = tmp_path / "missing.csv"
         target = tmp_path / "out.parquet"
 
-        status, row_count = FormatConverter.convert_csv_to_parquet(
-            source_path=missing,
-            target_path=target,
-        )
+        with pytest.raises(FileNotFoundError):
+            FormatConverter.convert_csv_to_parquet(
+                source_path=missing,
+                target_path=target,
+            )
 
-        assert status == ConversionStatus.FAILED
-        assert row_count == 0
         assert not target.exists()
 
 

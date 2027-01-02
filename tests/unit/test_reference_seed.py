@@ -1,6 +1,5 @@
 import pytest
 
-from benchbox.core.tpch import benchmark as tpch_benchmark
 from benchbox.core.tpch.benchmark import (
     binds_answer_set_parameters,
     describe_query_parameters,
@@ -21,10 +20,6 @@ class TestAnswerSetParameters:
         assert binds_answer_set_parameters(None) is True
         for seed in (0, 1, 42, 17039360, 101000000):
             assert binds_answer_set_parameters(seed) is False
-
-    def test_reference_seed_constant_is_gone(self):
-        assert not hasattr(tpch_benchmark, "TPCH_SF1_REFERENCE_SEED")
-        assert not hasattr(tpch_benchmark, "get_reference_seed")
 
     def test_answer_set_exists_only_at_sf1(self):
         assert has_answer_set(1.0) is True

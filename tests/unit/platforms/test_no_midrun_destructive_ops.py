@@ -866,6 +866,7 @@ def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
 def finishes_quanton_jobs(adapter: Any) -> None:
     adapter._client.wait_for_job = lambda *args, **kwargs: SimpleNamespace(duration_seconds=1.0)
     adapter._client.get_job_results = one_counted_row
+    adapter._query_table_details = lambda *args, **kwargs: []
 
 
 def one_counted_row(*args: Any, **kwargs: Any) -> list[dict[str, int]]:
@@ -940,7 +941,7 @@ SPECS: dict[str, Spec] = {
     ),
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
-    "datafusion": Spec(config={"working_dir": "{world}/db/dir_db"}),
+    "datafusion": Spec(config={"working_dir": "{world}/db/dir_db"}, scripted={r"^SHOW TABLES$": []}),
     "dataproc": Spec(
         config=GCP,
         patches={"_retrieve_results": one_counted_row},
@@ -959,6 +960,7 @@ SPECS: dict[str, Spec] = {
         patches={
             "_ensure_application_started": lambda *a, **k: None,
             "_wait_for_job_run": lambda *a, **k: ("SUCCESS", {}),
+            "_query_table_details": lambda *a, **k: [],
             "_retrieve_results": one_counted_row,
         },
         source=PARQUET_SOURCE,
@@ -1269,13 +1271,33 @@ def force_driver_bindings(monkeypatch: pytest.MonkeyPatch, modules: dict[str, ty
                     changed = True
 
 
+TUNING_RECORDS = re.compile(
+    r"SELECT\s+(?:column_name|table_name, tuning_type)\b[^;]*\bbenchbox_tuning_metadata\b", re.I
+)
+RELATION_KINDS = re.compile(
+    r"^\s*SELECT\s+(?:(?:lower\()?table_name\)?, table_type|name, engine\b|name, 0 FROM sys\.)", re.I
+)
+TABLE_LISTING = re.compile(
+    r"SHOW TABLES\b"
+    r"|SELECT\s+(?:t\.|c\.)?(?:table_name|relname)\s+FROM\s+(?:\S+\.)?(?:tables|pg_class)\b"
+    r"|SELECT\s+name\s+FROM\s+(?:system\.tables|sqlite_master)\b",
+    re.I,
+)
+
+
+class ListedBatch:
+    def to_pydict(self) -> dict[str, list[str]]:
+        return {"table_name": ["region"]}
+
+
 @pytest.fixture
 def ledger(world: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Ledger]:
     modules_before = dict(sys.modules)
     ledger = Ledger(world=world)
     ledger.scripted.append((CONNECTION_PROBE, [(1,)]))
     ledger.scripted.append((UNLISTED_OBJECTS, []))
-    ledger.scripted.append((re.compile(r"SELECT column_name, column_order FROM benchbox_tuning_metadata\b", re.I), []))
+    ledger.scripted.append((TUNING_RECORDS, []))
+    ledger.scripted.append((RELATION_KINDS, []))
     ledger.protect_current_files()
 
     for module, attribute in (
@@ -1525,6 +1547,9 @@ def test_no_destructive_ops_after_first_connection_decision(case, world, ledger)
 @pytest.mark.parametrize("case", CASE_PARAMS)
 def test_no_destructive_ops_in_default_reuse_mode(case, world, ledger, monkeypatch):
     monkeypatch.setattr(PlatformAdapter, "may_delete_database", lambda self, **connection_config: True)
+    if case.key != "questdb":
+        listed = ListedBatch() if case.key == "datafusion" else ("region",)
+        ledger.scripted.append((TABLE_LISTING, [listed]))
     refusal = DEFAULT_MODE_REFUSALS.get(case.id)
     if refusal is not None:
         with pytest.raises(RuntimeError, match=re.escape(refusal)):
@@ -1622,7 +1647,7 @@ def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate,
         adapter.validate_external_table_requirements = lambda: None
         adapter.check_database_exists = lambda **_: force_recreate
     else:
-        adapter.relation_kinds = lambda connection, names: {}
+        adapter.relation_objects = lambda connection, names: []
     benchmark = list_a_missing_file(case, world)
     adapter.benchmark_instance = benchmark
     files = set(world.rglob("*"))

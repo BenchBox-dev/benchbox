@@ -55,6 +55,8 @@ class _Server:
         lowered = text.lower()
         if lowered in ("select current_database()", "select db_name()"):
             self._rows = [(self.current,)]
+        elif lowered.startswith("select count(*)"):
+            self._rows = [(0,)]
         elif lowered.startswith("show tables from "):
             self._rows = [(name,) for name in self.tables.get(text.split()[-1].split(".")[-1], [])]
         elif lowered == "show tables" or "current_schema()" in lowered:
