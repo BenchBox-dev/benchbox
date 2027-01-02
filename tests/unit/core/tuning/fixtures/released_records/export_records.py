@@ -12,10 +12,7 @@ HERE = Path(__file__).resolve().parent
 RELEASES = ("0.6.0", "0.6.1")
 INTERRUPTED = 75
 ADAPTERS = {"duckdb": "DuckDBAdapter", "postgresql": "PostgreSQLAdapter"}
-STOPS = {
-    "mid-load": ({"duckdb": "run_post_load_tunings", "postgresql": "_group_files_into_copy_sessions"}, 3),
-    "before-last-tuning-step": (dict.fromkeys(ADAPTERS, "run_post_load_tunings"), 8),
-}
+STOPS = {"mid-load": 3, "before-last-tuning-step": 8}
 
 
 def release_command(release: str, platform: str, *arguments: str, stop: str = "") -> list[str]:
@@ -31,18 +28,17 @@ def _require_release(release: str) -> None:
 
 
 def _stop_while_loading(platform: str, stop: str) -> None:
-    steps, last_call = STOPS[stop]
     adapter = getattr(import_module(f"benchbox.platforms.{platform}"), ADAPTERS[platform])
-    original = getattr(adapter, steps[platform])
+    original = adapter.run_post_load_tunings
     calls = []
 
-    def stop_at_last_call(*args, **kwargs):
+    def stop_at_chosen_table(*args, **kwargs):
         calls.append(None)
-        if len(calls) == last_call:
+        if len(calls) == STOPS[stop]:
             os._exit(INTERRUPTED)
         return original(*args, **kwargs)
 
-    setattr(adapter, steps[platform], stop_at_last_call)
+    adapter.run_post_load_tunings = stop_at_chosen_table
 
 
 def _run_release(mode: str, release: str, arguments: list[str]) -> None:

@@ -455,7 +455,7 @@ def _load_with_release(release: str, database: str, output: Path, tuning: str, *
 @pytest.mark.parametrize("release", RELEASES)
 class TestLivePostgreSQLReleasedTuningRecords:
     def test_complete_tuned_load_is_reused(self, user_database, tmp_path, release):
-        tuning = str(_RELEASED_TUNINGS / "constraints.yaml")
+        tuning = str(_RELEASED_TUNINGS / "primary_keys.yaml")
         _load_with_release(release, user_database, tmp_path, tuning)
         before = _table_id(user_database, "orders")
 
@@ -465,7 +465,7 @@ class TestLivePostgreSQLReleasedTuningRecords:
         assert _table_id(user_database, "orders") == before
 
     def test_interrupted_tuned_load_is_not_reused(self, user_database, tmp_path, release):
-        tuning = str(_RELEASED_TUNINGS / "constraints.yaml")
+        tuning = str(_RELEASED_TUNINGS / "primary_keys.yaml")
         _load_with_release(release, user_database, tmp_path, tuning, stop="mid-load")
         before = _table_id(user_database, "orders")
 
@@ -483,7 +483,7 @@ class TestLivePostgreSQLReleasedTuningRecords:
         assert untuned.returncode == 0, (untuned.stdout + untuned.stderr)[-6000:]
         assert _table_id(user_database, "orders") == before
 
-        tuned = _run_tpch(user_database, tmp_path, "--tuning", str(_RELEASED_TUNINGS / "constraints.yaml"))
+        tuned = _run_tpch(user_database, tmp_path, "--tuning", str(_RELEASED_TUNINGS / "primary_keys.yaml"))
 
         output = (tuned.stdout + tuned.stderr)[-6000:]
         assert tuned.returncode != 0 or _table_id(user_database, "orders") != before, output
@@ -491,7 +491,8 @@ class TestLivePostgreSQLReleasedTuningRecords:
     def test_load_stopped_before_clustering_is_not_reused_unclustered(self, user_database, tmp_path, release):
         tuning = str(_RELEASED_TUNINGS / "clustered.yaml")
         _load_with_release(release, user_database, tmp_path, tuning, stop="before-last-tuning-step")
-        assert _row_counts(user_database)["lineitem"] > 0
+        loaded = _row_counts(user_database)
+        assert (loaded["nation"], loaded["orders"], loaded["lineitem"]) == (25, 15000, 60175), loaded
         assert not _is_clustered(user_database, "lineitem")
 
         run = _run_tpch(user_database, tmp_path, "--tuning", tuning)
