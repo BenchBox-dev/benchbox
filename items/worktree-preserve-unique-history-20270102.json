@@ -4,6 +4,8 @@
     "Changed tip, unreadable evidence or failed preservation prevents deletion; WIP and rescue branches stay. Branch-preserving retirement creates no unnecessary refs.",
     "Exercise batch member and ordinary finish and pruning paths; no weaker merge, receipt or remote authorization."
   ],
+  "blocked_reason": "PR #5810 passed preflight and hosted review, but required CI fails on the pre-existing 0.6.1 release schema comparison. Integrate the release fix and refresh preflight and checks, then arm and monitor to merge. Keep the feature branch and worktree.",
+  "context": "Head 4d7624b8cf: make pr-open succeeded with cloud preflight receipt on tree 3a901d5f58fd9853d8cb070d1c7bc427e29ac2a3. Hosted SHIP, no unresolved threads. make pr-arm refused; see https://github.com/BenchBox-dev/benchbox/actions/runs/53328357905/job/165152883172. Prune and batch previews retain WIP. Exact stable refs only, not release/* descendants. D1 fixed and the hosted thread resolved. 38 focused tests cover release siblings, recovery transaction failure, branch pruning, batch and workspace removal.",
   "decisions": [
     {
       "actor": "omp:workspace-review-20270101",
@@ -19,7 +21,8 @@
   "links": [
     "scripts/worktree_finish.py",
     "scripts/batch_integration.py",
-    "scripts/branch_prune_merged.py"
+    "scripts/branch_prune_merged.py",
+    "https://github.com/BenchBox-dev/benchbox/pull/5810"
   ],
   "sessions": [
     {
@@ -36,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "dab7faf119ac4bf4af5602eea096bbb5",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T17:12:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "657daeca76b44fec84c78699b43238ae",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]

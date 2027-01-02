@@ -78731,9 +78731,11 @@
     },
     "worktree-preserve-unique-history-20270102": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "release-check-published-schema-drift-20270102"
+      ],
       "priority": "critical",
-      "status": "open",
+      "status": "blocked",
       "title": "Preserve unique reflog history before authorized branch deletion"
     },
     "worktree-reap-20261018": {
