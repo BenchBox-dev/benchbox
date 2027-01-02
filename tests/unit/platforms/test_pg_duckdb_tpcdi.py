@@ -53,7 +53,9 @@ def test_share_skips_the_visibility_reader_and_splits_the_audit():
     hooks.audit_finished(loader)
     hooks.execute(loader, "SELECT DateValue FROM DimDate")
 
-    engine = hooks.observed_engine({"requested": "default"})
+    assert "EXPLAIN SELECT DateValue FROM DimDate" not in loader.statements
+    engine = hooks.observed_engine({"requested": "default"}, loader)
+    assert hooks.observed_engine({"requested": "default"}, None) == engine
 
     assert engine["observed"] == "mixed"
     assert engine["observed_native_share"] == {
@@ -72,4 +74,4 @@ def test_a_run_that_never_reached_the_audit_records_no_share():
     hooks.prepare_session(loader)
     hooks.execute(loader, "SELECT DateValue FROM DimDate")
 
-    assert hooks.observed_engine({"observed": "not_captured"}) == {"observed": "not_captured"}
+    assert hooks.observed_engine({"observed": "not_captured"}, loader) == {"observed": "not_captured"}
