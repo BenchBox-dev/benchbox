@@ -4,6 +4,17 @@
     "Never use an uncommitted catalog metadata file to justify deletion. Refuse if commitment is unknown. Check Delta, Hadoop Iceberg and catalog Iceberg on compatible Spark and restart controls on 3.5.7 and 4.2.0.",
     "Ordinary .DS_Store is ignored, not links, unknown or corrupt data. Explain recovery without changing force policy."
   ],
+  "decisions": [
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:30:13Z",
+      "session": "69a62e1faeba4481967414a7019a4f23",
+      "source": "Owner selected all seven workstreams in the 2027-01-02 deliver confirmation after the independent counterreview.",
+      "text": "Deliver whole-set Spark preflight, trusted snapshot checks and regular Finder metadata support. Stop if commitment is uncertain. Bounded local or hosted Linux engine checks, no live cloud databases."
+    }
+  ],
   "description": "Extend the restart guard before the first removal, including transactional setup and metadata. Use the existing Spark reader for trusted snapshots; a catalog metadata filename cannot prove commitment. Preserve existing force and link rules.",
   "links": [
     "benchbox/platforms/spark.py",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f9565cf306c44c5a8e2aa0d696827fea",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
+    },
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:30:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "20a498ad60904de5b536795b9b595d02",
       "session_id": "69a62e1faeba4481967414a7019a4f23"
     }
   ]
