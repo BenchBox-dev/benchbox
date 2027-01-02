@@ -36999,15 +36999,10 @@
       "title": "Correct the cutover record: stale must-preserve and the vacuous quiescence rung"
     },
     "dask-datavault-supplier-filters-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T15:23:07Z",
-        "generation": "7e6af196f648426081cfac34b9f551c1",
-        "renewals": 0,
-        "worker": "parity-vault-20270102"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Make Data Vault Q16 and Q20 supplier filters work across Dask partitions"
     },
     "dask-df-h2odb-sf1-query9-hang-20261218": {
