@@ -4475,7 +4475,7 @@ class TestTpcdiRequireManifest:
 
         assert main([str(bundle), "--require-manifest"]) == 0
 
-    def test_a_replaced_xml_reader_needs_the_recorded_defect(self, tmp_path: Path, monkeypatch):
+    def test_a_replaced_method_needs_the_recorded_defect(self, tmp_path: Path, monkeypatch):
         from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
 
         open_tpcdi_status(monkeypatch)

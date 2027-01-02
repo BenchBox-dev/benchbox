@@ -543,7 +543,6 @@ PUBLIC_ADMITTED_VALIDATION_STATUSES = frozenset({PUBLIC_CLEAN_VALIDATION_STATUS,
 PUBLIC_MIRROR_ALLOWED_VALIDATION_STATUSES = PUBLIC_ADMITTED_VALIDATION_STATUSES | frozenset({"partial", "not_run"})
 PUBLIC_NON_CLEAN_TRANSLATION_STATUSES = {"fallback", "failed"}
 TPCDI_BENCHMARK_ID = "tpcdi"
-REPLACED_TPCDI_XML_READER = "webbed"
 
 
 def _load_subscale_policy_module():
@@ -1632,23 +1631,16 @@ def _validate_required_timing_fields(data: dict, version: Any, vr: ValidationRes
 def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None:
     if not _corpus_rule.carries_tpcdi_evidence(data.get("benchmark")):
         return
-    problems = _corpus_rule.tpcdi_evidence_problems(data)
-    for problem in problems:
+    for problem in _corpus_rule.tpcdi_evidence_problems(data):
         vr.error(problem)
-    if not problems:
-        _validate_tpcdi_xml_reader(data, vr)
-    if not _corpus_rule.tpcdi_open():
-        vr.error(_corpus_rule.TPCDI_BUNDLE_REFUSAL)
-
-
-def _validate_tpcdi_xml_reader(data: dict[str, Any], vr: ValidationResult) -> None:
-    if data["benchmark"]["tpcdi"]["etl"]["strategies"]["xml"] != REPLACED_TPCDI_XML_READER:
-        return
-    if "superseded-measurement-method" not in _manifest_known_defects(vr.path):
+    replaced = _corpus_rule.replaced_tpcdi_methods(data)
+    if replaced and "superseded-measurement-method" not in _manifest_known_defects(vr.path):
         vr.error(
-            f"This result was measured with the XML reader '{REPLACED_TPCDI_XML_READER}', which BenchBox has replaced. "
+            f"This result was measured with {', '.join(replaced)}, which BenchBox has replaced on this platform. "
             "Run the benchmark again with BenchBox 0.6.1 or later"
         )
+    if not _corpus_rule.tpcdi_open():
+        vr.error(_corpus_rule.TPCDI_BUNDLE_REFUSAL)
 
 
 def _tpcdi_evidence_refusal(facts: Any) -> bool:

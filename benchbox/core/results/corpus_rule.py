@@ -1241,6 +1241,18 @@ def tpcdi_native_scan_problems(data: Mapping[str, Any], rule_data: Mapping[str, 
     return ()
 
 
+REPLACED_TPCDI_METHODS = (("xml", "webbed"), ("apply", "shadow_swap"))
+
+
+def replaced_tpcdi_methods(data: Mapping[str, Any]) -> tuple[str, ...]:
+    etl = _mapping(_mapping(_mapping(data.get("benchmark")).get("tpcdi")).get("etl"))
+    platform = _platform_key(etl.get("platform")) or _platform_key(_mapping(data.get("platform")).get("name"))
+    accepted = _accepted_for(load_data()["tpcdi_etl"]["accepted_strategies"], platform, tpcdi_execution_mode(data))
+    current = _mapping(accepted[-1]) if accepted else {}
+    used = _mapping(etl.get("strategies"))
+    return tuple(value for field, value in REPLACED_TPCDI_METHODS if used.get(field) == value != current.get(field))
+
+
 def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
     problems: list[str] = []
     if normalize_benchmark_id(_mapping(data.get("benchmark")).get("id")) != "tpcdi":

@@ -218,8 +218,9 @@ describe the superseded decisions.
   time or imported, so reviewers still check for those. A single result leaves
   the rankings through `known_defects` in its manifest, with one sentence that
   says why.
-- `benchbox/validation/bundle.py` refuses a TPC-DI result measured with the
-  replaced XML reader unless its manifest records that defect, so a run made
-  with an older release cannot join the current rankings.
+- `benchbox/validation/bundle.py` refuses a TPC-DI result measured with a
+  method its platform no longer uses (`REPLACED_TPCDI_METHODS`) unless its
+  manifest records that defect, so a run made with an older release cannot join
+  the current rankings.
 - Licence coverage for ranking at standard scale is an open question for the
   owner. Nothing in this record answers it.

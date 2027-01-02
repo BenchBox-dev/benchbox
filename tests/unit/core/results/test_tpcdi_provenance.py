@@ -11,6 +11,7 @@ from benchbox.core.results.corpus_rule import (
     facts_from_result,
     load_data,
     public_refusal_for_facts,
+    replaced_tpcdi_methods,
     tpcdi_evidence_problems,
 )
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
@@ -281,6 +282,30 @@ def test_a_published_strategy_label_that_changed_keeps_validating(result, strate
     strategies[strategy] = published
 
     assert not _provenance_refused(payload)
+
+
+@pytest.mark.parametrize(
+    ("platform", "strategy", "recorded", "replaced"),
+    [
+        ("duckdb", "xml", "webbed", ("webbed",)),
+        ("starrocks", "apply", "shadow_swap", ("shadow_swap",)),
+        ("doris", "apply", "shadow_swap", ("shadow_swap",)),
+        ("datafusion", "apply", "shadow_swap", ()),
+        ("duckdb", "xml", "client_python", ()),
+    ],
+)
+def test_a_method_counts_as_replaced_only_where_the_platform_no_longer_uses_it(
+    platform: str, strategy: str, recorded: str, replaced: tuple[str, ...]
+) -> None:
+    labels = {**profile_for(platform).strategy_labels(), strategy: recorded}
+
+    assert replaced_tpcdi_methods(_payload(name=platform, platform=platform, strategies=labels)) == replaced
+
+
+def test_the_last_accepted_strategies_are_the_ones_each_platform_ships() -> None:
+    for key, accepted in load_data()["tpcdi_etl"]["accepted_strategies"].items():
+        platform, mode = key.split(":")
+        assert accepted[-1] == profile_for(platform, mode).strategy_labels(), key
 
 
 def test_a_replaced_measurement_method_is_accepted_and_unranked_by_its_manifest() -> None:
