@@ -54805,6 +54805,13 @@
       "status": "done",
       "title": "Keep public plan exports free of raw fallback text without losing legacy readability"
     },
+    "plan-less-common-details-not-compared-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Compare the remaining skipped details on ClickHouse, SQLite, PostgreSQL and Fabric"
+    },
     "plan-nested-and-cloud-fields-20261228": {
       "claim": null,
       "needs": [

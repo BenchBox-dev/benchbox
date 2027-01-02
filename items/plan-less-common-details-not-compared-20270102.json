@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Each confirmed change is reported as different (test), or the item records why it is ignored.",
+    "The PostgreSQL case is confirmed or ruled out on a real plan."
+  ],
+  "description": "## Problem\nLess common changes compare as identical:\n- ClickHouse: the inequality of an ASOF join, the output order of a join, and constants without a name (real queries on chDB).\n- SQLite: a correlated against an uncorrelated subquery (real queries).\n- PostgreSQL and Fabric: which side a semi or anti join keeps (constructed text only; confirm on a real PostgreSQL plan first).\n\n## Limits\n- A fix changes fingerprints. Version 4 is not released, so use it; the guard in tests/utilities/plan_fingerprints.py allows that once its released-version change is merged. After a release, raise the version.\n- Generated ids must not enter the fingerprint. No paid engine runs.\n- Full evidence: local finding result 2027-01-02-034500-plan-detail-audit-result.",
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T03:41:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "11ad2d6da3e441368c96e784aa4e16fb",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    }
+  ]
+}
