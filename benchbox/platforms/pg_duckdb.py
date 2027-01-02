@@ -232,6 +232,7 @@ class PgDuckDBAdapter(PostgreSQLAdapter):
             from benchbox.platforms.pg_duckdb_tpcdi import PgDuckDBTPCDIHooks
 
             self._tpcdi_hooks = PgDuckDBTPCDIHooks(self)
+            print(f"DEBUG hooks created adapter={id(self)}", flush=True)
         return self._tpcdi_hooks
 
     def resolve_execution_engine(self, requested: str) -> ExecutionEngineReceipt:
@@ -360,6 +361,11 @@ class PgDuckDBAdapter(PostgreSQLAdapter):
         if self._tpcdi_hooks is not None:
             engine = self._tpcdi_hooks.observed_engine(engine)
         platform_info["configuration"]["execution_engine"] = engine
+        h = self._tpcdi_hooks
+        print(
+            f"DEBUG info adapter={id(self)} conn={connection is not None} counts={h and (h._statements, h._duckdb_statements, h._phase)} engine={engine}",
+            flush=True,
+        )
 
         if connection:
             try:
