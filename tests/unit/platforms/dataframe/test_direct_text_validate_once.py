@@ -268,7 +268,7 @@ def test_datafusion_refuses_an_unusable_spill_folder(tmp_path: Path) -> None:
         _load(adapter, _shards(tmp_path, "datafusion"))
 
 
-@pytest.mark.parametrize("limit", ["1MiB", "16GiB", "lots", "-1GB", "0"])
-def test_datafusion_refuses_a_memory_limit_it_cannot_apply(limit: str) -> None:
+@pytest.mark.parametrize("limit", ["1MiB", "16GiB", "lots", "-1GB", "0", "", 0])
+def test_datafusion_refuses_a_memory_limit_it_cannot_apply(limit: str | int) -> None:
     with pytest.raises(ConfigurationError, match=r"memory_limit.*16GB"):
         _adapter("datafusion", memory_limit=limit)

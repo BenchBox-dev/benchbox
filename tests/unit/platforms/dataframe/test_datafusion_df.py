@@ -651,6 +651,7 @@ class TestDataFusionSpecificFeatures:
         assert adapter._parse_memory_limit("1.5GB") == 1610612736
         assert adapter._parse_memory_limit("512M") == 536870912
         assert adapter._parse_memory_limit("64K") == 65536
+        assert adapter._parse_memory_limit(65536) == 65536
         assert adapter._parse_memory_limit("128") == 128
 
     def test_get_first_row_from_lazy_dataframe(self):

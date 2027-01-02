@@ -83,7 +83,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         repartition_joins: bool = True,
         parquet_pushdown: bool = True,
         batch_size: int = 8192,
-        memory_limit: str | None = None,
+        memory_limit: str | int | None = None,
         temp_dir: str | Path | None = None,
         allow_third_party_extensions: bool = False,
     ) -> None:
@@ -104,7 +104,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         self._memory_limit = memory_limit
         self._temp_dir = str(temp_dir) if temp_dir else None
         self.allow_third_party_extensions = bool(allow_third_party_extensions)
-        if memory_limit:
+        if memory_limit is not None:
             self._parse_memory_limit(memory_limit)
 
         self._session_ctx: SessionContext | None = None
@@ -174,7 +174,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
     def _configure_runtime_environment(self) -> Any:
         builder = RuntimeEnvBuilder()
 
-        if self._memory_limit:
+        if self._memory_limit is not None:
             memory_bytes = self._parse_memory_limit(self._memory_limit)
             builder = builder.with_fair_spill_pool(memory_bytes)
             self._log_verbose(f"Configured fair spill pool: {self._memory_limit} ({memory_bytes:,} bytes)")
@@ -190,8 +190,8 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         self._log_verbose(f"Enabled disk spilling (temp dir: {self._temp_dir})")
         return builder.with_disk_manager_specified(self._temp_dir)
 
-    def _parse_memory_limit(self, memory_limit: str) -> int:
-        number = memory_limit.upper().strip().removesuffix("B")
+    def _parse_memory_limit(self, memory_limit: str | int) -> int:
+        number = str(memory_limit).upper().strip().removesuffix("B")
         scale = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}.get(number[-1:])
 
         try:
