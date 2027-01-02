@@ -4,6 +4,11 @@
     "A source result without the block does not gain an empty one",
     "The published documentation says what the start and end load can and cannot show"
   ],
+  "acceptance_met": [
+    "Loading and exporting a result keeps environment.host_load unchanged",
+    "A source result without the block does not gain an empty one",
+    "The published documentation says what the start and end load can and cannot show"
+  ],
   "description": "`benchbox export` to JSON replaces every recorded environment.host_load value with null, so the evidence that a run started on a busy machine is lost. The loader does not restore the block and the schema builder then writes an empty one. The documentation also says a high load average means other work was running during the measurement, which it cannot show, because the load average includes the benchmark's own work.",
   "links": [
     "benchbox/core/results/loader.py",
@@ -26,6 +31,14 @@
       "generation": "d9aa874861f04adba35a8cc4f07a889e",
       "op": "take",
       "op_id": "e1a753ce74894352a1933a31cc430baa",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T15:04:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "855c8c83388345b4b4fc66d751fcb55a",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
