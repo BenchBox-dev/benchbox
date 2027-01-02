@@ -37444,9 +37444,9 @@
     },
     "dataframe-direct-text-regex-validation-once-20261231": {
       "claim": {
-        "expires_at": "2027-01-03T00:01:44Z",
-        "generation": "8c6911d90dfb4926810f878538ae9b93",
-        "renewals": 0,
+        "expires_at": "2027-01-03T13:50:32Z",
+        "generation": "54e9b286eb824968b6843bcfb45fe2ef",
+        "renewals": 1,
         "worker": "direct-text-20270101"
       },
       "needs": [],
