@@ -877,7 +877,7 @@ def holds_an_earlier_external_glue_table(adapter: Any) -> None:
     table = {
         "TableType": "EXTERNAL_TABLE",
         "StorageDescriptor": {"Location": "s3://bench-bucket/earlier/"},
-        "Parameters": {"benchbox_managed": "true"},
+        "Parameters": {"benchbox_managed": "true", "benchbox_benchmark": SimpleNamespace.__name__},
     }
     object.__setattr__(adapter._get_glue_client(), "get_table", lambda **kwargs: {"Table": table})
 
