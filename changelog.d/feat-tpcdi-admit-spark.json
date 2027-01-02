@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI now runs with --platform spark in SQL mode, from the CLI, dry run and MCP. It runs the PySpark SQL adapter on the same local Spark engine, so results are recorded as PySpark SQL and take the same platform options, including table_format=delta."
+    }
+  ]
+}

@@ -16,7 +16,7 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import admitted_keys
-from benchbox.core.tpcdi.run_gate import tpcdi_refusal, tpcdi_runtime
+from benchbox.core.tpcdi.run_gate import tpcdi_refusal, tpcdi_runtime, tpcdi_target
 from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, PHASE_SESSION, AppliedTuningLedger
 from benchbox.platforms import get_platform_adapter
 from tests.unit.mcp.public_api import get_tool_functions
@@ -259,6 +259,66 @@ class TestClickHouseSelectors:
         assert name == get_platform_adapter("clickhouse-local").platform_name
         assert platform_key({"platform": {"name": name}}) == "clickhouse-local"
         assert adapter.tpcdi_hooks().platform == "clickhouse-local"
+
+
+class TestSparkSelector:
+    def test_cli_dry_run_previews_spark_as_pyspark_sql(self, tmp_path) -> None:
+        pytest.importorskip("pyspark", reason="PySpark SQL needs pyspark")
+        preview = tmp_path / "preview"
+        result = CliRunner().invoke(
+            cli,
+            [
+                "run",
+                "--benchmark",
+                "tpcdi",
+                "--platform",
+                "spark",
+                "--platform-option",
+                "table_format=delta",
+                "--scale",
+                "3",
+                "--output",
+                str(tmp_path / "data"),
+                "--dry-run",
+                str(preview),
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert list(preview.glob("tpcdi_pyspark_*.json"))
+
+    @pytest.mark.parametrize("mode", [None, "sql"])
+    def test_mcp_dry_run_previews_spark_as_pyspark_sql(self, tools, mode: str | None) -> None:
+        pytest.importorskip("pyspark", reason="PySpark SQL needs pyspark")
+        response = tools["run_benchmark"](platform="spark", benchmark="tpcdi", scale_factor=3, mode=mode, dry_run=True)
+
+        assert response["status"] == "dry_run"
+        assert response["platform"] == "pyspark"
+        assert response["execution_mode"] == "sql"
+
+    def test_spark_results_carry_the_pyspark_sql_identity(self, monkeypatch) -> None:
+        pytest.importorskip("pyspark", reason="PySpark SQL needs pyspark")
+        selected: list[tuple[str, str]] = []
+
+        def capture(_orchestrator, _config, _system, database_config, *args, **kwargs):
+            selected.append((database_config.type, database_config.execution_mode))
+            raise SystemExit(0)
+
+        monkeypatch.setattr(BenchmarkOrchestrator, "execute_benchmark", capture)
+        CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpcdi", "--platform", "spark", "--scale", "3", "--non-interactive"]
+        )
+
+        assert selected == [("pyspark", "sql")]
+
+    def test_spark_dataframe_mode_stays_refused(self) -> None:
+        result = CliRunner().invoke(cli, ["run", "--benchmark", "tpcdi", "--platform", "spark", "--mode", "dataframe"])
+
+        assert result.exit_code == 2
+        assert "TPC-DI is unavailable" in " ".join(result.output.split())
+
+    def test_other_benchmarks_keep_spark(self) -> None:
+        assert tpcdi_target("spark", None, "tpch") == ("spark", None)
 
 
 class TestPythonEntryPoints:
