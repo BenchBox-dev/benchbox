@@ -1,0 +1,179 @@
+import json
+import os
+import subprocess
+import tempfile
+import time
+import uuid
+from pathlib import Path
+
+import psycopg
+
+PLATFORM = os.environ["PROBE_PLATFORM"]
+RELEASES = os.environ["PROBE_RELEASES"].split(",")
+MODE = os.environ["PROBE_MODE"]
+PASSWORD = "Benchbox1!" if PLATFORM == "cedardb" else "benchbox"
+LOCAL = PLATFORM in ("duckdb", "sqlite")
+ROOT = Path(tempfile.mkdtemp())
+DATAGEN = ROOT / "datagen"
+
+FK_ON = "primary_keys: {enabled: true}\nforeign_keys: {enabled: true}\n"
+FK_OFF = "primary_keys: {enabled: true}\nforeign_keys: {enabled: false}\n"
+(ROOT / "fk_on.yaml").write_text(FK_ON)
+(ROOT / "fk_off.yaml").write_text(FK_OFF)
+
+
+def say(text):
+    print(f"PROBE {text}", flush=True)
+
+
+def connect(database):
+    return psycopg.connect(
+        host="localhost", port=5432, user="benchbox", password=PASSWORD, dbname=database, autocommit=True
+    )
+
+
+def admin_database():
+    return "benchbox_test"
+
+
+def state(database):
+    with connect(database) as connection:
+        tables = connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
+        rows = {}
+        for (table,) in sorted(tables):
+            if not table.startswith("benchbox_"):
+                rows[table] = connection.execute(f'SELECT count(*) FROM public."{table}"').fetchone()[0]
+        try:
+            keys = connection.execute(
+                "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace "
+                "WHERE c.contype = 'f' AND n.nspname = 'public'"
+            ).fetchone()[0]
+        except Exception as error:
+            keys = f"unreadable: {error}"
+    return rows, keys
+
+
+def result_summary(results):
+    found = [p for p in sorted(results.rglob("*.json")) if ".plans." not in p.name and ".tuning." not in p.name]
+    for path in found:
+        document = json.loads(path.read_text())
+        if not isinstance(document, dict) or "queries" not in document:
+            continue
+        statuses = {}
+        for query in document.get("queries", []):
+            key = str(query.get("status"))
+            statuses[key] = statuses.get(key, 0) + 1
+        returned = {q.get("id"): q.get("rows") for q in document.get("queries", []) if q.get("id") in ("1", "Q1", "5")}
+        say(f"    result file {path.name}: keys={sorted(document)}")
+        say(f"    summary={json.dumps(document.get('summary'))[:900]}")
+        say(f"    query statuses={statuses} sample rows={returned}")
+        for key in ("phases", "tables", "validation", "export"):
+            if key in document:
+                say(f"    {key}={json.dumps(document[key])[:900]}")
+        return path
+    say(f"    no result file with queries; json files: {[p.name for p in found]}")
+    return None
+
+
+def cli(release, output):
+    if release == "dev":
+        return ["uv", "run", "--project", os.environ["GITHUB_WORKSPACE"], "--", "benchbox"]
+    extra = "duckdb" if LOCAL else "postgresql"
+    return ["uvx", "--from", f"benchbox[{extra}]=={release}", "benchbox"]
+
+
+def run(release, label, benchmark, scale, phases, tuning, submit=False):
+    database = f"probe_{uuid.uuid4().hex[:8]}"
+    work = ROOT / database
+    results = work / "results"
+    work.mkdir()
+    command = cli(release, work) + ["run", "--platform", PLATFORM, "--benchmark", benchmark, "--scale", scale]
+    command += ["--phases", phases, "--non-interactive", "--output", str(DATAGEN / f"{benchmark}_{release}")]
+    if tuning:
+        command += ["--tuning", str(ROOT / tuning) if tuning.endswith(".yaml") else tuning]
+    if not LOCAL:
+        with connect(admin_database()) as admin:
+            admin.execute(f'CREATE DATABASE "{database}"')
+        options = {
+            "host": "localhost",
+            "port": 5432,
+            "username": "benchbox",
+            "password": PASSWORD,
+            "database": database,
+        }
+        for name, value in options.items():
+            command += ["--platform-option", f"{name}={value}"]
+    environment = {**os.environ, "BENCHBOX_RESULTS_DIR": str(results)}
+    started = time.monotonic()
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=1500, env=environment, cwd=work)
+        code, output = done.returncode, done.stdout + done.stderr
+    except subprocess.TimeoutExpired:
+        code, output = "timeout", ""
+    say(
+        f"== {PLATFORM} {release} {benchmark} sf={scale} phases={phases} tuning={label}: exit={code} ({time.monotonic() - started:.0f}s)"
+    )
+    wanted = (
+        "❌",
+        "✅ Data loading",
+        "violates",
+        "SUCCESS",
+        "FAILED",
+        "Failed to load",
+        "Error",
+        "Queries",
+        "total rows",
+    )
+    lines = [line for line in output.splitlines() if any(word in line for word in wanted)]
+    for line in lines[:14] + (["..."] + lines[-8:] if len(lines) > 22 else lines[14:22]):
+        say(f"    | {line.strip()[:220]}")
+    if code != 0:
+        for line in output.splitlines()[-8:]:
+            say(f"    tail| {line.strip()[:220]}")
+    if not LOCAL:
+        try:
+            rows, keys = state(database)
+            empty = [name for name, count in rows.items() if not count]
+            say(f"    foreign key constraints={keys} empty tables={len(empty)}/{len(rows)} rows={rows}")
+        except Exception as error:
+            say(f"    could not read the database: {error}")
+        try:
+            with connect(admin_database()) as admin:
+                admin.execute(f'DROP DATABASE IF EXISTS "{database}"')
+        except Exception as error:
+            say(f"    drop skipped: {error}")
+    if "power" in phases:
+        path = result_summary(results)
+        if path and submit:
+            bundle = work / "bundle"
+            done = subprocess.run(
+                cli(release, work) + ["submit", str(path), "--output", str(bundle)],
+                capture_output=True,
+                text=True,
+                timeout=600,
+                env=environment,
+                cwd=work,
+            )
+            say(
+                f"    benchbox submit --output: exit={done.returncode} files={sorted(p.name for p in bundle.rglob('*') if p.is_file())}"
+            )
+            for line in (done.stdout + done.stderr).splitlines()[-14:]:
+                say(f"    submit| {line.strip()[:220]}")
+
+
+def main():
+    for release in RELEASES:
+        if MODE == "tpch":
+            run(release, "tuned", "tpch", "0.01", "generate,load,power", "tuned", submit=True)
+            run(release, "notuning", "tpch", "0.01", "generate,load,power", "notuning")
+            run(release, "fk-on yaml", "tpch", "0.01", "generate,load,power", "fk_on.yaml", submit=True)
+            run(release, "fk-off yaml", "tpch", "0.01", "generate,load,power", "fk_off.yaml")
+            run(release, "(no flag)", "tpch", "0.01", "generate,load", None)
+        else:
+            names = os.environ["PROBE_BENCHMARKS"].split(",")
+            for name in names:
+                scale = "1" if name.startswith("tpcds") or name == "tpcdi" else "0.01"
+                run(release, "fk-on yaml", name, scale, "generate,load", "fk_on.yaml")
+
+
+main()
