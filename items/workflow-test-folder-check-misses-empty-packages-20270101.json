@@ -12,6 +12,15 @@
       "op": "create",
       "op_id": "eed43f5d1593447796827c2d84dce1c0",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-02T01:06:31Z",
+      "client": "omp-coding-agent",
+      "generation": "2331d5fdc2c44ed880803cde7a486e7c",
+      "op": "take",
+      "op_id": "ce190da24f92444f837c0d9bbf59b280",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
 }
