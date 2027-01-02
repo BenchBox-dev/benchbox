@@ -13,6 +13,7 @@
     "The recorded external format matches the scanned files (test).",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "closing_note": "Merged in PR #5645 (d44d50d0ee) with required CI and a SHIP hosted review. External runs on uncompressed text scan the CSV files with declared names and types, write no Parquet, and pass 22 of 22 TPC-H queries at SF 0.01; compressed text is refused before generation.",
   "context": "If native Parquet becomes the DataFusion default (question on datafusion-text-conversion-small-row-groups-20261230), the default external run stops using text. Text would still be reachable, so this item stays needed.\n\n2026-12-30: implementation started on branch fix/datafusion-generated-file-inputs.\n\n2026-12-30: implemented and reviewed on fix/datafusion-generated-file-inputs at 2d94c073e3, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.\n\n2026-12-31: in PR #5645 (head 9572c0259a), all checks green, unarmed, waiting for 0.6.1.\n\n2027-01-01: criteria 0-3 proven. The external TPC-H test passed in CI run 53014338007 (22 answers equal to native mode, CSV scan of lineitem in the plan, no Parquet written).",
   "decisions": [
     {
@@ -114,6 +115,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fda8a28e69ac434082b85b1266720a78",
+      "session_id": "e406709404324ae499b714eb63957d33"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-02T07:06:50Z",
+      "client": "omp-coding-agent",
+      "generation": "7c6a13112de64cc1be19af339ac21a77",
+      "op": "finish",
+      "op_id": "be863af39f8746dc8e8990303da71a83",
       "session_id": "e406709404324ae499b714eb63957d33"
     }
   ]
