@@ -33316,15 +33316,10 @@
       "title": "cloud-handoff exits with an error and no session link after the cloud session has already started"
     },
     "cloud-handoff-shared-clone-race-20270101": {
-      "claim": {
-        "expires_at": "2027-01-03T00:04:33Z",
-        "generation": "2829907616e6437484552f0d943a11b7",
-        "renewals": 1,
-        "worker": "cloud-dispatch-isolation-20270102"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Stop two cloud handoffs started together from using the same dispatch clone"
     },
     "cloud-handoff-usage-routing-20261214": {
