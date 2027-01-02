@@ -9,6 +9,7 @@
     "An owned mixed-case schema still loads; keep one listing per load, no per-table probes.",
     "Exercise Hardcharger, GizmoSQL and ClickHouse temporary shadowing where supported; record evidence or confirmed defects separately."
   ],
+  "closing_note": "PR #5775 merged to develop at 5b32578ceced8139bba40e48b3a12535ad251d95. Mixed-case owned and user targets, quoted search paths, shadows, fallbacks and unchanged row checks passed. Live Hardcharger and GizmoSQL cases passed: https://github.com/BenchBox-dev/benchbox/actions/runs/53248605842. Native ClickHouse Delta shadow write reproduced separately in run 53244367282, tracked in clickhouse-native-delta-temporary-shadow-20270102.",
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
   "description": "A case variant of an attached catalog looks empty despite an existing table. Quoted separators defeat the search-path parser. Replace spelling checks with engine resolution, including proof scoped to a connection, preserving unrelated attached catalogs. Local draft 2027-01-02-031158-catalog-spelling-and-write-targets.",
   "links": [
@@ -39,6 +40,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fec3f528500c4a3e803679a169bb16a1",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T08:05:12Z",
+      "client": "omp-coding-agent",
+      "generation": "08bb50a3f4634417818fad12f4d8b741",
+      "op": "finish",
+      "op_id": "a92a5ad00eba4c44b22d0771cd25acdf",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
