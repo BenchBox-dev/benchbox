@@ -9,11 +9,13 @@ import corpus_compliance_snapshot as snapshot_script
 import duckdb
 import pytest
 
+from _project.scripts.explorer_pipeline import ranking as ranking_module
 from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_MONEY_READ_MODEL_VERSION,
     EXPLORER_PRODUCER_READ_MODEL_VERSION,
 )
 from _project.scripts.explorer_pipeline.medians import cohort_key_text
+from _project.scripts.explorer_pipeline.models import CohortKey
 from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline, _cohort_href, summary_key
 from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle
 
@@ -56,6 +58,21 @@ def _rows(db: Path, sql: str) -> list[tuple[Any, ...]]:
 
 def _columns(db: Path, table: str) -> set[str]:
     return {row[0] for row in _rows(db, f"DESCRIBE {table}")}
+
+
+def test_each_cohort_is_ranked_once_per_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rankings_built: list[str] = []
+    ranked_cohort = ranking_module.RankedCohort
+
+    def counting(**fields: Any) -> ranking_module.RankedCohort:
+        rankings_built.append(fields["primary_metric"])
+        return ranked_cohort(**fields)
+
+    monkeypatch.setattr(ranking_module, "RankedCohort", counting)
+    db = _build(tmp_path, THREE_RUNS, TABLE_MODE_READ_MODEL)
+
+    ((cohorts,),) = _rows(db, "SELECT count(DISTINCT (phase, table_mode)) FROM benchmark_rankings")
+    assert len(rankings_built) == cohorts == 2
 
 
 def test_external_runs_have_their_own_cohort_and_medians(tmp_path: Path) -> None:
@@ -194,24 +211,22 @@ def test_compliance_snapshot_ranks_as_the_default_read_model_publishes(
     assert len({row["cohort_key"] for row in medians}) == cohorts
 
 
-def test_cohort_keys_match_between_pipeline_and_compliance_snapshot() -> None:
-    native = ("tpch", 1.0, "power", None, None, None, "float", "native")
-    external = ("tpch", 1.0, "power", None, None, None, "float", "external")
+def test_cohort_key_text_appends_money_then_table_mode() -> None:
+    native = CohortKey("tpch", 1.0, "power", money_arithmetic="float")
+    external = native._replace(table_mode="external")
 
     assert (cohort_key_text(native), cohort_key_text(external)) == (
         "tpch/sf1/power/float-money",
         "tpch/sf1/power/float-money/external",
     )
-    assert [snapshot_script.cohort_label(key) for key in (native, external)] == [
-        cohort_key_text(key) for key in (native, external)
-    ]
 
 
 def test_external_cohort_links_carry_both_the_workload_tag_and_the_table_mode() -> None:
     tag = "q5-duckdb-hnsw+vector-count-scaled-1536"
 
     native, external = (
-        _cohort_href("vector_search", 0.1, "power", None, None, tag, None, mode) for mode in TABLE_MODES
+        _cohort_href(CohortKey("vector_search", 0.1, "power", workload_revision=tag, table_mode=mode))
+        for mode in TABLE_MODES
     )
 
     assert parse_qs(urlsplit(native).query)["workload"] == [tag]

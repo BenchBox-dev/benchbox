@@ -30,8 +30,11 @@ from benchbox.core.results.models import (
     PowerTestPhase,
     QueryExecution,
     SetupPhase,
+    ThroughputStream,
+    ThroughputTestPhase,
 )
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json, outcome_from_stored_facts
+from benchbox.core.results.schema import build_result_payload
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_power_only_phases, make_v2_result_dict
 from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
 
@@ -322,6 +325,36 @@ class TestStoreAndRetrieve:
         assert queries[0].execution_time_ms == 50
         assert queries[1].query_id == "2"
         assert queries[1].execution_time_ms == 75
+
+    def test_store_result_keeps_queries_of_every_phase(self, tmp_path):
+        db = ResultDatabase(tmp_path / "test.db")
+        result = create_test_result(execution_id="combined", include_queries=True)
+        timed = QueryExecution(query_id="3", stream_id="1", execution_order=3, execution_time_ms=0.4, status="SUCCESS")
+        untimed = QueryExecution(
+            query_id="4", stream_id="1", execution_order=4, execution_time_ms=None, status="FAILED"
+        )
+        started = result.timestamp.isoformat()
+        result.execution_phases.throughput_test = ThroughputTestPhase(
+            start_time=started,
+            end_time=started,
+            duration_ms=1,
+            num_streams=1,
+            streams=[
+                ThroughputStream(
+                    stream_id=1,
+                    start_time=started,
+                    end_time=started,
+                    duration_ms=1,
+                    query_executions=[timed, untimed],
+                )
+            ],
+            total_queries_executed=2,
+            throughput_at_size=1.0,
+        )
+
+        stored = db.get_queries(db.store_result(result))
+
+        assert [(query.query_id, query.execution_time_ms) for query in stored] == [("1", 50), ("2", 75), ("3", 0.4)]
 
     def test_duplicate_execution_id_raises(self, tmp_path):
 
@@ -1205,6 +1238,47 @@ class TestPerformanceTrends:
 
 
 class TestRegressionDetection:
+    @pytest.mark.parametrize(
+        ("old_date", "old_version", "reported"),
+        [
+            ("2026-12-20", None, True),
+            ("2027-01-02", None, False),
+            ("2027-01-02", "0.6.0", True),
+            ("2027-01-02", "0.6.1", False),
+        ],
+        ids=["stored-before-the-quotient", "stored-by-0.6.1", "imported-0.6.0", "imported-0.6.1"],
+    )
+    def test_only_fixed_quotient_runs_are_left_out_of_unit_price_regressions(
+        self, tmp_path, monkeypatch, old_date, old_version, reported
+    ):
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2027, 2, 10, tzinfo=tz)
+
+        monkeypatch.setattr("benchbox.core.results.database.datetime", FrozenDatetime)
+        db = ResultDatabase(tmp_path / "test.db")
+        runs = [
+            ("earlier", old_date, 100.0, None, old_version),
+            ("later", "2027-02-01", 150.0, {"decimal_arithmetic": "plain-division"}, None),
+        ]
+        for execution_id, date, geometric_mean_ms, revisions, version in runs:
+            result = create_test_result(
+                execution_id=execution_id,
+                platform="Polars",
+                benchmark="read_primitives",
+                geometric_mean_ms=geometric_mean_ms,
+                timestamp=datetime.fromisoformat(f"{date}T12:00:00+00:00"),
+            )
+            result.platform_info = {"execution_mode": "dataframe"}
+            result.query_revisions = revisions
+            payload = build_result_payload(result)
+            if version:
+                payload["export"] = {"benchbox_version": version}
+            db.store_result(result, data=payload)
+
+        assert bool(db.detect_regressions(threshold_pct=10.0, lookback_days=30)) is reported
+
     def test_detect_regressions(self, tmp_path):
 
         db = ResultDatabase(tmp_path / "test.db")

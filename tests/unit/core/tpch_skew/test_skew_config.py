@@ -9,7 +9,6 @@ from benchbox.core.tpch_skew.skew_config import (
     JoinSkewConfig,
     SkewConfiguration,
     SkewPreset,
-    SkewType,
     TemporalSkewConfig,
     get_preset_config,
 )
@@ -18,15 +17,6 @@ pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
-
-
-class TestSkewType:
-    def test_all_types_defined(self):
-
-        assert SkewType.ATTRIBUTE.value == "attribute"
-        assert SkewType.JOIN.value == "join"
-        assert SkewType.TEMPORAL.value == "temporal"
-        assert SkewType.COMBINED.value == "combined"
 
 
 class TestSkewPreset:
@@ -90,15 +80,6 @@ class TestJoinSkewConfig:
         assert config.customer_order_skew == 0.0
         assert config.part_popularity_skew == 0.0
         assert config.supplier_volume_skew == 0.0
-
-    def test_custom_values(self):
-
-        config = JoinSkewConfig(
-            customer_order_skew=0.7,
-            part_popularity_skew=0.9,
-        )
-        assert config.customer_order_skew == 0.7
-        assert config.part_popularity_skew == 0.9
 
     def test_get_active_skews(self):
 

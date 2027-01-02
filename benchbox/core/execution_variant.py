@@ -19,6 +19,17 @@ FLOAT_MONEY = "float"
 EXACT_MONEY = "exact"
 NO_MONEY = "none"
 UNKNOWN_MONEY = "unknown"
+REFUSED_MONEY = "refused"
+ENGINE_MONEY_MODES = {
+    "cudf": REFUSED_MONEY,
+    "dask": FLOAT_MONEY,
+    "datafusion": EXACT_MONEY,
+    "lakesail": EXACT_MONEY,
+    "pandas": FLOAT_MONEY,
+    "polars": EXACT_MONEY,
+    "pyspark": EXACT_MONEY,
+    "sqlite": REFUSED_MONEY,
+}
 MONEY_SEPARATOR = "="
 _EXTERNAL_FORMAT_LABELS = {
     "csv": "CSV",
@@ -33,6 +44,11 @@ _EXTERNAL_FORMAT_LABELS = {
 
 class VariantIdError(ValueError):
     pass
+
+
+def engine_money_mode(platform: str | None) -> str | None:
+    engine = str(platform or "").lower().removesuffix("-df")
+    return ENGINE_MONEY_MODES.get("sqlite" if engine == "sqlite3" else engine)
 
 
 def _variant_part(label: str, value: str) -> str:

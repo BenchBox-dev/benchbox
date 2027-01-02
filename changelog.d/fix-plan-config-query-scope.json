@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`--plan-config queries:...` now limits plan capture to the queries you name on every SQL platform that captures plans. In 0.6.1, DuckDB and SQLite among others captured every query, and with `--analyze-plans` also ran every query again."
+    }
+  ]
+}

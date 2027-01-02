@@ -8,6 +8,7 @@ import pytest
 
 from _project.scripts.explorer_pipeline.models import (
     BenchmarkSummary,
+    CohortKey,
     PlatformRow,
     canonical_phase,
     get_ranking_config,
@@ -137,15 +138,11 @@ def test_stream_count_mismatch_excludes_geomean_throughput_from_ranking(tmp_path
     pairs = _pairs(tmp_path, {"invalid": invalid, "valid": valid})
     invalid_entry, valid_entry = [entry for entry, _ in pairs]
     invalid_detail = pairs[0][1]
-    key = (
+    key = CohortKey(
         benchmark_name,
         invalid_entry.scale_factor,
         canonical_phase(invalid_detail.test_type),
         invalid_entry.stream_count,
-        None,
-        None,
-        None,
-        "native",
     )
     _, summary = _build_benchmark_summaries(
         {key: pairs},
@@ -420,7 +417,7 @@ def _split_accumulator(tmp_path: Path) -> tuple[dict, dict[str, str]]:
     full_to_short: dict[str, str] = {}
     for entry, detail in _pairs(tmp_path, bundles):
         streams = detail.stream_count
-        key = ("tpch", entry.scale_factor, canonical_phase(detail.test_type), streams, None, None, None, "native")
+        key = CohortKey("tpch", entry.scale_factor, canonical_phase(detail.test_type), streams)
         accum.setdefault(key, []).append((entry, detail))
         full_to_short[entry.result_id] = entry.result_id[-8:]
     return accum, full_to_short
@@ -432,11 +429,11 @@ def test_throughput_rankings_are_split_by_stream_count(tmp_path: Path) -> None:
     summaries = dict(_build_benchmark_summaries(accum, full_to_short))
 
     assert sorted(summaries) == [
-        ("tpch", 1.0, "throughput", 2, None, None, None, "native"),
-        ("tpch", 1.0, "throughput", 3, None, None, None, "native"),
+        CohortKey("tpch", 1.0, "throughput", 2),
+        CohortKey("tpch", 1.0, "throughput", 3),
     ]
-    three = summaries[("tpch", 1.0, "throughput", 3, None, None, None, "native")]
-    two = summaries[("tpch", 1.0, "throughput", 2, None, None, None, "native")]
+    three = summaries[CohortKey("tpch", 1.0, "throughput", 3)]
+    two = summaries[CohortKey("tpch", 1.0, "throughput", 2)]
     assert three.stream_count == 3
     assert two.stream_count == 2
     assert three.ranking.primary_metric == "throughput_at_size"
@@ -449,7 +446,8 @@ def test_meta_leaderboard_has_one_cohort_per_stream_count(tmp_path: Path) -> Non
     accum, full_to_short = _split_accumulator(tmp_path)
     summaries = _build_benchmark_summaries(accum, full_to_short)
 
-    meta = _build_meta_leaderboard(summaries, "2026-10-04T00:00:00Z", full_to_short)
+    rankings = {key: rank_platforms(summary) for key, summary in summaries}
+    meta = _build_meta_leaderboard(summaries, rankings, "2026-10-04T00:00:00Z", full_to_short)
 
     cohorts = {cohort["key"]: cohort for cohort in meta["cohorts"]}
     assert sorted(cohorts) == ["tpch-sf1-throughput-2streams", "tpch-sf1-throughput-3streams"]
@@ -467,10 +465,12 @@ def test_power_cohort_label_and_key_are_unchanged(tmp_path: Path) -> None:
     other = scored_minimal_bundle(500.0)
     other["platform"] = {"name": "sqlite", "version": "3.0"}
     pairs = _pairs(tmp_path, {"duckdb": payload, "sqlite": other})
-    accum = {("tpch", 0.1, "power", None, None, None, None, "native"): pairs}
+    accum = {CohortKey("tpch", 0.1, "power"): pairs}
     full_to_short = {entry.result_id: entry.result_id[-8:] for entry, _ in pairs}
+    summaries = _build_benchmark_summaries(accum, full_to_short)
+    rankings = {key: rank_platforms(summary) for key, summary in summaries}
 
-    meta = _build_meta_leaderboard(_build_benchmark_summaries(accum, full_to_short), "2026-10-04T00:00:00Z")
+    meta = _build_meta_leaderboard(summaries, rankings, "2026-10-04T00:00:00Z")
 
     (cohort,) = meta["cohorts"]
     assert cohort["key"] == "tpch-sf0.1-power"

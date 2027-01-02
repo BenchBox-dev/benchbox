@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_velox_sql_20270101_164540_2f46959f.json",
+  "bundle_hash": "1f296ed9477fc964a7ee1f8a2d39ec60afc60c882ee4a63924cd12441e8ff0e0",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

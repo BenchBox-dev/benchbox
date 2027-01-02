@@ -227,6 +227,9 @@ COVERAGE_SCOPE=fast` covers fast tests only, for quick feedback. `make coverage`
 stress, resource-heavy and live tests. `make coverage COVERAGE_SCOPE=opt-in` covers the full tree, including opt-in stress,
 resource-heavy and live tests, and needs services and credentials. The final `pytest --cov` command is a direct
 equivalent that writes an HTML report.
+
+The fast lane does not import a test file that never contains the word `fast`. Write `pytest.mark.fast` in the test file
+itself, not only in a base class or a shared marker list. The lint job fails if a fast test is in a skipped file.
 ```bash
 make test-fast
 uv run -- python -m pytest -m fast
@@ -451,7 +454,7 @@ command line or environment, only the program name, `phase`/`gate` labels and ru
 | --- | --- |
 | `lock_requested` | The run asked for the lock (`wait_limit_seconds`, `phase`, `gate`, `program`, `admit`, `guard`). |
 | `lock_acquired` | `duration_seconds` is the **queue wait**; `outcome` is `acquired` or `inherited` (an ancestor holds it). |
-| `admission_finished` | `duration_seconds` is the admission check; `outcome` is `admitted` or `admission_refused`. |
+| `admission_finished` | `duration_seconds` is the admission check; `outcome` is `admitted` or `admission_refused`. Refusals record comma-separated `details.reasons` (`memory`, `disk`, `load`, or `unknown`), minimum free disk in GiB and available pressure measurements, not the affected disk paths. |
 | `guard_started` | Watchdog start time (`started` or `unavailable`). |
 | `execution_started` | The lock is held, admitted and guarded; the held-work interval starts (one row per run, also for `acquire`/`hold`). |
 | `cleanup_finished` | Guard teardown and lock release time; `outcome` is `released`, or `error` with `details.error` when teardown raised. |
@@ -517,8 +520,9 @@ machine-need --machine <m> --fallback-gib $CI_LINUX_NEED_GIB` as `--need-gib`. F
 the configured memory (3 GiB at 6G), because guest pages fault in gradually and the full size is rarely resident at
 boot; with the VM stopped, a 16 GiB Mac showed 4.2-4.4 GiB available at pressure 1, so neither the full 8 nor 6 GiB
 would admit. It prints the fallback (default 2) when the machine is already running, absent, unmeasured or
-`container` is missing. The documented machine is `--memory 6G`. `make pr-preflight` reports a Linux admission
-refusal (exit 76) as `Linux not verified -- admission refused` and does not fail; `make ci-linux` still exits 76.
+`container` is missing. The documented machine is `--memory 6G`. By default, `make pr-preflight` reports a Linux
+admission refusal as `Linux not verified -- admission refused`. An explicit `HEAVY_ADMIT_WAIT` makes host admission
+timeout fail the Linux step with exit 76. A guest refusal remains unverified. `make ci-linux` still exits 76.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
