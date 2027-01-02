@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A .tbl file with a trailing delimiter loads on Polars with the same rows as on DataFusion (test fails on the current code).",
+    "A file with a real extra column is still refused.",
+    "CSV files with a declared trailing empty column behave as before."
+  ],
+  "context": "Source: found on 2027-01-02 during the direct-text validation work; reproduced on develop at 7cb1933028 with two rows.",
+  "description": "## Problem\n`PolarsDataFrameAdapter.load_table` fails on a `.tbl` file whose rows end with a delimiter: \"provided `new_columns` does not match number of columns in file (3 != 4 in file)\". The DataFusion reader loads the same file. TPC tools write `.tbl` files this way.\n\n## Reach\nDataFrame runs convert to Parquet by default, and no command-line option turns that off. The failure affects callers of the Python API and code that sets `prefer_parquet` to false. It fails loudly; no wrong data is loaded.\n\n## Outcome\nPolars ignores the empty last column, as the DataFusion reader does, and still refuses a file with a real extra column.",
+  "sessions": [
+    {
+      "actor": "reconcile-20270102",
+      "at": "2027-01-02T02:54:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0b3ad4be118341d1acb5a8f853b98d35",
+      "session_id": "8bb6b4095fed4a0c9b05e7e6b3fa449d"
+    }
+  ]
+}
