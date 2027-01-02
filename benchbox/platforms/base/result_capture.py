@@ -42,6 +42,7 @@ from benchbox.core.results.query_plan_models import (
     DEFAULT_RAW_OUTPUT_POLICY,
 )
 from benchbox.core.results.timer_scope import excluded_from_query_timer
+from benchbox.core.validation.expected_tables import ungenerated_table_names
 from benchbox.platforms.base.models import (
     MaintenanceOperation,
     MaintenanceTestPhase,
@@ -1620,8 +1621,10 @@ class ResultCaptureMixin:
         elif hasattr(benchmark, "get_schema"):
             schema = benchmark.get_schema()
             if isinstance(schema, dict):
-                self.logger.debug(f"Collecting table stats for {len(schema)} tables from reused database")
-                for table_name in schema:
+                ungenerated = ungenerated_table_names(benchmark)
+                counted = [name for name in schema if name.lower() not in ungenerated]
+                self.logger.debug(f"Collecting table stats for {len(counted)} tables from reused database")
+                for table_name in counted:
                     try:
                         count = self.get_table_row_count(connection, table_name)
                         table_stats[table_name] = count

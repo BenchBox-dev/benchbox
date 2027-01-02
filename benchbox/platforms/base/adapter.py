@@ -123,6 +123,13 @@ def exclude_probe_wall_time(total_seconds: float, probe_seconds: float) -> float
     return max(0.0, total_seconds - probe_seconds)
 
 
+def _take_caller_connection(run_config: dict[str, Any]) -> Any:
+    requested = run_config.get("connection")
+    if requested is None or isinstance(requested, Mapping):
+        return None
+    return run_config.pop("connection")
+
+
 def _rejecting_removed_keywords(from_config: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(from_config)
     def checked(cls: type, config: Mapping[str, Any], *args: Any, **kwargs: Any) -> Any:
@@ -884,6 +891,7 @@ class PlatformAdapter(
         self._reset_run_scoped_state()
         plan_capture_config = self._apply_run_plan_flags(run_config)
         resource_start_snapshot = self._collect_resource_utilization()
+        previous_connection, caller_connection = self.connection, _take_caller_connection(run_config)
 
         try:
             paired = self._prepare_pairing(benchmark, run_config)
@@ -897,8 +905,7 @@ class PlatformAdapter(
             self.log_very_verbose(f"database_was_reused flag BEFORE connection: {self.database_was_reused}")
             self.benchmark = self.benchmark_instance = benchmark
             self._drift_validation_result = None
-            connection = self.create_connection(**run_config.get("connection", {}))
-            self._adopt_run_connection(connection)
+            connection = self._open_run_connection(caller_connection, run_config.get("connection") or {})
             self.log_very_verbose(f"database_was_reused flag AFTER connection: {self.database_was_reused}")
 
             self._start_applied_tuning_ledger()
@@ -1101,8 +1108,7 @@ class PlatformAdapter(
             self._restore_strict_and_scope(plan_capture_config)
             self.normalize_plan_literals = plan_capture_config["normalize_plan_literals"]
             self.plan_capture_timeout_seconds = plan_capture_config["plan_capture_timeout_seconds"]
-            if hasattr(self, "connection") and self.connection:
-                self._close_run_connection()
+            self._close_run_connection(caller_connection, previous_connection)
 
     def _defer_connection_close_until_quiescent(self, connection: Any, throughput_result: Any) -> None:
         if throughput_result is None:
@@ -1144,8 +1150,22 @@ class PlatformAdapter(
         self._collect_client_link_metadata(connection, run_config)
         return elapsed_seconds(probe_start)
 
-    def _close_run_connection(self) -> None:
+    def _open_run_connection(self, caller_connection: Any, connection_config: Mapping[str, Any]) -> Any:
+        if caller_connection is not None:
+            self.database_was_reused = True
+            connection = caller_connection
+        else:
+            connection = self.create_connection(**connection_config)
+        self._adopt_run_connection(connection)
+        return connection
+
+    def _close_run_connection(self, caller_connection: Any = None, previous_connection: Any = None) -> None:
+        if caller_connection is not None:
+            self.connection = previous_connection
+            return
         connection = self.connection
+        if not connection:
+            return
         if self._post_measurement_contained:
             self._defer_connection_close_until_quiescent(connection, self._contained_throughput_result)
         else:

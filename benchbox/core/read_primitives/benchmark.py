@@ -33,8 +33,46 @@ from benchbox.core.read_primitives.sampling_sql import SAMPLING_QUERIES, transla
 from benchbox.core.read_primitives.schema import TABLES, get_all_create_table_sql
 from benchbox.core.read_primitives.simplification import PROBES, Probe
 from benchbox.core.utils.tuning import extract_constraint_flags
+from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.dialect_utils import UnknownSqlDialectError, resolve_sql_dialect
 from benchbox.utils.file_format import get_delimiter_for_file, is_tpc_format
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
+
+_DRIVER_DIALECTS = {
+    "sqlite3": "sqlite",
+    "psycopg": "postgres",
+    "psycopg2": "postgres",
+    "redshift_connector": "redshift",
+    "pymysql": "mysql",
+    "chdb": "clickhouse",
+    "clickhouse_connect": "clickhouse",
+    "clickhouse_driver": "clickhouse",
+}
+
+
+def _connection_dialect(connection: Any) -> Optional[str]:
+    declared = getattr(connection, "dialect", None)
+    if isinstance(declared, str) and declared:
+        return declared
+    if isinstance(connection, DatabaseConnection):
+        connection = connection.connection
+    driver = type(connection).__module__.removeprefix("benchbox.platforms.").split(".")[0].lstrip("_")
+    dialect = _DRIVER_DIALECTS.get(driver, driver)
+    try:
+        resolve_sql_dialect(dialect)
+    except UnknownSqlDialectError:
+        return None
+    return dialect
+
+
+def _fetch_rows(connection: Any, sql: str) -> Any:
+    if hasattr(connection, "execute"):
+        return connection.execute(sql).fetchall()
+    if hasattr(connection, "cursor"):
+        cursor = connection.cursor()
+        cursor.execute(sql)
+        return cursor.fetchall()
+    raise ValueError("Unsupported connection type")
 
 
 class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, DataGenerationMixin, BaseBenchmark):
@@ -107,18 +145,27 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         if dialect:
             translated_queries = {}
             for query_id in base_queries.keys():
-                is_variant = query_id in SAMPLING_QUERIES or self.query_manager.has_variant(query_id, dialect)
                 try:
-                    query_sql = self.query_manager.get_query(query_id, dialect=dialect)
+                    translated_queries[query_id] = self._query_for_dialect(query_id, dialect)
                 except QuerySkippedError:
                     continue
-                if is_variant:
-                    translated_queries[query_id] = query_sql
-                else:
-                    translated_queries[query_id] = self.translate_query_text(query_sql, dialect)
             return translated_queries
 
         return base_queries
+
+    def _query_for_dialect(self, query_id: str, dialect: str) -> str:
+        query_sql = self.query_manager.get_query(query_id, dialect=dialect)
+        if query_id in SAMPLING_QUERIES or self.query_manager.has_variant(query_id, dialect):
+            return query_sql
+        return self.translate_query_text(query_sql, dialect)
+
+    def _query_for_connection(self, query_id: Union[int, str], connection: Any) -> str:
+        dialect = _connection_dialect(connection)
+        if dialect is not None:
+            return self._query_for_dialect(str(query_id), dialect)
+        if query_id in SAMPLING_QUERIES:
+            raise QuerySkippedError(f"{query_id} needs a connection with a known SQL dialect")
+        return self.get_query(query_id)
 
     def translate_query(self, query_id: Union[int, str], dialect: str) -> str:
         if str(query_id) in SAMPLING_QUERIES:
@@ -140,28 +187,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         connection: Any,
         params: Optional[dict[str, Any]] = None,
     ) -> Any:
-        if query_id in SAMPLING_QUERIES:
-            driver = type(connection).__module__.removeprefix("benchbox.platforms.").split(".")[0].lstrip("_")
-            dialect = getattr(connection, "dialect", None) or {
-                "sqlite3": "sqlite",
-                "psycopg": "postgres",
-                "psycopg2": "postgres",
-                "chdb": "clickhouse",
-                "clickhouse_connect": "clickhouse",
-            }.get(driver, driver)
-            sql = translate_sampling_query(str(query_id), dialect)
-        else:
-            sql = self.get_query(query_id)
-
-        if hasattr(connection, "execute"):
-            cursor = connection.execute(sql)
-            return cursor.fetchall()
-        elif hasattr(connection, "cursor"):
-            cursor = connection.cursor()
-            cursor.execute(sql)
-            return cursor.fetchall()
-        else:
-            raise ValueError("Unsupported connection type")
+        return _fetch_rows(connection, self._query_for_connection(query_id, connection))
 
     def get_schema(self, dialect: str = "standard") -> dict[str, dict]:
         return TABLES
@@ -195,8 +221,6 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         iterations: int = 1,
         categories: Optional[list[str]] = None,
     ) -> dict[str, Any]:
-        import time
-
         if categories:
             queries = []
             for category in categories:
@@ -241,13 +265,19 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
                 "max_time": 0,
                 "sql_text": self._get_query_safe(query_id),
             }
+            preparation_error = None
+            try:
+                query_results["sql_text"] = self._query_for_connection(query_id, connection)
+            except Exception as e:
+                preparation_error = e
 
             for i in range(iterations):
-                start_time = time.perf_counter()
                 try:
-                    result = self.execute_query(query_id, connection)
-                    end_time = time.perf_counter()
-                    execution_time = end_time - start_time
+                    if preparation_error is not None:
+                        raise preparation_error
+                    start_time = mono_time()
+                    result = _fetch_rows(connection, query_results["sql_text"])
+                    execution_time = elapsed_seconds(start_time)
 
                     query_results["iterations"].append(
                         {

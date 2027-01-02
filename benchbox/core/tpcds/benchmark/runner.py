@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
 from benchbox.core.benchmark_mixins import duckdb_insert_from_csv
 from benchbox.core.connection import DatabaseConnection as _DatabaseConnection
+from benchbox.core.execution_engine import unmeasured_statements
 from benchbox.core.throughput.containment import check_phase_boundary
 from benchbox.core.throughput.entrypoints import (
     require_adapter,
@@ -24,17 +25,16 @@ from benchbox.core.validation import (
     DataValidationEngine,
     ValidationResult,
 )
-from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import UnknownSqlDialectError, apply_rewrites, resolve_sql_dialect
 from benchbox.utils.file_format import get_delimiter_for_file
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.printing import emit
-from benchbox.utils.run_deadline import stop_requested_before_query
 
 from ..c_tools import TPCDSCTools
 from ..compliance import validate_tpcds_scale
 from ..generator import TPCDSDataGenerator
+from ..power_test import TPCDSPowerTest, TPCDSPowerTestResult
 from ..queries import TPCDSQueryManager, exact_arithmetic_rewrites
 from ..schema import TABLES, DataType
 from .config import MaintenanceTestConfig, ThroughputTestConfig
@@ -84,6 +84,21 @@ _DATE_COLUMNS = tuple(
 
 _POSTGRES_ROLLUP_ORDER_QUERY_IDS = frozenset({36, 70, 86})
 _ZERO_DIVISOR_COLUMNS_BY_QUERY = {75: ("sales_cnt",), 90: ("pmc",)}
+
+
+class _BorrowedConnection(_DatabaseConnection):
+    def close(self) -> None:
+        return None
+
+
+def _power_query_summary(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "query_id": row["query_id"],
+        "execution_time_seconds": row["execution_time_seconds"],
+        "result_count": row["result_count"],
+        "status": "success" if row["success"] else "failed",
+        "error": row["error"],
+    }
 
 
 class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
@@ -897,143 +912,52 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         warm_up: bool = True,
         validation: bool = True,
     ) -> dict[str, Any]:
-        import logging
-        from datetime import datetime
+        start_time = datetime.now().isoformat()
 
-        if verbose is None:
-            verbose = self.verbose
+        def run_stream(stream_id: int) -> TPCDSPowerTestResult:
+            return TPCDSPowerTest(
+                benchmark=self,
+                connection_factory=lambda: _BorrowedConnection(connection, dialect),
+                scale_factor=self.scale_factor,
+                seed=seed,
+                stream_id=stream_id,
+                verbose=bool(self.verbose if verbose is None else verbose),
+                dialect=dialect,
+                validation=validation,
+            ).run()
 
-        if seed is None:
-            seed = 1
-
-        logger = logging.getLogger(__name__)
-        if verbose:
-            logger.setLevel(logging.INFO)
-
-        result = {
-            "scale_factor": self.scale_factor,
-            "total_time": 0.0,
-            "power_at_size": 0.0,
-            "success": False,
-            "query_results": {},
-            "start_time": datetime.now().isoformat(),
-            "end_time": None,
-            "errors": [],
-            "database_info": {
-                "connection_type": type(connection).__name__,
-                "dialect": dialect,
-            },
-        }
-
+        outcome = None
+        errors: list[str] = []
         try:
-            if verbose:
-                logger.info(f"Starting TPC-DS Power Test (scale factor: {self.scale_factor})")
-
             if warm_up:
-                self._run_power_test_warmup(connection, seed, dialect, verbose, logger)
-
-            test_start_time = mono_time()
-            stopped_at_time_limit = False
-
-            for query_id in range(1, 100):
-                if stop_requested_before_query(query_id):
-                    stopped_at_time_limit = True
-                    result["errors"].append(
-                        f"Power test stopped at the run time limit after {len(result['query_results'])} of 99 queries"
-                    )
-                    break
-                if verbose:
-                    logger.info(f"Executing Query {query_id}...")
-                query_result = self._execute_power_test_query(connection, query_id, seed, dialect, verbose, logger)
-                if query_result["status"] == "failed":
-                    result["errors"].append(f"Query {query_id} failed: {query_result['error']}")
-                result["query_results"][query_id] = query_result
-
-            result["total_time"] = elapsed_seconds(test_start_time)
-            result["end_time"] = datetime.now().isoformat()
-
-            successful_queries = sum(1 for qr in result["query_results"].values() if qr["status"] == "success")
-            result["success"] = not stopped_at_time_limit and successful_queries == len(result["query_results"])
-
-            if result["success"] and result["total_time"] > 0:
-                result["power_at_size"] = (3600.0 * self.scale_factor) / result["total_time"]
-
-            if verbose:
-                logger.info(f"Power Test completed in {result['total_time']:.3f} seconds")
-                logger.info(f"Power@Size: {result['power_at_size']:.2f}")
-                logger.info(f"Successful queries: {successful_queries}/99")
-                if result["errors"]:
-                    logger.warning(f"Errors encountered: {len(result['errors'])}")
-
-            return result
-
+                with unmeasured_statements():
+                    run_stream(0)
+            outcome = run_stream(int(warm_up))
+            errors.extend(outcome.errors)
         except Exception as e:
-            error_msg = f"Power Test failed: {e}"
-            result["errors"].append(error_msg)
-            result["end_time"] = datetime.now().isoformat()
+            errors.append(f"Power Test failed: {e}")
 
-            if verbose:
-                logger.error(error_msg)
-
-            return result
-
-        finally:
-            if connection:
-                try:
-                    pass
-                except Exception:
-                    pass
-
-    def _run_power_test_warmup(self, connection: Any, seed: int, dialect: str, verbose: bool, logger) -> None:
-        if verbose:
-            logger.info("Performing database warm-up...")
-        for warm_query_id in [1, 19, 42]:
-            try:
-                warm_query = self.get_query(warm_query_id, seed=seed, dialect=dialect)
-                connection.execute(warm_query)
-                connection.fetchall()
-            except Exception as e:
-                if verbose:
-                    logger.warning(f"Warm-up query {warm_query_id} failed: {e}")
-
-    def _execute_power_test_query(
-        self,
-        connection: Any,
-        query_id: int,
-        seed: int,
-        dialect: str,
-        verbose: bool,
-        logger,
-    ) -> dict[str, Any]:
-        query_start = mono_time()
-        result: dict[str, Any] = {
-            "query_id": query_id,
-            "execution_time_seconds": 0.0,
-            "result_count": 0,
-            "status": "failed",
-            "error": None,
+        rows = outcome.query_results if outcome is not None else []
+        timed = [row for row in rows if "start_monotonic" in row]
+        success = outcome is not None and outcome.success and all(row["success"] for row in rows)
+        return {
+            "scale_factor": self.scale_factor,
+            "total_time": (
+                max(row["end_monotonic"] for row in timed) - min(row["start_monotonic"] for row in timed)
+                if timed
+                else 0.0
+            ),
+            "power_at_size": outcome.power_at_size if success else 0.0,
+            "success": success,
+            "query_results": {
+                int(row["query_id"]) if row["query_id"].isdigit() else row["query_id"]: _power_query_summary(row)
+                for row in rows
+            },
+            "start_time": start_time,
+            "end_time": datetime.now().isoformat(),
+            "errors": errors,
+            "database_info": {"connection_type": type(connection).__name__, "dialect": dialect},
         }
-        try:
-            query_text = self.get_query(query_id, seed=seed, dialect=dialect)
-            connection.execute(query_text)
-            rows = connection.fetchall()
-            execution_time = elapsed_seconds(query_start)
-            result.update(
-                {
-                    "execution_time_seconds": execution_time,
-                    "result_count": len(rows) if rows else 0,
-                    "status": "success",
-                }
-            )
-            if verbose:
-                logger.info(f"Query {query_id} completed in {execution_time:.3f}s ({result['result_count']} rows)")
-        except Exception as e:
-            execution_time = elapsed_seconds(query_start)
-            error_msg = str(e)
-            result.update({"execution_time_seconds": execution_time, "error": error_msg})
-            if verbose:
-                logger.error(f"Query {query_id} failed after {execution_time:.3f}s: {error_msg}")
-        return result
 
     def run_maintenance_test(
         self,

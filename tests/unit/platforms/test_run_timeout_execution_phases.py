@@ -944,24 +944,25 @@ class TestBenchBoxImposesNoStreamLimit:
 
 
 class TestAfterTheFactChecksAreGone:
-    def test_the_tpcds_power_query_helper_has_no_timeout_parameter(self) -> None:
+    def test_the_tpcds_power_method_has_no_timeout_parameter(self) -> None:
         from benchbox.core.tpcds.benchmark.runner import TPCDSBenchmark
 
-        assert "timeout" not in inspect.signature(TPCDSBenchmark._execute_power_test_query).parameters
         assert "timeout" not in inspect.signature(TPCDSBenchmark.run_power_test).parameters
 
     def test_a_slow_tpcds_power_query_is_not_failed_afterwards(self, monkeypatch) -> None:
         from benchbox.core.tpcds.benchmark import runner as tpcds_runner
 
         benchmark = tpcds_runner.TPCDSBenchmark.__new__(tpcds_runner.TPCDSBenchmark)
-        benchmark.get_query = lambda query_id, seed, dialect: "SELECT 1"
-        connection = SimpleNamespace(execute=lambda sql: None, fetchall=lambda: [(1,)])
-        monkeypatch.setattr(tpcds_runner, "elapsed_seconds", lambda start, end=None: 100000.0)
+        benchmark.scale_factor = 1.0
+        benchmark.verbose = False
+        benchmark.get_query = lambda query_id, **_options: "SELECT 1"
+        connection = SimpleNamespace(execute=lambda sql: SimpleNamespace(fetchall=lambda: [(1,)]))
+        monkeypatch.setattr(tpcds_power, "elapsed_seconds", lambda start: 100000.0)
 
-        result = benchmark._execute_power_test_query(connection, 1, 1, "standard", False, logging.getLogger("t"))
+        result = benchmark.run_power_test(connection, warm_up=False)["query_results"][1]
 
         assert result["status"] == "success"
-        assert result["execution_time_seconds"] == 100000.0
+        assert result["execution_time_seconds"] == pytest.approx(100000.0)
 
     def test_the_tpcds_throughput_api_has_no_default_limits_and_applies_none(self) -> None:
         from benchbox.core.tpcds.benchmark.runner import TPCDSBenchmark
@@ -1163,7 +1164,7 @@ class TestAPowerTestStoppedAtTheLimitReportsNoPowerAtSize:
         benchmark = tpcds_runner.TPCDSBenchmark.__new__(tpcds_runner.TPCDSBenchmark)
         benchmark.scale_factor = 1.0
         benchmark.verbose = False
-        benchmark.get_query = lambda query_id, seed, dialect: "SELECT 1"
+        benchmark.get_query = lambda query_id, **_options: "SELECT 1"
 
         with active_run_deadline(_deadline(10)):
             result = benchmark.run_power_test(_FetchingConnection(clock), warm_up=False)
@@ -1179,7 +1180,7 @@ class TestAPowerTestStoppedAtTheLimitReportsNoPowerAtSize:
         benchmark = tpcds_runner.TPCDSBenchmark.__new__(tpcds_runner.TPCDSBenchmark)
         benchmark.scale_factor = 1.0
         benchmark.verbose = False
-        benchmark.get_query = lambda query_id, seed, dialect: "SELECT 1"
+        benchmark.get_query = lambda query_id, **_options: "SELECT 1"
 
         with active_run_deadline(_deadline(600)):
             result = benchmark.run_power_test(_FetchingConnection(clock), warm_up=False)

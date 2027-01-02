@@ -26,7 +26,7 @@ def tpcds_benchmark(tmp_path, monkeypatch):
             return f"SELECT {query_id}"
 
         def get_all_queries(self, **kwargs):
-            return {1: "SELECT 1"}
+            return {query_id: f"SELECT {query_id}" for query_id in range(1, 100)}
 
     class FakeDataGenerator:
         def __init__(self, scale_factor=1.0, parallel=1, output_dir=None, **kwargs):
@@ -381,11 +381,6 @@ def test_adapter_gate_refusal_propagates_without_a_metric(tpcds_benchmark):
 
 def test_run_power_test_withholds_power_at_size_when_any_query_fails(tpcds_benchmark, monkeypatch):
     monkeypatch.setattr(tpcds_benchmark, "get_query", lambda qid, **kwargs: f"SELECT {qid}")
-    ticks = itertools.count()
-    monkeypatch.setattr(
-        "benchbox.core.tpcds.benchmark.runner.time",
-        SimpleNamespace(time=lambda: next(ticks) * 0.001, sleep=time.sleep),
-    )
 
     failed = tpcds_benchmark.run_power_test(connection=_Conn(fail_on="SELECT 42"), warm_up=False)
     passed = tpcds_benchmark.run_power_test(connection=_Conn(), warm_up=False)
@@ -493,7 +488,10 @@ def test_run_power_test_collects_query_error(tpcds_benchmark, monkeypatch):
     result = tpcds_benchmark.run_power_test(connection=conn, warm_up=False, verbose=False)
 
     assert result["total_time"] >= 0
-    assert len(result["query_results"]) == 99
+    split_queries = {14, 23, 24, 39}
+    assert set(result["query_results"]) == (set(range(1, 100)) - split_queries) | {
+        f"{query_id}{part}" for query_id in split_queries for part in "ab"
+    }
     assert result["errors"]
     assert result["query_results"][42]["status"] == "failed"
 

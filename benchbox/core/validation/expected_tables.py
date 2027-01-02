@@ -57,8 +57,14 @@ def _data_generator_backend(benchmark: Any) -> str | None:
     return resolve_bound_backend(benchmark).name
 
 
+def ungenerated_table_names(benchmark: Any) -> frozenset[str]:
+    omitted = backend_omits_dbgen_version(_data_generator_backend(benchmark))
+    return frozenset({"dbgen_version"}) if omitted else frozenset()
+
+
 def expected_table_names(benchmark: Any) -> list[str] | None:
     names = _declared_table_names(benchmark)
-    if names is not None and backend_omits_dbgen_version(_data_generator_backend(benchmark)):
-        return [name for name in names if name != "dbgen_version"]
-    return names
+    if names is None:
+        return None
+    ungenerated = ungenerated_table_names(benchmark)
+    return [name for name in names if name not in ungenerated]

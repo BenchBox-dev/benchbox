@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`PlatformAdapter.run_power_test()` runs TPC-H and TPC-DS on a connection that the caller opened, leaves that connection open, and returns the same timing and Power@Size as `benchbox run --phases power`. `TPCDSBenchmark.run_power_test()` no longer counts query generation as query time and uses the geometric-mean Power@Size."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Read Primitives `execute_query()` and `run_benchmark()` translate each query to the dialect of the connection, so `ILIKE` queries run on SQLite. Data Vault `run_query()` and `run_benchmark()` no longer fail on an unexpected `params` argument."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A TPC-DS power run on an already loaded database no longer stops because the `dbgen_version` table is empty when the default data generator does not write it."
+    }
+  ]
+}
