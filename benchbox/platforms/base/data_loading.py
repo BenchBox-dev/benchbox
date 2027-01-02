@@ -31,6 +31,7 @@ from benchbox.core.manifest.file_headers import (
     merge_entry_metadata,
     partition_files_by_header,
 )
+from benchbox.core.schema_primitives import order_tables_by_schema_references
 from benchbox.platforms.base.dataset_upload import require_native_sources
 from benchbox.platforms.base.format_capabilities import normalize_platform_key
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -2092,13 +2093,12 @@ def _source_row_count(path: Path, has_header: bool) -> tuple[int, bool] | None:
             import pyarrow.parquet as pq
 
             return pq.ParquetFile(path).metadata.num_rows, True
-        if path.suffix.lower() in _PLAIN_TEXT_SUFFIXES:
+        if get_data_extension(path) in _PLAIN_TEXT_SUFFIXES:
             if path.stat().st_size == 0:
                 return 0, False
-            if not has_header:
-                return 1, False
-            with path.open("rb") as handle:
-                handle.readline()
+            with _open_binary_stream(path, FileFormatRegistry.get_compression_handler(path)) as handle:
+                if has_header:
+                    handle.readline()
                 return (1 if any(line.strip() for line in handle) else 0), False
     except Exception:
         return None
@@ -2121,6 +2121,22 @@ def _verify_loaded_row_count(
             f"Table '{table_name}': loaded {loaded_rows} rows but the source has {total} rows "
             f"({len(source_paths)} source path(s))"
         )
+
+
+def foreign_key_load_order(adapter: Any, benchmark: Any, table_names: Iterable[str]) -> list[str]:
+    names = list(table_names)
+    benchmark_order = getattr(benchmark, "get_table_loading_order", None)
+    preferred = [name for name in benchmark_order(names) if name in names] if benchmark_order else []
+    preferred += [name for name in names if name not in preferred]
+    create_tables_sql = getattr(benchmark, "get_create_tables_sql", None)
+    if create_tables_sql is None:
+        return preferred
+    dialect = adapter.get_target_dialect()
+    try:
+        schema_sql = create_tables_sql(dialect=dialect, tuning_config=adapter.get_effective_tuning_configuration())
+    except TypeError:
+        schema_sql = create_tables_sql(dialect=dialect)
+    return order_tables_by_schema_references(preferred, schema_sql)
 
 
 class DataLoader:
@@ -2195,12 +2211,8 @@ class DataLoader:
             data_source = DataSource(source_type="legacy_mapping", tables=data_source)
         data_files = data_source.tables
 
-        if hasattr(self.benchmark, "get_table_loading_order"):
-            table_load_order = self.benchmark.get_table_loading_order(list(data_files.keys()))
-            self.adapter.log_very_verbose(f"Using benchmark-specified loading order: {table_load_order}")
-        else:
-            table_load_order = sorted(data_files.keys())
-            self.adapter.log_very_verbose(f"Using alphabetical loading order: {table_load_order}")
+        table_load_order = foreign_key_load_order(self.adapter, self.benchmark, sorted(data_files))
+        self.adapter.log_very_verbose(f"Using loading order: {table_load_order}")
 
         for table_name in table_load_order:
             file_path_or_paths = data_files[table_name]
@@ -2437,6 +2449,21 @@ def run_staged_table_loads(
 
 
 class SchemaHelpersMixin:
+    def require_source_rows_loaded(self, benchmark: Any, data_dir: Any, table_stats: Mapping[str, Any]) -> None:
+        empty = {str(name).lower() for name, rows in table_stats.items() if rows == 0}
+        if not empty or getattr(self, "dry_run_mode", False):
+            return
+        data_source = resolve_adapter_data_source(self, benchmark, Path(data_dir))
+        for name, table_paths in data_source.tables.items():
+            if name.lower() not in empty:
+                continue
+            paths = [path for path in normalize_table_paths(table_paths) if path.exists()]
+            if not paths:
+                continue
+            flags = path_header_flags(data_source, name, paths, benchmark)
+            if any((_source_row_count(path, header) or (0, False))[0] for path, header in zip(paths, flags)):
+                raise DataLoadingError(f"Table '{name}': loaded 0 rows but its source files hold rows")
+
     def _calculate_data_size(self, benchmark: Any) -> float:
 
         data_dir = getattr(benchmark, "output_dir", None)
