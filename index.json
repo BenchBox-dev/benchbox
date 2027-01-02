@@ -44353,12 +44353,7 @@
       "title": "Make external mode work or refuse clearly with the default text files"
     },
     "external-mode-guide-behaviour-update-20261226": {
-      "claim": {
-        "expires_at": "2027-01-03T15:41:28Z",
-        "generation": "ed003f79e0e44d52961273db20dbd13f",
-        "renewals": 0,
-        "worker": "external-tables-replacement"
-      },
+      "claim": null,
       "needs": [
         "external-table-replacement-rule-20261226",
         "duckdb-external-user-view-replacement-20261225",
@@ -44369,7 +44364,7 @@
         "external-rule-ownership-and-column-order-20270102"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Update the external table guide for the new replacement, view, upload and ranking rules"
     },
     "external-no-implicit-database-drop": {
