@@ -5,7 +5,7 @@
     "Guardrails: the session still edits nothing, pushes only leased progress and one terminal report to its assigned report ref besides pr-open, prints no secrets or log bodies, and follows docs/agent/cloud-builder.md; no preflight step is skipped or shortened to fit the limit.",
     "Use the two measured #5055 interruptions (10-minute foreground and 30-minute background) as prior evidence. Keep one monitored process per attempt with periodic progress; test timeout, cleanup, fast failure and a single receipt. No extra preflight after uncertain launch."
   ],
-  "context": "The #5055 measurements establish 10 min foreground and 30 min unattended defaults. Use one supervised preflight, explicit background timeout covering the overall budget and no detached shell or retries. The only added pushes are heartbeat updates to the same report ref, as authorized for fail-fast.\n\nAt ed71d96a6ad6e55aea73ac1218c6b18ddaab13ed the live Claude builder ran one preflight (101s), emitted progress, passed five steps without Linux selection and reached pr-open (201s). A fresh Sonnet 5.6 review refused before PR creation, and wait returned 1. This short invocation alone does not prove crossing the ten-minute foreground limit.\n\nUse only genuine future Claude workloads. Record once-per-head invocation, receipt, elapsed time and whether each crossed 10 or 30 minutes. Do not infer 30-minute resilience from a 15-minute run.\n\n2027-01-02, from ordinary handoffs on 31 December to 2 January: 3 of about 100 waits ended with 'missing heartbeat', once during bootstrap (502 s) and twice after preflight had already finished (1307 s and 1421 s). In one of the last two the session reported that it had sat in a long sleep without sending progress for over five minutes, so the finished preflight receipt was lost. A new pull request then needed a new commit to retry; for an open one (#5790) the push had gone through and hosted CI and review ran normally.",
+  "context": "The #5055 measurements establish 10 min foreground and 30 min unattended defaults. Use one supervised preflight, explicit background timeout covering the overall budget and no detached shell or retries. The only added pushes are heartbeat updates to the same report ref, as authorized for fail-fast.\n\nAt ed71d96a6ad6e55aea73ac1218c6b18ddaab13ed the live Claude builder ran one preflight (101s), emitted progress, passed five steps without Linux selection and reached pr-open (201s). A fresh Sonnet 5.6 review refused before PR creation, and wait returned 1. This short invocation alone does not prove crossing the ten-minute foreground limit.\n\nUse only genuine future Claude workloads. Record once-per-head invocation, receipt, elapsed time and whether each crossed 10 or 30 minutes. Do not infer 30-minute resilience from a 15-minute run.\n\n2027-01-02, from ordinary handoffs on 31 December to 2 January: 3 of about 100 waits ended with 'missing heartbeat', once during bootstrap (502 s) and twice after preflight had already finished (1307 s and 1421 s). In one of the last two the session reported that it had sat in a long sleep without sending progress for over five minutes, so the finished preflight receipt was lost. A new pull request then needed a new commit to retry; for an open one (#5790) the push had gone through and hosted CI and review ran normally.\n\n2027-01-02, later the same day: two more handoffs in a row ended with 'missing heartbeat', both on #5703 and both right after publication (1235 s and 1113 s). The commit was already on the pull request each time, so only the final report was lost. Waiting callers can treat this as published when the pull request head equals the handed-off commit.",
   "decisions": [
     {
       "actor": "cloud-handoff-reliability-20261231",
@@ -100,6 +100,14 @@
       "op": "update",
       "op_id": "8164f7ac2cb342fab049425b2d8abf3e",
       "session_id": "7b2833bf64e34b81bfd00380ee35336e"
+    },
+    {
+      "actor": "review-items-20261231",
+      "at": "2027-01-02T16:43:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b37283f38edc49e7a20b4f975dbd0da5",
+      "session_id": "9c93b1c66361469280e67fe27e2b71b2"
     }
   ]
 }
