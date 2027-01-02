@@ -988,6 +988,13 @@ def test_rows_written_by_a_script_are_not_its_result(tmp_path, engine_class):
         ("CREATE TABLE q AS SELECT 1 AS a, 'x' AS b; PIVOT q ON b USING sum(a); DROP TABLE q", [(1,)]),
         ("CREATE TABLE q (a INT); INSERT INTO q VALUES (7) RETURNING a; DROP TABLE q", [(7,)]),
         ("CREATE TABLE q (a INT); INSERT INTO q VALUES (7); DROP TABLE q", []),
+        ('CREATE TABLE q ("Count" INT); INSERT INTO q VALUES (7) RETURNING *; DROP TABLE q', [(7,)]),
+        ("CREATE TABLE q (\"Count\" TEXT); INSERT INTO q VALUES ('é') returning *; DROP TABLE q", [("é",)]),
+        (
+            'CREATE TABLE q AS SELECT 1 AS "Count"; UPDATE q SET "Count" = 8 RETURNING "Count"; DROP TABLE q',
+            [(8,)],
+        ),
+        ("CREATE TABLE q (\"Count\" TEXT); INSERT INTO q VALUES ('RETURNING') /* RETURNING */; DROP TABLE q", []),
         ('CREATE TABLE q AS SELECT 1 AS a; SELECT count(*) AS "Count" FROM q; DROP TABLE q', [(1,)]),
     ],
 )

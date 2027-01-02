@@ -159,7 +159,14 @@ class DuckdbEngine:
         if len(parsed) != 1 or parsed[0].type == duckdb.StatementType.CREATE:
             return False
         results = parsed[0].expected_result_type
-        reports_change_count = duckdb.ExpectedResultType.CHANGED_ROWS in results and names == ("Count",)
+        text = statement.encode()
+        has_returning = any(
+            kind == duckdb.token_type.keyword and text[start : start + 9].lower() == b"returning"
+            for start, kind in duckdb.tokenize(statement)
+        )
+        reports_change_count = (
+            duckdb.ExpectedResultType.CHANGED_ROWS in results and names == ("Count",) and not has_returning
+        )
         return duckdb.ExpectedResultType.QUERY_RESULT in results and not reports_change_count
 
     def execute(self, sql: str) -> list[tuple]:
