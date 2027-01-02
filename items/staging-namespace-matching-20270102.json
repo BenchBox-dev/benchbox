@@ -35,6 +35,15 @@
       "op": "decide",
       "op_id": "6417bf1f845946d69aea83fc5225e547",
       "session_id": "69a62e1faeba4481967414a7019a4f23"
+    },
+    {
+      "actor": "stagecheck-20270102",
+      "at": "2027-01-02T15:32:04Z",
+      "client": "omp-coding-agent",
+      "generation": "657fcc72eed141e8adf619c29e50d087",
+      "op": "take",
+      "op_id": "b77d7bd0177540519d66ef33b0760ec8",
+      "session_id": "43a27a1730e0434cb9c1b5b6a2e36d1d"
     }
   ]
 }

@@ -68425,10 +68425,15 @@
       "title": "Staging manifest is written unconditionally, certifying stale staging data as fresh"
     },
     "staging-namespace-matching-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T15:32:04Z",
+        "generation": "657fcc72eed141e8adf619c29e50d087",
+        "renewals": 0,
+        "worker": "stagecheck-20270102"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Resolve DuckDB staging ownership with the current namespace spelling"
     },
     "staging-setup-fails-doris-pg-duckdb-20261230": {
