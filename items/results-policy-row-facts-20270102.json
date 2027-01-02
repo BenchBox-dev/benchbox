@@ -11,6 +11,7 @@
     "No rank or score changes.",
     "The site change is deployed before core publishes the new read model version."
   ],
+  "closing_note": "Live on benchbox.dev on 2 January 2027 through benchbox-site #641 and #643 and core #5773 and #5779 (read model 28 is the default). Each ranking row shows the run date, machine, file format, BenchBox version and timing method, or says that the machine, file format or version was not recorded. An inferred version is marked. Checked on the live ClickBench, TPC-H, TPC-DS and SSB pages. No rank or score changed because of this, and the site could read version 28 before core published it. 605 of 723 published results record no file format.",
   "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nFound while implementing: the approved remediation listed no step for this part of rule 7.\nPolicy text: docs/internal/adr/adr-results-policy.md",
   "description": "Rule 7 of the results policy lets results with different timing methods, file formats and BenchBox versions share a ranking because each row shows them. Ranking rows show none of the three, and the Explorer read model has no timing method column.\n\nAdd the missing columns to the read model in core and show all three on ranking rows in BenchBox-dev/benchbox-site. The site must accept the new read model version before core publishes it. Show 'not recorded' where a file has no value, and mark a BenchBox version inferred from the run date.",
   "sessions": [
@@ -37,6 +38,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "184c50906d8f3afd7da043cd37265948",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T10:47:44Z",
+      "client": "omp-coding-agent",
+      "generation": "2dcface9b5764dbbbad785346455ad48",
+      "op": "finish",
+      "op_id": "f22d18b8850bb57c8dd5e909a9ac8d05",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
