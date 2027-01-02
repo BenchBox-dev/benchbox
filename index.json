@@ -62084,6 +62084,15 @@
       "status": "open",
       "title": "Use one definition tag for float money and query changes in rankings"
     },
+    "results-policy-row-facts-20270102": {
+      "claim": null,
+      "needs": [
+        "results-policy-adopt-20270102"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Show file format, BenchBox version and timing method on every Explorer ranking row"
+    },
     "results-policy-site-opening-group-20270102": {
       "claim": null,
       "needs": [

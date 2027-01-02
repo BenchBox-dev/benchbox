@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Each ranking row shows run date, machine, file format, BenchBox version and timing method, or 'not recorded'.",
+    "An inferred BenchBox version is marked as inferred.",
+    "No rank or score changes.",
+    "The site change is deployed before core publishes the new read model version."
+  ],
+  "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nFound while implementing: the approved remediation listed no step for this part of rule 7.\nPolicy text: docs/internal/adr/adr-results-policy.md",
+  "description": "Rule 7 of the results policy lets results with different timing methods, file formats and BenchBox versions share a ranking because each row shows them. Ranking rows show none of the three, and the Explorer read model has no timing method column.\n\nAdd the missing columns to the read model in core and show all three on ranking rows in BenchBox-dev/benchbox-site. The site must accept the new read model version before core publishes it. Show 'not recorded' where a file has no value, and mark a BenchBox version inferred from the run date.",
+  "sessions": [
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T03:47:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "55924cbed790eb9ae7daa9ba21c1b181",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    }
+  ]
+}
