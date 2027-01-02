@@ -37592,10 +37592,15 @@
       "title": "Ensure DataFrame variants use identical parameter substitution and ordering permutations as SQL variants for TPC-H and TPC-DS"
     },
     "dataframe-parity-queries-without-rows-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T15:26:40Z",
+        "generation": "34225e54e9364f97919c4e6c6b9b75c4",
+        "renewals": 0,
+        "worker": "compare-nonempty-20270102"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Compare DataFrame queries that find no rows at small scale on data where they do"
     },
     "dataframe-performance-optimization-and-analysis": {
