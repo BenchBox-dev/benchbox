@@ -10,7 +10,8 @@
     "DataFusion SQL and DataFrame results record format, codec, row-group size, writer and physical decimal type. A test compares them with the footers of the scanned files for converted text, native Parquet and external runs.",
     "The constant conversion_parquet_compression field is gone.",
     "data_generation_hash is unchanged for the same source data (test).",
-    "Ranking and cohort keys do not change (test)."
+    "Ranking and cohort keys do not change (test).",
+    "Merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "2026-12-30: implementation started on branch fix/datafusion-generated-file-inputs.\n\n2026-12-30: implemented and reviewed on fix/datafusion-generated-file-inputs at 2d94c073e3, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.\n\n2026-12-31: in PR #5645 (head 9572c0259a), all checks green, unarmed, waiting for 0.6.1.\n\n2027-01-01: criteria 0-3 proven by tests on fix/datafusion-generated-file-inputs, including an external Parquet run against file footers and a cohort/ranking key test (e8ef66a4c8, local, goes up with the next refresh of PR #5645).",
   "decisions": [
@@ -101,6 +102,14 @@
       "generation": "5e2e2638c75341218a41b961fd0ac0d8",
       "op": "take",
       "op_id": "3a43d49061aa4cce99863f6634375c95",
+      "session_id": "e406709404324ae499b714eb63957d33"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-02T07:06:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "831dc0f7f5914c1abb8a3b4d932494d3",
       "session_id": "e406709404324ae499b714eb63957d33"
     }
   ]
