@@ -866,18 +866,25 @@ WHERE DATE '1994-01-01' <= DATE '1995-01-01'"""
     @patch("benchbox.platforms.datafusion.elapsed_seconds", return_value=2.0)
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_working_dir_lock_wait_ends_when_a_stale_lock_cannot_be_removed(self, mock_session_context, clock):
+        removals = []
+
+        class LingeringLockPath(type(Path())):
+            def unlink(self, missing_ok=False):
+                removals.append(str(self))
+
         with tempfile.TemporaryDirectory() as tmpdir:
             adapter = DataFusionAdapter(working_dir=tmpdir)
-            lock_file = adapter._get_working_dir_lock_file()
+            lock_file = LingeringLockPath(adapter._get_working_dir_lock_file())
             lock_file.parent.mkdir(parents=True, exist_ok=True)
             lock_file.write_text("pid:999999\ntime:0\n", encoding="utf-8")
 
             with (
                 patch.object(adapter, "_is_pid_running", return_value=False),
-                patch.object(Path, "unlink") as failed_removal,
+                patch.object(adapter, "_get_working_dir_lock_file", return_value=lock_file),
             ):
                 assert not adapter._acquire_working_dir_lock(timeout_seconds=1)
-            failed_removal.assert_called_once()
+            assert removals == [str(lock_file)]
+            assert lock_file.exists()
 
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_working_dir_lock_logs_verbose_on_detection(self, mock_session_context):
