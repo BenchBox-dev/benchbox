@@ -33,6 +33,7 @@ from benchbox.utils.native_datagen import (
     data_organization_in_effect,
     inherit_datagen_binding,
     manifest_matches_plain_output,
+    release_parquet_dataset,
 )
 from benchbox.utils.path_utils import (
     DATASET_FORMAT_MARKER,
@@ -286,6 +287,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         if not self.force_regenerate and resolve_bound_backend(self).is_native:
             source = read_source_manifest(self.tpch_source_dir)
             if not self._source_layout_is_current(source):
+                release_parquet_dataset(self.tpch_generator, self.tpch_source_dir)
                 self.tpch_generator.generate()
                 source_refreshed = True
 
@@ -307,6 +309,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         logger.info("Step 1/2: Generating TPC-H source data...")
         logger.info(f"  TPC-H source directory: {self.tpch_source_dir}")
         if not source_refreshed:
+            release_parquet_dataset(self.tpch_generator, self.tpch_source_dir)
             tpch_files = self.tpch_generator.generate()
             logger.info(f"Generated {len(tpch_files)} TPC-H source files")
 

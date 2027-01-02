@@ -13,13 +13,18 @@ from click.testing import CliRunner
 from benchbox.cli.main import cli
 from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.core.benchmark_loader import get_benchmark_instance
-from benchbox.core.dataframe.benchmark_suite import run_sql_vs_dataframe
+from benchbox.core.dataframe.benchmark_suite import (
+    BenchmarkConfig as DataFrameConfig,
+    DataFrameBenchmarkSuite,
+    run_sql_vs_dataframe,
+)
 from benchbox.core.runner import conversion, qualification, runner
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
-from benchbox.platforms.base.data_loading import DataSourceResolver
+from benchbox.platforms.base.data_loading import DataSourceResolver, parquet_loader_files
 from benchbox.platforms.datafusion import DataFusionAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.utils.cloud_storage import CloudStagingPath
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_manifest import recorded_size
 from benchbox.utils.host_lock import try_lock, unlock
@@ -561,3 +566,166 @@ def test_a_part_run_uses_the_format_folder_it_is_given_or_refuses(tmp_path: Path
     assert not list(folder.glob("tpch_sf*"))
     assert refused.exit_code != 0
     assert "holds iceberg data" in " ".join(refused.output.split())
+
+
+def _digests(directory: Path, pattern: str) -> dict[str, str]:
+    return {
+        path.relative_to(directory).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in directory.rglob(pattern)
+    }
+
+
+def _old_parquet_folder(tmp_path: Path) -> Path:
+    written = Path(str(_run(tmp_path, "datafusion", None, "earlier").output_dir))
+    return written.rename(written.with_name(TEXT_FOLDER))
+
+
+def _manifest_formats(folder: Path) -> set[str]:
+    manifest = json.loads((folder / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    return {name for table in manifest["tables"].values() for name in table["formats"]}
+
+
+@pytest.mark.parametrize("through", ["tpch", "datavault", "write_primitives"])
+def test_a_text_run_on_an_old_parquet_folder_keeps_the_parquet_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, through: str
+) -> None:
+    folder = _old_parquet_folder(tmp_path)
+    before = _digests(folder, "*.parquet")
+    assert len(before) == 8
+    calls = _generate_calls(monkeypatch)
+
+    if through == "tpch":
+        benchmark = _run(tmp_path, "duckdb", None, "text")
+        assert _suffixes(benchmark.tables) == {".tbl"}
+    else:
+        run_benchmark_lifecycle(
+            _config(through),
+            None,
+            None,
+            benchmark_instance=BenchmarkOrchestrator(base_dir=str(tmp_path / "runs"))._get_benchmark_instance(
+                _config(through), None
+            ),
+            phases=LifecyclePhases(generate=True, load=False, execute=False),
+            enable_resource_monitoring=False,
+        )
+
+    assert set(calls) == {"tbl"}
+    assert _digests(folder, "*.parquet") == before
+    assert _manifest_formats(folder) == {"tbl"}
+
+    generated = len(calls)
+    _run(tmp_path, "duckdb", None, "again")
+    assert len(calls) == generated
+    parquet = _run(tmp_path, "datafusion", None, "parquet")
+    assert Path(str(parquet.output_dir)) == folder.with_name(PARQUET_FOLDER)
+    assert set(calls[generated:]) == {"parquet"}
+    assert _digests(folder, "*.parquet") == before
+
+
+def test_parquet_kept_beside_text_is_not_read_as_current_data(tmp_path: Path) -> None:
+    folder = _old_parquet_folder(tmp_path)
+    _run(tmp_path, "duckdb", None, "text")
+    (folder / "lineitem.parquet").write_bytes(b"left over")
+
+    assert parquet_loader_files("snowpark-connect", folder, ["lineitem"]) == {"lineitem": []}
+    with pytest.raises(ValueError, match="No Parquet data"):
+        run_sql_vs_dataframe(data_dir=folder, query_ids=["Q6"], scale_factor=SCALE)
+    suite = DataFrameBenchmarkSuite(DataFrameConfig(scale_factor=SCALE, query_ids=["Q6"], benchmark_iterations=1))
+    (result,) = suite.run_comparison(platforms=["pandas-df"], data_dir=folder)
+    assert [query.status for query in result.query_results] == ["SUCCESS"]
+
+
+def test_a_text_run_refuses_an_old_folder_whose_parquet_it_cannot_keep(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = _old_parquet_folder(tmp_path)
+    manifest_path = folder / "_datagen_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    (folder / "lineitem").mkdir()
+    (folder / "lineitem.parquet").rename(folder / "lineitem" / "part-00000.parquet")
+    manifest["tables"]["lineitem"]["formats"]["parquet"][0]["path"] = "lineitem/part-00000.parquet"
+    manifest_path.write_text(json.dumps(manifest))
+    before = _snapshot(folder)
+    calls = _generate_calls(monkeypatch)
+
+    with pytest.raises(Exception, match=r"table folders \(lineitem\).*--output") as refusal:
+        _run(tmp_path, "duckdb", None, "text")
+
+    assert str(folder) in str(refusal.value)
+    assert calls == []
+    assert _snapshot(folder) == before
+
+
+def _compare(data_dir: Path) -> Any:
+    args = ["compare", "--run", "-p", "duckdb", "-p", "datafusion", "--benchmark", "tpch", "--scale", str(SCALE)]
+    args += ["--queries", "6", "--iterations", "1", "--warmup", "0", "--non-interactive", "--data-dir", str(data_dir)]
+    return CliRunner().invoke(cli, args)
+
+
+@pytest.mark.parametrize(
+    ("platform", "name", "rewritten"), [("datafusion", PARQUET_FOLDER, set()), ("duckdb", TEXT_FOLDER, {"tbl"})]
+)
+def test_compare_reads_both_engines_from_the_folder_it_is_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str, name: str, rewritten: set[str]
+) -> None:
+    folder = Path(str(_run(tmp_path, platform, None, "earlier").output_dir))
+    assert folder.name == name
+    calls = _generate_calls(monkeypatch)
+
+    result = _compare(folder)
+
+    assert result.exit_code == 0, result.output
+    assert "pass --table-format" not in result.output
+    assert set(calls) <= rewritten
+    assert [path.name for path in folder.parent.iterdir() if path.is_dir()] == [name]
+
+
+def test_compare_refuses_a_layout_folder(tmp_path: Path) -> None:
+    folder = tmp_path / LAYOUT_FOLDER
+    folder.mkdir()
+
+    result = _compare(folder)
+
+    assert result.exit_code != 0
+    assert "compare cannot repeat" in " ".join(result.output.split())
+
+
+def test_a_named_folder_that_is_not_a_dataset_folder_keeps_its_formats_inside(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = tmp_path / "mnt" / "data"
+    calls = _generate_calls(monkeypatch)
+
+    first = _run(tmp_path, "datafusion", given, "first")
+    generated = len(calls)
+    second = _run(tmp_path, "datafusion", given, "second")
+
+    assert Path(str(first.output_dir)) == given / "__format_parquet"
+    assert Path(str(second.output_dir)) == given / "__format_parquet"
+    assert len(calls) == generated
+    assert [path.name for path in given.parent.iterdir()] == ["data"]
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ("data/tpch_sf001", "data/tpch_sf001__format_parquet"),
+        ("data/tpch_sf001__backend_native", "data/tpch_sf001__backend_native__format_parquet"),
+        ("data/mine", "data/mine/__format_parquet"),
+        ("data/mine/__format_parquet", "data/mine/__format_parquet"),
+    ],
+)
+def test_only_a_dataset_folder_gets_a_sibling_format_folder(given: str, expected: str) -> None:
+    assert dataset_format_path(Path(given), "parquet", inside_other_folders=True) == Path(expected)
+
+
+def test_a_cloud_folder_that_is_not_a_dataset_folder_keeps_its_formats_inside(tmp_path: Path) -> None:
+    cloudpathlib = pytest.importorskip("cloudpathlib")
+    remote = cloudpathlib.S3Client(no_sign_request=True).CloudPath("s3://bucket/data")
+    staging = CloudStagingPath(tmp_path / "data", "s3://bucket/data")
+
+    formatted = dataset_format_path(staging, "parquet", inside_other_folders=True)
+
+    assert str(dataset_format_path(remote, "parquet", inside_other_folders=True)) == "s3://bucket/data/__format_parquet"
+    assert Path(formatted) == tmp_path / "data" / "__format_parquet"
+    assert formatted.cloud_target == staging.cloud_target

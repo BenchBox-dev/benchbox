@@ -322,27 +322,27 @@ def test_a_generator_without_a_format_request_replaces_a_parquet_cache(
 
 
 @pytest.mark.parametrize("platform_name", ["duckdb", "athena"])
-def test_a_run_without_a_format_does_not_reuse_cached_parquet(
+def test_a_run_without_a_format_writes_text_beside_cached_parquet(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform_name: str
 ) -> None:
     _generate(_config("ssb", 0.01, parquet=True), tmp_path)
     calls = _LibraryCalls(monkeypatch)
     assert _generate(_config("ssb", 0.01, parquet=False), tmp_path, platform_name=platform_name)[0]
     assert calls.formats == ["tbl"]
-    assert (tmp_path / "customer.tbl").exists() and not (tmp_path / "customer.parquet").exists()
+    assert (tmp_path / "customer.tbl").exists() and (tmp_path / "customer.parquet").exists()
     manifest = _manifest(tmp_path)
     assert _cached_format_unusable(manifest, {}) is None
     assert _cached_format_unusable({"parquet_compression": "snappy"}, {})
     assert _cached_format_unusable({"parquet_compression": "snappy"}, {"table_format": "parquet"}) is None
 
 
-def test_a_compression_request_replaces_cached_parquet(tmp_path: Path) -> None:
+def test_a_compression_request_writes_compressed_text_beside_cached_parquet(tmp_path: Path) -> None:
     _generate(_config("ssb", 0.01, parquet=True), tmp_path)
     request = _config("ssb", 0.01, parquet=False).model_copy(
         update={"compress_data": True, "compression_type": "gzip", "compression_level": 5}
     )
     assert _generate(request, tmp_path, platform_name="duckdb")[0]
-    assert (tmp_path / "customer.tbl.gz").exists() and not (tmp_path / "customer.parquet").exists()
+    assert (tmp_path / "customer.tbl.gz").exists() and (tmp_path / "customer.parquet").exists()
     assert not _generate(request, tmp_path, platform_name="duckdb")[0]
 
 
@@ -441,17 +441,12 @@ def _convert(directory: Path, target: str, codec: str = "zstd", output_dir: Path
 
 
 @pytest.mark.parametrize("converted", ["delta", "iceberg", "vortex", "ducklake"])
-@pytest.mark.parametrize("parquet_first", [True, False])
-def test_a_dataset_moves_between_parquet_and_converted_formats(
-    tmp_path: Path, converted: str, parquet_first: bool
-) -> None:
+def test_a_converted_text_dataset_is_replaced_by_parquet(tmp_path: Path, converted: str) -> None:
     pytest.importorskip(
         {"delta": "deltalake", "iceberg": "pyiceberg", "vortex": "vortex", "ducklake": "duckdb"}[converted]
     )
     parquet = _config("tpch", 0.01, parquet=True)
     other = _config("tpch", 0.01, parquet=False)
-    if parquet_first:
-        assert _generate(parquet, tmp_path)[0]
     assert _generate(other, tmp_path)[0]
     assert _convert(tmp_path, converted)
     mine = tmp_path / "nation-notes"
@@ -634,11 +629,11 @@ def test_split_files_replace_a_converted_table_directory(tmp_path: Path) -> None
     assert not (tmp_path / "lineitem").exists()
 
 
-def test_a_delimited_request_replaces_cached_parquet(tmp_path: Path) -> None:
+def test_a_delimited_request_lists_only_delimited_files_over_cached_parquet(tmp_path: Path) -> None:
     assert _generate(_config("ssb", 0.01, parquet=True), tmp_path)[0]
     plain = _config("ssb", 0.01, parquet=False)
     assert _generate(plain, tmp_path)[0]
-    assert {path.suffix for path in _data_files(tmp_path)} == {".tbl"}
+    assert set(_manifest(tmp_path)["formats"]) == {"tbl"}
     assert not _generate(plain, tmp_path)[0]
 
 
@@ -724,7 +719,7 @@ def _loaded_rows(config: BenchmarkConfig, directory: Path) -> dict[str, list[tup
 
 @pytest.mark.parametrize("name", ["write_primitives", "transaction_primitives", "datavault"])
 def test_derived_benchmarks_write_parquet_with_the_delimited_rows(tmp_path: Path, name: str) -> None:
-    text, direct = tmp_path / "text", tmp_path / "direct"
+    text, direct = tmp_path / "text" / "out", tmp_path / "direct" / "out"
     delimited = _config(name, 0.01, parquet=False)
     parquet = _config(name, 0.01, parquet=True)
     assert _generate(delimited, text)[0]

@@ -108,6 +108,7 @@ from benchbox.utils.native_datagen import (
     DELIMITED_FORMATS,
     bind_requested_output,
     recorded_parquet_output,
+    release_parquet_dataset,
     validate_generation_layout,
 )
 from benchbox.utils.organized_publication import (
@@ -211,7 +212,7 @@ def _apply_requested_format(
         or (stored.endswith(DATASET_LAYOUT_SUFFIX) and not table_format.endswith(DATASET_LAYOUT_SUFFIX))
     ):
         raise RuntimeError(dataset_format_refusal(output_dir_handler, stored, "--table-format"))
-    target = dataset_format_path(output_dir_handler, table_format)
+    target = dataset_format_path(output_dir_handler, table_format, inside_other_folders=True)
     if target is not output_dir_handler:
         benchmark.output_dir = target
     return target
@@ -2773,6 +2774,7 @@ def _ensure_data_generated(
 
     if before_generate is not None:
         before_generate()
+    release_parquet_dataset(benchmark, output_dir)
     replaced = _replaceable_tables(output_dir)
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
     emit("Generating benchmark data...")

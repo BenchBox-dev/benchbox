@@ -38,6 +38,7 @@ from benchbox.utils.datagen_manifest import (
     layout_requested,
     load_manifest,
     manifest_entry_path,
+    read_source_manifest,
     recorded_sha256,
     require_manifest_files,
     resolve_compression_metadata,
@@ -61,6 +62,8 @@ from benchbox.utils.organized_publication import (
     staged_output,
 )
 from benchbox.utils.part_publication import require_writable_dataset
+from benchbox.utils.path_utils import dataset_path_format
+from benchbox.utils.printing import emit
 
 if TYPE_CHECKING:
     pass
@@ -968,6 +971,26 @@ def _write_plain_organization(
     generation = publish_native_tables(request, output_dir, kept, tables=tables, parts=parts)
     _complete_native_tables(request, output_dir, kept, generation.files, requested)
     return generation, {table: file.part_paths for table, file in generation.files.items()}
+
+
+def release_parquet_dataset(benchmark: Any, output_dir: Any) -> None:
+    if not isinstance(output_dir, Path) or dataset_path_format(output_dir):
+        return
+    if resolve_bound_backend(benchmark).writes_parquet:
+        return
+    manifest = read_source_manifest(output_dir)
+    if not manifest or "parquet_compression" not in manifest:
+        return
+    tables = manifest.get("tables") or {}
+    if any(DELIMITED_FORMATS.intersection(data.get("formats") or {}) for data in tables.values()):
+        return
+    if folders := sorted(table for table in tables if (output_dir / table).is_dir()):
+        raise DatagenBackendError(
+            f"{output_dir} holds Parquet data in table folders ({', '.join(folders)}) that a delimited run cannot "
+            "keep. Choose another output folder with --output, or with --data-dir for compare."
+        )
+    (output_dir / MANIFEST_FILENAME).unlink()
+    emit(f"Keeping the Parquet files in {output_dir}; its manifest will list only the new delimited files")
 
 
 def write_native_organized_tables(

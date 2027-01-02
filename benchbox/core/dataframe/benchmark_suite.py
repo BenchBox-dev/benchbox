@@ -67,10 +67,16 @@ def _require_parquet_data(data_dir: Path) -> None:
     parquet_dir = data_dir / "parquet"
     if not parquet_dir.exists():
         parquet_dir = data_dir
-    if any(parquet_dir.glob("*.parquet")):
+    manifest = read_source_manifest(parquet_dir)
+    replaced = any(_lists_only_other_formats(manifest, table) for table in manifest.get("tables", {}))
+    if not replaced and any(parquet_dir.glob("*.parquet")):
         return
-    if not data_dir.exists() or any(data_dir.glob("*.tbl*")):
+    if replaced or not data_dir.exists() or any(data_dir.glob("*.tbl*")):
         raise ValueError(f"No Parquet data in {data_dir}; generate TPC-H with --table-format parquet")
+
+
+def _lists_only_other_formats(manifest: dict[str, Any], table: str) -> bool:
+    return bool(get_table_files(manifest, table)) and not get_table_files(manifest, table, "parquet")
 
 
 def _listed_parquet_paths(manifests: list[tuple[Path, dict[str, Any]]], table: str) -> list[Path]:
@@ -450,7 +456,12 @@ class DataFrameBenchmarkSuite:
         table_paths = {
             table: paths
             for table in expected
-            if (paths := _listed_parquet_paths(manifests, table) or resolve_table_paths(parquet_dir, table))
+            if (
+                paths := _listed_parquet_paths(manifests, table)
+                or (
+                    [] if _lists_only_other_formats(manifests[0][1], table) else resolve_table_paths(parquet_dir, table)
+                )
+            )
         }
         remaining = set(expected) - set(table_paths) if table_paths else manifest.get("tables", {})
         generated = {

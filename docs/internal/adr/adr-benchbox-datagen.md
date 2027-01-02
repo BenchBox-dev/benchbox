@@ -452,7 +452,17 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      directory of the same format. `run_benchmark_lifecycle` binds the native
      writer and picks the directory just before generation, so a format chosen
      after the benchmark object is built is honoured. Both datasets stay on
-     disk; the extra space is the user's choice.
+     disk; the extra space is the user's choice. A folder that is not named
+     `<benchmark>_sf<scale>`, such as a Python `output_root="/mnt/data"`, holds
+     its format directory inside it. `benchbox compare --data-dir` takes the
+     format from a `__format_<format>` folder, reads text from any other folder
+     and refuses a layout folder.
+   - **Old Parquet folders.** A delimited run in an unsuffixed folder that holds
+     only native Parquet removes that folder's manifest before generating, so
+     the Parquet files are no longer owned, replaced or deleted; the new
+     manifest lists only the delimited files. Parquet in per-table directories
+     would collide with the delimited tables, so that run is refused before
+     generation.
    - **Parquet is the default where timed queries scan generated files
      (2026-12-31, after release 0.6.1).** `run_benchmark_lifecycle` and the dry
      run choose the format once, before generation: DataFusion SQL, MotherDuck,
@@ -468,8 +478,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `--table-format` wins and `text` selects the delimited files. An explicit
      codec becomes the Parquet codec; a compression level is refused.
      Benchmarks without native Parquet go through the shared converter, which
-     DataFusion also uses for text left by an earlier run. DataFusion reads an
-     empty field of that text as NULL when the dataset declares no null marker.
+     DataFusion also uses for text left by an earlier run.
      Timings of DataFusion and DataFrame runs are not comparable with earlier
      releases; layout is not part of the ranking key. `benchbox compare` still
      compares a delimited-text run with a Parquet run of the same source data:
