@@ -177,17 +177,18 @@ class TestReportThresholdIsNoLongerInert:
         from unittest.mock import patch
 
         from benchbox.core.results.database import ResultDatabase
+        from benchbox.core.results.platform_selection import PlatformGroup, PlatformSelection
 
         db = ResultDatabase(tmp_path / "results.db")
+        selection = PlatformSelection((PlatformGroup("duckdb", "duckdb", (1,)),), ())
         with (
-            patch.object(ResultDatabase, "get_platforms", return_value=["duckdb"]),
-            patch.object(ResultDatabase, "get_benchmarks", return_value=["tpch"]),
+            patch.object(ResultDatabase, "platform_selection", return_value=selection),
             patch.object(ResultDatabase, "_distinct_variants", return_value=[None]),
             patch.object(ResultDatabase, "get_performance_trends", return_value=[trend]),
             patch.object(db, "_connection") as connection,
         ):
-            cursor = connection.return_value.__enter__.return_value.cursor.return_value
-            cursor.fetchall.return_value = [(1.0,)]
+            query = connection.return_value.__enter__.return_value.execute.return_value
+            query.fetchall.return_value = [("tpch", 1.0)]
             return db.detect_regressions(threshold_pct=threshold)
 
     def test_a_sub_default_threshold_now_selects_regressions(self, tmp_path):

@@ -23,6 +23,8 @@ class _Entry:
     fingerprint: str
     execution_time_ms: float
     platform: str = "duckdb"
+    platform_id: str = "duckdb"
+    unrecorded: tuple[str, ...] = ()
 
 
 class _HistoryNoRuns:

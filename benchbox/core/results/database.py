@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -39,6 +39,7 @@ from benchbox.core.results.execution_variant import (
 from benchbox.core.results.fetch_mode import MIXED_FETCH_MODE, parse_fetch_mode
 from benchbox.core.results.models import BenchmarkResults, QueryExecution
 from benchbox.core.results.platform_options import sanitize_platform_options
+from benchbox.core.results.platform_selection import PlatformSelection, StoredPlatform, select_platforms
 from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
 from benchbox.core.results.query_execution import iter_phase_query_executions
 from benchbox.core.results.query_workload_policy import (
@@ -204,6 +205,7 @@ class PlatformRanking:
     trend_change: float | None
     lane: str = ""
     variant: str = ""
+    platform_label: str = ""
 
 
 @dataclass
@@ -220,6 +222,7 @@ class PerformanceTrend:
     change_pct: float | None
     is_regression: bool
     variant: str | None = None
+    platform_label: str = ""
 
 
 def _timed_query_executions(result: BenchmarkResults) -> Iterator[QueryExecution]:
@@ -513,6 +516,8 @@ class ResultDatabase:
             "tunings_applied": result.tunings_applied,
             "test_execution_type": result.test_execution_type,
             "execution_variant": asdict(_result_variant(result)),
+            "execution_mode": (result.platform_info or {}).get("execution_mode")
+            or (result.execution_metadata or {}).get("mode"),
             "fetch_mode": results_fetch_mode(result),
             "timing_method": int(results_timing_method(result)),
             "power_sequence": results_power_sequence(result),
@@ -676,8 +681,8 @@ class ResultDatabase:
         params: list[Any] = []
 
         if platform:
-            conditions.append("platform = ?")
-            params.append(platform)
+            conditions.append("id IN (SELECT value FROM json_each(?))")
+            params.append(json.dumps(self.platform_selection(platform).result_ids))
         if benchmark:
             conditions.append("benchmark = ?")
             params.append(benchmark)
@@ -719,8 +724,8 @@ class ResultDatabase:
         params: list[Any] = []
 
         if platform:
-            conditions.append("platform = ?")
-            params.append(platform)
+            conditions.append("id IN (SELECT value FROM json_each(?))")
+            params.append(json.dumps(self.platform_selection(platform).result_ids))
         if benchmark:
             conditions.append("benchmark = ?")
             params.append(benchmark)
@@ -734,6 +739,20 @@ class ResultDatabase:
                 params,
             )
             return cursor.fetchone()[0]
+
+    def platform_selection(
+        self, platform: str | None = None, benchmark: str | None = None, scale_factor: float | None = None
+    ) -> PlatformSelection:
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT id, platform, metadata_json FROM results "
+                "WHERE (?1 IS NULL OR benchmark = ?1) AND (?2 IS NULL OR scale_factor = ?2) "
+                "ORDER BY timestamp DESC",
+                (benchmark, scale_factor),
+            ).fetchall()
+        return select_platforms(
+            ((row["id"], row["platform"], json.loads(row["metadata_json"] or "{}")) for row in rows), platform
+        )
 
     def get_platforms(self) -> list[str]:
         with self._connection() as conn:
@@ -842,6 +861,7 @@ class ResultDatabase:
             )
             conn.execute("CREATE TEMP TABLE ranking_groups (result_id INTEGER, lane TEXT, variant TEXT, version TEXT)")
             groups = []
+            labels: dict[str, str] = {}
             for row in cursor.fetchall():
                 facts = facts_from_json(row["facts_json"])
                 if is_tpcdi_id(_stored_benchmark(benchmark, facts)):
@@ -851,7 +871,9 @@ class ResultDatabase:
                     continue
                 metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
                 variant = _stored_variant(row, metadata, _stored_benchmark(benchmark, facts))
-                variant_id = json.dumps([row["platform"], *variant.comparison_key()])
+                stored = StoredPlatform.from_metadata(row["platform"], metadata)
+                variant_id = json.dumps([[stored.platform_id, stored.unrecorded], *variant.comparison_key()])
+                labels[variant_id] = stored.label
                 version = metadata.get("comparison_version", row["platform_version"])
                 workload_tag = stored_query_workload_tag(benchmark, metadata, config.metric)
                 lanes = _ranking_lanes(outcome, config.metric, workload_tag, variant.table_mode)
@@ -976,6 +998,7 @@ class ResultDatabase:
                     PlatformRanking(
                         rank=rank,
                         platform=row["platform"],
+                        platform_label=labels[row["variant"]],
                         platform_version=row["version"],
                         benchmark=benchmark,
                         scale_factor=scale_factor,
@@ -1017,22 +1040,29 @@ class ResultDatabase:
         return "stable", change_pct
 
     def _variant_rows(
-        self, platform: str, benchmark: str, scale_factor: float
+        self,
+        platform: str,
+        benchmark: str,
+        scale_factor: float,
+        result_ids: Collection[int] | None = None,
     ) -> list[tuple[str, float, ExecutionVariant]]:
+        if result_ids is None:
+            selected = self.platform_selection(platform, benchmark, scale_factor).groups
+            result_ids = selected[0].result_ids if selected else ()
         with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
                 """
                 SELECT timestamp, geometric_mean_ms, metadata_json, facts_json
                 FROM results
-                WHERE platform = ?
+                WHERE id IN (SELECT value FROM json_each(?))
                     AND benchmark = ?
                     AND scale_factor = ?
                     AND geometric_mean_ms IS NOT NULL
                     AND UPPER(validation_status) IN ('PASSED', 'NO_REFERENCE')
                 ORDER BY timestamp DESC
             """,
-                (platform, benchmark, scale_factor),
+                (json.dumps(tuple(result_ids)), benchmark, scale_factor),
             )
             parsed = [
                 (row["timestamp"], row["geometric_mean_ms"], json.loads(row["metadata_json"] or "{}"), name)
@@ -1052,9 +1082,11 @@ class ResultDatabase:
                 rows.append((timestamp, value, variant))
         return rows
 
-    def _distinct_variants(self, platform: str, benchmark: str, scale_factor: float) -> list[ExecutionVariant]:
+    def _distinct_variants(
+        self, platform: str, benchmark: str, scale_factor: float, result_ids: Collection[int] | None = None
+    ) -> list[ExecutionVariant]:
         variants: dict[tuple[str | None, str, str, str, str | None, str], ExecutionVariant] = {}
-        for _, _, variant in self._variant_rows(platform, benchmark, scale_factor):
+        for _, _, variant in self._variant_rows(platform, benchmark, scale_factor, result_ids):
             variants.setdefault(variant.comparison_key(), variant)
         return list(variants.values())
 
@@ -1066,8 +1098,9 @@ class ResultDatabase:
         periods: int = 6,
         period_days: int = 30,
         variant: ExecutionVariant | None = None,
+        result_ids: Collection[int] | None = None,
     ) -> list[PerformanceTrend]:
-        rows = self._variant_rows(platform, benchmark, scale_factor)
+        rows = self._variant_rows(platform, benchmark, scale_factor, result_ids)
         if variant is None and rows:
             variant = rows[0][2]
         return self._period_trends(platform, benchmark, scale_factor, rows, variant, periods, period_days)
@@ -1133,33 +1166,28 @@ class ResultDatabase:
     ) -> list[PerformanceTrend]:
         regressions = []
 
-        platforms = self.get_platforms()
-        benchmarks = self.get_benchmarks()
+        with self._connection() as conn:
+            workloads = conn.execute(
+                "SELECT DISTINCT benchmark, scale_factor FROM results ORDER BY benchmark, scale_factor"
+            ).fetchall()
 
-        for platform in platforms:
-            for benchmark in benchmarks:
-                with self._connection() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute(
-                        """
-                        SELECT DISTINCT scale_factor
-                        FROM results
-                        WHERE platform = ? AND benchmark = ?
-                    """,
-                        (platform, benchmark),
+        for benchmark, sf in workloads:
+            for group in self.platform_selection(benchmark=benchmark, scale_factor=sf).groups:
+                for variant in self._distinct_variants(group.name, benchmark, sf, group.result_ids):
+                    trends = self.get_performance_trends(
+                        group.name,
+                        benchmark,
+                        sf,
+                        periods=2,
+                        period_days=lookback_days,
+                        variant=variant,
+                        result_ids=group.result_ids,
                     )
-                    scale_factors = [row[0] for row in cursor.fetchall()]
-
-                for sf in scale_factors:
-                    for variant in self._distinct_variants(platform, benchmark, sf):
-                        trends = self.get_performance_trends(
-                            platform, benchmark, sf, periods=2, period_days=lookback_days, variant=variant
-                        )
-                        regressions.extend(
-                            replace(trend, is_regression=True)
-                            for trend in trends
-                            if is_regression(trend.change_pct, threshold_pct)
-                        )
+                    regressions.extend(
+                        replace(trend, platform_label=group.label, is_regression=True)
+                        for trend in trends
+                        if is_regression(trend.change_pct, threshold_pct)
+                    )
 
         return regressions
 

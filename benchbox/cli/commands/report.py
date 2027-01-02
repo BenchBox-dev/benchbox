@@ -13,10 +13,12 @@ from rich.table import Table
 from benchbox.cli.shared import console
 from benchbox.core.results.comparison_modes import IncomparableModesError
 from benchbox.core.results.database import (
+    PerformanceTrend,
     RankingConfig,
     ResultDatabase,
 )
 from benchbox.core.results.fetch_mode import FETCH_MODES, env_fetch_mode
+from benchbox.core.results.platform_selection import StoredPlatform
 from benchbox.core.results.regression_policy import is_meaningful_improvement
 from benchbox.core.results.result_outcome import outcome_words
 from benchbox.core.results.tpcdi_audit import is_tpcdi_id
@@ -184,7 +186,7 @@ def rankings(
 
         table.add_row(
             str(r.rank),
-            r.platform,
+            r.platform_label or r.platform,
             r.platform_version or "-",
             r.variant,
             r.lane,
@@ -231,12 +233,27 @@ def trends(
     db_path: Path | None,
 ) -> None:
     db = ResultDatabase(db_path)
-    trends_list = db.get_performance_trends(platform, benchmark, scale_factor, periods, period_days)
+    selection = db.platform_selection(platform, benchmark, scale_factor)
+    _print_left_out(selection.left_out)
+    found = False
+    for group in selection.groups:
+        trends_list = db.get_performance_trends(
+            group.name, benchmark, scale_factor, periods, period_days, result_ids=group.result_ids
+        )
+        if trends_list:
+            found = True
+            _print_trends(trends_list, group.label, benchmark, scale_factor)
 
-    if not trends_list:
+    if not found:
         console.print(f"[yellow]No trend data found for {platform}/{benchmark} SF={scale_factor}[/yellow]")
-        return
 
+
+def _print_left_out(messages: tuple[str, ...]) -> None:
+    for message in messages:
+        console.print(message, markup=False, soft_wrap=True)
+
+
+def _print_trends(trends_list: list[PerformanceTrend], platform: str, benchmark: str, scale_factor: float) -> None:
     table = Table(
         title=f"Performance Trends: {platform} / {benchmark} (SF={scale_factor})",
         caption=escape(f"Variant: {trends_list[0].variant}") if trends_list[0].variant else None,
@@ -320,7 +337,7 @@ def regressions(
         change_str = f"+{r.change_pct:.1f}%" if r.change_pct else "-"
 
         table.add_row(
-            r.platform,
+            r.platform_label or r.platform,
             r.benchmark,
             str(r.scale_factor),
             escape(r.variant or "-"),
@@ -470,6 +487,8 @@ def list_results(
 ) -> None:
     db = ResultDatabase(db_path)
     results = db.query_results(platform=platform, benchmark=benchmark, limit=limit)
+    if platform:
+        _print_left_out(db.platform_selection(platform, benchmark).left_out)
 
     if not results:
         console.print("[yellow]No results found matching filters[/yellow]")
@@ -492,7 +511,7 @@ def list_results(
 
         table.add_row(
             r.timestamp.strftime("%Y-%m-%d %H:%M"),
-            r.platform,
+            StoredPlatform.from_metadata(r.platform, r.metadata).label,
             r.benchmark,
             str(r.scale_factor),
             f"{r.successful_queries}/{r.total_queries}",

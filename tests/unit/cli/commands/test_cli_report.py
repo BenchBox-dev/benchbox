@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from click.testing import CliRunner
@@ -40,6 +40,73 @@ def create_test_result(
         geometric_mean_execution_time=geometric_mean_ms / 1000.0,
         platform_info={"platform_version": "1.0.0"},
     )
+
+
+def store_run(db, execution_id, platform, mode=None, deployment=None, geometric_mean_ms=100.0, days_ago=0):
+    result = create_test_result(
+        execution_id=execution_id,
+        platform=platform,
+        timestamp=datetime.now(timezone.utc) - timedelta(days=days_ago, minutes=1),
+        geometric_mean_ms=geometric_mean_ms,
+    )
+    if mode:
+        result.platform_info = {**result.platform_info, "execution_mode": mode}
+    if deployment:
+        result.platform_deployment = {"selected": deployment}
+    db.store_result(result)
+
+
+class TestReportsSelectByRecordedValues:
+    def test_list_and_count_select_by_recorded_mode_and_deployment(self, tmp_path):
+        db_path = tmp_path / "test.db"
+        db = ResultDatabase(db_path)
+        store_run(db, "sql", "DataFusion", mode="sql")
+        store_run(db, "df", "DataFusion", mode="dataframe")
+        store_run(db, "unknown", "DataFusion")
+        store_run(db, "md", "pg_duckdb", deployment="motherduck")
+        store_run(db, "sh", "pg_duckdb", deployment="self-hosted")
+
+        for selector, expected in (
+            ("datafusion-df", {"df"}),
+            ("datafusion-sql", {"sql"}),
+            ("datafusion", {"sql", "unknown"}),
+            ("pg-duckdb:motherduck", {"md"}),
+            ("pg-duckdb", {"sh"}),
+        ):
+            assert {r.execution_id for r in db.query_results(platform=selector)} == expected, selector
+            assert db.count_results(platform=selector) == len(expected), selector
+        assert len(db.query_results(platform="datafusion", limit=1, offset=1)) == 1
+        output = CliRunner().invoke(cli, ["report", "list", "-p", "datafusion-df", "--db-path", str(db_path)]).output
+        assert "left out" in output
+
+    def test_trends_select_by_recorded_deployment(self, tmp_path):
+        db_path = tmp_path / "test.db"
+        db = ResultDatabase(db_path)
+        store_run(db, "md", "pg_duckdb", deployment="motherduck", geometric_mean_ms=900.0)
+        store_run(db, "sh", "pg_duckdb", deployment="self-hosted", geometric_mean_ms=100.0)
+        store_run(db, "unknown", "pg_duckdb", geometric_mean_ms=500.0)
+        args = ["report", "trends", "--benchmark", "TPC-H", "--scale-factor", "1", "--db-path", str(db_path)]
+
+        for selector, shown, hidden in (
+            ("pg-duckdb:motherduck", ("900.0", "left out"), ("100.0", "500.0")),
+            ("pg-duckdb", ("100.0", "500.0", "deployment not"), ("900.0",)),
+        ):
+            output = CliRunner().invoke(cli, [*args, "--platform", selector]).output
+            assert all(text in output for text in shown), (selector, output)
+            assert not any(text in output for text in hidden), (selector, output)
+
+    def test_regressions_and_rankings_do_not_average_modes_together(self, tmp_path):
+        db = ResultDatabase(tmp_path / "test.db")
+        store_run(db, "sql-old", "DataFusion", mode="sql", days_ago=40)
+        store_run(db, "sql-new", "DataFusion", mode="sql")
+        store_run(db, "df-new", "DataFusion", mode="dataframe", geometric_mean_ms=900.0)
+
+        assert db.detect_regressions() == []
+        rankings = db.calculate_rankings("TPC-H", 1.0, include_unofficial=True)
+        assert {r.platform_label: r.score for r in rankings} == {
+            "DataFusion (sql)": 100.0,
+            "DataFusion (dataframe)": 900.0,
+        }
 
 
 class TestReportStats:
@@ -258,6 +325,53 @@ class TestReportTrends:
 
         assert result.exit_code == 0
         assert "No trend data found" in result.output
+
+    def test_trends_accepts_platform_id_for_stored_display_name(self, tmp_path):
+        db_path = tmp_path / "test.db"
+        ResultDatabase(db_path).store_result(
+            create_test_result(execution_id="r1", platform="DuckDB", timestamp=datetime.now(timezone.utc))
+        )
+        args = ["report", "trends", "--benchmark", "TPC-H", "--scale-factor", "1", "--db-path", str(db_path)]
+
+        for selector in ("duckdb", "DUCKDB"):
+            result = CliRunner().invoke(cli, [*args, "--platform", selector])
+            assert result.exit_code == 0, result.output
+            assert "Performance Trends: DuckDB" in result.output
+
+    def test_trends_keeps_sql_and_dataframe_runs_apart(self, tmp_path):
+        db_path = tmp_path / "test.db"
+        db = ResultDatabase(db_path)
+        for run_id, mode, geometric_mean_ms in (("s", "sql", 100.0), ("d", "dataframe", 900.0), ("u", None, 500.0)):
+            result = create_test_result(
+                execution_id=run_id,
+                platform="DataFusion",
+                timestamp=datetime.now(timezone.utc),
+                geometric_mean_ms=geometric_mean_ms,
+            )
+            if mode:
+                result.platform_info = {**result.platform_info, "execution_mode": mode}
+            db.store_result(result)
+        args = ["report", "trends", "--benchmark", "TPC-H", "--scale-factor", "1", "--db-path", str(db_path)]
+
+        for selector, shown, hidden in (
+            ("datafusion-df", ("900.0", "left out"), ("100.0", "500.0")),
+            ("datafusion-sql", ("100.0", "left out"), ("900.0", "500.0")),
+            ("datafusion", ("100.0", "500.0", "mode not recorded"), ("900.0",)),
+        ):
+            output = CliRunner().invoke(cli, [*args, "--platform", selector]).output
+            assert all(text in output for text in shown), (selector, output)
+            assert not any(text in output for text in hidden), (selector, output)
+
+    def test_list_and_count_accept_platform_id(self, tmp_path):
+        db_path = tmp_path / "test.db"
+        db = ResultDatabase(db_path)
+        db.store_result(create_test_result(execution_id="r1", platform="pg_duckdb"))
+        db.store_result(create_test_result(execution_id="r2", platform="DuckDB"))
+
+        for selector in ("pg-duckdb", "PG_DUCKDB"):
+            assert db.count_results(platform=selector) == 1, selector
+            assert [r.platform for r in db.query_results(platform=selector)] == ["pg_duckdb"], selector
+        assert db.count_results(platform="nothing") == 0
 
 
 class TestReportRegressions:

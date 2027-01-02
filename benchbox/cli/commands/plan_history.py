@@ -6,7 +6,18 @@ import click
 from rich.table import Table
 
 from benchbox.cli.shared import console
-from benchbox.core.query_plans.history import PlanHistory
+from benchbox.core.query_plans.history import PlanHistory, PlanHistoryEntry
+
+
+def _print_unrecorded_note(entries: list[PlanHistoryEntry]) -> None:
+    for missing in sorted({item for entry in entries for item in entry.unrecorded}):
+        count = sum(missing in entry.unrecorded for entry in entries)
+        console.print(
+            f"Note: {count} run(s) do not record the {missing}; they are listed under the default "
+            "and may include other runs of this platform.",
+            markup=False,
+            soft_wrap=True,
+        )
 
 
 @click.command(
@@ -80,6 +91,14 @@ def plan_history(
         if not entries:
             scope = f" for platform '{platform}'" if platform else ""
             console.print(f"[yellow]No history found for query '{query_id}'{scope}[/yellow]")
+            if platform:
+                recorded = history.query_plan_history(query_id)
+                available = sorted({e.platform_id for e in recorded})
+                if available:
+                    console.print(
+                        f"Platforms with history for this query: {', '.join(available)}", markup=False, soft_wrap=True
+                    )
+                    _print_unrecorded_note(recorded)
             ctx.exit(1)
 
         display_entries = entries[-limit:]
@@ -88,12 +107,13 @@ def plan_history(
         console.print(f"[bold]Plan History for {query_id}{title_scope}[/bold]")
         console.print(f"Total runs: {len(entries)}, showing last {len(display_entries)}")
         if platform is None:
-            mixed = sorted({e.platform for e in entries})
+            mixed = sorted({e.platform_id for e in entries})
             if len(mixed) > 1:
                 console.print(
                     f"[yellow]Note: {len(mixed)} platforms in this lineage "
                     f"({', '.join(mixed)}); pass --platform to compare within one engine[/yellow]"
                 )
+        _print_unrecorded_note(entries)
         console.print()
 
         table = Table(show_header=True)
