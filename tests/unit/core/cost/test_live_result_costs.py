@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -212,69 +213,44 @@ def _live_cost(platform_setup, mode, rows):
     return _live_summary(platform_setup, mode, rows)["normalized_cost"]
 
 
-MODES = {
-    "standard": lambda: _rows(None, [None, None]),
-    "power": lambda: _rows("power", [None, None]),
-    "throughput": lambda: _rows("throughput", [1, 2]),
-    "combined": lambda: _rows("power", [None]) + _rows("throughput", [1, 2]),
+RUN_SHAPES = {
+    "standard": ("standard", _rows(None, [None, None])),
+    "power": ("power", _rows("power", [None, None])),
+    "throughput": ("throughput", _rows("throughput", [1, 2])),
+    "combined": ("combined", _rows("power", [None]) + _rows("throughput", [1, 2])),
+    "maintenance": ("maintenance", _rows("maintenance", [None, None])),
+    "power-and-maintenance": ("power", _rows("power", [None]) + _rows("maintenance", [None])),
+    "two-power-runs": ("power", _rows("power", [None], run=1) + _rows("power", [None], run=2)),
 }
+OVERLAPPING_SHAPES = {"throughput", "combined"}
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
-@pytest.mark.parametrize("mode", MODES)
-def test_live_run_is_estimated_only_when_its_costed_queries_did_not_overlap(platform, mode) -> None:
+def test_live_run_charges_each_execution_once_and_is_estimated_unless_queries_overlapped(platform) -> None:
     setup, price_per_query = PLATFORMS[platform]
-    rows = MODES[mode]()
+    for shape, (mode, rows) in RUN_SHAPES.items():
+        summary = _live_summary(setup(), mode, deepcopy(rows), second_power_run=shape == "two-power-runs")
 
-    cost = _live_cost(setup(), mode, rows)
+        cost = summary["normalized_cost"]
+        reasons = cost.get("unavailability_reasons", [])
+        assert summary["total_cost"] == pytest.approx(len(rows) * price_per_query), shape
+        assert not any("have no cost" in reason for reason in reasons), shape
+        assert cost["normalized_cost_usd"] is None, shape
+        if shape in OVERLAPPING_SHAPES:
+            assert cost["cost_status"] == "unavailable", shape
+            assert any("overlap concurrent streams" in reason for reason in reasons), shape
+        else:
+            assert cost["cost_status"] == "estimated", (shape, reasons)
+            assert float(cost["estimated_cost_usd"]) == pytest.approx(len(rows) * price_per_query, abs=1e-6), shape
 
-    if mode in ("standard", "power"):
-        assert cost["cost_status"] == "estimated", cost.get("unavailability_reasons")
-        assert cost["normalized_cost_usd"] is None
-        assert float(cost["estimated_cost_usd"]) == pytest.approx(len(rows) * price_per_query, abs=1e-6)
-    else:
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_live_run_with_an_uncosted_query_is_not_normalized(platform) -> None:
+    for extra in (_rows("power", [None], status="FAILED"), _rows("power", [None], run=2)):
+        cost = _live_cost(PLATFORMS[platform][0](), "power", _rows("power", [None]) + extra)
+
         assert cost["cost_status"] == "unavailable"
-        assert cost["normalized_cost_usd"] is None
-        assert any("overlap concurrent streams" in reason for reason in cost["unavailability_reasons"])
-
-
-def _two_power_runs():
-    return _rows("power", [None], run=1) + _rows("power", [None], run=2)
-
-
-CHARGING = {
-    **{mode: (mode, build) for mode, build in MODES.items()},
-    "maintenance": ("maintenance", lambda: _rows("maintenance", [None, None])),
-    "power-and-maintenance": ("power", lambda: _rows("power", [None]) + _rows("maintenance", [None])),
-    "two-power-runs": ("power", _two_power_runs),
-}
-
-
-@pytest.mark.parametrize("platform", PLATFORMS)
-@pytest.mark.parametrize("shape", CHARGING)
-def test_live_run_charges_every_execution_exactly_once(platform, shape) -> None:
-    setup, price_per_query = PLATFORMS[platform]
-    mode, build = CHARGING[shape]
-    rows = build()
-
-    summary = _live_summary(setup(), mode, rows, second_power_run=shape == "two-power-runs")
-
-    assert summary["total_cost"] == pytest.approx(len(rows) * price_per_query)
-    reasons = summary["normalized_cost"].get("unavailability_reasons", [])
-    assert not any("have no cost" in reason for reason in reasons)
-
-
-@pytest.mark.parametrize("platform", PLATFORMS)
-@pytest.mark.parametrize(
-    "unpriced", [lambda: _rows("power", [None], status="FAILED"), lambda: _rows("power", [None], run=2)]
-)
-def test_live_run_with_an_uncosted_query_is_not_normalized(platform, unpriced) -> None:
-    extra = unpriced()
-
-    cost = _live_cost(PLATFORMS[platform][0](), "power", _rows("power", [None]) + extra)
-
-    assert cost["cost_status"] == "unavailable"
-    assert "normalized cost unavailable: 1 executed queries have no cost" in cost["unavailability_reasons"]
+        assert "normalized cost unavailable: 1 executed queries have no cost" in cost["unavailability_reasons"]
 
 
 def test_live_databricks_dataframe_run_is_not_priced_from_the_sql_warehouse() -> None:
