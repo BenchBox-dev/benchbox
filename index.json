@@ -53854,12 +53854,17 @@
       "title": "Owner: decide on the untracked lefthook.yml in the primary clone"
     },
     "ownership-query-count-follow-ups-20270101": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T02:07:47Z",
+        "generation": "4237a6de9d124975b7033b9a03934213",
+        "renewals": 0,
+        "worker": "ownership-count-20270102"
+      },
       "needs": [
         "share-duckdb-dialect-ownership-checks-20261231"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Finish the ownership query savings: early return first, and count tests for PostgreSQL and the DuckDB family"
     },
     "package-coffeeshop-seeds-and-restore-reference-parity": {
