@@ -15,6 +15,7 @@ from benchbox.core.results.corpus_rule import (
     carries_tpcdi_evidence,
     facts_from_result,
     is_vector_search_section,
+    sidecar_known_defects,
     tpcdi_execution_mode,
 )
 from benchbox.core.results.execution_variant import (
@@ -160,6 +161,7 @@ def load_result_file(filepath: Path | str, *, include_plans: bool = True) -> tup
         raise ResultLoadError(f"Failed to reconstruct BenchmarkResults: {e}") from e
 
     result.plans_load_error = plans_load_error
+    result._known_defects = sidecar_known_defects(filepath_obj)
 
     return result, data
 

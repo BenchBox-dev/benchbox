@@ -1633,6 +1633,12 @@ def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None
         return
     for problem in _corpus_rule.tpcdi_evidence_problems(data):
         vr.error(problem)
+    replaced = _corpus_rule.replaced_tpcdi_methods(data)
+    if replaced and "superseded-measurement-method" not in _manifest_known_defects(vr.path):
+        vr.error(
+            f"This result was measured with {', '.join(replaced)}, which BenchBox has replaced on this platform. "
+            "Run the benchmark again with BenchBox 0.6.1 or later"
+        )
     if not _corpus_rule.tpcdi_open():
         vr.error(_corpus_rule.TPCDI_BUNDLE_REFUSAL)
 
