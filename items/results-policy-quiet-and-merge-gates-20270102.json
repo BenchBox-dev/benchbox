@@ -12,6 +12,7 @@
     "Every stored result still validates and no rank or score changes",
     "The policy states the exemptions and no longer lists either rule as not enforced"
   ],
+  "blocked_reason": "GitHub can merge if someone manually enables auto-merge just before its final check passes, before the hold workflow starts. A repository-wide auto-merge setting is owner-only and affects unrelated PRs; the approved scope is policy PRs only.",
   "context": "PR #5794 is in review. Check the complexity gate on the quiet-start check and use pr-arm only when all checks have finished.\n\nMerged #5794 (2c002ffd8f9e) directly after all checks passed. Staging and results-data enforce both starting windows and reject missing readings for new team-local results. Checked all 723 stored results without changing ranks or scores. Landing tools do not arm policy PRs. GitHub hold checks the UI setting asynchronously, so the absolute button guarantee is still open.",
   "decisions": [
     {
@@ -106,6 +107,14 @@
       "generation": "28002dcc8e014693bc3c4c440a134c49",
       "op": "release",
       "op_id": "5055e4cafc33437caac2362165c3b4ca",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T16:46:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d2b56383a43c44c1a50c7ccaf33c94bc",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]

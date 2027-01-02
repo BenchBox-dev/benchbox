@@ -62244,7 +62244,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Enforce the quiet-machine and no-auto-merge rules of the results policy"
     },
     "results-policy-row-facts-20270102": {
