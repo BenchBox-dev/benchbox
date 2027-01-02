@@ -62100,12 +62100,17 @@
       "title": "Show file format, BenchBox version and timing method on every Explorer ranking row"
     },
     "results-policy-site-opening-group-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T06:50:36Z",
+        "generation": "52fee57d7ff94949b7f5b3b6bce8b981",
+        "renewals": 0,
+        "worker": "results-policy-delivery"
+      },
       "needs": [
         "results-policy-adopt-20270102"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Open each Explorer page on the definition the results policy names, and correct the methodology page"
     },
     "results-policy-two-platforms-20270102": {

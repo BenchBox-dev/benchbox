@@ -23,6 +23,15 @@
       "op": "update",
       "op_id": "8ef29387cb4a4716f3faf835558ff61c",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T06:50:36Z",
+      "client": "omp-coding-agent",
+      "generation": "52fee57d7ff94949b7f5b3b6bce8b981",
+      "op": "take",
+      "op_id": "08736e657862637a1a3f88c7391eb3bd",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
 }
