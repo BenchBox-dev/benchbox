@@ -1,0 +1,2 @@
+primary_keys: {enabled: true}
+foreign_keys: {enabled: true}

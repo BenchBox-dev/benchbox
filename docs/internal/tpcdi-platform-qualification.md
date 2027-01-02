@@ -252,7 +252,15 @@ also lists the modified audit pieces that no broken warehouse made fail:
 uv run -- python scripts/tpcdi/compare_warehouses.py REFERENCE/export --audit-only --broken-matrix --audit-platform datafusion
 ```
 
-Current proofs, all on `benchbox-sqlglot` 30.41.0.9. Each has 28 matrix cases
+PostgreSQL and Trino run the audit's `UNION` branches separately. The proof
+uses the same sequence when `--audit-platform` selects either engine or the
+change list includes `split_audit_union_branches`. It removes duplicate rows
+as `UNION` does. The proof's SQL hash identifies the combined DuckDB text;
+the platform receipt covers the actual ordered statements and supporting SQL.
+
+Current proofs, all on `benchbox-sqlglot` 30.41.0.9 except PostgreSQL and
+Databend, whose change lists were proved with the equal-key join rewrite before
+its release. Each has 28 matrix cases
 and SF3 and SF5 comparisons with no disagreement. The original audit SQL hash is
 `50040bd2c6d8`; hashes are the first 12 characters.
 
@@ -260,9 +268,9 @@ and SF3 and SF5 comparisons with no disagreement. The original audit SQL hash is
 | --- | --- | --- | --- | --- |
 | DataFusion, StarRocks, Doris, PySpark SQL | `d17ba825c6e2` | 52002044889 | 52002044889 | none |
 | CedarDB | `3e24cdaca352` | 52003452567 | 52002044889 | DimAccount inactive customers |
-| PostgreSQL | `97c4abd3179d` | 52003452567 | 52002044889 | DimAccount inactive customers |
+| PostgreSQL | `d04dd900c450` | 52044192479 | 52044192479 | DimAccount inactive customers |
 | Trino | `6136ef5bb769` | 52003452567 | 52002044889 | none |
-| Databend | `fa0e17679fd5` | 52003452567 | 52002044889 | none |
+| Databend | `27f4e8ac3658` | 52044192479 | 52044192479 | none |
 | ClickHouse server and ClickHouse Local | `09f56c1485fc` | 52003452567 | 52002044889 | DimAccount inactive customers |
 
 No broken warehouse can fail "DimAccount inactive customers": the official

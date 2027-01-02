@@ -7,6 +7,9 @@ owner on that date. The planner decisions are technical choices that follow
 from them and remain open to challenge in review. This record supersedes,
 extends or amends the decisions named under "Records changed by this ADR".
 
+Amended on 2027-01-01: the [results policy](adr-results-policy.md) decides what
+happens to older results when BenchBox changes, and replaces owner decision 3.
+
 ## Context
 
 Whether a result is accepted, which ranking it enters, which score it shows
@@ -98,7 +101,7 @@ Quoted as recorded on 2026-11-22 (dialog answers unless quoted):
 
 1. "rank them with a label": query-only and partial TPC results at a standard scale are ranked in a labelled lane.
 2. Public path (submit, publish) accepts them the same as the maintainer path. Subscale stays refused on the public path.
-3. Cohort minimum: keep the recorded rule (engine settings and container runs count; versions of one platform do not).
+3. Cohort minimum: keep the recorded rule (engine settings and container runs count; versions of one platform do not). Replaced on 2027-01-01: a ranking needs two platforms, and publishing has no minimum.
 4. Leaderboard shows the newest released version that has a ranked result, as the median of its runs. Runs under different tuning modes are different identities: each tuning mode (a missing one counts as `notuning`) has its own median, its own newest released version and its own rank, side by side in the cohort. The meta leaderboard, which has one row per variant, uses the variant's untuned median in each cohort and falls back to a tuned median only when the variant has no ranked untuned median there. Development and pre-release builds never stand for the platform. A platform with no recorded version stands on the median of its unrecorded-version runs; once a released version of it exists, the unrecorded median is not its leaderboard version. All versions stay in a version view.
 5. Results with no per-query row-count evidence stay ranked, labelled "row counts not checked". References are added first for TPC-H, TPC-DS and SSB at the scales that rank.
 6. Runs with fewer than three measured iterations are labelled "single iteration" and stay ranked.
@@ -209,5 +212,15 @@ describe the superseded decisions.
   documentation compares, looks up or branches on a stored class field or a
   rule class or lane value. Exceptions live in
   `quality/corpus-rule-allowlist.json`, each with a reason, at most 15.
+  It also reads the ranking files it lists in `RANKING_PATHS`. There it fails on
+  a literal platform name, run ID or run timestamp, and on a new field in the
+  class that separates rankings. It does not see a name that is built at run
+  time or imported, so reviewers still check for those. A single result leaves
+  the rankings through `known_defects` in its manifest, with one sentence that
+  says why.
+- `benchbox/validation/bundle.py` refuses a TPC-DI result measured with a
+  method its platform no longer uses (`REPLACED_TPCDI_METHODS`) unless its
+  manifest records that defect, so a run made with an older release cannot join
+  the current rankings.
 - Licence coverage for ranking at standard scale is an open question for the
   owner. Nothing in this record answers it.

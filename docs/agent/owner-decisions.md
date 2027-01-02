@@ -3,8 +3,19 @@
 Procedure behind `[OWNER-DECISION-001]` in `AGENTS.md`.
 
 An owner decision is a choice only the owner can make: one an ADR, plan, or
-tracker item reserves for the owner, or one whose options change published
-output, comparability, scope, or spend.
+tracker item reserves for the owner, or one whose options change scope, spend,
+or published output that no recorded rule covers.
+
+## Look for a rule first
+
+If an ADR, a policy or an earlier owner answer settles the choice, it is the
+answer. Apply it, cite it in the pull request and do not ask again. If an older
+text says otherwise, correct that text.
+
+Published benchmark results have such a rule. The
+[results policy](../internal/adr/adr-results-policy.md) decides whether results
+are split, labelled, published, unranked or rerun, and lists the few choices
+that stay with the owner.
 
 ## Ask
 

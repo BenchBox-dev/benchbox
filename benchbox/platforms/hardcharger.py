@@ -21,8 +21,13 @@ from benchbox.core.execution_engine import (
 )
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.platform_options import sanitize_platform_options
-from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
-from benchbox.platforms.base.external_objects import DUCKDB_VIEWS_SQL, named_relation_kinds
+from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, outside_query_timer
+from benchbox.platforms.base.external_objects import (
+    DUCKDB_TABLE_CATALOG,
+    DUCKDB_TABLE_SCHEMA,
+    DUCKDB_VIEWS_SQL,
+    named_relation_kinds,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import split_sql_statements
 from benchbox.utils.iceberg_layout import is_iceberg_directory, open_iceberg_directory
@@ -461,7 +466,7 @@ class HardchargerAdapter(DuckDBServerMixin, PlatformAdapter):
         rows = self._rows(
             connection=connection,
             sql="SELECT table_type FROM information_schema.tables "
-            "WHERE table_catalog = current_database() AND table_schema = current_schema() AND lower(table_name) = ?",
+            f"WHERE {DUCKDB_TABLE_CATALOG} AND {DUCKDB_TABLE_SCHEMA} AND lower(table_name) = ?",
             parameters=(name,),
         )
         return rows[0][0] if rows else None
@@ -698,13 +703,14 @@ class HardchargerAdapter(DuckDBServerMixin, PlatformAdapter):
         validate_row_count: bool = True,
         stream_id: int | None = None,
     ) -> dict[str, Any]:
-        timeout = limit_to_remaining(self.query_timeout or None)
-        limit = "0" if timeout is None else f"{max(timeout, 0.001):.3f}"
-        connection.adbc_connection.set_options(**{QUERY_TIMEOUT_OPTION: limit})
-        if self.engine_statements and connection not in self._engine_sessions:
-            for statement in self.engine_statements:
-                self._rows(connection=connection, sql=statement)
-            self._engine_sessions.add(connection)
+        with outside_query_timer():
+            timeout = limit_to_remaining(self.query_timeout or None)
+            limit = "0" if timeout is None else f"{max(timeout, 0.001):.3f}"
+            connection.adbc_connection.set_options(**{QUERY_TIMEOUT_OPTION: limit})
+            if self.engine_statements and connection not in self._engine_sessions:
+                for statement in self.engine_statements:
+                    self._rows(connection=connection, sql=statement)
+                self._engine_sessions.add(connection)
         return self.execute_query_with_plan_capture(
             self._execute_sql,
             connection=connection,

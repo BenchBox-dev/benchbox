@@ -60,8 +60,10 @@ does not depend on the answer. An open decision blocks only the work it governs
    does not start the merge pause earlier.
 2. *Pause and preparation.* Pause merges to `develop` (see "The release merge
    pause" below). `release-prep` bumps the version markers, refreshes
-   `uv.lock`, and compiles the `changelog.d` fragments into the dated
-   `## [X.Y.Z]` section. Run
+   `uv.lock`, compiles the `changelog.d` fragments into the dated
+   `## [X.Y.Z]` section and, for a final release, records that date in
+   `RELEASE_DATES` (`benchbox/core/results/release_history.py`), which
+   attributes results that record no version. Run
    `uv run -- python -m tests.utilities.plan_fingerprints` to record the plan
    fingerprint version this release uses. Curate the section, commit the result as one pull
    request against `develop`, and merge it like any other pull request. See
@@ -425,8 +427,10 @@ The procedure:
    --print-section`) into `CHANGELOG.md` below every newer section and above
    the previous release of that minor, and adds
    `[X.Y.Z]: https://github.com/BenchBox-dev/BenchBox/compare/vX.Y.(Z-1)...vX.Y.Z`
-   to the link list in the same position. Leave `[Unreleased]` alone. The pull
-   request is a `docs:` change and needs no fragment.
+   to the link list in the same position. Leave `[Unreleased]` alone. In the
+   same pull request, copy the row `release-prep` added to `RELEASE_DATES`
+   (`benchbox/core/results/release_history.py`), keeping the table in date
+   order. The pull request is a `docs:` change and needs no fragment.
 9. When the line is no longer supported, the owner deletes the branch:
    `git push origin --delete release/X.Y.x`. The tags stay.
 

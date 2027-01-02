@@ -159,7 +159,8 @@ CREATE TABLE IF NOT EXISTS results (
     money_arithmetic     VARCHAR,
     money_float_exceptions VARCHAR,
     table_mode           VARCHAR,
-    external_format      VARCHAR
+    external_format      VARCHAR,
+    timing_method        INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS query_display_timings (
@@ -288,6 +289,7 @@ SELECT
     r.money_float_exceptions,
     r.table_mode,
     r.external_format,
+    r.timing_method,
     e.os,
     e.arch,
     e.cpu_count,
