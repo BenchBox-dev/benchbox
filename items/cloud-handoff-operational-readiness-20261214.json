@@ -52,6 +52,15 @@
       "session": "70d1151f3d4b482486eb60ed8d65ab87",
       "source": "Joe, 2027-01-01 cloud dev loop subscription-only choice dialog: confirmed",
       "text": "Joe confirmed Claude extra usage and Codex automatic credit reload are disabled. Activate the default only after all remaining tests and live gates pass. Reject known paid paths and never purchase credits."
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T13:39:57Z",
+      "session": "70d1151f3d4b482486eb60ed8d65ab87",
+      "source": "2027-01-02 owner choice dialog: Choosing safe cloud publication boundary",
+      "text": "2027-01-02 owner choice: \"native\" — Keep direct Codex publication as the goal. Wait for you or the platform provider to establish that the runtime holds GitHub credentials outside reviewer reach, then revalidate on a fresh runtime. No new design or scope change. Leave #5769 unarmed, automatic routing off and preserve original builder work. No exemption."
     }
   ],
   "description": "After acceptance only, enable auto and explicit Claude/Codex via the shared wrapper. Extend docs/agent/cloud-builder.md and coverage map, no manual prompts or browser relay for normal use. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -142,6 +151,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "df290e4365c7a23a3372f22298bed11c",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-02T13:39:57Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "92249b7fd407d66452299bf776d1ca7c",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
