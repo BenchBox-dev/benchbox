@@ -338,20 +338,23 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
                 self._total_execution_time_seconds += elapsed
 
                 rows = self._rows_to_dicts(result)
+                validation_result = None
+                if validate_row_count and benchmark_type:
+                    validation_result = self._validate_row_count_and_log(
+                        benchmark_type, query_id, len(rows), scale_factor, stream_id
+                    )
                 timing_fields = self.timing_fields_for(session, ledger, rows=result, elapsed_seconds=elapsed)
             result_dict = self._build_query_result_with_validation(
                 query_id=query_id,
                 execution_time=elapsed,
                 actual_row_count=len(rows),
                 first_row=rows[0] if rows else None,
+                validation_result=validation_result,
                 materialized_rows=result,
                 timing_fields=timing_fields,
             )
             result_dict["stream_id"] = stream_id
             result_dict["results"] = rows
-            result_dict["benchmark_type"] = benchmark_type
-            result_dict["scale_factor"] = scale_factor
-            result_dict["validation_enabled"] = validate_row_count
             return result_dict
 
         except SnowparkSQLException as e:
