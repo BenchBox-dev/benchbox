@@ -37237,9 +37237,9 @@
     },
     "databricks-dbu-verifiable-provenance": {
       "claim": {
-        "expires_at": "2027-01-02T22:19:42Z",
-        "generation": "02ca5435e3774aa7a44d44ea88dcd124",
-        "renewals": 1,
+        "expires_at": "2027-01-03T17:14:54Z",
+        "generation": "040c93eb36e94aa6afd21242f8c6fe58",
+        "renewals": 2,
         "worker": "pricing-databricks-20261231"
       },
       "needs": [
