@@ -37576,10 +37576,10 @@
     },
     "dataframe-missing-values-differ-from-sql-20261230": {
       "claim": {
-        "expires_at": "2027-01-02T14:21:47Z",
-        "generation": "df62259bdac044b9acfb8ecdc25e5217",
+        "expires_at": "2027-01-03T15:50:48Z",
+        "generation": "08c7e17d633147e1809f0c00e502864a",
         "renewals": 0,
-        "worker": "tpcds-missing-values-20270101"
+        "worker": "compare-nonempty-20270102"
       },
       "needs": [],
       "priority": "medium",
