@@ -31935,9 +31935,9 @@
     },
     "ci-superseded-push-measure-20261223": {
       "claim": {
-        "expires_at": "2027-01-03T02:47:30Z",
-        "generation": "260f03df1944497887db27bb541565c0",
-        "renewals": 2,
+        "expires_at": "2027-01-03T03:03:25Z",
+        "generation": "04fefdba46bf40a5b593e999ddbb0e3d",
+        "renewals": 3,
         "worker": "omp:workspace-review-20270101"
       },
       "needs": [
