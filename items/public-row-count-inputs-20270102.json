@@ -3,6 +3,10 @@
     "With no manual adapter scale assignment, normal Python TPC-H 0.01 rejects 15,001 orders with table and both counts, including with region missing; no mutation.",
     "Public JoinOrder uses the manifest count, not non-emptiness. Valid, forced where supported, and count failure controls still behave as documented."
   ],
+  "acceptance_met": [
+    "With no manual adapter scale assignment, normal Python TPC-H 0.01 rejects 15,001 orders with table and both counts, including with region missing; no mutation.",
+    "Public JoinOrder uses the manifest count, not non-emptiness. Valid, forced where supported, and count failure controls still behave as documented."
+  ],
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
   "description": "Use the real public wrapper and scale in the existing row strategy; do not convert an unknown scale into evidence of safety. Preserve Join Order Synthetic fallback. Local draft 2027-01-02-031157-reuse-checks-need-public-entry-points.",
   "links": [
@@ -25,6 +29,14 @@
       "generation": "3ae502bfb0b8460093b48aa6b02f83ec",
       "op": "take",
       "op_id": "a4a106fbf172406c9d14a35a1450c0e2",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T08:05:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "070697324113485a9ea74cdad4a972d9",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
