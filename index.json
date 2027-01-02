@@ -33212,18 +33212,13 @@
       "title": "Detect exhausted Claude subscription capacity before and during cloud handoffs"
     },
     "cloud-handoff-codex-dispatch-20261214": {
-      "claim": {
-        "expires_at": "2027-01-03T03:39:03Z",
-        "generation": "029376a442c244f0ae94d2ff97b82c81",
-        "renewals": 1,
-        "worker": "cloud-handoff-reliability-20261231"
-      },
+      "claim": null,
       "needs": [
         "cloud-handoff-progress-heartbeat-20261208",
         "cloud-handoff-provider-contract-20261214"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Support opt-in Codex cloud dispatch, structured results and safe recovery"
     },
     "cloud-handoff-errored-report-branch-blocks-retry-20261205": {
