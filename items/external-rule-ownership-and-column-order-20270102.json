@@ -20,6 +20,15 @@
       "op": "create",
       "op_id": "8dbba998c08d49588d325e26ba47c185",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2027-01-02T03:01:02Z",
+      "client": "omp-coding-agent",
+      "generation": "e709194cfc4f48b2ac09fe7ba23b8ce5",
+      "op": "take",
+      "op_id": "af650ccff47c43d58c8613c63f3455c4",
+      "session_id": "0595801b979e4b6186a7011a25fa0fa8"
     }
   ]
 }

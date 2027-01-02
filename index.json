@@ -44278,10 +44278,15 @@
       "title": "Run independent codex/muse provenance review for soundness-gap issue #4765 (Theseus 0.3.1)"
     },
     "external-rule-ownership-and-column-order-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T03:01:02Z",
+        "generation": "e709194cfc4f48b2ac09fe7ba23b8ce5",
+        "renewals": 0,
+        "worker": "external-tables-replacement"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Check benchmark and column order before keeping or replacing an external table"
     },
     "external-table-accepted-limits-review-20261225": {
