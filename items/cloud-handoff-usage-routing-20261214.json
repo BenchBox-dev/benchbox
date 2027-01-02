@@ -5,7 +5,13 @@
     "Test pinned, auto and unavailable CLI paths, no paid spillover; record supported data source, freshness rule and observable unknown behavior for each. Activation waits for parity acceptance.",
     "Integrate the useful parts of #5087 only after fail-fast and recovery. Keep explicit provider behavior and no uncertain retries; default switch remains gated by parity. Check both real CLI shapes without printing identities or secrets."
   ],
-  "context": "2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.\n\n3a8d075a64308d0803736353bdc2a34dfa85ee91 from merged #5746. 243 focused tests, Ruff, ty, docs inventory and comment policy passed. Live make dry runs: default and explicit Claude -> Claude, explicit Codex -> Codex, auto selected Codex (81% vs 32%). CLI ChatGPT account/read plus account/rateLimits/read on the same connection verified current weekly-only usage, ordinary permitted, no credits. Claude auth matched the fresh omp shared weekly and inactive 5h gate. 15 min Claude freshness; Codex uncached per start/resume. No paid fallback or post-launch switching. Live opt-in dispatch started. Default unchanged.\n\n3a8d075a64 local review rejected before publication: D1 High pin incorrectly enforced reserve on partial samples, D2 Medium earlier malformed row could mask weekly reset, D3 Low obsolete negative control. Corrected on dcb99b347aae1b71cb96c3bf99a201c529869590, with order permutations and stale partial pins, 253 focused tests plus Ruff, ty, docs and policy passed. New automatic handoff on corrected head.",
+  "acceptance_met": [
+    "Normalize relevant windows to remaining percentages, use the minimum per provider; >=20% eligible, highest wins, Claude ties. Test 19.99/20/20.01, dissimilar windows, stale/partial/missing data, throttling and resets.",
+    "Known eligible capacity wins. If none, only unknown Claude without known rate limit may run, else stop before dispatch. Explicit pins never switch; unsupported options fail clearly. No retry under a different provider after an uncertain launch.",
+    "Test pinned, auto and unavailable CLI paths, no paid spillover; record supported data source, freshness rule and observable unknown behavior for each. Activation waits for parity acceptance.",
+    "Integrate the useful parts of #5087 only after fail-fast and recovery. Keep explicit provider behavior and no uncertain retries; default switch remains gated by parity. Check both real CLI shapes without printing identities or secrets."
+  ],
+  "context": "2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.\n\n3a8d075a64308d0803736353bdc2a34dfa85ee91 from merged #5746. 243 focused tests, Ruff, ty, docs inventory and comment policy passed. Live make dry runs: default and explicit Claude -> Claude, explicit Codex -> Codex, auto selected Codex (81% vs 32%). CLI ChatGPT account/read plus account/rateLimits/read on the same connection verified current weekly-only usage, ordinary permitted, no credits. Claude auth matched the fresh omp shared weekly and inactive 5h gate. 15 min Claude freshness; Codex uncached per start/resume. No paid fallback or post-launch switching. Live opt-in dispatch started. Default unchanged.\n\n3a8d075a64 local review rejected before publication: D1 High pin incorrectly enforced reserve on partial samples, D2 Medium earlier malformed row could mask weekly reset, D3 Low obsolete negative control. Corrected on dcb99b347aae1b71cb96c3bf99a201c529869590, with order permutations and stale partial pins, 253 focused tests plus Ruff, ty, docs and policy passed. New automatic handoff on corrected head.\n\nAuto selected Codex (79% vs Claude 32%) on dcb99b347aae1b71cb96c3bf99a201c529869590, #5769. Checkout/push access 12.075s, bootstrap 188.653s, heavy-status plus one preflight 254.011s, 482 selected passed incl Linux. Receipt f97074b964dfc21d56a7a8223e5d33bc383f33fa confirmed on GitHub. Publication 296.328s, verified exact head/base and body, fresh Sonnet 5.6 SHIP and wait=0. Cost unknown. Await CI 53247701552 and hosted review 53247701687.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -108,6 +114,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "504c588369adff72f32419b59f5880c5",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-02T04:39:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "964e03efd4154f10bd1991a9ca19aa53",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
