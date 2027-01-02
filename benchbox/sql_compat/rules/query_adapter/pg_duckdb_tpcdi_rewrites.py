@@ -7,6 +7,6 @@ from benchbox.sql_compat.rules.query_adapter.postgresql_tpcdi_rewrites import TP
 TPCDI_PROFILE = replace(
     POSTGRESQL_PROFILE,
     platform="pg-duckdb",
-    largest_scale_passed=3,
+    largest_scale_passed=5,
     qualified_version="18.1",
 )
