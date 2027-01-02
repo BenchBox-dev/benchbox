@@ -68512,10 +68512,15 @@
       "title": "✅ Streamline Pytest Run Profiles"
     },
     "stress-tests-prune-and-relabel-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T13:46:09Z",
+        "generation": "1ebafb75c8ac4629a1636719523acddc",
+        "renewals": 0,
+        "worker": "test-audit-session"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Run the useful stress tests in CI and delete the rest"
     },
     "strict-base-refresh-00-policy-and-legacy-gate-reconciliation": {
