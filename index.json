@@ -44300,9 +44300,9 @@
     },
     "external-table-replacement-rule-20261226": {
       "claim": {
-        "expires_at": "2027-01-02T15:47:27Z",
-        "generation": "acf3333a3354401598530923e9ae9879",
-        "renewals": 2,
+        "expires_at": "2027-01-03T03:00:04Z",
+        "generation": "613e5ad51369490ba707722f09e6c8fe",
+        "renewals": 3,
         "worker": "external-tables-replacement"
       },
       "needs": [
