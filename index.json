@@ -47299,7 +47299,7 @@
         "iceberg-versioned-conversion-design-20261229"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Handle Iceberg folders that BenchBox 0.6.0 converted, instead of mixing files and then refusing"
     },
     "iceberg-support-for-redshift-via-spectrum-and-bigquery-via-b": {

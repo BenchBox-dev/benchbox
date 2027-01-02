@@ -5,6 +5,7 @@
     "A test starts from a small folder written by the 0.6.0 release, so a later change cannot break this path unnoticed.",
     "The site guide gives the workaround for 0.6.1, and the changelog names the affected case."
   ],
+  "blocked_reason": "Waiting for the owner decision on deprecating or removing conversion in v0.7.0 (iceberg-versioned-conversion-design-20261229). If conversion is removed, this fix may not be needed.",
   "description": "## Problem\nAn Iceberg table folder converted by 0.6.0 accepts one more conversion with 0.6.1, which leaves the old files beside the new ones. Every later conversion then stops with \"Refusing to replace ... BenchBox cannot verify that it wrote the current contents\".\n\n## Evidence\nReproduced on 2027-01-01 with the PyPI releases, TPC-H 0.01, benchbox convert --format iceberg on one folder:\n- 0.6.0, then 0.6.1, then 0.6.1: exit 0 with 8 Parquet files, exit 0 with 16, exit 1.\n- 0.6.1 three times: exit 0 each time, always 8 files.\nNo wrong query result was seen, but only readers that use the Iceberg metadata were considered.\n\n## Workaround\nMove the old table folders away, then convert again.\n\n## Limits\nThe approach depends on the owner decision on the design item. If he chooses versioned directories, fold this into that work. Never delete files BenchBox cannot prove it wrote.",
   "sessions": [
     {
@@ -14,6 +15,14 @@
       "op": "create",
       "op_id": "bf00cacf2497ba0bb515e7785ea393b8",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T14:51:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c9108048cb90bb1761c5e6079392c679",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
 }
