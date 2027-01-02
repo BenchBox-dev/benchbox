@@ -60493,6 +60493,15 @@
       "status": "done",
       "title": "Resolve dask-df/tpcds and pyspark-df/tpcds xfail markers before they become permanent dead weight"
     },
+    "resolve-duckdb-load-target-20270102": {
+      "claim": null,
+      "needs": [
+        "verify-stored-loads-20270102"
+      ],
+      "priority": "critical",
+      "status": "open",
+      "title": "Resolve DuckDB writes and markers against the actual catalog and schema"
+    },
     "resolve-joinorder-benchmark-compression-compatibility": {
       "claim": null,
       "needs": [],
