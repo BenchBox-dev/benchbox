@@ -7,6 +7,7 @@
     "Transaction and Write Primitives preserve staging history with case-variant catalog and schema names.",
     "Refuse unowned objects before mutation. Preserve temporary shadow protection and non-DuckDB behavior."
   ],
+  "closing_note": "Merged https://github.com/BenchBox-dev/benchbox/pull/5805 into develop at 0dc650f01f1a1890379de374c54a3028ecb3ffa3. DuckDB staging ownership and load probes share the identifier comparison used for the current namespace. Verified case aliases and temporary shadows. 144 focused tests passed locally and 165 in the hosted staging job: https://github.com/BenchBox-dev/benchbox/actions/runs/53319050308. The failed Spark dependency resolution in CI passed on rerun.",
   "context": "PR #5805; 144 staging checks passed locally and 165 including dialects on hosted Linux with local Spark 3.5.7: https://github.com/BenchBox-dev/benchbox/actions/runs/53319050308. Lint, types and code policy passed.",
   "decisions": [
     {
@@ -56,6 +57,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dbdbb404b83a4375b9fd921a25b69804",
+      "session_id": "43a27a1730e0434cb9c1b5b6a2e36d1d"
+    },
+    {
+      "actor": "stagecheck-20270102",
+      "at": "2027-01-02T16:59:54Z",
+      "client": "omp-coding-agent",
+      "generation": "657fcc72eed141e8adf619c29e50d087",
+      "op": "finish",
+      "op_id": "cf3f68309be24dcabc473738565e66d7",
       "session_id": "43a27a1730e0434cb9c1b5b6a2e36d1d"
     }
   ]
