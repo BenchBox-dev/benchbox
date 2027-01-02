@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The DBU-per-hour table is in pricing_data.yaml with a source page and retrieval date for every size.",
+    "make pricing-data-check covers it and fails when it is stale.",
+    "Estimated costs are unchanged for every size whose value did not change."
+  ],
+  "context": "Source: independent review on 2027-01-01 of #5703 (finding P3).",
+  "description": "## Problem\nEstimated Databricks cost is run time x DBU per hour x price. Only the price has a source, a retrieval date and the 90-day staleness check. The DBU-per-hour table is a constant in `benchbox/core/cost/pricing.py` (line 106 at fab3dca33a). If Databricks changes the DBU per hour of a warehouse size, BenchBox keeps publishing wrong estimates without a warning.\n\nThe current values for Small to 4X-Large match docs.databricks.com/aws/en/resources/pricing. The two smallest sizes were checked only against secondary sources.\n\n## Outcome\nThe table lives in `pricing_data.yaml` with provenance and is covered by the same staleness check as the prices.",
+  "sessions": [
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T00:01:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "778f782abfb74e32a0f12d3363b33ceb",
+      "session_id": "50dc1db52eca4e4d9ff2767c7ba15c43"
+    }
+  ]
+}

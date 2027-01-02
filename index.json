@@ -37095,6 +37095,15 @@
       "status": "done",
       "title": "Run Databricks DataFrame deferred plan capture against a real workspace"
     },
+    "databricks-dbu-per-hour-provenance-20270101": {
+      "claim": null,
+      "needs": [
+        "databricks-dbu-verifiable-provenance"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Give the Databricks DBU-per-hour table a source, a date and a staleness check"
+    },
     "databricks-dbu-verifiable-provenance": {
       "claim": {
         "expires_at": "2027-01-02T22:19:42Z",
