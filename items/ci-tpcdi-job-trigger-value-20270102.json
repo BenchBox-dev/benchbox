@@ -11,6 +11,7 @@
     "Each path group proposed for removal has its reason for being added checked in Git history.",
     "The owner has one proposal with its expected saving and its risk, or a recorded finding that the rule should stay as it is."
   ],
+  "closing_note": "Measured: the trigger rule cost 895 of 2666 runner-hours in the 2026-12-25 week; no failure on a pull request without TPC-DI files was a test result. The owner chose an own switch on an estimate of 2.7%. An import map then put the saving at 0.3-0.7%, so ci-tpcdi-own-path-switch-20270102 holds an open question whether to drop it.",
   "context": "2027-01-02 result, same window and runs as ci-superseded-push-measure-20261223. The rule switched these jobs on in 503 of 1010 runs: 895 of 2666 runner-hours (34%). By trigger: TPC-DI files 265 h, data generation 183 h, platform adapters 154 h, other benchmarks with or without adapters 175 h, rest about 118 h.\n17 runs had a failure in these jobs. 15 were on pull requests that change TPC-DI files. The other two stopped in setup, before a TPC-DI test: 52298502918 (Databend server start) and 52976119904 (Java and Delta jar). None of 270 runs on 2027-01-01 failed in these jobs.\nThese jobs run only on pull requests, not after merge or nightly, so skipping them has no backstop. Engine paths entered the rule as each engine was admitted.\nSimulation: running only the changed engine for adapter-only changes saves 3.8-5.3% of runner time and would have skipped no failing job. 242 of 349 runs without TPC-DI files still need every engine because they touch shared files.\nRecommendation: leave the rule as it is for now.\n\n2027-01-02 history: the path list began on 2026-12-01 (#4559) with 18 patterns for TPC-H and TPC-DS generation; benchmarks moving to the native generator added theirs; #5097 put the first TPC-DI engine check in the same job on 2026-12-17; later jobs kept the one flag, now 126 patterns. An own switch would have skipped 41 of 503 runs, 73 h or 2.7% of runner time, and no failing job (upper estimate: it treats every other benchbox/core package as unrelated, which must be checked per package).\nFailures no other job caught, all on pull requests that change TPC-DI files: 51739724323 51797459733 51802230669 51828217337 51868951061 51887433339 51988994746 52761827985 52863109497 52973021909. Setup failures, not test results: 51844045032 52014173488 52298502918 52976119904.",
   "decisions": [
     {
@@ -86,6 +87,15 @@
       "generation": "7367eed40b3a4828bd8cc7e23834c515",
       "op": "take",
       "op_id": "bca200f130e34915953ca5d20bd31526",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T06:46:46Z",
+      "client": "omp-coding-agent",
+      "generation": "7367eed40b3a4828bd8cc7e23834c515",
+      "op": "finish",
+      "op_id": "847e77413efe43a8bf3cb3c5a62dbdfa",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]

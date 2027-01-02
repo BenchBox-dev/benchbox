@@ -31971,15 +31971,10 @@
       "title": "Diagnose 60-second chDB timeouts in the TPC-DI converted-input audit"
     },
     "ci-tpcdi-job-trigger-value-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T06:46:42Z",
-        "generation": "7367eed40b3a4828bd8cc7e23834c515",
-        "renewals": 0,
-        "worker": "omp:workspace-review-20270101"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Measure whether the TPC-DI jobs in pull request CI run on changes they cannot affect"
     },
     "ci-tpcdi-own-path-switch-20270102": {
