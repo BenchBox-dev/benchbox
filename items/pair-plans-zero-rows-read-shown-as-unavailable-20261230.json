@@ -4,7 +4,7 @@
     "An incomplete or unanalyzed plan still reports rows read as unavailable (test).",
     "PostgreSQL is checked for the same case and fixed or recorded as not affected."
   ],
-  "context": "Source: comparison with the Delphi project, 2026-12-29, defect 8, since reproduced live.",
+  "context": "Source: comparison with the Delphi project, 2026-12-29, defect 8, since reproduced live.\n\nPR #5796 (1a5969e6c6) remains unmerged. Its tests cover real DuckDB empty plans and constructed PostgreSQL Result with a false one-time filter across comparison, sampling and pair_plans. Never-executed scans already reported zero; unknown, incomplete and unanalyzed trees must remain unavailable. The separate DuckDB count(*) case belongs to duckdb-analyzed-count-star-has-no-plan-20270102. Await review and CI before closure.",
   "description": "In paired predicate checks, a query that DuckDB proves empty reports rows read as unavailable, although no table was read. That hides the best possible result.\n\nEvidence: live DuckDB 2.0.1, select * from t where 1=0, analyzed. The view has one empty result, status complete, and rows_scanned None. _sum in pair_plans.py returns None for an empty list.",
   "links": [
     "benchbox/core/read_primitives/pair_plans.py"
@@ -25,6 +25,14 @@
       "generation": "c16017d08fe74d6d9c50d4a6bea576b8",
       "op": "take",
       "op_id": "81bc29165d4640fbbc649a3781b3c194",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T15:25:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "edaf3726f569401cba1a58c066458844",
       "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
