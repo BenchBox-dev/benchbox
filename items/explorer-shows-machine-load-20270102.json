@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The read model carries starting load per CPU and, where recorded, the cores other programs used",
+    "The run receipt and the comparability receipt show it, or say not recorded",
+    "The live site shows it for a result that has the record and for one that does not"
+  ],
+  "description": "The results explorer drops machine load, so a reader cannot tell which published results were measured on a busy machine. Carry it into the read model and show it on the run receipt and the comparability receipt. 466 of 723 stored results have no record of it, which must be shown as not recorded.",
+  "links": [
+    "_project/scripts/explorer_pipeline/duckdb_builder.py",
+    "https://github.com/BenchBox-dev/benchbox-site"
+  ],
+  "sessions": [
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T14:00:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "54bb9721902f4c54b1f5546d0fd6f020",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    }
+  ]
+}

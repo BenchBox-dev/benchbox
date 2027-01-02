@@ -44076,6 +44076,15 @@
       "status": "done",
       "title": "Explorer: selection-oriented facets and coverage signals for large public corpus"
     },
+    "explorer-shows-machine-load-20270102": {
+      "claim": null,
+      "needs": [
+        "competing-cpu-during-runs-20270102"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Show machine load for each result on the website"
+    },
     "explorer-site-small-defects": {
       "claim": null,
       "needs": [],
