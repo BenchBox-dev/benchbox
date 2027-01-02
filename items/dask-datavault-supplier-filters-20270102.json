@@ -14,6 +14,15 @@
       "op": "create",
       "op_id": "239e4efb34224cdd8e86e1b71fc171de",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "parity-vault-20270102",
+      "at": "2027-01-02T15:23:07Z",
+      "client": "omp-coding-agent",
+      "generation": "7e6af196f648426081cfac34b9f551c1",
+      "op": "take",
+      "op_id": "4c3cd4e84ef24106934394878ac6f49d",
+      "session_id": "96c0db83acbf44f581dfbf47ad52516e"
     }
   ]
 }
