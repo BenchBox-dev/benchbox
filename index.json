@@ -77979,15 +77979,10 @@
       "title": "No guard prevents a job-level 'if' from referencing the matrix context (startup failure)"
     },
     "workflow-test-folder-check-misses-empty-packages-20270101": {
-      "claim": {
-        "expires_at": "2027-01-03T01:06:31Z",
-        "generation": "2331d5fdc2c44ed880803cde7a486e7c",
-        "renewals": 0,
-        "worker": "test-audit-session"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Fail when a workflow passes pytest a folder that has no test files"
     },
     "workspace-disposable-ovnfs-trial-20261231": {
