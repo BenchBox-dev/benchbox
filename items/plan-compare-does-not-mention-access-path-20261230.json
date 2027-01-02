@@ -5,6 +5,12 @@
     "No note appears for a repeated plan or when a scan type is missing.",
     "Fingerprints do not change."
   ],
+  "acceptance_met": [
+    "When fingerprints match but the stored scan types differ, compare output adds a note that the access path differs; the verdict stays identical (test for SQLite and PostgreSQL).",
+    "The SQLite covering index name is kept and can appear in the note (test).",
+    "No note appears for a repeated plan or when a scan type is missing.",
+    "Fingerprints do not change."
+  ],
   "context": "Source: comparison with the Delphi project, 2026-12-29. This is the one Delphi idea judged clearly better than BenchBox; it also covers defect 9 (covering index name).",
   "description": "## Problem\nDropping an index can make a query much slower while plan comparison says the plans are identical and reports no regression. Index and full scans match on purpose, but the command output does not say so.\n\n## Evidence (develop e54227e2d4)\n- Live SQLite 3.53.1: an index search and a full scan of the same table compare as identical. Two different covering indexes do too, and the parser drops the covering index name (sqlite.py).\n- PostgreSQL: Seq Scan and Index Scan compare as identical (sample text).\n\n## Limits\n- Keep the decision that access paths do not change the fingerprint or the verdict. Add a note only.\n- Step names can change between engine versions, so compare them only when both plans have them.",
   "links": [
@@ -36,6 +42,14 @@
       "generation": "9aefef5a9b0e4552886ea3c34c1bf029",
       "op": "take",
       "op_id": "46ca091db0144fe882d1864bb1b4d22d",
+      "session_id": "2259040c0bd64a9388e9eea8de4ab39d"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-compare",
+      "at": "2027-01-02T14:48:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e1bf1181b81e422991ddb548d017ccbd",
       "session_id": "2259040c0bd64a9388e9eea8de4ab39d"
     }
   ]
