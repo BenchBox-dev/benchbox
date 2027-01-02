@@ -4,7 +4,12 @@
     "Refuse before writing to an unverified table or bind the write and count to the verified permanent database. Both tables remain unchanged on refusal.",
     "Keep sessionless loads and ordinary native Delta loads working."
   ],
-  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.",
+  "acceptance_met": [
+    "Reproduce with a real session and a same-name shadow through the public adapter; show an unshadowed control.",
+    "Refuse before writing to an unverified table or bind the write and count to the verified permanent database. Both tables remain unchanged on refusal.",
+    "Keep sessionless loads and ordinary native Delta loads working."
+  ],
+  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.\n\nPR #5806. https://github.com/BenchBox-dev/benchbox/actions/runs/53320859109/job/165129061687: both public API cases failed on 5feda32f30 before executing SQL (ClickHouseDeltaHandler had no load_table_bulk). With f6c82ba02e both pass. Real native Delta loaded 3 rows to the permanent target, leaving its temporary shadow empty. The direct handler issue does not prove prior wrong-target writes via the public directory-list route. 28 local controls passed; no change to sessionless transfers.",
   "decisions": [
     {
       "actor": "stored-safety-delivery-20270102",
@@ -45,6 +50,14 @@
       "generation": "a75fa5315353471497e5391fd7ed4999",
       "op": "take",
       "op_id": "8ade29629f924a30b2908caa77e67dfe",
+      "session_id": "7e9986ead48a4ad5805a789021c3517e"
+    },
+    {
+      "actor": "deltacheck-20270102",
+      "at": "2027-01-02T16:03:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f560c51994124b15b6697c296ce26b86",
       "session_id": "7e9986ead48a4ad5805a789021c3517e"
     }
   ]
