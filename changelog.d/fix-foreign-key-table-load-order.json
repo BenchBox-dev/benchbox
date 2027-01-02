@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Tables now load in the order their foreign keys require. In 0.6.0 and 0.6.1, with foreign keys on (`--tuning tuned` without a packaged template, or a tuning file that does not set `foreign_keys: {enabled: false}`), PostgreSQL, TimescaleDB, Citus, ParadeDB, pg_duckdb, pg_mooncake and CedarDB loaded child tables before their parents and left most of them empty; TPC-H, TPC-DS, TPC-H Skew, TPC-Havoc and the read, write, transaction and AI primitives were affected. A load-only run still exited 0 and reported success, so reload any such database with `--force` and check its row counts; a run with queries stopped at data validation and produced no result. DuckDB and GizmoSQL failed with a foreign key error on the four primitives benchmarks. On the released versions, work around it with a tuning file that sets `primary_keys: {enabled: true}` and `foreign_keys: {enabled: false}`. A run now also fails when any table with source rows loads none."
+    }
+  ]
+}
