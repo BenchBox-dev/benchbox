@@ -37064,15 +37064,10 @@
       "title": "Preserve SQL row order for Read Primitives map queries on split Dask input"
     },
     "dask-tpcds-split-table-failures-20270101": {
-      "claim": {
-        "expires_at": "2027-01-03T15:22:54Z",
-        "generation": "f139b424840d43298dc876e74a556908",
-        "renewals": 1,
-        "worker": "dask-split-tables-20270101"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Make TPC-DS queries run on Dask when tables have several partitions"
     },
     "data-fetch-concurrent-download-race": {
