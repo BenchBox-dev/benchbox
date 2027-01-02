@@ -31966,6 +31966,13 @@
       "status": "dropped",
       "title": "Diagnose 60-second chDB timeouts in the TPC-DI converted-input audit"
     },
+    "ci-tpcdi-job-trigger-value-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Measure whether the TPC-DI jobs in pull request CI run on changes they cannot affect"
+    },
     "ci-trunk-duration-trend-alarm-20261025": {
       "claim": null,
       "needs": [
