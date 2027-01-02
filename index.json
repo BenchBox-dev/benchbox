@@ -69705,6 +69705,13 @@
       "status": "done",
       "title": "Make the Theseus release check wait for, not fail on, Theseus checks still running"
     },
+    "theseus-release-check-rate-limit-403-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Let the Theseus release check survive a GitHub rate-limit 403"
+    },
     "theseus-release-review-record-check-20261113": {
       "claim": null,
       "needs": [],

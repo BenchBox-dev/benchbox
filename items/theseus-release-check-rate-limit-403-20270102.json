@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A 403 that carries rate-limit evidence (x-ratelimit-remaining: 0, or Retry-After) is retried, first with the anonymous request and then after the stated reset if that fits the step limit of 20 minutes.",
+    "Any other 403 still fails at once, and the check never passes without a verified Theseus commit.",
+    "The failure message names the rate limit and its reset time.",
+    "Tests cover a limited 403, a plain 403, and a limited 403 whose reset is too late."
+  ],
+  "description": "scripts/theseus_release_check.py retries HTTP 5xx and 429 but treats every 403 as final, and falls back to an anonymous request only after a 5xx. GitHub answers 403 when the hourly API allowance is used up, so each medium shard then fails in about a minute without running a test, and the message names neither the limit nor the reset time. Seen 2 January 2027, 06:54-06:57 UTC: all four shards of CI run 53262353163 (#5772) and of the run for feat/verify-stored-loads. In the same minutes other jobs logged: API rate limit exceeded for installation (pr-hold, Site Inputs, Release v2 probe, review-gate, review-verdict). That the two script failures had the same cause is inferred from the timing; the script does not print the response headers or body.",
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-02T07:08:20Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "132e76490d90432c9810fbec1a536fe2",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    }
+  ]
+}
