@@ -3,13 +3,12 @@
     "A ready pull request shows the long jobs waiting for review-gate and starting after it passes, on a real run.",
     "A blocked review leaves the long jobs unrun and core failing; a rerun after the block clears runs them.",
     "Tests cover pass, block, no verdict within the limit, draft, ungated base, off switch and an unreadable status.",
-    "One week after merge, superseded runner-hours, queue wait and time from ready to merge are compared with the 2026-12-25 week and reported; if runner time does not fall or p90 time to merge rises, the off switch is used and the owner is told."
+    "Require a net reduction in runner minutes per comparable eligible run and no increase in comparable p90 ready-to-merge time; report all attempts, volume and queue wait. Inconclusive evidence is not a pass. Compare one full week after merge with the Dec 25 week within comparable workload and base cohorts. Include superseded and cancelled work, retries, gated waiting cost and fallbacks, sibling workflows and actual queue time separate from dependency wait. Use ready timestamps, not PR creation. If net savings fail or p90 rises, use the existing off switch under owner controls and notify the owner."
   ],
   "acceptance_met": [
-    "A ready pull request shows the long jobs waiting for review-gate and starting after it passes, on a real run.",
-    "Tests cover pass, block, no verdict within the limit, draft, ungated base, off switch and an unreadable status."
+    "A blocked review leaves the long jobs unrun and core failing; a rerun after the block clears runs them."
   ],
-  "context": "2027-01-02: #5768 merged at 06:46 UTC as f428996ffc. Pass case, run 53259037214: review-gate passed 06:24:27, review-first ended 06:25:04, first long job 06:26:18, core passed. Block case, run 53247007524: the review blocked, every long job was skipped and core failed. Not seen live: rerunning the same head after a block is settled without a push (criterion 1); record the first real case. Weekly check from 2027-01-09: compare with 1010 full runs, 2666 runner-hours, 345 superseded (545 h), and median 4.1 h and p90 24.7 h from opening to merge for 3 December to 1 January. Report the share of runs that started long jobs at the 30 minute limit: on one head the review took over an hour.",
+  "context": "2027-01-02: #5768 merged at 06:46 UTC as f428996ffc. Pass case, run 53259037214: review-gate passed 06:24:27, review-first ended 06:25:04, first long job 06:26:18, core passed. Block case, run 53247007524: the review blocked, every long job was skipped and core failed. Not seen live: rerunning the same head after a block is settled without a push (criterion 1); record the first real case. Weekly check from 2027-01-09: compare with 1010 full runs, 2666 runner-hours, 345 superseded (545 h), and median 4.1 h and p90 24.7 h from opening to merge for 3 December to 1 January. Report the share of runs that started long jobs at the 30 minute limit: on one head the review took over an hour.\n\nSame-head recovery verified in GitHub Actions run 53267457164: review-first failed and correctness-gate skipped on attempt 1; review-first passed, correctness-gate ran and core passed on attempt 2. Use the all-attempt usage collector, not the sampled dashboard. Confirm release-base reruns separately. Check the Blocked status contract on publisher pin changes.",
   "decisions": [
     {
       "actor": "omp:workspace-review-20270101",
@@ -85,6 +84,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a150a547d8af44bfa1a5b1b9538ec60d",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T15:08:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4e02b59d45e6489ca099d14d3dece562",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
