@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "For standard and OBT DataFusion Q49 the fraction oracle covers each populated channel, including ties and boundary coverage; overflow still refuses.",
+    "Check Q75 includes 897/1000 but excludes 900/1000 and the Q49 currency ranks against exact arithmetic on supported probe targets. Record inaccessible targets honestly; track confirmed defects separately.",
+    "The test PR passes required CI and review and merges."
+  ],
+  "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
+  "description": "Separate test change: extend tests/unit/platforms/test_datafusion_return_ranks.py with actual store and catalog input. No change to benchmark arithmetic. Probe Q75 on Trino/Presto and close Q49 ratios on locally available candidate engines, respecting existing release decisions and no live cloud. Local draft 2027-01-02-031159-decimal-quotients-in-ranks-and-filters.",
+  "links": [
+    "tests/unit/platforms/test_datafusion_return_ranks.py",
+    "_sources/tpc-ds/query_templates/query75.tpl"
+  ],
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T03:26:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1958d6dfc19e4548b83c651492bbc3c3",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}
