@@ -251,7 +251,8 @@ def _named_aggregates(agg_spec: dict[str, Any]) -> dict[str, tuple[str, Any]]:
 
 
 def single_group_output(frame: Any) -> dict[str, int]:
-    return {"split_out": 1} if is_lazy_frame(frame) else {}
+    native_dask = type(frame).__module__.partition(".")[0] == "dask"
+    return {"split_out": 1} if native_dask else {}
 
 
 def aggregate_groups(frame: Any, by: str | list[str], agg_spec: dict[str, Any], **kwargs: Any) -> Any:

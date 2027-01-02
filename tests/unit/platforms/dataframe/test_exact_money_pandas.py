@@ -486,6 +486,23 @@ def test_an_extra_decimal_support_teardown_does_not_disable_the_next_setup() -> 
     subprocess.run([sys.executable, "-c", _EXTRA_DECIMAL_SUPPORT_TEARDOWN], check=True, timeout=45)
 
 
+def test_grouped_queries_get_one_partition_from_wrapped_and_plain_dask_tables() -> None:
+    from benchbox.core.dataframe.pandas_ops import aggregate_groups, grouped_agg
+
+    table = pa.table({"k": [1, 1, 2, 2, 3], "v": [1.0, 3.0, 5.0, 7.0, 9.0]})
+    wrapped = _context("dask", table).get_table("t")
+    aggregates = {"total": ("v", "sum"), "average": ("v", "mean")}
+
+    from_wrapped = grouped_agg(wrapped, ["k"], **aggregates)
+    from_plain = aggregate_groups(wrapped.native, ["k"], aggregates).reset_index()
+
+    for result in (from_wrapped, from_plain):
+        assert result.npartitions == 1
+        rows = result.compute().sort_values("k")
+        assert rows["total"].tolist() == [4.0, 12.0, 9.0]
+        assert rows["average"].tolist() == [2.0, 6.0, 9.0]
+
+
 def _decimal_series(values: list[Any], precision: int = 38) -> Any:
     pd = pytest.importorskip("pandas")
     amounts = [None if value is None else Decimal(value) for value in values]
