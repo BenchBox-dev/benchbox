@@ -243,6 +243,7 @@ class TestDataprocAdapterDataLoading:
             counts = {"lineitem": 60175, "orders": 15000}
             with (
                 patch.object(adapter, "_ensure_cluster_exists"),
+                patch.object(adapter, "_query_table_details", return_value=[]),
                 patch.object(adapter, "execute_query", side_effect=answer_row_counts(counts)),
             ):
                 result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)

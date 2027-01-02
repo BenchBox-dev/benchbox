@@ -175,7 +175,8 @@ class LivyStatementMixin:
         return ""
 
     def _query_table_details(self, connection: Any, statement: str) -> Any:
-        return self._execute_statement(statement, kind="sql").get("data")
+        output = self._execute_statement(statement, kind="sql")
+        return self._livy_sql_result(output, "list of existing tables")[1]
 
     def _external_count_rows(self, connection: Any, table_name: str) -> list[Any]:
         try:

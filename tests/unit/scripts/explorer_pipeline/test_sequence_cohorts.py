@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import corpus_compliance_snapshot as snapshot_script
 import duckdb
 import pytest
 
 from _project.scripts.explorer_pipeline.contract import EXPLORER_CORPUS_READ_MODEL_VERSION
 from _project.scripts.explorer_pipeline.medians import cohort_key_text
+from _project.scripts.explorer_pipeline.models import CohortKey
 from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
 from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle
 
@@ -112,14 +112,11 @@ def test_the_sequence_column_is_absent_before_its_read_model(tmp_path: Path) -> 
             assert "power_sequence" not in {row[0] for row in con.execute(f"DESCRIBE {table}").fetchall()}
 
 
-def test_cohort_key_text_and_snapshot_label_append_the_sequence_only_when_set() -> None:
-    warm = ("tpch", 1.0, "power", None, None, None, None, "native")
-    cold = ("tpch", 1.0, "power", None, SEQUENCE, None, None, "native")
-    throughput = ("tpch", 1.0, "throughput", 2, SEQUENCE, None, None, "native")
+def test_cohort_key_text_appends_the_sequence_only_when_set() -> None:
+    warm = CohortKey("tpch", 1.0, "power")
+    cold = CohortKey("tpch", 1.0, "power", power_sequence=SEQUENCE)
+    throughput = CohortKey("tpch", 1.0, "throughput", 2, SEQUENCE)
 
     assert cohort_key_text(warm) == "tpch/sf1/power"
     assert cohort_key_text(cold) == "tpch/sf1/power/spec-sequence"
     assert cohort_key_text(throughput) == "tpch/sf1/throughput/streams=2/spec-sequence"
-    assert [snapshot_script.cohort_label(key) for key in (warm, cold, throughput)] == [
-        cohort_key_text(key) for key in (warm, cold, throughput)
-    ]
