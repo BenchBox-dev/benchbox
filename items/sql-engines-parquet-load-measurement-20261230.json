@@ -6,9 +6,11 @@
     "Cloud engines are measured only with recorded approval; otherwise they are listed as not measured."
   ],
   "acceptance_met": [
-    "ClickHouse Cloud staging loads Parquet, or refuses it before uploading (test)."
+    "Each engine's default is recorded with its reason. A changed default has a loader test that checks column types and row counts.",
+    "ClickHouse Cloud staging loads Parquet, or refuses it before uploading (test).",
+    "Cloud engines are measured only with recorded approval; otherwise they are listed as not measured."
   ],
-  "context": "2027-01-01: m3_sql_load.py in ~/Developer/benchmark_runs/native-parquet-measurements/ runs this measurement; it has never been run. Exasol refuses Parquet input today, and its load path and comparison belong to exasol-parquet-import. SereneDB's native path belongs to serenedb-parquet-loading. Both start only when the owner asks, so list them here as covered there, not as measured.\n\n2027-01-01: TPC-H SF 1 load time on commit 77fee80ff4, median of three runs, text / Parquet in seconds, 8,661,245 rows loaded each: DuckDB 3.49 / 1.16, DuckLake 1.61 / 0.94, chDB (clickhouse-local) 2.70 / 2.04, PySpark 11.36 / 3.54, Spark 16.57 / 6.27. Not measured: Hardcharger, Trino, Presto, Doris and ClickHouse server (no running server), GizmoSQL, LakeSail and Velox (not installed), cloud engines (no approval). Criterion 0 stays open until the owner accepts that list. Results: ~/Developer/benchmark_runs/native-parquet-measurements/results/m3-sql-load-sf1-77fee80ff4.json.\n\n2027-01-01: criterion 2 is implemented in PR #5742 (fix/clickhouse-cloud-parquet-staging, 6c745719be): staged Parquet loads as Parquet by column name, and mixed or mismatched files are refused before upload. Five offline tests; only a live service could confirm type conversion. It does not depend on the new default.",
+  "context": "2027-01-01: m3_sql_load.py in ~/Developer/benchmark_runs/native-parquet-measurements/ runs this measurement; it has never been run. Exasol refuses Parquet input today, and its load path and comparison belong to exasol-parquet-import. SereneDB's native path belongs to serenedb-parquet-loading. Both start only when the owner asks, so list them here as covered there, not as measured.\n\n2027-01-01: TPC-H SF 1 load time on commit 77fee80ff4, median of three runs, text / Parquet in seconds, 8,661,245 rows loaded each: DuckDB 3.49 / 1.16, DuckLake 1.61 / 0.94, chDB (clickhouse-local) 2.70 / 2.04, PySpark 11.36 / 3.54, Spark 16.57 / 6.27. Not measured: Hardcharger, Trino, Presto, Doris and ClickHouse server (no running server), GizmoSQL, LakeSail and Velox (not installed), cloud engines (no approval). Criterion 0 stays open until the owner accepts that list. Results: ~/Developer/benchmark_runs/native-parquet-measurements/results/m3-sql-load-sf1-77fee80ff4.json.\n\n2027-01-01: criterion 2 is implemented in PR #5742 (fix/clickhouse-cloud-parquet-staging, 6c745719be): staged Parquet loads as Parquet by column name, and mixed or mismatched files are refused before upload. Five offline tests; only a live service could confirm type conversion. It does not depend on the new default.\n\n2027-01-02: #5742 merged as 0810ebd065, so criterion 2 is done. Criterion 1: all five measured engines keep text (owner decision). Criterion 0 is still open: Trino and Presto are installed on this Mac but need a local server to be measured; Hardcharger also needs one.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -96,6 +98,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "41280c616ee94610befd642338276618",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T03:28:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "63ad443417d0412e877de6d33dbd35a0",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
