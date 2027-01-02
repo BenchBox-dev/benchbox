@@ -58,6 +58,8 @@ class TestRegisterSparkTables:
     URI = "s3://my-bucket/benchbox-data/0123456789abcdef/lineitem/"
     COLUMNS = [{"Name": "l_orderkey", "Type": "bigint"}]
 
+    MARK = {"benchbox_managed": "true", "benchbox_benchmark": "tpch"}
+
     @classmethod
     def _client(cls, tables, columns=None, marked=True):
         ClientError = pytest.importorskip("botocore.exceptions").ClientError
@@ -73,7 +75,7 @@ class TestRegisterSparkTables:
                 "InputFormat": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
                 "SerdeInfo": {"SerializationLibrary": "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"},
             }
-            parameters = {"classification": "parquet"} | ({"benchbox_managed": "true"} if marked else {})
+            parameters = {"classification": "parquet"} | (cls.MARK if marked else {})
             return {"Table": {"TableType": table_type, "StorageDescriptor": storage, "Parameters": parameters}}
 
         client.get_table.side_effect = _get_table
@@ -81,6 +83,7 @@ class TestRegisterSparkTables:
 
     def _register(self, adapter, client, uris):
         adapter._catalog_columns = lambda table: self.COLUMNS
+        adapter._requested_benchmark = lambda manifests, table_uris: "tpch"
         with patch.object(adapter, "_get_glue_client", return_value=client):
             adapter.register_spark_tables(None, uris, "parquet")
 
@@ -207,7 +210,7 @@ class TestRegisterSparkTables:
             "Table": {
                 "TableType": "EXTERNAL_TABLE",
                 "StorageDescriptor": {"Location": "s3://other/lineitem/", "Columns": self.COLUMNS},
-                "Parameters": {"benchbox_managed": "true"},
+                "Parameters": self.MARK,
             }
         }
         self._register(adapter, client, {"lineitem": self.URI})

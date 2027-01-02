@@ -64,6 +64,7 @@ class DorisQueryPlanParser(QueryPlanParser):
     _FRAGMENT_NODE_RE = re.compile(r"^(?P<prefix>[ |\-]*?)(?P<id>\d+):(?P<label>[A-Za-z].*)$")
     _SINK_EXCHANGE_RE = re.compile(r"EXCHANGE ID:\s*(\d+)")
     _TABLE_RE = re.compile(r"TABLE:\s*([\w.$-]+)")
+    _SELECTED_INDEX_RE = re.compile(r"TABLE:\s*(?:[\w$-]+\.)*([\w$-]+)\(([\w$-]+)\)")
     _VERBOSE_JOIN_RE = re.compile(r"join op:\s*([A-Z_ ]*?JOIN)")
 
     def __init__(self):
@@ -148,18 +149,27 @@ class DorisQueryPlanParser(QueryPlanParser):
             stack.append((entry["col"], operator))
         return root, exchange_nodes, int(sink.group(1)) if sink else None
 
+    def _scan_fields(self, lines: list[str]) -> tuple[dict[str, Any], dict[str, Any]]:
+        fields: dict[str, Any] = {}
+        properties: dict[str, Any] = {}
+        for line in lines:
+            if table := self._TABLE_RE.match(line):
+                fields["table_name"] = table.group(1)
+                selected = self._SELECTED_INDEX_RE.match(line)
+                if selected and selected.group(1) != selected.group(2):
+                    properties["index_name"] = selected.group(2)
+            elif line.startswith("PREDICATES:"):
+                fields["filter_expressions"] = [line.removeprefix("PREDICATES:").strip()]
+        return fields, properties
+
     def _convert_fragment_node(self, label: str, lines: list[str]) -> LogicalOperator:
         name = re.match(r"[A-Za-z][\w -]*?(?=\s*\(|\s*$)", label)
         name_text = name.group(0).strip() if name else label.split("(")[0].strip()
         logical_type = self._map_operator_type(name_text)
         kwargs: dict[str, Any] = {}
+        properties: dict[str, Any] = {}
         if logical_type == LogicalOperatorType.SCAN:
-            for line in lines:
-                table = self._TABLE_RE.match(line)
-                if table:
-                    kwargs["table_name"] = table.group(1)
-                elif line.startswith("PREDICATES:"):
-                    kwargs["filter_expressions"] = [line.removeprefix("PREDICATES:").strip()]
+            kwargs, properties = self._scan_fields(lines)
         elif logical_type == LogicalOperatorType.JOIN:
             for line in lines:
                 join_op = self._VERBOSE_JOIN_RE.match(line)
@@ -184,7 +194,7 @@ class DorisQueryPlanParser(QueryPlanParser):
                     kwargs[f"{key}_count"] = int(count)
         physical_op = self._create_physical_operator(
             name_text,
-            properties={},
+            properties=properties,
             platform_metadata={"details": " ".join(line for line in lines if line) or None},
         )
         return self._create_logical_operator(

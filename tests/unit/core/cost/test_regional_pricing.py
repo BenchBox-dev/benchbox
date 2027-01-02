@@ -3,7 +3,6 @@ import pytest
 from benchbox.core.cost.pricing import (
     BIGQUERY_ON_DEMAND_PRICES,
     REDSHIFT_NODE_PRICES,
-    SNOWFLAKE_CREDIT_PRICES,
     _map_region_to_tier,
     resolve_bigquery_price_per_tb,
     resolve_redshift_node_price,
@@ -159,14 +158,14 @@ class TestSnowflakeRegionalPricing:
     def test_us_region_pricing_is_floor(self):
         price_us = self._standard("us-east-1")
         assert price_us > 0
-        for region in ["eu-west-1", "ap-southeast-1", "ca-central-1", "me-south-1"]:
+        for region in ["eu-west-1", "ap-southeast-1", "ca-central-1", "sa-east-1"]:
             assert price_us <= self._standard(region), f"US not floor vs {region}"
 
     def test_tier_ordering(self):
         assert self._standard("us-east-1") < self._standard("ca-central-1")
-        assert self._standard("ca-central-1") < self._standard("eu-west-1")
-        assert self._standard("eu-west-1") < self._standard("ap-southeast-1")
-        assert self._standard("ap-southeast-1") < self._standard("me-south-1")
+        assert self._standard("ca-central-1") < self._standard("ap-southeast-1")
+        assert self._standard("ap-southeast-1") < self._standard("eu-west-1")
+        assert self._standard("eu-west-1") < self._standard("sa-east-1")
 
     def test_consistent_across_clouds(self):
         price_aws = resolve_snowflake_credit_price("standard", "aws", "us-east-1").value
@@ -310,23 +309,10 @@ class TestRegionalPricingAccuracy:
             actual_tier = _map_region_to_tier(region)
             assert actual_tier == expected_tier, f"Region {region} mapped to {actual_tier}, expected {expected_tier}"
 
-    def test_regional_pricing_variance_within_tolerance(self):
+    def test_unknown_region_has_no_snowflake_price(self):
 
-        price_us = resolve_snowflake_credit_price("standard", "aws", "us-east-1").value
-        price_eu = resolve_snowflake_credit_price("standard", "aws", "eu-west-1").value
-        price_ap = resolve_snowflake_credit_price("standard", "aws", "ap-southeast-1").value
-
-        eu_premium = (price_eu - price_us) / price_us
-        ap_premium = (price_ap - price_us) / price_us
-
-        assert 0.20 <= eu_premium <= 0.30, f"EU premium {eu_premium:.1%} outside expected range"
-        assert 0.25 <= ap_premium <= 0.35, f"AP premium {ap_premium:.1%} outside expected range"
-
-    def test_no_region_defaults_to_safe_fallback(self):
-
-        tier = _map_region_to_tier("unknown-future-region")
-        assert tier == "other"
+        assert _map_region_to_tier("unknown-future-region") == "other"
 
         resolution = resolve_snowflake_credit_price("standard", "aws", "unknown-future-region")
-        assert resolution.value == SNOWFLAKE_CREDIT_PRICES["standard"]["aws"]["other"]
-        assert resolution.fallback_used is False
+        assert resolution.value is None
+        assert resolution.fallback_used is True

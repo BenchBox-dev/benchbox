@@ -784,7 +784,10 @@ def test_seed_and_submission_bundles_retain_complete_audit_evidence(
     open_tpcdi_status(monkeypatch)
     salt = "tpcdi-test-salt"
     monkeypatch.setenv("BENCHBOX_MACHINE_ID_SALT", salt)
-    source = _write(tmp_path, complete_payload())
+    payload = complete_payload()
+    quiet_start = {"cpu_count": 4, "host_load": {"start": {"load_average": [1.0, 1.0, 1.0]}}}
+    payload["environment"] = {**payload.get("environment", {}), **quiet_start}
+    source = _write(tmp_path, payload)
 
     seed_dir = tmp_path / "seed"
     env = {k: v for k, v in os.environ.items() if k not in {"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "SEED_STATUS_FILE"}}
@@ -801,7 +804,7 @@ def test_seed_and_submission_bundles_retain_complete_audit_evidence(
         assert data["export"]["anonymized"] is True
         assert corpus_rule.tpcdi_evidence_problems(data) == ()
 
-    changed = complete_payload()
+    changed = json.loads(json.dumps(payload))
     changed["benchmark"]["id"] = "t://p:c@di"
     rejected_dir = tmp_path / "refused"
     attempt = subprocess.run(

@@ -8,7 +8,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from benchbox.core.qualification.execution import Executor, cursor_executor, lookup_executor
+from benchbox.core.qualification.execution import (
+    Executor,
+    Prepare,
+    cursor_executor,
+    lookup_executor,
+    submit_unchanged,
+)
 from benchbox.core.qualification.receipt import bind_receipt
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.execution_variant import strip_dataframe_display_suffix
@@ -117,19 +123,32 @@ def _qualify(
     database: dict[str, Any],
     identity: dict[str, Any],
     generator: RunGenerator,
+    prepare: Prepare | None,
 ) -> dict[str, Any]:
     if benchmark_id == "tpch":
         from benchbox.core.tpch.qualification import qualify_tpch
 
         receipt = qualify_tpch(
-            execute, dialect, database, identity, backend=generator.backend, backend_version=generator.version
+            execute,
+            dialect,
+            database,
+            identity,
+            backend=generator.backend,
+            backend_version=generator.version,
+            prepare=prepare,
         )
     else:
         from benchbox.core.expected_results.loader import _find_tpcds_answers_dir
         from benchbox.core.tpcds.qualification.library import qualify_tpcds
 
         receipt = qualify_tpcds(
-            execute, _find_tpcds_answers_dir(), dialect, database, identity, backend=generator.backend
+            execute,
+            _find_tpcds_answers_dir(),
+            dialect,
+            database,
+            identity,
+            backend=generator.backend,
+            prepare=prepare,
         )
     return dataclasses.replace(receipt, generator={**receipt.generator, "data": generator.data}).to_dict()
 
@@ -222,11 +241,12 @@ def qualify_sql(
             target = adapter.get_target_dialect()
         return _qualify(
             benchmark_id,
-            cursor_executor(connection, getattr(adapter, "prepare_sql_for_execution", None)),
+            cursor_executor(connection),
             target,
             database,
             {"execution": "sql"},
             generator,
+            getattr(adapter, "prepare_sql_for_execution", submit_unchanged),
         )
     except BaseException as exc:
         failure = exc
@@ -290,6 +310,7 @@ def qualify_dataframe(*, benchmark_id: str, adapter: Any, benchmark: Any, data_d
             _database_record(None, benchmark_id),
             {"execution": "dataframe", "family": adapter.family},
             generator,
+            None,
         )
     finally:
         context.clear_tables()

@@ -312,6 +312,7 @@ class DatabricksAdapter(PlatformAdapter):
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    external_name_mapped_formats = frozenset({"parquet", "iceberg", "delta"})
     physical_identifier_case = "lower"
     post_load_connection_recording = False
     column_types_sql = "DESCRIBE TABLE {table}"
@@ -339,6 +340,7 @@ class DatabricksAdapter(PlatformAdapter):
         self.gateway = str(config.get("gateway") or "native")
         _validate_gateway(self.gateway)
         self.region = config.get("region") or config.get("cloud_region") or config.get("workspace_region")
+        self.tier = config.get("tier")
 
         self.enable_delta_optimization = (
             config.get("enable_delta_optimization") if config.get("enable_delta_optimization") is not None else True
@@ -615,6 +617,7 @@ class DatabricksAdapter(PlatformAdapter):
             "region",
             "cloud_region",
             "workspace_region",
+            "tier",
             "cluster_size",
             "auto_terminate_minutes",
             "enable_delta_optimization",
@@ -765,6 +768,7 @@ class DatabricksAdapter(PlatformAdapter):
                 "uc_schema": self.uc_schema,
                 "uc_volume": self.uc_volume,
                 "region": self.region,
+                "tier": self.tier,
                 "enable_delta_optimization": self.enable_delta_optimization,
                 "delta_auto_optimize": self.delta_auto_optimize,
                 "delta_auto_compact": self.delta_auto_compact,
@@ -817,61 +821,10 @@ class DatabricksAdapter(PlatformAdapter):
 
         warehouse_id = self._warehouse_id_from_http_path(self.http_path)
         try:
-            from databricks.sdk import WorkspaceClient
-
             if warehouse_id:
-                workspace = WorkspaceClient(host=f"https://{self.server_hostname}", token=self.access_token)
+                warehouse = self._get_workspace_client().warehouses.get(warehouse_id)
 
-                warehouse = workspace.warehouses.get(warehouse_id)
-
-                is_serverless = (
-                    hasattr(warehouse, "warehouse_type")
-                    and hasattr(warehouse, "enable_serverless_compute")
-                    and warehouse.warehouse_type
-                    and warehouse.warehouse_type.value == "PRO"
-                    and warehouse.enable_serverless_compute is True
-                )
-
-                raw_warehouse_type = (
-                    warehouse.warehouse_type.value
-                    if hasattr(warehouse, "warehouse_type") and warehouse.warehouse_type
-                    else None
-                )
-                warehouse_type_display = "SERVERLESS" if is_serverless else raw_warehouse_type
-
-                channel_name = None
-                warehouse_version = None
-                if hasattr(warehouse, "channel") and warehouse.channel:
-                    if hasattr(warehouse.channel, "name") and warehouse.channel.name:
-                        channel_name = warehouse.channel.name.value
-                    if hasattr(warehouse.channel, "dbsql_version"):
-                        warehouse_version = warehouse.channel.dbsql_version
-
-                    if channel_name is None:
-                        self.logger.debug(f"Channel name extraction failed for warehouse {warehouse_id}")
-                    if warehouse_version is None:
-                        self.logger.debug(f"Warehouse version extraction failed for warehouse {warehouse_id}")
-
-                platform_info["compute_configuration"] = {
-                    "warehouse_id": warehouse.id,
-                    "warehouse_name": warehouse.name if hasattr(warehouse, "name") else None,
-                    "warehouse_size": warehouse.cluster_size if hasattr(warehouse, "cluster_size") else None,
-                    "warehouse_type": warehouse_type_display,
-                    "auto_stop_mins": warehouse.auto_stop_mins if hasattr(warehouse, "auto_stop_mins") else None,
-                    "min_num_clusters": warehouse.min_num_clusters if hasattr(warehouse, "min_num_clusters") else None,
-                    "max_num_clusters": warehouse.max_num_clusters if hasattr(warehouse, "max_num_clusters") else None,
-                    "enable_photon": warehouse.enable_photon if hasattr(warehouse, "enable_photon") else None,
-                    "enable_serverless_compute": warehouse.enable_serverless_compute
-                    if hasattr(warehouse, "enable_serverless_compute")
-                    else None,
-                    "spot_instance_policy": warehouse.spot_instance_policy.value
-                    if hasattr(warehouse, "spot_instance_policy") and warehouse.spot_instance_policy
-                    else None,
-                    "channel": channel_name,
-                    "warehouse_version": warehouse_version,
-                    "state": warehouse.state.value if hasattr(warehouse, "state") else None,
-                    "warehouse_metadata_collection_status": "available",
-                }
+                platform_info["compute_configuration"] = self._warehouse_compute_configuration(warehouse, warehouse_id)
 
                 self.logger.debug(f"Successfully captured Databricks warehouse metadata for {warehouse_id}")
 
@@ -896,6 +849,56 @@ class DatabricksAdapter(PlatformAdapter):
             asdict(self._photon_receipt(platform_info.get("compute_configuration", {}).get("enable_photon")))
         )
         return platform_info
+
+    def _warehouse_compute_configuration(self, warehouse: Any, warehouse_id: str) -> dict[str, Any]:
+        is_serverless = (
+            hasattr(warehouse, "warehouse_type")
+            and hasattr(warehouse, "enable_serverless_compute")
+            and warehouse.warehouse_type
+            and warehouse.warehouse_type.value == "PRO"
+            and warehouse.enable_serverless_compute is True
+        )
+
+        raw_warehouse_type = (
+            warehouse.warehouse_type.value
+            if hasattr(warehouse, "warehouse_type") and warehouse.warehouse_type
+            else None
+        )
+        warehouse_type_display = "SERVERLESS" if is_serverless else raw_warehouse_type
+
+        channel_name = None
+        warehouse_version = None
+        if hasattr(warehouse, "channel") and warehouse.channel:
+            if hasattr(warehouse.channel, "name") and warehouse.channel.name:
+                channel_name = warehouse.channel.name.value
+            if hasattr(warehouse.channel, "dbsql_version"):
+                warehouse_version = warehouse.channel.dbsql_version
+
+            if channel_name is None:
+                self.logger.debug(f"Channel name extraction failed for warehouse {warehouse_id}")
+            if warehouse_version is None:
+                self.logger.debug(f"Warehouse version extraction failed for warehouse {warehouse_id}")
+
+        return {
+            "warehouse_id": warehouse.id,
+            "warehouse_name": warehouse.name if hasattr(warehouse, "name") else None,
+            "warehouse_size": warehouse.cluster_size if hasattr(warehouse, "cluster_size") else None,
+            "warehouse_type": warehouse_type_display,
+            "auto_stop_mins": warehouse.auto_stop_mins if hasattr(warehouse, "auto_stop_mins") else None,
+            "min_num_clusters": warehouse.min_num_clusters if hasattr(warehouse, "min_num_clusters") else None,
+            "max_num_clusters": warehouse.max_num_clusters if hasattr(warehouse, "max_num_clusters") else None,
+            "enable_photon": warehouse.enable_photon if hasattr(warehouse, "enable_photon") else None,
+            "enable_serverless_compute": warehouse.enable_serverless_compute
+            if hasattr(warehouse, "enable_serverless_compute")
+            else None,
+            "spot_instance_policy": warehouse.spot_instance_policy.value
+            if hasattr(warehouse, "spot_instance_policy") and warehouse.spot_instance_policy
+            else None,
+            "channel": channel_name,
+            "warehouse_version": warehouse_version,
+            "state": warehouse.state.value if hasattr(warehouse, "state") else None,
+            "warehouse_metadata_collection_status": "available",
+        }
 
     @staticmethod
     def _photon_receipt(photon_enabled: Any) -> ExecutionEngineReceipt:
@@ -1168,15 +1171,15 @@ class DatabricksAdapter(PlatformAdapter):
             schema = connection_config.get("schema", self.schema)
 
             cursor.execute("SHOW CATALOGS")
-            catalogs = [row[0] for row in cursor.fetchall()]
+            catalogs = {row[0].lower() for row in cursor.fetchall()}
 
-            if catalog not in catalogs:
+            if catalog.lower() not in catalogs:
                 return False
 
             cursor.execute(f"SHOW SCHEMAS IN {catalog}")
-            schemas = [row[0] for row in cursor.fetchall()]
+            schemas = {row[0].lower() for row in cursor.fetchall()}
 
-            return schema in schemas
+            return schema.lower() in schemas
 
         except Exception as e:
             return self._existence_check_failed(e)
@@ -1196,6 +1199,7 @@ class DatabricksAdapter(PlatformAdapter):
             existing = [row[1] for row in cursor.fetchall() if not (len(row) > 2 and row[2])]
             tables = [name for name in existing if name.lower() in resettable]
             tables.sort(key=lambda name: name.lower() == "benchbox_tuning_metadata")
+            tables = self._tables_safe_to_empty(cursor, catalog, schema, tables)
             for table in tables:
                 name = f"{catalog}.{schema}.`{table}`"
                 if table.lower() == "benchbox_tuning_metadata":
@@ -1212,6 +1216,52 @@ class DatabricksAdapter(PlatformAdapter):
         finally:
             if connection is not None:
                 connection.close()
+
+    def _tables_safe_to_empty(self, cursor: Any, catalog: str, schema: str, tables: list[str]) -> list[str]:
+        if not tables:
+            return []
+        try:
+            types = self._reset_table_types(cursor, catalog, schema, tables)
+        except Exception as e:
+            raise RuntimeError(
+                f"Could not check the table types in {catalog}.{schema}: {e}. BenchBox did not reset the schema and "
+                "nothing was changed. Check your permissions on the schema, or use another schema."
+            ) from e
+        external_mode = self.table_mode == "external"
+        emptied, managed_in_external_mode, refused = [], [], []
+        for name in tables:
+            kind = types.get(name.lower())
+            replaceable = external_mode and name.lower() not in BOOKKEEPING_TABLES
+            if kind == "MANAGED":
+                (managed_in_external_mode if replaceable else emptied).append(name)
+            elif not (replaceable and kind == "EXTERNAL"):
+                refused.append(f"{name} ({kind or 'type not reported'})")
+        if refused:
+            raise RuntimeError(
+                f"BenchBox did not reset {catalog}.{schema}: it only empties managed tables, and it cannot treat "
+                f"these as managed: {', '.join(sorted(refused))}. Emptying an external table can delete its data. "
+                "Nothing was changed. Use another schema, or drop or rename these tables yourself."
+            )
+        if managed_in_external_mode:
+            raise RuntimeError(
+                f"BenchBox did not reset {catalog}.{schema}: an external run does not replace managed tables, and "
+                f"these are managed: {', '.join(sorted(managed_in_external_mode))}. Nothing was changed. Drop them "
+                "yourself, or use another schema."
+            )
+        return emptied
+
+    def _reset_table_types(self, cursor: Any, catalog: str, schema: str, tables: list[str]) -> dict[str, str]:
+        try:
+            rows = self._information_schema_types(cursor, catalog, schema)
+        except Exception as e:
+            if not self._lacks_information_schema(e, catalog):
+                raise
+            types = {}
+            for table in tables:
+                cursor.execute(f"DESCRIBE TABLE EXTENDED {catalog}.{schema}.`{table}`")
+                types[table.lower()] = self._recorded_detail(cursor.fetchall(), "type").upper()
+            return types
+        return {name.lower(): str(table_type).upper() for name, table_type in rows}
 
     def drop_database(self, **connection_config) -> None:
         try:
@@ -3251,8 +3301,16 @@ class DatabricksAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
-    def _lacks_information_schema(self, error: Exception) -> bool:
-        if self.catalog.lower() in ("hive_metastore", "spark_catalog"):
+    def _information_schema_types(self, cursor: Any, catalog: str, schema: str) -> list[Any]:
+        escaped_schema = schema.replace("'", "''")
+        cursor.execute(
+            f"SELECT table_name, table_type FROM {catalog}.information_schema.tables "
+            f"WHERE table_schema = lower('{escaped_schema}')"
+        )
+        return cursor.fetchall()
+
+    def _lacks_information_schema(self, error: Exception, catalog: str) -> bool:
+        if catalog.lower() in ("hive_metastore", "spark_catalog"):
             return True
         message = str(error).lower()
         return "information_schema" in message and any(
@@ -3264,14 +3322,9 @@ class DatabricksAdapter(PlatformAdapter):
             cursor = connection.cursor()
             try:
                 try:
-                    escaped_schema = self.schema.replace("'", "''")
-                    cursor.execute(
-                        f"SELECT table_name, table_type FROM {self.catalog}.information_schema.tables "
-                        f"WHERE table_schema = lower('{escaped_schema}')"
-                    )
-                    rows = cursor.fetchall()
+                    rows = self._information_schema_types(cursor, self.catalog, self.schema)
                 except Exception as e:
-                    if not self._lacks_information_schema(e):
+                    if not self._lacks_information_schema(e, self.catalog):
                         raise
                     self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
                     cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")

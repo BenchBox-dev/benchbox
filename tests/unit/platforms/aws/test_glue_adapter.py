@@ -266,9 +266,10 @@ class TestAWSGlueAdapterDataLoading:
             mock_glue_client = MagicMock()
             mock_session.client.return_value = mock_glue_client
             mock_boto3.Session.return_value = mock_session
-            mock_glue_client.get_table.return_value = {
-                "Table": {"TableType": "EXTERNAL_TABLE", "Parameters": {"benchbox_managed": "true"}}
-            }
+            client_error = pytest.importorskip("botocore.exceptions").ClientError
+            mock_glue_client.get_table.side_effect = client_error(
+                {"Error": {"Code": "EntityNotFoundException"}}, "GetTable"
+            )
 
             from benchbox.platforms.aws import AWSGlueAdapter
 

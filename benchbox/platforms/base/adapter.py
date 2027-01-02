@@ -813,14 +813,13 @@ class PlatformAdapter(
         self, benchmark: Any, connection: Any, run_config: dict[str, Any], paired: bool
     ) -> tuple[float, dict[str, Any] | None]:
         probe_elapsed_s = self._collect_post_measurement_metadata(connection, run_config)
+        if not paired:
+            return probe_elapsed_s, None
         queries = self._get_dialect_queries(
             benchmark,
             benchmark_slug=run_config.get("benchmark_name", ""),
             connection=None if self._post_measurement_contained else connection,
         )
-        self._extract_query_definitions(benchmark, queries, "standard")
-        if not paired:
-            return probe_elapsed_s, None
         from benchbox.core.errors import PlanCaptureError
         from benchbox.core.exceptions import RunTimeoutError
         from benchbox.platforms.paired_sql import run_paired_diagnostics

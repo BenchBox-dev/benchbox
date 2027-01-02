@@ -16,6 +16,8 @@ from benchbox.core.results.query_status import (
     qualification_status_from_entries,
 )
 
+_OMITTED_WHEN_ABSENT = frozenset({"comparison_detail", "submitted_sql_sha256"})
+
 
 def sha256_file(path: Path) -> str:
     with path.open("rb") as stream:
@@ -65,6 +67,7 @@ class StatementResult:
     seconds: float
     detail: str | None = None
     comparison_detail: str | None = None
+    submitted_sql_sha256: str | None = None
 
 
 @dataclass(frozen=True)
@@ -118,7 +121,11 @@ class QualificationReceipt:
             "ended_at": self.ended_at,
             "expected_statements": list(self.expected_statements),
             "statements": [
-                {key: value for key, value in asdict(entry).items() if key != "comparison_detail" or value is not None}
+                {
+                    key: value
+                    for key, value in asdict(entry).items()
+                    if key not in _OMITTED_WHEN_ABSENT or value is not None
+                }
                 for entry in self.statements
             ],
             "totals": self.totals,

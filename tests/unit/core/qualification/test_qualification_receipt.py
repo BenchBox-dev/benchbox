@@ -172,3 +172,24 @@ def test_a_zoneless_run_timestamp_is_read_in_the_zone_its_load_started_in(monkey
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+def test_submitted_hash_is_optional_and_does_not_replace_the_specification_hash():
+    import jsonschema
+
+    from benchbox.core.results.bundle_json_schema import _qualification_schema
+
+    historical = make_receipt()
+    assert all("submitted_sql_sha256" not in entry for entry in historical["statements"])
+    recorded = {
+        **historical,
+        "statements": [{**entry, "submitted_sql_sha256": "1" * 64} for entry in historical["statements"]],
+    }
+    for receipt in (historical, recorded):
+        assert _problems(receipt) == []
+        jsonschema.validate(receipt, _qualification_schema())
+        assert {entry["sql_sha256"] for entry in receipt["statements"]} == {"0" * 64}
+
+    entry = StatementResult("1", "0" * 64, 1, 1, "match", 0.0, submitted_sql_sha256="1" * 64)
+    payload = QualificationReceipt("tpch", {}, {}, {}, {}, {}, {}, ("1",), (entry,), "a", "b").to_dict()
+    assert payload["statements"][0]["submitted_sql_sha256"] == "1" * 64

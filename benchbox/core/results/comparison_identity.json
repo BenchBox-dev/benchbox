@@ -13,6 +13,20 @@
         "platform.version"
       ]
     },
+    "databend": {
+      "fields": [
+        "platform.version"
+      ],
+      "pre_release": "(?i)^[^(]*-(?:dev|alpha|beta|rc|pre|preview|snapshot|nightly|canary)"
+    },
+    "doris": {
+      "fields": [
+        "platform.version"
+      ],
+      "releases": [
+        "4.0.3-rc03"
+      ]
+    },
     "duckdb": {
       "fields": [
         "execution.driver_version_resolved",

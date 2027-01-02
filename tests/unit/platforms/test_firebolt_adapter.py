@@ -982,7 +982,7 @@ class TestFireboltPlatformMetadata:
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchone.side_effect = [
             ("3.0.0",),
-            ("test_engine", "GENERAL_PURPOSE", "RUNNING"),
+            ("test_engine", "M", "STORAGE_OPTIMIZED", 2, "RUNNING", 1, 1),
         ]
 
         metadata = adapter._get_platform_metadata(mock_connection)
