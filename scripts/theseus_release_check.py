@@ -200,8 +200,14 @@ def _release_tree(root: Path) -> bool:
     return True
 
 
-def main(argv: list[str], fetch: Fetch | None = None, sleep: Sleep = time.sleep, clock: Clock = time.monotonic) -> int:
-    fetch = fetch or partial(_fetch, sleep=sleep, clock=clock, deadline=clock() + REQUEST_BUDGET_SECONDS)
+def main(
+    argv: list[str],
+    fetch: Fetch | None = None,
+    sleep: Sleep = time.sleep,
+    clock: Clock = time.monotonic,
+    opener: Callable[..., Any] | None = None,
+) -> int:
+    fetch = fetch or partial(_fetch, sleep=sleep, opener=opener, clock=clock, deadline=clock() + REQUEST_BUDGET_SECONDS)
     root = Path(argv[1]) if len(argv) > 1 else Path.cwd()
     if _release_tree(root):
         return 0

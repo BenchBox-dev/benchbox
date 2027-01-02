@@ -360,9 +360,8 @@ def test_the_waits_of_separate_requests_share_one_budget(
     clock = Clock()
     limited = _http_error(403, {"Retry-After": "700"})
     _, opener = _authorizations([limited, _Response(b'{"status": "behind"}'), limited])
-    monkeypatch.setattr(check.urllib.request, "urlopen", opener)
 
-    assert check.main(["x", str(tmp_path)], sleep=clock.sleep, clock=clock) == 1
+    assert check.main(["x", str(tmp_path)], sleep=clock.sleep, clock=clock, opener=opener) == 1
     assert clock.sleeps == [pytest.approx(700 + check.RESET_SLACK_SECONDS, abs=5)]
     assert "rate limit" in capsys.readouterr().err
 
