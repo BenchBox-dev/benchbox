@@ -31983,7 +31983,7 @@
         "ci-tpcdi-job-trigger-value-20270102"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Give the TPC-DI jobs in pull request CI their own path switch"
     },
     "ci-trunk-duration-trend-alarm-20261025": {

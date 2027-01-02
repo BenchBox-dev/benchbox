@@ -27,6 +27,7 @@
     }
   ],
   "description": "Owner decision, 2027-01-02: TPC-DI jobs get their own switch. Today native-datagen-parity-needed starts native-datagen-parity and every TPC-DI job from one list of 126 patterns, because the first TPC-DI check was added inside the data generation job.\n\nOutcome: a new ci-paths output starts tpcdi-proof, tpcdi-engine-list, tpcdi-engine and tpcdi-pyspark-readers. Files that belong only to another benchmark start the data generation job but no TPC-DI job.\n\nConstraints\n- Start after the review-first change to ci.yml has merged; both edit the same lines.\n- These jobs have no run after merge, so keep any path whose effect on TPC-DI is unclear. Check imports for each benchbox/core package before leaving it out; shared generator, validation, equivalence, adapter, dialect and dependency paths stay.\n- native-datagen-parity runs some TPC-DI checks of its own: say where each one runs afterwards.\n- No engine matching.",
+  "drop_reason": "Owner decision, 2027-01-02. The own switch would save 0.3% of CI runner time, at most 0.7%, not the 2.7% first estimated, because shared code that TPC-DI uses imports most of the other benchmarks. These jobs run only on pull requests, so a wrong exclusion would reach develop unseen. The trigger rule stays as it is. No successor. Evidence: ci-tpcdi-job-trigger-value-20270102.",
   "links": [
     ".github/workflows/ci.yml",
     "tests/unit/core/tpcdi/test_ci_cells.py"
@@ -62,6 +63,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b21280baf03a4fefa56f7c013ccafad8",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T13:49:20Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "b493b8b033dc4141881abc1c6b666e99",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
