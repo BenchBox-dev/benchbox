@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The release preparation step adds the new version and its date to RELEASE_DATES, or refuses to finish without them.",
+    "A test fails when benchbox.__version__ is a final release missing from RELEASE_DATES, shown by removing the newest row.",
+    "docs/internal/release-guide.md names the step."
+  ],
+  "context": "Source: the owner asked on 2027-01-01 to track version-list updates for each release. Found in the hosted review of #5685.",
+  "description": "## Problem\n`RELEASE_DATES` in `benchbox/core/results/release_history.py` tells BenchBox which version made a result that does not record one. No release step updates it. It stopped at 0.5.1 while 0.6.0 and 0.6.1 shipped, so results from 0.6.1 without a recorded version could be compared with runs that calculate one unit price differently. #5685 adds the two missing releases by hand.\n\n## Outcome\nA release cannot ship without its own row in the list.\n\n## Approach\nExtend the existing release preparation (`release-prep`, described in `docs/internal/release-guide.md`), which already changes the version markers. Add a check that fails when `benchbox.__version__` is a final release that the list does not contain. Do not add a second list of releases.",
+  "sessions": [
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T00:00:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "14ac51f9a7f044219633c05a8d72c233",
+      "session_id": "50dc1db52eca4e4d9ff2767c7ba15c43"
+    }
+  ]
+}

@@ -59551,6 +59551,15 @@
       "status": "done",
       "title": "Correct the release guide on when to move the accounting literal and the changelog compare link"
     },
+    "release-history-list-at-release-20270101": {
+      "claim": null,
+      "needs": [
+        "exact-money-engine-registry-and-fixed-quotient-decision-20261231"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Add each release to the version list when it ships, and fail a check when one is missing"
+    },
     "release-line-pre-derived-paths-tags-limit-20261126": {
       "claim": null,
       "needs": [],
