@@ -290,6 +290,20 @@ class TestQueryPlanComparison:
         assert isinstance(result.summary, str)
         assert len(result.summary) > 0
 
+    def test_deep_identical_plans_compare_as_identical(self):
+        def chain() -> QueryPlanDAG:
+            node = LogicalOperator(operator_id="op_199", operator_type=LogicalOperatorType.SCAN, table_name="orders")
+            for index in reversed(range(199)):
+                node = LogicalOperator(
+                    operator_id=f"op_{index}", operator_type=LogicalOperatorType.FILTER, children=[node]
+                )
+            return QueryPlanDAG(query_id="deep", platform="duckdb", logical_root=node)
+
+        result = compare_query_plans(chain(), chain())
+
+        assert result.plans_identical is True
+        assert result.similarity.overall_similarity == 1.0
+
     def test_comparator_reusable(self, simple_scan_plan, join_plan):
 
         comparator = QueryPlanComparator()

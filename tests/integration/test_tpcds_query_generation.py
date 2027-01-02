@@ -99,7 +99,6 @@ class TestTPCDSIntegrationMinimal:
         assert "select" in query2.lower() or "with" in query2.lower()
 
     @pytest.mark.slow
-    @pytest.mark.stress
     def test_data_generation_integration(self):
         benchmark = TPCDSBenchmark(scale_factor=1.0)
         data_files = benchmark.generate_data()

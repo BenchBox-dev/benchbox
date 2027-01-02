@@ -211,6 +211,15 @@ class TestTPCDSBenchmarkEnhanced:
         with pytest.raises(TypeError):
             tpcds_benchmark.get_query("invalid")
 
+    @pytest.mark.parametrize("query_id", [14, 23, 24, 39])
+    def test_two_part_queries_generate_different_sql_for_each_part(self, tpcds_benchmark, query_id):
+        part_a = tpcds_benchmark.get_query(query_id, variant="a", seed=42)
+        part_b = tpcds_benchmark.get_query(query_id, variant="b", seed=42)
+
+        assert "select" in part_a.lower()
+        assert "select" in part_b.lower()
+        assert part_a != part_b
+
     def test_query_parameter_substitution(self, tpcds_benchmark):
         query_with_params = tpcds_benchmark.get_query(1, params={"seed": 7})
 

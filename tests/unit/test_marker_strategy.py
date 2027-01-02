@@ -196,17 +196,15 @@ def test_quarantine_requires_owner_expiry_and_issue():
     assert any("expired" in error for error in errors)
 
 
-def test_unit_integration_and_performance_modules_have_explicit_scope_markers():
+def test_unit_and_integration_modules_have_explicit_scope_markers():
     missing: list[str] = []
 
     for path in _iter_test_modules():
         rel = path.relative_to(_REPO_ROOT).as_posix()
         markers = _top_level_marker_names(path)
 
-        if (
-            (rel.startswith("tests/unit/") and "unit" not in markers)
-            or (rel.startswith("tests/integration/") and "integration" not in markers)
-            or (rel.startswith("tests/performance/") and "performance" not in markers)
+        if (rel.startswith("tests/unit/") and "unit" not in markers) or (
+            rel.startswith("tests/integration/") and "integration" not in markers
         ):
             missing.append(rel)
 

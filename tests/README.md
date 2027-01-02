@@ -19,7 +19,6 @@ tests/
 ├── fixtures/                 # Shared test fixtures
 ├── integration/              # Integration tests
 ├── parity/                   # Parity fixtures and generators
-├── performance/              # Performance tests
 ├── system/                   # Repository and CI system checks
 ├── uat/                      # User acceptance checks and support code
 ├── unit/                     # Unit tests
@@ -106,17 +105,11 @@ Tests that verify component interactions:
 Integration tests may use local services; live network tests use the
 `live_integration` marker and are excluded from the default local lanes.
 
-### Performance Tests (`performance/`)
-Tests focused on performance characteristics:
-- Query execution benchmarks
-- Data generation performance
-- Memory usage analysis
-- Scalability testing
-
-This directory includes resource monitoring, statistical analysis, and
-baseline comparisons. Use the `fast`, `medium`, `slow`, `stress`, and
-`resource_heavy` markers to select tests by execution cost rather than by
-directory name.
+### Execution cost
+Use the `fast`, `medium`, `slow`, `stress`, and `resource_heavy` markers to
+select tests by execution cost rather than by directory name. CI runs only the
+`stress` cases listed in `tests/required_local_cases.py`. All others must be
+started by hand.
 
 ## Test Execution
 
@@ -258,7 +251,7 @@ uv run -- python -m pytest tests/e2e/test_cli_options.py -v
 
 ### Comprehensive Testing
 Each `make` target is equivalent to the `pytest` command after it. The commands run all tests, run tests in parallel,
-and run integration tests. The performance tests have no `make` target.
+and run integration tests.
 ```bash
 make test-all
 uv run -- python -m pytest
@@ -267,8 +260,6 @@ uv run -- python -m pytest -n auto
 
 make test-integration
 uv run -- python -m pytest -m "integration and not live_integration and not stress"
-
-uv run -- python -m pytest tests/performance/ -m performance
 ```
 
 ### Using the Unified Test Runner
@@ -326,7 +317,6 @@ Tests are organized using pytest markers for selective execution:
 - `e2e_local`: Local platform E2E tests
 - `e2e_cloud`: Cloud platform E2E tests (dry-run)
 - `e2e_dataframe`: DataFrame platform E2E tests
-- `performance`: Performance tests
 
 ### Database Support
 - `sqlite`: Tests requiring SQLite
@@ -709,7 +699,7 @@ Global test configuration including:
 2. **Keep tests focused**: Each test should verify one specific behavior
 3. **Use fixtures**: Leverage shared fixtures for database connections and test data
 4. **Handle resources**: Ensure proper cleanup of temporary files and connections
-5. **Performance awareness**: Use performance markers for resource-intensive tests
+5. **Execution cost**: Mark expensive tests `slow` or `resource_heavy`
 
 ### Assertion Usefulness Rule
 
@@ -999,8 +989,7 @@ service certification or complete SQL compliance.
   [DSQGen](validation/test_dsqgen_integration_light.py) tests require the actual
   platform binaries. DSDGen streams a small table and checks compressed output;
   DSQGen validates base-query generation without assuming every template set
-  contains variants. [Plan comparison performance](performance/test_comparison_performance.py)
-  measures ten comparisons of 200-node chains against a one-second budget.
+  contains variants.
 
 ### Producers, consumers and publication
 

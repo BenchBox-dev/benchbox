@@ -34,7 +34,6 @@ class Benchmark(Enum):
 class UnifiedRunnerMode(Enum):
     UNIT = "unit"
     INTEGRATION = "integration"
-    PERFORMANCE = "performance"
     SPECIALIZED = "specialized"
     ALL = "all"
 
@@ -131,8 +130,6 @@ class UnifiedTestRunner:
             test_files.extend(self.tests_dir.glob("test_*.py"))
         elif mode == UnifiedRunnerMode.INTEGRATION:
             test_files.extend(self.tests_dir.glob("integration/**/test_*.py"))
-        elif mode == UnifiedRunnerMode.PERFORMANCE:
-            test_files.extend(self.tests_dir.glob("performance/**/test_*.py"))
         elif mode == UnifiedRunnerMode.SPECIALIZED:
             test_files.extend(self.tests_dir.glob("specialized/**/test_*.py"))
 
@@ -427,7 +424,7 @@ class UnifiedTestRunner:
     def run_ci_strategy(self, config: UnifiedRunnerConfig) -> list[TestResult]:
         results = []
 
-        print("=== CI Strategy: Running fast tests first ===")
+        print("=== CI Strategy: Running fast tests ===")
         config.exclude_markers.append("slow")
 
         for benchmark in config.benchmarks:
@@ -445,17 +442,6 @@ class UnifiedTestRunner:
                         continue
                     result = self.execute_test_suite(config, benchmark, mode, config.database_type)
                     results.append(result)
-
-        if all(r.failed == 0 for r in results):
-            print("=== CI Strategy: Running slow tests ===")
-            config.exclude_markers.remove("slow")
-            config.markers.append("slow")
-
-            for benchmark in config.benchmarks:
-                if benchmark == Benchmark.ALL:
-                    continue
-                result = self.execute_test_suite(config, benchmark, UnifiedRunnerMode.PERFORMANCE, config.database_type)
-                results.append(result)
 
         return results
 

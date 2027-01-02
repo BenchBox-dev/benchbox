@@ -336,7 +336,7 @@ uv run -- python -m pytest -m fast
 The first command is the fast local run, the second uses the CI-equivalent instrumentation, and the third runs only
 fast tests.
 
-The collection hook applies simple defaults: tests in `tests/unit` automatically receive the `unit` and `fast` markers, `tests/integration` receive `integration` with a default `medium` speed, and files in `tests/performance` are marked `performance` and `slow`. Add explicit markers to override those defaults for individual tests.
+Every test module sets its own markers: `unit` or `integration` for its folder, and one speed marker such as `fast` or `medium`. `tests/unit/test_marker_strategy.py` checks this.
 
 ### Running the PySpark suite
 

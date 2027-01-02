@@ -7,7 +7,7 @@ The unified test runner consolidates functionality from the individual test runn
 ## Features
 
 - **Benchmark Support**: All BenchBox benchmarks (TPCH, TPCDS, TPCDI, SSB, AmpLab, ClickBench, H2ODB, Merge, Primitives, TPCHavoc)
-- **Test Modes**: Unit, Integration, Performance, Specialized tests
+- **Test Modes**: Unit, Integration, Specialized tests
 - **Database Support**: DuckDB and SQLite testing
 - **Coverage Integration**: Built-in coverage reporting
 - **Parallel Execution**: Multi-worker test execution
@@ -78,7 +78,7 @@ uv run -- python -m pytest -m "olap or window_functions"
 
 ### CI Strategy (`--strategy ci`)
 - Optimized for continuous integration
-- Runs fast tests first, then slow tests
+- Runs every test that is not marked slow
 - Comprehensive coverage
 - Parallel execution optimized
 
@@ -91,7 +91,7 @@ uv run -- python -m pytest -m "olap or window_functions"
 
 ### Test Selection
 - `--benchmark`: Choose benchmarks (tpch, tpcds, primitives, etc.)
-- `--mode`: Choose test modes (unit, integration, performance, specialized)
+- `--mode`: Choose test modes (unit, integration, specialized)
 - `--duckdb/--sqlite`: Database selection
 - `--markers`: Include tests with specific markers
 - `--exclude-markers`: Exclude tests with specific markers
@@ -159,14 +159,6 @@ make test-integration
 uv run -- python -m pytest -m "integration and not live_integration"
 
 uv run -- python -m pytest -m integration --cov=benchbox
-```
-
-### Performance Testing
-The first command runs performance tests only. The second runs the fast performance tests.
-```bash
-uv run -- python -m pytest -m performance
-
-uv run -- python -m pytest -m "performance and fast"
 ```
 
 ## Migration from Individual Runners

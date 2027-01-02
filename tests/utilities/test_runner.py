@@ -21,7 +21,6 @@ from tests.utilities.paths import REPO_ROOT
 class BenchmarkCategory(Enum):
     UNIT = "unit"
     INTEGRATION = "integration"
-    PERFORMANCE = "performance"
     SPECIALIZED = "specialized"
     SLOW = "slow"
     FAST = "fast"
@@ -146,8 +145,6 @@ class BenchmarkRunner:
                     test_files.extend(self.tests_dir.glob("unit/**/*.py"))
                 elif category == BenchmarkCategory.INTEGRATION:
                     test_files.extend(self.tests_dir.glob("integration/**/*.py"))
-                elif category == BenchmarkCategory.PERFORMANCE:
-                    test_files.extend(self.tests_dir.glob("performance/**/*.py"))
                 elif category == BenchmarkCategory.SPECIALIZED:
                     test_files.extend(self.tests_dir.glob("specialized/**/*.py"))
                 elif category == BenchmarkCategory.FAST:

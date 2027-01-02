@@ -598,6 +598,14 @@ class TestDataFrameBenchmarkSuiteInit:
         assert cap.platform_name == "polars-df"
         assert cap.family == "expression"
 
+    def test_platforms_by_category_lists_only_available_platforms_of_that_category(self, monkeypatch):
+        suite = DataFrameBenchmarkSuite()
+        monkeypatch.setattr(suite, "get_available_platforms", lambda: ["polars-df", "pyspark-df", "unknown-df"])
+
+        assert suite.get_platforms_by_category(PlatformCategory.SINGLE_NODE) == ["polars-df"]
+        assert suite.get_platforms_by_category(PlatformCategory.DISTRIBUTED) == ["pyspark-df"]
+        assert suite.get_platforms_by_category(PlatformCategory.GPU_ACCELERATED) == []
+
     def test_platform_capability_lookup_unknown(self):
         suite = DataFrameBenchmarkSuite()
         cap = suite.get_platform_capability("nonexistent-df")
