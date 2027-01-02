@@ -55,6 +55,7 @@ class FakeGitHub:
         self.artifacts: dict[int, list[dict[str, Any]]] = {}
         self.blobs: dict[int, bytes] = {}
         self.runs_total: int | None = None
+        self.unreadable_suites: set[int] = set()
         self.pulls: list[dict[str, Any]] = []
         self.commits: dict[int, list[dict[str, Any]]] = {}
         self.checks: dict[str, list[dict[str, Any]]] = {}
@@ -89,8 +90,8 @@ class FakeGitHub:
         if match := re.fullmatch(rf"repos/{PRODUCER}/actions/runs/(\d+)/attempts/(\d+)/jobs", path):
             jobs = self.jobs.get((int(match[1]), int(match[2])), [])
             return {"total_count": len(jobs), "jobs": self.page(jobs, params)}
-        if match := re.fullmatch(rf"repos/{PRODUCER}/actions(?:/runs/(\d+))?/artifacts", path):
-            artifacts = self.listed_artifacts(match[1], params.get("name"))
+        if match := re.fullmatch(rf"repos/{PRODUCER}/actions/runs/(\d+)/artifacts", path):
+            artifacts = self.artifacts.get(int(match[1]), [])
             return {"total_count": len(artifacts), "artifacts": self.page(artifacts, params)}
         if path == f"repos/{CONSUMER}/pulls" and method == "GET":
             return self.page(self.filtered(params), params)
@@ -123,10 +124,17 @@ class FakeGitHub:
             return self.annotate(int(match[1]), (body or {}).get("labels", []))
         raise AssertionError(f"unexpected request {method} {path}")
 
-    def listed_artifacts(self, run_id: str | None, name: str | None) -> list[dict[str, Any]]:
-        if run_id is not None:
-            return self.artifacts.get(int(run_id), [])
-        return [item for items in self.artifacts.values() for item in items if item["name"] == name]
+    def check_suites(self, ids: Sequence[str]) -> dict[str, Any]:
+        nodes = []
+        for suite in ids:
+            run_id = int(suite.removeprefix("CS_"))
+            names = [{"name": job["name"]} for key, jobs in self.jobs.items() if key[0] == run_id for job in jobs]
+            nodes.append(
+                None
+                if run_id in self.unreadable_suites
+                else {"checkRuns": {"pageInfo": {"hasNextPage": False}, "nodes": names}}
+            )
+        return {"data": {"nodes": nodes}}
 
     def annotate(self, number: int, labels: Sequence[str]) -> dict[str, Any]:
         for name in labels:
@@ -163,6 +171,8 @@ class FakeGitHub:
         self.commits[number] = [forged] if replace else [*recorded, forged]
 
     def graphql(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        if body["query"] == delivery.RUN_CHECKS_QUERY:
+            return self.check_suites(body["variables"]["ids"])
         if self.edits_unreadable:
             return {"data": None, "errors": [{"message": "forbidden"}]}
         wanted = self.edits.get(body["variables"]["number"], [])
@@ -341,6 +351,7 @@ class World:
                 "head_branch": head_branch,
                 "event": event,
                 "run_attempt": attempts,
+                "check_suite_node_id": f"CS_{run_id}",
                 "head_sha": head_sha,
                 "repository": {"full_name": repository},
                 "head_repository": {"full_name": head_repository},
@@ -668,17 +679,23 @@ def job_reads(world: World) -> list[int]:
     return sorted(int(match[1]) for match in found if match)
 
 
-def test_jobs_are_read_only_for_delivering_runs_and_runs_newer_than_the_last_delivery(world: World) -> None:
+def test_jobs_are_read_only_for_runs_that_show_a_receipt(world: World) -> None:
     for number in (1, 3, 5):
         world.deliver(NEWER, number, receipts=set())
-        world.api.artifacts.pop(number)
     world.deliver(OLD, 2, wheel=world.pin_wheel)
     world.deliver(NEW, 4)
     assert world.plan()["expected"]["version"] == NEW
-    assert job_reads(world) == [2, 4, 5]
+    assert job_reads(world) == [2, 4]
 
 
-def test_a_receipt_newer_than_every_artifact_is_refused_when_its_artifact_is_gone(world: World) -> None:
+def test_a_receipt_whose_artifact_record_is_gone_still_counts_against_a_second_hash(world: World) -> None:
+    world.deliver(NEW, 2)
+    world.api.artifacts.pop(2)
+    world.deliver(NEW, 3, wheel=world.build(NEW, dirty=True))
+    assert world.plan()["state"] == "exception"
+
+
+def test_a_newer_receipt_whose_artifact_is_gone_is_refused_not_skipped(world: World) -> None:
     world.deliver(NEW, 2)
     world.deliver(NEWER, 3)
     world.api.artifacts.pop(3)
@@ -686,10 +703,11 @@ def test_a_receipt_newer_than_every_artifact_is_refused_when_its_artifact_is_gon
         world.plan()
 
 
-def test_an_older_delivery_with_an_expired_artifact_still_counts_against_a_second_hash(world: World) -> None:
-    world.deliver(NEW, 2, expired={1})
-    world.deliver(NEW, 3, wheel=world.build(NEW, dirty=True))
-    assert world.plan()["state"] == "exception"
+def test_a_run_whose_check_runs_cannot_be_read_is_refused(world: World) -> None:
+    world.deliver(NEW, 2)
+    world.api.unreadable_suites.add(2)
+    with pytest.raises(DeliveryError, match="unreadable"):
+        world.plan()
 
 
 def test_a_rate_limited_plan_defers_without_a_proposal(

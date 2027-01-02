@@ -299,30 +299,41 @@ class Receipt:
         return (int(self.run["id"]), self.attempt)
 
 
-def delivered_attempts(api: Api, config: Config, last_attempt: int) -> set[tuple[int, int]]:
-    delivered: set[tuple[int, int]] = set()
-    for attempt in range(1, last_attempt + 1):
-        artifacts = paged(
-            api,
-            f"repos/{config.producer}/actions/artifacts",
-            "artifacts",
-            {"name": f"{config.artifact_prefix}{attempt}"},
-        )
-        delivered.update((int(item["workflow_run"]["id"]), attempt) for item in artifacts)
-    return delivered
+RUN_CHECKS_QUERY = (
+    "query($ids:[ID!]!){nodes(ids:$ids){... on CheckSuite"
+    "{checkRuns(first:100,filterBy:{checkType:ALL}){pageInfo{hasNextPage} nodes{name}}}}}"
+)
+
+
+def runs_to_read(api: Api, runs: Sequence[Mapping[str, Any]]) -> set[int]:
+    wanted: set[int] = set()
+    for start in range(0, len(runs), 100):
+        batch = runs[start : start + 100]
+        variables = {"ids": [run["check_suite_node_id"] for run in batch]}
+        response = api.request("POST", "graphql", body={"query": RUN_CHECKS_QUERY, "variables": variables})
+        nodes = (response.get("data") or {}).get("nodes") or []
+        require(not response.get("errors") and len(nodes) == len(batch), "producer check runs are unreadable")
+        for run, node in zip(batch, nodes):
+            checks = (node or {}).get("checkRuns")
+            require(checks is not None, f"producer run {run['id']} check runs are unreadable")
+            if (
+                int(run["run_attempt"]) > 1
+                or checks["pageInfo"]["hasNextPage"]
+                or any(RECEIPT_RE.fullmatch(str(check["name"])) for check in checks["nodes"])
+            ):
+                wanted.add(int(run["id"]))
+    return wanted
 
 
 def collect_receipts(api: Api, config: Config) -> tuple[list[Receipt], int]:
     runs = paged(api, f"repos/{config.producer}/actions/workflows/{config.workflow_file}/runs", "workflow_runs")
     trusted = [run for run in runs if trusted_run(run, config)]
-    delivered = delivered_attempts(api, config, max((int(run["run_attempt"]) for run in trusted), default=0))
-    delivering_runs = {run_id for run_id, _ in delivered}
-    newest_delivering = max((int(run["id"]) for run in trusted if int(run["id"]) in delivering_runs), default=0)
+    wanted = runs_to_read(api, trusted)
     receipts: list[Receipt] = []
     for run in trusted:
+        if int(run["id"]) not in wanted:
+            continue
         for attempt in range(1, int(run["run_attempt"]) + 1):
-            if int(run["id"]) <= newest_delivering and (int(run["id"]), attempt) not in delivered:
-                continue
             jobs = paged(api, f"repos/{config.producer}/actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")
             for job in jobs:
                 match = RECEIPT_RE.fullmatch(str(job.get("name")))
