@@ -5,6 +5,12 @@
     "The AGENTS.md audit and its scenarios pass with the new wording.",
     "The pull request merges without auto-merge, with CI and review green."
   ],
+  "acceptance_met": [
+    "The ADR holds the approved rules and lists each earlier decision it changes, with its date.",
+    "No text in the repository still asks for owner approval to split, label, publish, unrank or rerun results; each points to the ADR.",
+    "The AGENTS.md audit and its scenarios pass with the new wording.",
+    "The pull request merges without auto-merge, with CI and review green."
+  ],
   "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)",
   "description": "The owner is asked again and again whether published results should be split, labelled, removed or rerun. An audit found 75 such decisions between 24 October and 1 January, and several texts that send the choice to the owner. The owner approved an eight-rule policy that settles these cases.\n\nAdopt it as one ADR. Change every text that reserves these choices for the owner: AGENTS.md OWNER-DECISION-001, docs/agent/owner-decisions.md, docs/agent/maintainer-bundles.md, results-data/README.md, the TPC-DI decision record, the datagen ADR, and the deletion rule in docs/internal/results-phase-2-runbook.md (wrong companion files only). Tell reviewers to apply the policy. Record which earlier decisions it changes.\n\nThe independent-publication ADR requires manual approval and no auto-merge for ranking policy. Merge only when all checks are green; never arm auto-merge.",
   "sessions": [
@@ -23,6 +29,14 @@
       "generation": "ab52d8a5eb934721847ef237ca294441",
       "op": "take",
       "op_id": "b0f6a1314faac871446504b589b7fe2e",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T06:50:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d2c731471a1adc6fbe0ef7392c3afd3",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
