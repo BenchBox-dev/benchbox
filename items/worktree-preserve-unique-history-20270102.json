@@ -4,6 +4,17 @@
     "Changed tip, unreadable evidence or failed preservation prevents deletion; WIP and rescue branches stay. Branch-preserving retirement creates no unnecessary refs.",
     "Exercise batch member and ordinary finish and pruning paths; no weaker merge, receipt or remote authorization."
   ],
+  "decisions": [
+    {
+      "actor": "omp:workspace-review-20270101",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:05:37Z",
+      "session": "c75318f04c374b48b59f6de3016e7916",
+      "source": "Owner delivery form, 2027-01-02, workspace resilience and retirement",
+      "text": "Automatically preserve unique reflog commits under local recovery refs before otherwise authorized branch deletion. Keep WIP and rescue branches."
+    }
+  ],
   "description": "The current guard treats the disappearing branch reflog as surviving storage. Protect unique commits with durable local recovery refs across finish, merged reap, batch and branch-only cleanup. Never publish them. No live branch pruning.",
   "links": [
     "scripts/worktree_finish.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "3bea8b133b1546d2b8313e9d6708a04e",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T15:05:38Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "dab7faf119ac4bf4af5602eea096bbb5",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
