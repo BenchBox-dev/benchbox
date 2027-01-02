@@ -9,7 +9,7 @@
     "Refuse before writing to an unverified table or bind the write and count to the verified permanent database. Both tables remain unchanged on refusal.",
     "Keep sessionless loads and ordinary native Delta loads working."
   ],
-  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.\n\nPR #5806. https://github.com/BenchBox-dev/benchbox/actions/runs/53320859109/job/165129061687: both public API cases failed on 5feda32f30 before executing SQL (ClickHouseDeltaHandler had no load_table_bulk). With f6c82ba02e both pass. Real native Delta loaded 3 rows to the permanent target, leaving its temporary shadow empty. The direct handler issue does not prove prior wrong-target writes via the public directory-list route. 28 local controls passed; no change to sessionless transfers.",
+  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.\n\nPR #5806. https://github.com/BenchBox-dev/benchbox/actions/runs/53320859109/job/165129061687: both public API cases failed on 5feda32f30 before executing SQL (ClickHouseDeltaHandler had no load_table_bulk). With f6c82ba02e both pass. Real native Delta loaded 3 rows to the permanent target, leaving its temporary shadow empty. The direct handler issue does not prove prior wrong-target writes via the public directory-list route. 28 local controls passed; no change to sessionless transfers.\n\nThe directory-list change also enabled the non-native snapshot path. Review showed Hive partition values could be left in directory names when only bytes reach ClickHouse. Commit 488175fd717bbd6b59b4c630b7bc9fafb3534133 writes those values into the Parquet stream. 86 focused tests passed including decoding the actual stream across two partitions and retaining the exporter’s default Hive layout. Ruff, ty, complexity, comment, changelog and duplicate gates passed. The separate live native load proof predates this fallback-only change.",
   "decisions": [
     {
       "actor": "stored-safety-delivery-20270102",
@@ -58,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f560c51994124b15b6697c296ce26b86",
+      "session_id": "7e9986ead48a4ad5805a789021c3517e"
+    },
+    {
+      "actor": "deltacheck-20270102",
+      "at": "2027-01-02T16:27:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fe4f01b37b7541d89c97a45e9e23dd1c",
       "session_id": "7e9986ead48a4ad5805a789021c3517e"
     }
   ]
