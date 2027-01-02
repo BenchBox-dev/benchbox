@@ -34862,6 +34862,13 @@
       "status": "done",
       "title": "Give benchbox compare distinct exit codes for regression, not comparable, and error"
     },
+    "compare-formats-test-needs-earlier-import-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make test_run_platform_comparison_formats pass when it runs alone"
+    },
     "compare-gate-scale-mismatch-exit-4": {
       "claim": null,
       "needs": [],

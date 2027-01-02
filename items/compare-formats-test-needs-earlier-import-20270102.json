@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The test file passes on its own with -n 0.",
+    "The whole tests/unit/cli folder passes in random worker order.",
+    "The test still fails if the command stops writing one of the output formats."
+  ],
+  "context": "Source: seen on 2027-01-02 while testing #5718 and confirmed on develop at 7cb1933028.",
+  "description": "## Problem\n`test_run_platform_comparison_formats` in `tests/unit/cli/commands/test_compare_coverage.py` fails when its file runs alone: \"No module named 'benchbox.core.comparison.suite'; 'benchbox.core.comparison' is not a package\". It replaces `benchbox.core.comparison` with a stand-in. Since 2684e93715 (#5687), the command also imports `benchbox.core.comparison.suite`. That works only if an earlier test in the same worker already loaded the real module.\n\n## Impact\nThe test can fail in any CI run, depending on how tests are spread over workers, and blocks a pull request that did not cause it.\n\n## Likely fix\nReplace the names that the command uses instead of the whole package, or let the stand-in provide `suite.unranked_reason`.",
+  "sessions": [
+    {
+      "actor": "reconcile-20270102",
+      "at": "2027-01-02T02:53:52Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "381881298c3c41e4a39abeeab0fdd122",
+      "session_id": "8bb6b4095fed4a0c9b05e7e6b3fa449d"
+    }
+  ]
+}
