@@ -5,6 +5,7 @@
     "The change goes live with the documentation of that release, and the live pages are read back."
   ],
   "blocked_reason": "Waiting for the next BenchBox release. Start when its documentation pull request opens.",
+  "context": "2027-01-02: a fourth 0.6.1-only warning is being added, about tuned runs and foreign keys on PostgreSQL-type databases (docs-061-tuned-postgresql-foreign-key-warning-20270102). Fixed by #5778; check and remove it with the others.",
   "description": "## Problem\nThe 0.6.1 guides on benchbox.dev carry warnings that are right for 0.6.1 and wrong for the next release, because the fixes are already on develop. Nothing makes the next documentation release remove them.\n\n## The warnings\n- Secrets typed into guided questions are visible on screen (guided run page and run command reference). Fixed by #5657.\n- Iceberg needs the extra pyiceberg[sql-sqlite] package (organized data guide). Fixed by #5650.\n- Sorted Delta Lake and Iceberg runs need text files first. Fixed by #5640.\n\n## Limits\nChange only the site branch next, and only with the release that contains the fixes. The live 0.6.1 pages must keep the warnings until then.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5657",
@@ -27,6 +28,14 @@
       "op": "update",
       "op_id": "c4a5ac662a09be77d88f5b4a0b9e08e1",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T14:51:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "df1ef720e6cc7a085297f2f3a5dbeef8",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
 }
