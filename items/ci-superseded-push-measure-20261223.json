@@ -9,6 +9,7 @@
     "The result is compared with 35%, and the 25% gate is applied explicitly.",
     "Below 25% the item closes with no change. At 25% or more, a proposal naming the main cause, with pull requests cited, is in front of the owner."
   ],
+  "closing_note": "Share 34.2% (345 of 1010), above the 25% gate; 545 runner-hours. Main cause: review findings that arrive while CI runs (52%). The owner chose to start the long jobs after the review passes; ci-long-jobs-after-review-20270102 delivers it.",
   "context": "2026-12-24: both changes have merged (#5254 2026-12-23T18:58:28Z, #5272 2026-12-24T11:37:40Z). Window: 2026-12-25T00:00Z to 2027-01-01T00:00Z. Select runs by workflow file ci.yml, not by title: since #5254 full runs are titled \"CI (base develop)\", so a title match on CI misses them. Leave out any run titled CI (text edit). pr-arm closes and reopens a pull request to refresh stale CI, which cancels runs on the same head SHA; the different-head rule already leaves these out. The window covers a holiday week: report the pull request volume next to the share.\n\n2026-12-24 recheck of the baseline: 577 full-type runs created 2026-12-16 to 2026-12-22 UTC, 225 cancelled, 211 (36.6%) followed by a different head on the same branch. Merges from develop not excluded, so slightly high; consistent with the recorded 35%.\n\n2027-01-02 result. Window 2026-12-25T00:00Z to 2027-01-01T00:00Z, holiday week, 1010 full ci.yml pull request runs, none left out, no text-edit runs present, every lookup succeeded. 429 cancelled; 345 (34.2%) followed by a different head that is not a develop merge (68 develop merges, 12 same head, 4 no later run). Baseline 35%; above the 25% gate. They used 545 of 2666 runner-hours (20%), counting only jobs that had a runner.\nMain cause: in 181 of 345 (52%, 343 h) benchbox-review[bot] posted a finding on that head while CI ran, first finding a median 5 minutes after the run began. 37 of those also had a failed job. 40 had only a failed job; 124 had neither. Without #5523 (39 cases) the review share is 47%. Read 16 affected pull requests: 5523 5359 5436 5425 5446 5548 5604 5613 5551 5534 5361 5411 5417 5536 5395 5655.\nProposal: start the long jobs only after the review passes. Simulated on 300 random runs: saves 10-18% of runner time; passing heads wait a median 2 minutes more, 28 at p90.",
   "decisions": [
     {
@@ -127,6 +128,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a7f851c2b1af4ffbba6129ef34fe95e8",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T03:03:35Z",
+      "client": "omp-coding-agent",
+      "generation": "04fefdba46bf40a5b593e999ddbb0e3d",
+      "op": "finish",
+      "op_id": "ee6976e30381449a855c1ca07754f023",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]

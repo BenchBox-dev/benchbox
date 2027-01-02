@@ -31934,17 +31934,12 @@
       "title": "Superseded CI runs show their aggregate checks as failed in the PR check list"
     },
     "ci-superseded-push-measure-20261223": {
-      "claim": {
-        "expires_at": "2027-01-03T03:03:25Z",
-        "generation": "04fefdba46bf40a5b593e999ddbb0e3d",
-        "renewals": 3,
-        "worker": "omp:workspace-review-20270101"
-      },
+      "claim": null,
       "needs": [
         "trunk-latest-develop-head-20261223"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Measure CI runs cancelled by newer pushes after the Trunk and text-edit changes"
     },
     "ci-superseded-run-aggregates-and-oracle-review-script-version-20261004": {
