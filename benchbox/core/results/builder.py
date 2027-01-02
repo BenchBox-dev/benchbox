@@ -137,6 +137,7 @@ class RunConfigInput:
     platform_option_sources: dict[str, str] | None = None
     table_mode: str | None = None
     external_format: str | None = None
+    queried_file_layout: dict[str, dict[str, Any]] | None = None
     table_format: str | None = None
     table_format_compression: str | None = None
     table_format_partition_cols: list[str] | None = None
@@ -166,7 +167,7 @@ class RunConfigInput:
         self._copy_set_fields(data, "platform_options", "platform_option_sources")
         if self.table_mode and self.table_mode != "native":
             data["table_mode"] = self.table_mode
-        self._copy_set_fields(data, "external_format")
+        self._copy_set_fields(data, "external_format", "queried_file_layout")
         if self.table_format:
             data["table_format"] = self.table_format
             self._copy_set_fields(data, "table_format_partition_cols")
@@ -212,7 +213,7 @@ class ResultBuilder:
         self._failed_task_attempts: int | str | None = None
         self._execution_metadata: dict[str, Any] = {}
         self._run_config: RunConfigInput | None = None
-        self._loaded_data: dict[str, str] = {}
+        self._loaded_data: dict[str, Any] = {}
         self._query_generator_source: Callable[[], dict[str, Any] | None] | None = None
         self._phase_status: dict[str, dict[str, Any]] = {}
         self._system_profile: dict[str, Any] | None = None
@@ -315,7 +316,7 @@ class ResultBuilder:
     def set_run_config(self, config: RunConfigInput) -> None:
         self._run_config = config
 
-    def set_loaded_data(self, record: Mapping[str, str]) -> None:
+    def set_loaded_data(self, record: Mapping[str, Any]) -> None:
         self._loaded_data.update(record)
 
     def set_query_generator_source(self, source: Callable[[], dict[str, Any] | None]) -> None:

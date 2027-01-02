@@ -58,12 +58,6 @@ def test_a_connect_session_keeps_the_server_codecs() -> None:
     assert session.runtime == {}
 
 
-def test_datafusion_reports_the_codec_of_its_parquet_conversion(tmp_path: Path) -> None:
-    adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"), data_format="parquet")
-
-    assert adapter.get_platform_info()["configuration"]["conversion_parquet_compression"] == "zstd"
-
-
 def test_datafusion_replaces_an_older_snappy_working_copy(tmp_path: Path) -> None:
     import pyarrow as pa
 

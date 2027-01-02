@@ -1234,6 +1234,7 @@ _CONFIG_RUN_ONLY = [
     "tuning_config",
     "table_mode",
     "external_format",
+    "queried_file_layout",
     "table_format",
     "table_format_compression",
     "table_format_partition_cols",

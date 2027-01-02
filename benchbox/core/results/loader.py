@@ -316,6 +316,7 @@ def _execution_receipt(
         ("query_generator", dict),
         ("table_mode", str),
         ("external_format", str),
+        ("queried_file_layout", dict),
         ("table_format", str),
         ("table_format_compression", str),
         ("table_format_partition_cols", list),

@@ -525,6 +525,9 @@ def _timed_out_streams(
 class ResultCaptureMixin:
     logger: logging.Logger
 
+    def collect_queried_file_layout(self) -> dict[str, dict[str, Any]]:
+        return {}
+
     def _reset_plan_capture_stats(self) -> None:
         self.query_plans_captured = 0
         self.plan_capture_failures = 0
@@ -1886,6 +1889,7 @@ class ResultCaptureMixin:
                 "tuning_config": run_config.get("tuning_config"),
                 "table_mode": self.table_mode if self.table_mode != "native" else None,
                 "external_format": self.external_format,
+                "queried_file_layout": self.collect_queried_file_layout() or None,
                 "table_format": run_config.get("table_format"),
                 "table_format_compression": (
                     None if self.database_was_reused else run_config.get("table_format_compression")
