@@ -13,6 +13,7 @@
     "A refusal from this check or from the database ownership check of PR 5564 is final, shown by tests that fail when either check is removed.",
     "The pull request is opened only after the v0.6.1 tag exists (decision 3), and the changelog marks the change as breaking with its one-time steps."
   ],
+  "closing_note": "Delivered by PR #5674, merged 2027-01-01 as 1252a523c892. The PR opened after the v0.6.1 tag, and its changelog entry is marked breaking with the one-time steps. Required CI and the hosted review passed on the merged head. Offline tests only: nothing was run on a live service. An independent review after the merge found three gaps in the shared rule, tracked in external-rule-ownership-and-column-order-20270102.",
   "context": "State, 2026-12-30: ready to publish. Local branch fix/external-table-replacement-rule at 6b5d0ec7d6 in /Users/joe/Developer/worktrees/BenchBox.wt-fix-external-table-replacement-rule, not pushed. It contains develop up to f81f37b915, including PRs 5408, 5409, 5414, 5501, 5564 and 5601. 12,890 related tests pass on JDK 17.\n\nNext steps, only after the v0.6.1 tag exists: merge develop, rerun the checks, push, open the PR, pass CI and hosted review, then update the user guide (external-mode-guide-behaviour-update-20261226).\n\nDesign rules to keep in any later merge:\n- Per-table evidence stays in base/external_objects.py, separate from the database marker of PR 5564. A refusal from either check is final.\n- The native validator uses relation_objects, which lists every matching object with its exact name and never raises on a collision. Only external planning raises on a collision.\n- PR 5601's refusal after a failed object-type lookup must survive, with its exception for platforms that reset tables in place.\n\nFinal independent review of aa3ce92a8f: no code defect. In 3,500 random native comparisons the branch never dropped, reset or loaded where develop refuses. The only later commit changes the changelog entry (breaking, with one-time steps) and docs/operations/external-upload-cleanup.md.\n\nKnown limits: column types are not compared for BigQuery gs:// sources or Databricks cloud-URI sources, because their schema is not available without reading the data. Nothing here has run on a live service.\n\n2027-01-01: published as PR 5674. Reviews found that settings BenchBox sets when it creates a table were not all compared before keeping one. Now every platform compares the settings that can change rows or the connection used; unmarked Snowflake tables are never kept. Tested with simulated services only. Next: clear review and CI, arm, merge, then publish the user guide from the site branch docs/external-tables-behaviour.\n\n2027-01-01, two notes from the hosted review of PR 5674, judged not to need a change: (1) Redshift compares a requested REAL column with the catalog's float as different. No BenchBox benchmark declares a REAL column, so no run meets this. (2) BigQuery does not compare Hive partitioning options. BenchBox never sets them, and the file list is compared exactly, so the same files are read; the user guide must state the limit. Adapters without the shared decision were checked: MotherDuck uses DuckDB's view check, and DataFusion and Polars register tables only for the session.",
   "decisions": [
     {
@@ -305,6 +306,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9834fad9619242019daff469756522f9",
+      "session_id": "0595801b979e4b6186a7011a25fa0fa8"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2027-01-02T03:00:13Z",
+      "client": "omp-coding-agent",
+      "generation": "613e5ad51369490ba707722f09e6c8fe",
+      "op": "finish",
+      "op_id": "faf8ce494e8c4729ab27680bea34cc4e",
       "session_id": "0595801b979e4b6186a7011a25fa0fa8"
     }
   ]
