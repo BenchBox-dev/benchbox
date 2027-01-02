@@ -78839,9 +78839,11 @@
     },
     "worktree-session-closeout-safety-20270102": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "release-check-published-schema-drift-20270102"
+      ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Enforce safe task close-out across harnesses and retirement routes"
     },
     "worktree-typescript-module-resolution": {

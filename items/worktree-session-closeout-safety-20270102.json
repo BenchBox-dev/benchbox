@@ -4,11 +4,14 @@
     "Dirty or hidden index, unknown or edited ignored files and links, process inside, active batch/controller and changes during preview hold. One disappearing folder does not abort a sweep.",
     "Completed batch and legitimate owner close-out work from outside target with locks and identity checks. Document own finish, intentional retention or named hold before idle fallback."
   ],
+  "blocked_reason": "PR #5810 passed preflight and hosted review, but required CI fails on the pre-existing 0.6.1 release schema comparison. Integrate the release fix and refresh preflight and checks, then arm and monitor to merge. Keep the feature branch and worktree.",
+  "context": "Head 4d7624b8cf: make pr-open succeeded with cloud preflight receipt on tree 3a901d5f58fd9853d8cb070d1c7bc427e29ac2a3. Hosted SHIP, no unresolved threads. make pr-arm refused; see https://github.com/BenchBox-dev/benchbox/actions/runs/53328357905/job/165152883172. Session, target guard and docs tests passed (74); owner release and outside-worktree handoff specified for batch members. One conflict from the read-only audit held. No operational cleanup, scheduler, backup or primary change.",
   "description": "A process can host several sessions. Require explicit disposition, exact owner or deliberate handoff and conservative shared checks. Keep existing Make entry points, no daemon. Coordinate the command, recovery and session changes on one feature branch.",
   "links": [
     "scripts/worktree_lifecycle_metadata.py",
     "scripts/worktree_ignored_files.py",
-    "docs/agent/merge-authority.md"
+    "docs/agent/merge-authority.md",
+    "https://github.com/BenchBox-dev/benchbox/pull/5810"
   ],
   "sessions": [
     {
@@ -17,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "2b9f95dd4e8a4519becc9ac6a6e9782a",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T17:12:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3bc1ac3b510e4d20b06938dc4e75c6ad",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
