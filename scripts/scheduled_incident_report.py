@@ -40,7 +40,7 @@ REQUIRED = {
         "gizmosql",
         "hardcharger",
     },
-    "trunk-uat": {"plan", "admit", "bts-cache", "uat-stage1", "uat-stage2", "uat-stage3", "gate", "record"},
+    "trunk-uat": {"plan", "admit", "bts-cache", "images", "uat-stage1", "uat-stage2", "uat-stage3", "gate", "record"},
     "tpcds-official-qualification": {"qualification-report"},
 }
 LIVE_PLATFORM_JOBS = {"gizmosql", "hardcharger"}
@@ -56,6 +56,7 @@ DISPLAY_NAMES = {
     "record": "trunk UAT record",
     "drift-gate": "t3:drift | gate",
     "bts-cache": "BTS archive cache",
+    "images": "UAT images",
 }
 MATRIX_LEGS = {
     "matrix": {
@@ -752,7 +753,7 @@ def _unexpected_skips(
     elif workflow == "trunk-uat":
         if _idle_plan(needs) or results.get("plan") in {"failure", "cancelled"}:
             return set()
-        if results.get("admit") in {"failure", "cancelled"}:
+        if {results.get("admit"), results.get("images")} & {"failure", "cancelled"}:
             return skipped & {"record"}
     return skipped
 
