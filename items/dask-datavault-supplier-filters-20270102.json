@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "A failing-before comparison covers Q16 and Q20 with one and three partitions, including a supplier present in more than one partition and a supplier that must be excluded.",
-    "Both complete and match DuckDB in rows, values and specified order with all tables split and with only the large input tables split. Include non-empty output for each; verify pandas as a control."
+    "Both complete and match DuckDB in rows, values and specified order with all tables split and with only the large input tables split. Include non-empty output for each; verify pandas as a control.",
+    "Record the tested revision, scales and actual partition counts on the item and merge with required checks and review."
   ],
   "context": "Related sweep: dataframe-gates-split-tables-missing-values-20270101. Local finding 2027-01-01-175500-equivalence-gates-see-one-small-complete-partition. Independent review of BenchBox #5752; this is a separate defect, not a requirement to expand that PR.\n\n#5801 82ad992725: tiny hand-built data, no scale factor. Before: 3 failures on partitioned Series in isin. After: 8 nonempty DuckDB controls pass: Q16 and Q20 on pandas and Dask with each table in one or three partitions and just the large link and satellite tables in three, remainder in one. Repeated supplier keys, current and expired complaints. Related tests: 136 passed.",
   "description": "At SF 0.01 both queries match DuckDB with one partition, but stop with a Dask Series passed to isin when split into three. Reproduced on #5752 (06ba4e35c0); also reported on develop. benchbox/core/datavault/dataframe_queries/queries.py:1117 and :1437 still pass lazy supplier keys at 4c14ab8e4b. Q16 excludes suppliers; Q20 includes them. Keep both semantics without collecting an unbounded fact table. This is separate from the TPC-DS issue in #5752.",
@@ -34,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "64d51d6740cf4d82a304c7c78ba41282",
+      "session_id": "96c0db83acbf44f581dfbf47ad52516e"
+    },
+    {
+      "actor": "parity-vault-20270102",
+      "at": "2027-01-02T17:08:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c469e66c9b2b4539b916a3e85869ed01",
       "session_id": "96c0db83acbf44f581dfbf47ad52516e"
     }
   ]
