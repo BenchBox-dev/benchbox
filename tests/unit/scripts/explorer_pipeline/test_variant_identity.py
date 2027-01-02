@@ -195,11 +195,13 @@ def test_transformer_ignores_the_stored_variant_string(tmp_path: Path) -> None:
     assert entry.variant_id == "polars+streaming"
 
 
-def _row(variant_id: str, result_id: str, geomean_ms: float, *, eligible: bool = True) -> PlatformRow:
+def _row(
+    variant_id: str, result_id: str, geomean_ms: float, *, eligible: bool = True, platform_id: str = "polars-df"
+) -> PlatformRow:
     return PlatformRow(
         result_id=result_id,
         short_id=result_id,
-        platform_id="polars-df",
+        platform_id=platform_id,
         variant_id=variant_id,
         variant_label=f"polars-df ({variant_id})",
         platform="polars-df",
@@ -231,6 +233,7 @@ def test_engine_variants_rank_as_separate_rows() -> None:
         platforms=[
             _row("polars-df", "result-default", 100.0),
             _row("polars-df+streaming", "result-streaming", 200.0),
+            _row("duckdb", "result-peer", 300.0, platform_id="duckdb"),
         ],
         ranking=RankingConfig(
             primary_metric="display_geomean_ms",
@@ -240,9 +243,10 @@ def test_engine_variants_rank_as_separate_rows() -> None:
     )
     ranked = rank_platforms(summary)
     by_result = {row.row.result_id: row for row in ranked.rows}
-    assert ranked.total_ranked == 2
+    assert ranked.total_ranked == 3
     assert by_result["result-default"].rank == 1
     assert by_result["result-streaming"].rank == 2
+    assert by_result["result-peer"].rank == 3
     assert by_result["result-streaming"].row.variant_id == "polars-df+streaming"
 
 
@@ -255,6 +259,7 @@ def test_gateway_row_is_excluded_with_reason() -> None:
         platforms=[
             _row("snowflake", "result-native", 100.0),
             _row("snowflake@greybeam", "result-gateway", 50.0, eligible=False),
+            _row("duckdb", "result-peer", 200.0, platform_id="duckdb"),
         ],
         ranking=RankingConfig(
             primary_metric="display_geomean_ms",
@@ -264,7 +269,8 @@ def test_gateway_row_is_excluded_with_reason() -> None:
     )
     ranked = rank_platforms(summary)
     by_result = {row.row.result_id: row for row in ranked.rows}
-    assert ranked.total_ranked == 1
+    assert ranked.total_ranked == 2
     assert by_result["result-native"].rank == 1
+    assert by_result["result-peer"].rank == 2
     assert by_result["result-gateway"].rank is None
     assert by_result["result-gateway"].ranking_exclusion_reason == "gateway_routed"

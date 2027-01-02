@@ -54,6 +54,7 @@ from typing import Any
 import pytest
 
 pytest.register_assert_rewrite("tests.utilities.leak_detector")
+import _benchbox_pytest_xdist_safety as _xdist_safety
 import benchbox.utils as _benchbox_utils
 from tests.utilities.fast_tier_collection import cannot_hold_fast_tests
 from tests.utilities.optional_engines import (
@@ -191,8 +192,14 @@ def pytest_configure(config) -> None:
         wait_seconds = host_lock.wait_seconds_from_env()
         try:
             _test_lock = host_lock.acquire(
-                test_lock_path, wait_seconds=wait_seconds, phase="pytest-session", gate="xdist"
+                test_lock_path,
+                wait_seconds=wait_seconds,
+                phase="pytest-session",
+                gate="xdist",
+                precheck=_xdist_safety._heavy_parallel_session(config),
             )
+        except host_lock.AdmissionRefused as exc:
+            pytest.exit(_xdist_safety._admission_refusal(exc), returncode=host_lock.EXIT_ADMISSION)
         except host_lock.LockUnavailable as exc:
             holder_info = host_lock.read_holder(test_lock_path)
             waited_note = (

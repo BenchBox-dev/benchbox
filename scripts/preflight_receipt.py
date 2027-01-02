@@ -32,6 +32,7 @@ SUMMARY_LINE = re.compile(r"^\W*(?P<body>.*?\d+ \w+.*?) in (?P<secs>[0-9.]+)s\b"
 COUNT = re.compile(r"(\d+) (passed|failed|skipped|deselected|errors?|xfailed|xpassed|warnings?)")
 FAILED_ID = re.compile(r"^(?:FAILED|ERROR) (?P<id>.+?)(?: - .*)?$")
 UNVERIFIED = re.compile(r"^WARNING: (?P<why>(?:Linux|Theseus install) not verified.*)$")
+ADMISSION_WAIT = re.compile(r"\[host-lock\] admission retry wait: (\d+\.\d{6})s")
 THESEUS_SKIP = re.compile(r"^SKIPPED \[(?P<count>\d+)\] \S+: the verified Theseus install is unavailable here")
 
 
@@ -152,6 +153,7 @@ def run_step(args: argparse.Namespace) -> int:
     summary: collections.deque[str] = collections.deque(maxlen=200)
     seen: list[str] = []
     theseus_skipped = 0
+    admission_wait = 0.0
     proc = subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace"
     )
@@ -164,6 +166,8 @@ def run_step(args: argparse.Namespace) -> int:
         summary.append(line)
         if FAILED_ID.match(line.strip()) or UNVERIFIED.match(line.strip()):
             seen.append(line)
+        if wait := ADMISSION_WAIT.fullmatch(line):
+            admission_wait += float(wait[1])
         skip = THESEUS_SKIP.match(line.strip())
         if skip is not None:
             theseus_skipped += int(skip.group("count"))
@@ -184,6 +188,8 @@ def run_step(args: argparse.Namespace) -> int:
         "output_tail": list(tail),
         "known_failures": known,
     }
+    if args.name in {"pytest", "linux-pytest"}:
+        record["admission_wait_s"] = round(admission_wait, 6)
     if theseus_skipped:
         record["theseus_skipped"] = theseus_skipped
         if outcome == "passed":

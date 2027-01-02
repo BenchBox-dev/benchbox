@@ -129,6 +129,39 @@ def test_a_result_without_a_record_is_labelled_from_platform_version_and_benchma
     assert published_variant_id(bundle, base) == variant
 
 
+@pytest.mark.parametrize(
+    ("platform", "workload", "version", "table_mode", "external_format", "state"),
+    [
+        ("DuckDB", "tpch", "0.6.0", "external", "csv", "float"),
+        ("DuckDB", "tpcds", "0.5.1", "external", "tbl", "float"),
+        ("MotherDuck", "tpch", "0.6.0", "external", "tbl", "float"),
+        ("Hardcharger", "tpch", "0.6.0", "external", "csv", "float"),
+        ("DuckDB", "tpch", "0.6.0", "external", "parquet", "exact"),
+        ("DuckDB", "tpch", "0.6.0", "native", "csv", "exact"),
+        ("DuckDB", "tpch", "0.6.1", "external", "csv", "unknown"),
+    ],
+)
+def test_old_external_text_results_are_labelled_float(
+    tmp_path: Path,
+    platform: str,
+    workload: str,
+    version: str,
+    table_mode: str,
+    external_format: str | None,
+    state: str,
+) -> None:
+    path = _write(
+        tmp_path / "b.json",
+        platform,
+        benchmark=workload,
+        version=version,
+        table_mode=table_mode,
+        external_format=external_format,
+    )
+
+    assert money_state(json.loads(path.read_text(encoding="utf-8"))) == state
+
+
 @pytest.mark.parametrize(("money_type", "variant"), [("float", "duckdb=float"), ("decimal", "duckdb")])
 def test_the_recorded_money_type_wins_over_the_derived_label(tmp_path: Path, money_type: str, variant: str) -> None:
     bundle = json.loads(
@@ -157,6 +190,22 @@ def test_table_format_fields_and_the_float_label_survive_load_and_export(tmp_pat
     assert config["table_format_compression"] == "snappy"
     assert config["table_format_partition_cols"] == ["l_shipdate"]
     assert config["money_type"] == "float"
+
+
+def test_an_iceberg_folder_is_not_recorded_as_parquet(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from benchbox.core.loaded_data import loaded_storage
+
+    table = tmp_path / "lineitem"
+    (table / "data").mkdir(parents=True)
+    (table / "metadata").mkdir()
+    (table / "metadata" / "v1.metadata.json").write_text("{}", encoding="utf-8")
+    for name, codec in (("a", "zstd"), ("b", "snappy")):
+        pq.write_table(pa.table({"x": [1]}), table / "data" / f"{name}.parquet", compression=codec)
+
+    assert loaded_storage({"lineitem": table}) == {"table_format": "iceberg", "table_format_compression": "mixed"}
 
 
 def test_compare_refuses_float_against_exact_and_says_why(tmp_path: Path) -> None:
@@ -514,6 +563,20 @@ def test_approved_float_queries_are_named_on_exact_results(
     path = _write(tmp_path / "b.json", platform, benchmark=workload, version="0.6.1", money_type=money_type)
 
     assert money_float_exceptions(json.loads(path.read_text(encoding="utf-8"))) == expected
+
+
+@pytest.mark.parametrize(
+    ("revisions", "named"), [({}, False), ({"decimal_arithmetic": "plain-division"}, True)], ids=["0.6.1", "plain"]
+)
+def test_a_dataframe_unit_price_is_named_as_float_only_after_the_query_changed(
+    tmp_path: Path, revisions: dict[str, str], named: bool
+) -> None:
+    path = _write(tmp_path / "b.json", "Polars", benchmark="read_primitives", version="0.6.1", money_type="decimal")
+    bundle = json.loads(path.read_text(encoding="utf-8"))
+    bundle["config"]["execution_mode"] = "dataframe"
+    bundle["benchmark"]["query_revisions"] = revisions
+
+    assert ("decimal_arithmetic" in money_float_exceptions(bundle)) is named
 
 
 @pytest.mark.parametrize(("engine", "named"), [("default", True), ("duckdb", True), ("postgres", False)])

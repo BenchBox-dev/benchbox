@@ -42,8 +42,11 @@ from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
 from benchbox.core.results.query_execution import iter_phase_query_executions
 from benchbox.core.results.query_workload_policy import (
+    THROUGHPUT_TEST_2_START_KEY,
     VECTOR_SEARCH_COUNT_METADATA_KEY,
     effective_results_query_revisions,
+    recorded_throughput_test_2_start,
+    stored_comparison_metadata,
     stored_query_revisions_key,
     stored_query_workload_tag,
     vector_search_count_tag,
@@ -298,12 +301,16 @@ class RankingConfig:
     require_success: bool = True
 
 
-def _workload_metadata(result: Any) -> dict[str, Any]:
+def _workload_metadata(result: Any, payload: Mapping[str, Any]) -> dict[str, Any]:
     effective_revisions, _ = effective_results_query_revisions(result)
     metadata: dict[str, Any] = {"query_revisions": effective_revisions} if effective_revisions else {}
     count_tag = vector_search_count_tag({"benchmark": _build_benchmark_section(result, None)})
     if count_tag:
         metadata[VECTOR_SEARCH_COUNT_METADATA_KEY] = count_tag
+    if start := recorded_throughput_test_2_start(payload):
+        metadata[THROUGHPUT_TEST_2_START_KEY] = start
+    if benchbox_version := payload.get("export", {}).get("benchbox_version"):
+        metadata["benchbox_version"] = benchbox_version
     return metadata
 
 
@@ -510,7 +517,7 @@ class ResultDatabase:
             "timing_method": int(results_timing_method(result)),
             "power_sequence": results_power_sequence(result),
         }
-        metadata.update(_workload_metadata(result))
+        metadata.update(_workload_metadata(result, payload))
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
             getattr(result, name, None) is not None
@@ -846,7 +853,7 @@ class ResultDatabase:
                 variant = _stored_variant(row, metadata, _stored_benchmark(benchmark, facts))
                 variant_id = json.dumps([row["platform"], *variant.comparison_key()])
                 version = metadata.get("comparison_version", row["platform_version"])
-                workload_tag = stored_query_workload_tag(benchmark, metadata)
+                workload_tag = stored_query_workload_tag(benchmark, metadata, config.metric)
                 lanes = _ranking_lanes(outcome, config.metric, workload_tag, variant.table_mode)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
@@ -1036,7 +1043,10 @@ class ResultDatabase:
         rows = []
         for timestamp, value, metadata, name in parsed:
             variant = _stored_variant({"platform": platform, "timestamp": timestamp}, metadata, name)
-            measured = _measurement_key(benchmark, metadata)
+            measured = _measurement_key(
+                benchmark,
+                stored_comparison_metadata(corpus_rule.normalize_benchmark_id(name), metadata, platform, timestamp),
+            )
             table_tag = table_mode_tag(variant.table_mode, variant.external_format)
             if newest.setdefault(table_tag, measured) == measured and _has_known_measurement(measured):
                 rows.append((timestamp, value, variant))

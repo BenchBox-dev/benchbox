@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Add Explorer read model 28, which records each result's timing method; 27 stays the default"
+}

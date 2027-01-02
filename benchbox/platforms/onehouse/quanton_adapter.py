@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -311,7 +312,13 @@ class QuantonAdapter(
                 if result.duration_seconds:
                     self._total_job_duration_seconds += result.duration_seconds
                 logger.debug(f"Query completed in {elapsed:.1f}s (job duration: {result.duration_seconds:.1f}s)")
-                timing_fields = self.timing_fields_for(connection, ledger, rows=results, elapsed_seconds=elapsed)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=results,
+                    elapsed_seconds=elapsed,
+                    is_throughput=is_throughput_stream_active(),
+                )
             return {
                 "query_id": query_id,
                 "stream_id": stream_id,

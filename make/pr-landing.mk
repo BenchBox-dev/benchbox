@@ -35,7 +35,8 @@ cloud-handoff:
 	@case "$${ACTION:-start}" in \
 		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) $(if $(PROVIDER),--provider "$${PROVIDER:-}") $(if $(MODEL),--model "$${MODEL:-}") $(if $(EFFORT),--effort "$${EFFORT:-}") ;; \
 		wait) uv run -- python scripts/cloud_handoff.py wait --sha "$${SHA:-}" $(if $(TIMEOUT),--timeout-minutes "$${TIMEOUT:-}") ;; \
-		*) echo "cloud-handoff: ACTION must be start or wait" >&2; exit 2 ;; \
+		recover) uv run -- python scripts/cloud_handoff.py recover --sha "$${SHA:-}" ;; \
+		*) echo "cloud-handoff: ACTION must be start, wait or recover" >&2; exit 2 ;; \
 	esac
 
 PR_LANDING_DRY_RUN_SKIP = dry_run=; word_index=0; set -f; \
@@ -69,6 +70,10 @@ pr-preflight:
 	exec 3> ".benchbox-preflight-receipt.$$$$"; \
 	mv -f ".benchbox-preflight-receipt.$$$$" .benchbox-preflight-receipt; \
 	python3 scripts/preflight_receipt.py invalidate; \
+	case "$${HEAVY_ADMIT_WAIT:-}" in \
+		""|[1-9]|[1-5][0-9]|60) ;; \
+		*) echo "pr-preflight: HEAVY_ADMIT_WAIT must be a whole number of minutes from 1 to 60" >&2; exit 2 ;; \
+	esac; \
 	sh scripts/check_primary_clone_clean.sh report; \
 	PREFLIGHT_BASE="$${PR_LANDING_BASE:-origin/develop}"; \
 	case "$${PR_LANDING_BASE:-}" in \
@@ -133,7 +138,7 @@ pr-preflight:
 	echo "==> tests for changed files: $$(python3 scripts/preflight_receipt.py tests --stage "$$STAGE" --list "$$TEST_LIST")"; \
 	$$RECORD --name theseus-prefetch -- uv run -- python -m _project.scripts.theseus_prefetch; \
 	STATUS=0; \
-	$$RECORD --name pytest --ok-codes 0,5 -- env $$(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/-u \1/p') uv run -- python -m benchbox.utils.host_lock run --phase preflight-pytest --gate pr-preflight --admit --guard -- python -m pytest -q -n 0 -rs --tb=short --ff $$(cat "$$TEST_LIST") || STATUS=$$?; \
+	$$RECORD --name pytest --ok-codes 0,5 -- env $$(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/-u \1/p') uv run -- python -m benchbox.utils.host_lock run --phase preflight-pytest --gate pr-preflight --admit --guard $${HEAVY_ADMIT_WAIT:+--admit-wait-minutes "$$HEAVY_ADMIT_WAIT"} -- python -m pytest -q -n 0 -rs --tb=short --ff $$(cat "$$TEST_LIST") || STATUS=$$?; \
 	if [ "$$STATUS" -eq 5 ]; then echo "Mapped tests are all deselected by the default markers."; STATUS=0; fi; \
 	if [ "$$STATUS" -eq 0 ]; then \
 		uv run -- python _project/scripts/preflight_targets.py linux --base-ref "$$PREFLIGHT_BASE" > "$$LINUX_LIST"; \

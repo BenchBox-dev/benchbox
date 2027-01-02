@@ -299,7 +299,8 @@ class TestTimingEligibilityContract:
         assert entry.missing_query_count == 4
         assert entry.comparison_exclusion_reason == "insufficient_valid_queries"
 
-    def test_dataframe_skip_summary_sets_partial_logical_denominator(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("in_query_row", [True, False])
+    def test_dataframe_skip_summary_sets_partial_logical_denominator(self, tmp_path: Path, in_query_row: bool) -> None:
         bundle = copy.deepcopy(MINIMAL_BUNDLE)
         bundle["benchmark"]["id"] = "joinorder"
         bundle["summary"]["queries"] = {"total": 13, "passed": 13, "failed": 0}
@@ -316,20 +317,20 @@ class TestTimingEligibilityContract:
             }
             for idx in range(100)
         )
-        bundle["queries"].append(
-            {
-                "id": "DF_SKIP_SUMMARY",
-                "ms": 0.0,
-                "run_type": "summary",
-                "status": "SUCCESS",
-                "dataframe_skip_summary": {
-                    "executed_total": 13,
-                    "skipped_total": 100,
-                    "executed_by_category": {},
-                    "skipped_by_category": {},
-                },
+        evidence = {
+            "dataframe_skip_summary": {
+                "executed_total": 13,
+                "skipped_total": 100,
+                "executed_by_category": {},
+                "skipped_by_category": {},
             }
-        )
+        }
+        if in_query_row:
+            bundle["queries"].append(
+                {"id": "DF_SKIP_SUMMARY", "ms": 0.0, "run_type": "summary", "status": "SUCCESS", **evidence}
+            )
+        else:
+            bundle["execution"] = {**bundle.get("execution", {}), **evidence}
 
         entry = BundleTransformer().to_manifest_entry(self._write_bundle(tmp_path, bundle))
 

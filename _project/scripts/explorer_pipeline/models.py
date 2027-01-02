@@ -4,7 +4,7 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
@@ -59,6 +59,32 @@ def canonical_phase(raw: str | None) -> str:
     if not normalized:
         return "unknown"
     return _PHASE_ALIASES.get(normalized, normalized)
+
+
+class CohortKey(NamedTuple):
+    benchmark: str
+    scale_factor: float
+    phase: str
+    stream_count: int | None = None
+    power_sequence: str | None = None
+    workload_revision: str | None = None
+    money_arithmetic: str | None = None
+    table_mode: str = NATIVE_TABLE_MODE
+
+
+def cohort_slug(key: CohortKey) -> str:
+    parts = [key.benchmark, f"sf{key.scale_factor:g}", key.phase]
+    if key.stream_count is not None:
+        parts.append(f"{key.stream_count}streams")
+    if key.power_sequence is not None:
+        parts.append(key.power_sequence)
+    if key.workload_revision is not None:
+        parts.append(key.workload_revision)
+    if key.money_arithmetic is not None:
+        parts.append(f"{key.money_arithmetic}-money")
+    if key.table_mode != NATIVE_TABLE_MODE:
+        parts.append(key.table_mode)
+    return "-".join(parts)
 
 
 MODE_LABELS = {"dataframe": "DataFrame", "sql": "SQL"}
@@ -246,6 +272,7 @@ class ManifestEntry(BaseModel):
     money_float_exceptions: str | None = None
     table_mode: str = NATIVE_TABLE_MODE
     external_format: str | None = None
+    timing_method: int | None = None
 
     @field_serializer("normalized_cost")
     def _serialize_normalized_cost(self, cost: NormalizedCost) -> dict[str, Any]:

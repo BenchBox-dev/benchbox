@@ -12,7 +12,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.results.platform_timing import StatementTiming, history_lookup_minutes
+from benchbox.core.results.platform_timing import StatementTiming, history_lookup_minutes, is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_BEGIN,
     REQUEST_KIND_COMMIT,
@@ -1936,14 +1936,10 @@ class SnowflakeAdapter(PlatformAdapter):
         start_time = mono_time()
         ledger = RequestLedger()
 
-        own_cursor = False
-        if hasattr(connection, "cursor"):
-            cursor = connection.cursor()
-            own_cursor = True
-            stats_connection = connection
-        else:
-            cursor = connection
-            stats_connection = getattr(connection, "connection", connection)
+        own_cursor = hasattr(connection, "cursor")
+        with outside_query_timer():
+            cursor = connection.cursor() if own_cursor else connection
+        stats_connection = connection if own_cursor else getattr(connection, "connection", connection)
 
         try:
             with outside_query_timer():
@@ -1955,8 +1951,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 self.log_verbose(f"Executing query {query_id} on Snowflake")
                 from benchbox.platforms.base.mysql_wire import split_sql_statements
 
-                statements = split_sql_statements(query)
-                statements_to_run = statements or [query]
+                statements_to_run = split_sql_statements(query) or [query]
 
                 keywords = [self._first_statement_keyword(s) for s in statements_to_run]
                 has_tx_control = any(kw in {"BEGIN", "START", "COMMIT", "ROLLBACK"} for kw in keywords)
@@ -1999,8 +1994,9 @@ class SnowflakeAdapter(PlatformAdapter):
                 query_stats = self._get_query_statistics(
                     stats_connection, final_statement_ids[-1] if final_statement_ids else None
                 )
+                in_stream = is_throughput_stream_active()
                 timing_fields = self.timing_fields_for(
-                    stats_connection, ledger, rows=result, elapsed_seconds=execution_time
+                    stats_connection, ledger, rows=result, elapsed_seconds=execution_time, is_throughput=in_stream
                 )
 
                 if validate_row_count and benchmark_type:

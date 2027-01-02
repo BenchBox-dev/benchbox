@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from benchbox.core.query_plans.comparison import compare_query_plans
 from benchbox.core.query_plans.parsers.redshift import RedshiftQueryPlanParser
 from benchbox.core.results.query_plan_models import JoinType, LogicalOperatorType
 
@@ -74,10 +75,38 @@ XN Limit  (cost=1000000000000.00..1000000000000.00 rows=1 width=0)
 """
 
 
+NETWORK_DETAIL = """
+XN Limit  (cost=100.00..100.25 rows=10 width=48)
+  ->  XN {step}  (cost=100.00..105.00 rows=500 width=48)
+        {detail}
+        ->  XN Seq Scan on orders  (cost=0.00..15.50 rows=500 width=48)
+"""
+
+
 class TestRedshiftParser:
     @pytest.fixture
     def parser(self) -> RedshiftQueryPlanParser:
         return RedshiftQueryPlanParser()
+
+    def test_network_detail_names_its_network_step(self, parser: RedshiftQueryPlanParser) -> None:
+        leader, repeated, robin = (
+            parser.parse_explain_output("q", NETWORK_DETAIL.format(step="Network", detail=detail))
+            for detail in ("Send to leader", "Send to leader", "Distribute Round Robin")
+        )
+
+        assert leader.plan_fingerprint == repeated.plan_fingerprint
+        assert leader.plan_fingerprint != robin.plan_fingerprint
+        assert leader.normalized_fingerprint != robin.normalized_fingerprint
+        assert not compare_query_plans(leader, robin).plans_identical
+        network = leader.logical_root.children[0]
+        assert network.physical_operator.operator_type == "Network (Send to leader)"
+        assert [child.table_name for child in network.children] == ["orders"]
+
+    def test_detail_line_under_another_step_is_kept_as_a_step(self, parser: RedshiftQueryPlanParser) -> None:
+        plan = parser.parse_explain_output("q", NETWORK_DETAIL.format(step="Materialize", detail="Send to leader"))
+
+        materialize = plan.logical_root.children[0]
+        assert "Send to leader" in [child.physical_operator.operator_type for child in materialize.children]
 
     def test_parser_platform_name(self, parser: RedshiftQueryPlanParser) -> None:
         assert parser.platform_name == "redshift"

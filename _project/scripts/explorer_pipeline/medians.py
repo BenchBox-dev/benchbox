@@ -10,13 +10,14 @@ from typing import Any
 
 from _project.scripts.explorer_pipeline.models import (
     BenchmarkSummary,
+    CohortKey,
     DetailResult,
     PlatformRow,
     canonical_benchmark_slug,
     get_ranking_config,
     primary_metric_value,
 )
-from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_scores
+from _project.scripts.explorer_pipeline.ranking import BELOW_COHORT_MINIMUM, enough_platforms, rank_scores
 from benchbox.core.execution_variant import NATIVE_TABLE_MODE
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.comparison_identity import NOT_RECORDED
@@ -27,12 +28,10 @@ _POWER_LANES = frozenset({corpus_rule.LANE_POWER_ONLY, corpus_rule.LANE_SUBSCALE
 
 UNTUNED = "notuning"
 
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None, str]
-
 
 @dataclass(frozen=True)
 class IdentityMedian:
-    key: _SummaryKey
+    key: CohortKey
     cohort_key: str
     lane: str
     platform_id: str
@@ -49,7 +48,7 @@ class IdentityMedian:
     ranking_exclusion_reason: str | None = None
 
 
-def cohort_key_text(key: _SummaryKey) -> str:
+def cohort_key_text(key: CohortKey) -> str:
     benchmark, scale_factor, phase, streams, power_sequence, workload_revision, money, table_mode = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
     label = label if streams is None else f"{label}/streams={streams}"
@@ -169,15 +168,15 @@ def _own_lane_score(details: Sequence[DetailResult]) -> float | None:
 
 def _median_score(
     lane: str,
-    key: _SummaryKey,
+    key: CohortKey,
     rows: Sequence[PlatformRow],
     data_by_result: Mapping[str, Mapping[str, Any]],
     details_by_result: Mapping[str, DetailResult],
 ) -> float | None:
-    if canonical_benchmark_slug(key[0]) == "tpcdi":
+    if canonical_benchmark_slug(key.benchmark) == "tpcdi":
         rates = [row.tpc_di_rps for row in rows if row.tpc_di_rps is not None]
         return statistics.median(rates) if rates else None
-    if lane == corpus_rule.LANE_OWN or canonical_benchmark_slug(key[0]) not in corpus_score.POWER_QUERY_COUNTS:
+    if lane == corpus_rule.LANE_OWN or canonical_benchmark_slug(key.benchmark) not in corpus_score.POWER_QUERY_COUNTS:
         return _own_lane_score([details_by_result[row.result_id] for row in rows])
     return _lane_score(lane, median_result([data_by_result[row.result_id] for row in rows]))
 
@@ -189,7 +188,7 @@ def _spread(scores: Sequence[float], median_score: float | None) -> float | None
 
 
 def build_identity_medians(
-    summaries: Sequence[tuple[_SummaryKey, BenchmarkSummary]],
+    summaries: Sequence[tuple[CohortKey, BenchmarkSummary]],
     data_by_result: Mapping[str, Mapping[str, Any]],
     details_by_result: Mapping[str, DetailResult],
 ) -> list[IdentityMedian]:
@@ -270,7 +269,7 @@ def _exclusion_reason(median: IdentityMedian) -> str:
         return "no_median_score"
     if not median.is_leaderboard_version:
         return "not_leaderboard_version"
-    return "below_cohort_minimum"
+    return BELOW_COHORT_MINIMUM
 
 
 def rank_leaderboard_versions(medians: list[IdentityMedian], *, higher_is_better: bool) -> list[IdentityMedian]:
@@ -280,7 +279,7 @@ def rank_leaderboard_versions(medians: list[IdentityMedian], *, higher_is_better
             standing_by_lane[median.lane].append(median)
     ranks: dict[tuple[str, str, str, str], int] = {}
     for standing in standing_by_lane.values():
-        if len(standing) < MINIMUM_RANKED_COHORT:
+        if not enough_platforms(median.platform_id for median in standing):
             continue
         scores = [median.median_score for median in standing if median.median_score is not None]
         for median, rank in zip(standing, rank_scores(scores, higher_is_better=higher_is_better), strict=True):

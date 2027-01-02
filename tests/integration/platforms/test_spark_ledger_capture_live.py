@@ -56,7 +56,6 @@ def test_partitioned_and_clustered_ddl_is_recorded_and_status_is_not_noop(spark)
         ),
         table_format="delta",
         logger=logging.getLogger(__name__),
-        _remove_orphaned_table_location=lambda *args, **kwargs: None,
         _clear_own_orphaned_tables=lambda *_: None,
     )
 

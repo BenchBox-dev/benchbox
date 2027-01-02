@@ -94,7 +94,7 @@ def _benchbox_run(directory: Path, *args: str) -> dict:
     [
         ("delta:snappy", ["--table-format", "delta", "--table-mode", "external"], "zstd"),
         ("delta:snappy", ["--table-format", "delta:snappy", "--table-mode", "external"], "snappy"),
-        ("parquet:snappy", [], "snappy"),
+        ("parquet:snappy", ["--table-format", "parquet:snappy"], "snappy"),
     ],
 )
 def test_a_load_run_records_the_codec_of_the_data_it_loads(
@@ -115,7 +115,7 @@ def test_a_run_on_a_reused_database_records_no_codec(tmp_path: Path, monkeypatch
     monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
     first = _benchbox_run(tmp_path, "--phases", "generate,load,power", "--queries", "6", "--table-format", "parquet")
 
-    second = _benchbox_run(tmp_path, "--phases", "load,power", "--queries", "6")
+    second = _benchbox_run(tmp_path, "--phases", "load,power", "--queries", "6", "--table-format", "parquet")
 
     assert first["table_format_compression"] == "zstd"
     assert second.get("table_format_compression") is None

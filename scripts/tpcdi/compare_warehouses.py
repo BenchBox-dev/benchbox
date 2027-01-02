@@ -18,7 +18,8 @@ import duckdb
 import yaml
 
 from benchbox.core.tpcdi.appendix import load_appendix_sql
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
+from benchbox.core.tpcdi.audit import audit_statements
+from benchbox.core.tpcdi.platform_profile import SPLIT_AUDIT_MODIFICATION, TPCDIPlatformProfile, profile_for
 from benchbox.core.tpcdi.schema import CORE_TABLES
 from benchbox.utils.dialect_utils import SQLTranslationError, union_branches
 
@@ -690,7 +691,11 @@ def compare_messages(
 def audit_profile(modifications: Sequence[str]) -> TPCDIPlatformProfile:
     profile = profile_for("duckdb")
     assert profile is not None
-    return replace(profile, appendix_modifications=tuple(modifications))
+    return replace(
+        profile,
+        appendix_modifications=tuple(name for name in modifications if name != SPLIT_AUDIT_MODIFICATION),
+        split_audit=SPLIT_AUDIT_MODIFICATION in modifications,
+    )
 
 
 @cache
@@ -704,7 +709,7 @@ def audit_sql_sha256(modifications: Sequence[str]) -> str:
 
 def noop_modifications(modifications: Sequence[str]) -> list[str]:
     original = audit_sql(())
-    return [name for name in modifications if audit_sql((name,)) == original]
+    return [name for name in audit_profile(modifications).appendix_modifications if audit_sql((name,)) == original]
 
 
 @dataclass(frozen=True)
@@ -748,7 +753,7 @@ def audit_pieces(sql: str) -> list[AuditPiece]:
 def modified_pieces(modifications: Sequence[str]) -> dict[AuditPiece, list[str]]:
     original = audit_pieces(audit_sql(()))
     result: dict[AuditPiece, set[str]] = {}
-    for name in modifications:
+    for name in audit_profile(modifications).appendix_modifications:
         alone = audit_pieces(audit_sql((name,)))
         if [replace(piece, sql="") for piece in alone] != [replace(piece, sql="") for piece in original]:
             raise ValueError(f"{name}: the rewrite changes the audit's rows, not only how they are computed")
@@ -759,7 +764,8 @@ def modified_pieces(modifications: Sequence[str]) -> dict[AuditPiece, list[str]]
 
 
 def run_official_audit(path: Path, memory_limit: str | None = None, modifications: Sequence[str] = ()) -> list[tuple]:
-    statements = load_appendix_sql("audit", profile=audit_profile(modifications)).statements()
+    profile = audit_profile(modifications)
+    statements = audit_statements(profile)
     connection = duckdb.connect(str(path), read_only=True)
     if memory_limit:
         connection.execute("SET memory_limit = ?", [memory_limit])
@@ -767,7 +773,7 @@ def run_official_audit(path: Path, memory_limit: str | None = None, modification
         rows: list[tuple] = []
         for statement in statements:
             rows.extend(connection.execute(statement).fetchall())
-        return rows
+        return list(dict.fromkeys(rows)) if profile.split_audit else rows
     finally:
         connection.close()
 
@@ -1310,7 +1316,7 @@ def render_matrix_report(
         lines.append(f"{result}; incomplete matrix, skipped: {', '.join(skipped) or 'none'}")
         return lines, None, report
     unexercised = [entry for entry in report if not entry["failed_in"]]
-    for name in modifications:
+    for name in audit_profile(modifications).appendix_modifications:
         touched = [entry for entry in report if name in entry["modified_by"]]
         lines.append(
             f"modification {name}: {len(touched)} modified audit pieces, "
@@ -1414,6 +1420,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         if profile is None or not profile.appendix_modifications:
             parser.error(f"{arguments.audit_platform}: no approved audit modifications")
         arguments.audit_modifications = list(profile.appendix_modifications)
+        if profile.split_audit:
+            arguments.audit_modifications.append(SPLIT_AUDIT_MODIFICATION)
     if arguments.audit_only == (arguments.right is not None):
         parser.error("give one database with --audit-only, or two databases without it")
     if arguments.audit_modifications and not arguments.audit_only:

@@ -3,6 +3,10 @@
   "bundle_hash": "5229034c7d6505696219c6f72959a349bfd03b635780ecfc5ea7a5a0a60c449a",
   "companion_hashes": {},
   "funding": "unspecified",
+  "known_defect_reason": "Measured with an earlier market history query, so it is not ranked against current results.",
+  "known_defects": [
+    "superseded-measurement-method"
+  ],
   "manifest_version": "1.0",
   "producer": "manual",
   "result_source": "internal",

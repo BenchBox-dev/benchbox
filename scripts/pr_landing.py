@@ -688,7 +688,7 @@ def review_gate_waiting(description: str, head: str) -> bool:
     return description.startswith(REVIEW_GATE_WAITING_PREFIX) and f"Stand-in review: APPROVE {head}" in description
 
 
-def live_commit_statuses(run: Runner, repo_full: str, head: str) -> dict[str, str]:
+def _live_status_rows(run: Runner, repo_full: str, head: str) -> dict[str, tuple[str, str]]:
     rc, out = run(
         [
             "gh",
@@ -701,19 +701,28 @@ def live_commit_statuses(run: Runner, repo_full: str, head: str) -> dict[str, st
     )
     if rc != 0:
         raise LandingError(f"live status verification failed for {head[:12]}")
-    statuses: dict[str, str] = {}
+    rows: dict[str, tuple[str, str]] = {}
     for line in out.splitlines():
         parts = line.rstrip("\n").split("\t", 4)
-        if len(parts) < 2 or parts[0] in statuses:
+        if len(parts) < 2 or parts[0] in rows:
             continue
         name, state, login, account_type, description = [*parts, "", "", ""][:5]
-        if name == REVIEW_GATE_CONTEXT:
-            if login.removesuffix("[bot]") != REVIEW_APP_LOGIN or account_type != "Bot":
-                continue
-            if state == "failure" and review_gate_waiting(description, head):
-                state = "pending"
-        statuses[name] = state
+        if name == REVIEW_GATE_CONTEXT and (login.removesuffix("[bot]") != REVIEW_APP_LOGIN or account_type != "Bot"):
+            continue
+        rows[name] = (state, description)
+    return rows
+
+
+def live_commit_statuses(run: Runner, repo_full: str, head: str) -> dict[str, str]:
+    statuses: dict[str, str] = {}
+    for name, (state, description) in _live_status_rows(run, repo_full, head).items():
+        waiting = name == REVIEW_GATE_CONTEXT and state == "failure" and review_gate_waiting(description, head)
+        statuses[name] = "pending" if waiting else state
     return statuses
+
+
+def live_review_gate(run: Runner, repo_full: str, head: str) -> tuple[str, str]:
+    return _live_status_rows(run, repo_full, head).get(REVIEW_GATE_CONTEXT, ("", ""))
 
 
 def visible_required_failure_reasons(

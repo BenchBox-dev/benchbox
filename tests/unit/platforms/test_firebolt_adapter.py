@@ -190,11 +190,12 @@ class TestFireboltConnection:
         assert call_kwargs["url"] == "http://localhost:3473"
         assert call_kwargs["database"] == "test_db"
         assert "auth" in call_kwargs
+        mock_cursor.execute.assert_called_once_with("SELECT 1")
 
-        assert connection == mock_connection
-        mock_cursor.execute.assert_called_with("SELECT 1")
+        connection.commit()
+        mock_connection.commit.assert_not_called()
+        assert connection.cursor() is mock_cursor
         mock_cursor.fetchone.assert_called_once()
-        mock_cursor.close.assert_called_once()
 
     def test_create_connection_cloud_mode(self):
         try:
@@ -219,7 +220,7 @@ class TestFireboltConnection:
         ):
             connection = adapter.create_connection()
 
-        assert connection == mock_connection
+        assert connection.cursor() is mock_connection.cursor.return_value
         mock_connect.assert_called_once()
 
     def test_close_connection(self):
@@ -297,6 +298,8 @@ class TestFireboltSchemaOperations:
 
             adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
+
+        assert mock_cursor.execute.call_args_list[0].args == ('CREATE DATABASE IF NOT EXISTS "benchbox"',)
 
         assert isinstance(schema_time, float)
         assert schema_time >= 0
@@ -707,6 +710,16 @@ class TestFireboltDatabaseOperations:
         with patch("benchbox.platforms.firebolt.firebolt_connect", side_effect=Exception("refused")):
             with pytest.raises(RuntimeError, match="Could not check whether database"):
                 adapter.check_server_database_exists()
+
+    def test_a_missing_core_database_is_not_an_existing_one(self):
+        try:
+            adapter = FireboltAdapter(url="http://localhost:3473")
+        except ImportError:
+            pytest.skip("Firebolt SDK not installed")
+
+        error = RuntimeError("Database 'fresh' does not exist or not authorized.")
+        with patch("benchbox.platforms.firebolt.firebolt_connect", side_effect=error):
+            assert adapter.check_server_database_exists(database="fresh") is False
 
     def test_drop_database_core_mode(self):
         try:

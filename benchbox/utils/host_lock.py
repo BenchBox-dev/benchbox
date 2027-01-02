@@ -13,7 +13,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -62,9 +62,10 @@ class LockOwnershipError(LockUnavailable):
 
 
 class AdmissionRefused(RuntimeError):
-    def __init__(self, report: str) -> None:
+    def __init__(self, report: str, **measurements: object) -> None:
         super().__init__(report)
         self.report = report
+        self.measurements = measurements or {"reasons": "unknown"}
 
 
 IS_WINDOWS = sys.platform == "win32"
@@ -692,7 +693,9 @@ def _acquire_handle(
     command: str | None,
     environ: Mapping[str, str] | None,
     admit: bool = False,
+    admit_need_gib: float | None = None,
     guard: bool = False,
+    precheck: bool = False,
 ) -> tuple[HostLock, bool]:
     path = default_lock_path() if lock_path is None else lock_path
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -720,17 +723,19 @@ def _acquire_handle(
         if _inherits_lock(path, env):
             handle = HostLock(path, None, pid, inherited=True, run=run)
         else:
+            if (admit or precheck) and not lock_is_held(path):
+                _refuse_unready_host(path, run, need_gib=admit_need_gib, environ=env)
             fd = wait_for_lock(path, timeout, handoff_hint=gate in HANDOFF_GATES)
             write_holder(fd, path, phase=phase, gate=gate, command=command)
             handle = HostLock(path, fd, pid, run=run)
     except BaseException as exc:
         if run is not None:
-            run.wait_seconds = _now() - run.started
+            run.wait_seconds = _now() - run.started - run.admission_seconds
             _finish_run(run, _failure_outcome(exc))
         raise
     if run is not None:
         run.acquired_at = _now()
-        run.wait_seconds = run.acquired_at - run.started
+        run.wait_seconds = run.acquired_at - run.started - run.admission_seconds
         _emit(run, "lock_acquired", duration=run.wait_seconds, outcome="inherited" if handle.inherited else "acquired")
     with _registry_lock:
         _registry[key] = handle
@@ -890,6 +895,7 @@ def check_admission(
     need_gib: float | None = None,
     environ: Mapping[str, str] | None = None,
     echo: bool = True,
+    hold: bool = True,
     spin_lines: Callable[[Mapping[str, str]], Sequence[str]] | None = None,
 ) -> str:
     from benchbox.utils import heavy_status, local_snapshots as snapshots, resource_limits
@@ -900,6 +906,8 @@ def check_admission(
             _log(line)
     force = env.get(ADMIT_ENV, "").strip().lower() == "force"
     policy = resource_limits.admission_policy_from_env(env, need_gib=need_gib)
+    if not hold:
+        policy = replace(policy, hold_seconds=0.0)
     result = resource_limits.admit_heavy_work(policy, force=force)
     report = resource_limits.format_admission_report(result, policy)
     if result.forced and result.refusals:
@@ -907,12 +915,47 @@ def check_admission(
         if echo:
             _log(report)
     if not result.admitted:
-        if any(refusal.startswith("free disk on") for refusal in result.refusals):
+        if "disk" in result.reasons:
             snapshot_line = snapshots.describe_local_snapshots()
             if snapshot_line:
                 report = f"{report}\n  {snapshot_line}"
-        raise AdmissionRefused(report)
+        pressure = result.pressure
+        raise AdmissionRefused(
+            report,
+            reasons=",".join(result.reasons) or "unknown",
+            free_disk_gib=min((d.free_gib for d in pressure.disks if d.free_gib is not None), default=None),
+            available_gib=pressure.available_gib,
+            pressure_level=pressure.pressure_level,
+            memorystatus_level=pressure.memorystatus_level,
+            load_average_5m=pressure.load_average_5m,
+        )
     return report
+
+
+def _refuse_unready_host(path: Path, run: _Run | None, *, need_gib: float | None, environ: Mapping[str, str]) -> None:
+    if environ.get(ADMIT_ENV, "").strip().lower() == "force":
+        return
+    started = _now()
+    try:
+        check_admission(need_gib=need_gib, environ=environ, echo=False, hold=False)
+    except AdmissionRefused as exc:
+        if lock_is_held(path):
+            return
+        _emit(
+            run,
+            "admission_finished",
+            duration=_now() - started,
+            outcome=_failure_outcome(exc),
+            **exc.measurements,
+        )
+        from benchbox.utils import heavy_status
+
+        for line in heavy_status.active_spin_lines(environ):
+            _log(line)
+        raise
+    finally:
+        if run is not None:
+            run.admission_seconds += _now() - started
 
 
 def admit_and_guard(
@@ -935,7 +978,8 @@ def admit_and_guard(
                 if run is not None:
                     elapsed = _now() - started
                     run.admission_seconds += elapsed
-                    _emit(run, "admission_finished", duration=elapsed, outcome=_failure_outcome(exc))
+                    measurements = exc.measurements if isinstance(exc, AdmissionRefused) else {}
+                    _emit(run, "admission_finished", duration=elapsed, outcome=_failure_outcome(exc), **measurements)
                 raise
             if run is not None:
                 elapsed = _now() - started
@@ -975,6 +1019,7 @@ def _acquire(
     admit: bool,
     admit_need_gib: float | None,
     guard: bool,
+    precheck: bool = False,
 ) -> tuple[HostLock, bool]:
     handle, created = _acquire_handle(
         lock_path,
@@ -984,7 +1029,9 @@ def _acquire(
         command=command,
         environ=environ,
         admit=admit,
+        admit_need_gib=admit_need_gib,
         guard=guard,
+        precheck=precheck,
     )
     admit_and_guard(
         handle,
@@ -1012,6 +1059,7 @@ def acquire(
     admit: bool = False,
     admit_need_gib: float | None = None,
     guard: bool = False,
+    precheck: bool = False,
 ) -> HostLock:
     return _acquire(
         lock_path,
@@ -1023,6 +1071,7 @@ def acquire(
         admit=admit,
         admit_need_gib=admit_need_gib,
         guard=guard,
+        precheck=precheck,
     )[0]
 
 
@@ -1245,6 +1294,15 @@ def _precondition_exit(command: Sequence[str], admit: bool) -> int | None:
     return None
 
 
+def _wait_for_admission_retry(pause: float, gate: str | None) -> None:
+    started = _now()
+    try:
+        _sleep(pause)
+    finally:
+        if gate in HANDOFF_GATES:
+            _log(f"admission retry wait: {_now() - started:.6f}s")
+
+
 def run_command(
     command: Sequence[str],
     *,
@@ -1284,15 +1342,15 @@ def run_command(
         except AdmissionRefused as exc:
             remaining = admit_deadline - _now()
             if remaining <= 0:
-                _log(f"REFUSED: host is not ready for heavy work; lock released\n{exc.report}")
+                _log(f"REFUSED: host is not ready for heavy work; lock not held\n{exc.report}")
                 return EXIT_ADMISSION
             pause = min(ADMIT_RETRY_SECONDS, remaining)
             _log(
-                "admission refused; lock released; "
+                "admission refused; lock not held; "
                 f"checking again in {pause:.0f}s (up to {remaining:.0f}s more)\n{exc.report}"
             )
             try:
-                _sleep(pause)
+                _wait_for_admission_retry(pause, gate)
             except KeyboardInterrupt:
                 return 128 + signal.SIGINT
         except KeyboardInterrupt:

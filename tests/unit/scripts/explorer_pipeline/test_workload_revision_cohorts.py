@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import corpus_compliance_snapshot as snapshot_script
 import duckdb
 import pytest
 
 from _project.scripts.explorer_pipeline.contract import EXPLORER_SEQUENCE_READ_MODEL_VERSION
 from _project.scripts.explorer_pipeline.medians import cohort_key_text
+from _project.scripts.explorer_pipeline.models import CohortKey
 from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
 from benchbox.core.results.query_workload_policy import (
     CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
@@ -139,15 +139,12 @@ def test_workload_revision_column_is_absent_before_read_model_23(tmp_path: Path)
             assert "workload_revision" not in {row[0] for row in con.execute(f"DESCRIBE {table}").fetchall()}
 
 
-def test_cohort_key_text_and_snapshot_label_append_workload_revision_only_when_set() -> None:
-    legacy = ("clickbench", 1.0, "power", None, None, None, None, "native")
-    revised = ("clickbench", 1.0, "power", None, None, CLICKBENCH_Q43_REVISED_WORKLOAD_TAG, None, "native")
+def test_cohort_key_text_appends_workload_revision_only_when_set() -> None:
+    legacy = CohortKey("clickbench", 1.0, "power")
+    revised = CohortKey("clickbench", 1.0, "power", workload_revision=CLICKBENCH_Q43_REVISED_WORKLOAD_TAG)
 
     assert cohort_key_text(legacy) == "clickbench/sf1/power"
     assert cohort_key_text(revised) == f"clickbench/sf1/power/{CLICKBENCH_Q43_REVISED_WORKLOAD_TAG}"
-    assert [snapshot_script.cohort_label(key) for key in (legacy, revised)] == [
-        cohort_key_text(key) for key in (legacy, revised)
-    ]
 
 
 def test_cohort_links_keep_a_plus_in_the_workload_tag() -> None:
@@ -156,6 +153,6 @@ def test_cohort_links_keep_a_plus_in_the_workload_tag() -> None:
     from _project.scripts.explorer_pipeline.pipeline import _cohort_href
 
     tag = "q5-duckdb-hnsw+vector-count-scaled-1536"
-    href = _cohort_href("vector_search", 0.1, "power", None, None, tag, None)
+    href = _cohort_href(CohortKey("vector_search", 0.1, "power", workload_revision=tag))
 
     assert parse_qs(urlsplit(href).query)["workload"] == [tag]

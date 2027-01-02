@@ -3,7 +3,9 @@ import uuid
 
 import pytest
 
+from benchbox.core.results.platform_timing import StatementTiming, throughput_stream_context
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.core.results.timing_fields import THROUGHPUT_LOOKUP_SKIPPED
 from benchbox.platforms.clickhouse import timing as ch_timing
 
 pytestmark = [
@@ -116,6 +118,33 @@ def test_server_execute_query_reports_platform_timing_by_query_id(monkeypatch):
     assert timing["platform_ms"] == 7.0
     assert timing["requests"][0]["id"] == connection.options[0]["query_id"]
     assert timing["requests"][0]["fields"]["read_bytes"] == 2048
+
+
+@pytest.mark.parametrize("mode", ["server", "cloud"])
+@pytest.mark.parametrize("stream_id", [None, 0, 3])
+def test_server_timing_follows_the_phase_not_the_stream_id(mode, stream_id, monkeypatch):
+    adapter = _make(mode)
+    looked_up = []
+
+    def fetch(_connection, statement_ids):
+        looked_up.extend(statement_ids)
+        return {statement_id: StatementTiming(statement_id, platform_ms=7.0) for statement_id in statement_ids}
+
+    monkeypatch.setattr(adapter, "fetch_platform_timings", fetch)
+
+    def run():
+        return adapter.execute_query(_LogConnection(), "SELECT 1", "q1", validate_row_count=False, stream_id=stream_id)[
+            "platform_timing"
+        ]
+
+    power = run()
+    assert power["platform_ms"] == 7.0
+    assert looked_up == [power["requests"][0]["id"]]
+
+    with throughput_stream_context():
+        throughput = run()
+    assert throughput["reason"] == THROUGHPUT_LOOKUP_SKIPPED
+    assert len(looked_up) == 1
 
 
 def test_lookup_by_query_id_never_by_tag(monkeypatch):
@@ -273,3 +302,23 @@ def test_server_execute_multistatement_query_allocates_separate_statement_ids(mo
     assert len(query_ids) == 3
     assert len(set(query_ids)) == 3
     assert [req["id"] for req in timing["requests"]] == query_ids
+
+
+@pytest.mark.parametrize("mode", ["local", "server", "cloud"])
+def test_dry_run_captures_prepared_statements_without_executing(mode):
+    adapter = _make(mode)
+    adapter.enable_dry_run()
+    connection = _LogConnection()
+
+    result = adapter.execute_query(
+        connection, "CREATE TABLE t (a Int32); SELECT 41 + 1", "q1", benchmark_type="tpch", scale_factor=1.0
+    )
+
+    assert connection.statements == []
+    assert result["status"] == "DRY_RUN"
+    assert result["rows_returned"] == 0
+    create, select = adapter.get_captured_sql().values()
+    assert "ENGINE = MergeTree" in create
+    assert select.startswith("SELECT 41 + 1")
+    (execution,) = adapter._create_standard_execution_phase([result])
+    assert execution.status == "DRY_RUN"

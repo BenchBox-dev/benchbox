@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -249,7 +250,7 @@ class LogicalOperator:
         node: dict[str, Any] = {"op": get_operator_type_str(self.operator_type)}
 
         if step := self.unrecognized_step:
-            node["step"] = step
+            node["step"] = norm(step)
 
         if self.table_name:
             node["table"] = self.table_name
@@ -303,7 +304,22 @@ class LogicalOperator:
         return node
 
 
-FINGERPRINT_VERSION = 3
+def scan_rows(properties: Mapping[str, Any]) -> int | None:
+    if properties.get("rows_scanned") is not None:
+        return int(properties["rows_scanned"])
+    rows, loops = properties.get("actual_rows"), properties.get("actual_loops") or 1
+    if rows is None:
+        return None
+    removed = [
+        properties[key]
+        for key in ("rows_removed_by_filter", "rows_removed_by_index_recheck")
+        if properties.get(key) is not None
+    ]
+    rounded_average = loops > 1 and (bool(removed) or not isinstance(rows, float))
+    return None if rounded_average else round((rows + sum(removed)) * loops)
+
+
+FINGERPRINT_VERSION = 4
 LEGACY_FINGERPRINT_VERSION = 1
 
 

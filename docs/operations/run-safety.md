@@ -109,6 +109,16 @@ starts loading a database that holds no other tables. A table named `benchbox_tu
 does not count as the marker. Without the marker the run stops, names the database and changes nothing. This matters when
 the database holds your own tables under names the benchmark also uses, such as `orders`.
 
+BenchBox also stops, and changes nothing, if a table holds more rows than the run loads, even if the database holds the
+marker. The extra rows may be yours, or the database may come from a run at a larger scale. Use another database, or
+`--force datagen` to delete and rebuild this one. A database with too few rows, for example after an interrupted load, is
+still rebuilt without `--force`. BenchBox says so before it deletes anything, because rows you changed or added are lost.
+
+This check cannot see every added row. It knows the row counts of TPC-H, Join Order and some TPC-DS and SSB tables. It
+allows a difference of 0.5% for TPC-H `lineitem` and 20% for TPC-DS and SSB, so a few added rows there go unnoticed. For
+other tables and benchmarks it only checks that a table is not empty. A database that refresh functions or data
+maintenance changed follows its own rule: BenchBox rebuilds it only if it is a file in the BenchBox output directory.
+
 A complete database without a marker is still reused. On Snowflake and Databricks, a tuned one that an earlier version
 loaded into a schema shared with other tables needs `--force datagen` once. Athena is the exception for tuned and external runs, because
 BenchBox cannot store there how a database was tuned: a tuned run needs `--force datagen` each time, and an untuned run
@@ -125,8 +135,15 @@ Databricks and Snowflake keep the database or schema and reset only this benchma
 If it holds other tables but none with this benchmark's names, the run loads into it and leaves the other tables alone.
 It is not marked then, so replacing that load needs `--force datagen`.
 
-Do not keep your own tables in a database or schema that holds the marker. BenchBox treats a marked database as its own,
-so a table you add later under a name a benchmark uses can be replaced or dropped without `--force`.
+Databricks checks the type of every table before it empties any, because emptying an external table can delete its data.
+A native run stops and changes nothing if a table it would empty is not a managed table, for example your own external
+`orders` table, or if the type cannot be read. An external run also stops, changing nothing, if a table with one of this
+benchmark's names is a managed table: drop it yourself or use another schema. It never empties an external table, and
+keeps or refuses it under the external-table rule. The only tables it clears are BenchBox's own bookkeeping tables.
+
+Do not keep your own tables or rows in a database or schema that holds the marker. BenchBox treats a marked database as
+its own, so a table you add later under a name a benchmark uses can be replaced or dropped without `--force`, and so can
+added rows that the check above does not notice.
 
 If the server rejects the table listing, the run stops and changes nothing. A successful listing can still omit
 tables hidden by access rules. A BenchBox marker does not prove that the listing is complete.
@@ -135,6 +152,20 @@ Fabric Warehouse and Snowpark Connect apply the rule before they load: without t
 with the benchmark's names stops the run, even if the data is complete. Both refuse `--force datagen`, so after loading
 with an earlier version use an empty schema. A marked schema is reloaded on each run. A schema that holds other tables
 is not marked, so a second run there stops too.
+
+Ownership and row counts are separate checks. A marker does not allow a normal run to discard a table that
+exceeds its expected row count, even when another table is missing. Use a new target if you need to keep the
+data. On services that refuse `--force datagen`, use an empty schema or database instead.
+
+If a ClickHouse Cloud reset stops after deleting the database, check the endpoint and database name. Ask
+your administrator to recreate the missing database before you retry. A new run does not create a missing
+database automatically.
+
+Local Spark can lose the catalog when the process stops while keeping the table folders. Before clearing
+those folders, BenchBox checks the row counts where a range is known. It reads Parquet and ORC file metadata
+or the current Delta or Iceberg snapshot. It ignores unfinished Spark task output in `_temporary`.
+If the files cannot be checked, use a different warehouse, or back up the data and use `--force datagen` to rebuild.
+BenchBox does not remove a table through a symbolic link.
 
 QuestDB applies the same rule to its one database before it drops or creates a table. A complete load from an earlier
 version is reused only if every money column already has the expected `DECIMAL` type. Versions before 0.6.1 stored money
@@ -157,6 +188,10 @@ such as one an earlier version loaded, is reused only by a run that names no lay
 reload. Athena, DataFusion, Polars, InfluxDB and QuestDB cannot store the record. On those platforms, BenchBox refuses
 reuse when you specify a layout and cannot detect a layout change you do not specify. For databases that BenchBox does
 not drop, including managed ones, follow the error message to remove or reset the database yourself.
+
+benchbox 0.6.0 recorded its tuning before it loaded data, so a database from it cannot show that the load finished. When
+a run requests table sorting, clustering, partitioning or distribution, BenchBox leaves such a database unchanged and
+stops. Reload it as the error message says. A run without these table tunings decides as it does for other databases.
 
 ## Generation time estimate
 

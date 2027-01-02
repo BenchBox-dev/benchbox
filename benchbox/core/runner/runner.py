@@ -34,6 +34,7 @@ from benchbox.core.contracts import (
     as_sql_benchmark_executor,
     as_statistics_phase_runner,
 )
+from benchbox.core.data_organization.dataset_format import dataset_table_format
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
 from benchbox.core.library_synthetic import holds_synthetic_fallback, settle_source_binding
 from benchbox.core.loaded_tables import loaded_row_total, require_loaded_tables
@@ -102,7 +103,13 @@ from benchbox.utils.dialect_utils import (
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
-from benchbox.utils.native_datagen import recorded_parquet_output, validate_generation_layout
+from benchbox.utils.native_datagen import (
+    DELIMITED_FORMATS,
+    bind_requested_output,
+    recorded_parquet_output,
+    release_parquet_dataset,
+    validate_generation_layout,
+)
 from benchbox.utils.organized_publication import (
     GenerationLeases,
     deferred_converted_table,
@@ -113,6 +120,12 @@ from benchbox.utils.organized_publication import (
     refuse_unowned_files,
     remove_replaced_tables,
     remove_superseded_tables,
+)
+from benchbox.utils.path_utils import (
+    DATASET_LAYOUT_SUFFIX,
+    dataset_format_path,
+    dataset_format_refusal,
+    dataset_path_format,
 )
 from benchbox.utils.printing import emit
 from benchbox.utils.query_generation import resolve_query_generator_provenance
@@ -182,6 +195,26 @@ def _resolve_output_dir_handler(benchmark: Any, output_root: str | None) -> Any 
         return handler
     benchmark.output_dir = handler
     return handler
+
+
+def _apply_requested_format(
+    benchmark: Any, config: BenchmarkConfig, output_dir_handler: Any, output_root: str | None
+) -> Any:
+    options = getattr(config, "options", None) or {}
+    bind_requested_output(benchmark, config.name, options, config.scale_factor)
+    if output_dir_handler is None:
+        return None
+    table_format = dataset_table_format(benchmark, options)
+    stored = dataset_path_format(output_dir_handler) if output_root else None
+    if stored and (
+        table_format is None
+        or (stored.endswith(DATASET_LAYOUT_SUFFIX) and not table_format.endswith(DATASET_LAYOUT_SUFFIX))
+    ):
+        raise RuntimeError(dataset_format_refusal(output_dir_handler, stored, "--table-format"))
+    target = dataset_format_path(output_dir_handler, table_format, inside_other_folders=True)
+    if target is not output_dir_handler:
+        benchmark.output_dir = target
+    return target
 
 
 def _run_preflight_validation(
@@ -373,6 +406,7 @@ def _run_qualification_phase(
             qualification_config, system_profile, output_dir=data_directory
         )
         bind_datagen_backend(qualification_benchmark, *qualification.run_generator(benchmark))
+        data_directory = _apply_requested_format(qualification_benchmark, qualification_config, data_directory, None)
         _ensure_data_generated(qualification_benchmark, qualification_config)
     if is_dataframe_adapter:
         return qualification.qualify_dataframe(
@@ -706,29 +740,10 @@ def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool
     return True
 
 
-def _cached_format_unusable(
-    manifest: Mapping[str, Any],
-    config_options: Mapping[str, Any],
-    platform_name: str | None,
-    platform_config: Mapping[str, Any] | None,
-    *,
-    compressed_delimited: bool = False,
-) -> str | None:
-    if "parquet_compression" not in manifest:
+def _cached_format_unusable(manifest: Mapping[str, Any], config_options: Mapping[str, Any]) -> str | None:
+    if "parquet_compression" not in manifest or str(config_options.get("table_format") or "").strip():
         return None
-    if str(config_options.get("table_format") or "").strip():
-        return None
-    if compressed_delimited:
-        return "cached Parquet data does not use the requested file compression; regenerating delimited files"
-    if not platform_name or str(platform_name).strip().lower() in {"", "data_only"}:
-        return "cached Parquet data does not hold the requested delimited files; regenerating them"
-    from benchbox.platforms.base.format_capabilities import get_supported_formats
-
-    table_mode = str(config_options.get("table_mode") or "native").strip().lower()
-    supported = get_supported_formats(platform_name, table_mode=table_mode, platform_config=platform_config)
-    if "parquet" in supported or not {"tbl", "csv"}.intersection(supported):
-        return None
-    return f"cached Parquet data cannot be loaded by {platform_name}; regenerating delimited files"
+    return "cached Parquet data does not hold the requested delimited files; regenerating them"
 
 
 def _attach_datagen_version(
@@ -849,6 +864,7 @@ def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
         getattr(result, "vector_search", None),
         platform=getattr(result, "platform", None),
         hnsw_settings=optimizations.get("hnsw_settings"),
+        mode=(result.execution_metadata or {}).get("mode"),
     )
     if revisions and result.benchmark_id == "tpchavoc":
         from benchbox.core.results.query_normalizer import normalize_query_id
@@ -2121,6 +2137,7 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
         mode=getattr(database_config, "execution_mode", None),
         table_mode=(benchmark_config.options or {}).get("table_mode"),
     )
+    _refuse_unscannable_external_text(benchmark_config, platform, getattr(database_config, "execution_mode", None))
     if benchmark_config.name == "tpcdi":
         from benchbox.core.tpcdi.sources.input_layout import refuse_unused_settings
 
@@ -2134,6 +2151,28 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
     table_format = (benchmark_config.options or {}).get("table_format")
     if table_format and str(table_format).lower() != "parquet":
         raise ValueError("Semi-Structured requires the original Parquet files")
+
+
+_PARQUET_SOURCE_BENCHMARKS = frozenset({"joinorder", "semi_structured"})
+
+
+def _refuse_unscannable_external_text(benchmark_config: BenchmarkConfig, platform: Any, mode: str | None) -> None:
+    from benchbox.core.run_service import RunRefusedError
+
+    options = benchmark_config.options or {}
+    if (
+        str(platform).lower() == "datafusion"
+        and mode != "dataframe"
+        and str(options.get("table_mode")).lower() == "external"
+        and not options.get("table_format")
+        and benchmark_config.name not in _PARQUET_SOURCE_BENCHMARKS
+        and benchmark_config.compress_data
+        and benchmark_config.compression_type != "none"
+    ):
+        raise RunRefusedError(
+            "DataFusion external mode cannot scan compressed text files. "
+            "Use --table-format parquet or --compression none."
+        )
 
 
 def _refuse_unsupported_request(
@@ -2212,7 +2251,7 @@ def run_benchmark_lifecycle(
             benchmark_config=benchmark_config,
             phases=phases,
             validation_opts=validation_opts,
-            output_dir_handler=output_dir_handler,
+            output_dir_handler=_apply_requested_format(benchmark, benchmark_config, output_dir_handler, output_root),
             monitor=monitor,
             validation_records=validation_records,
             before_generate=_dataframe_generation_guard(adapter, benchmark, benchmark_config),
@@ -2687,6 +2726,7 @@ def _ensure_data_generated(
 
     if before_generate is not None:
         before_generate()
+    release_parquet_dataset(benchmark, output_dir)
     replaced = _replaceable_tables(output_dir)
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
     emit("Generating benchmark data...")
@@ -2806,7 +2846,10 @@ def _populate_tables_from_manifest(
         tbl_map: dict[str, Any] = {}
         total_files = 0
         for table in (manifest_data.get("tables") or {}).keys():
-            entries = get_table_files(manifest_data, table, table_format) or get_table_files(manifest_data, table)
+            data = manifest_data["tables"][table]
+            formats = data.get("formats") or {} if isinstance(data, dict) else {}
+            wanted = table_format or next((name for name in formats if name in DELIMITED_FORMATS), None)
+            entries = get_table_files(manifest_data, table, wanted) or get_table_files(manifest_data, table)
             if not entries:
                 continue
             total_files += len(entries)
@@ -3066,13 +3109,7 @@ def _validate_manifest_if_present(
             benchmark=manifest_benchmark,
             expected_backend=NATIVE_BACKEND_NAME if cached_fallback else bound_backend.name,
             expected_table_format=expected_table_format,
-        ) or _cached_format_unusable(
-            manifest,
-            config_options,
-            platform_name,
-            platform_config,
-            compressed_delimited=getattr(config, "compress_data", False) and config.compression_type != "none",
-        )
+        ) or _cached_format_unusable(manifest, config_options)
         if reason is not None:
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)
             if not quiet:

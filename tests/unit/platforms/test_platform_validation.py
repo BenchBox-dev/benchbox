@@ -586,6 +586,19 @@ class TestRowCountValidator:
 
         assert isinstance(strategy, GenericRowCountStrategy)
 
+    def test_public_joinorder_checks_the_generated_table_count(self, tmp_path):
+        from benchbox.joinorder import JoinOrder
+
+        benchmark = JoinOrder(scale_factor=1, output_dir=tmp_path)
+        expected = benchmark._impl.get_table_row_count("title")
+        adapter = Mock(benchmark_instance=benchmark)
+        adapter.get_table_row_count.side_effect = [expected, expected + 1]
+        validator = RowCountValidator(adapter, {})
+        assert validator.validate(Mock(), {"title"}).is_valid
+        result = validator.validate(Mock(), {"title"})
+        assert not result.is_valid
+        assert result.extra_rows == [f"title ({expected + 1:,} rows, at most {expected:,} expected)"]
+
     def test_get_strategy_joinorder(self):
 
         mock_adapter = Mock()
@@ -940,7 +953,7 @@ class TestValidationCoverageGaps:
 
     def test_row_count_validator_exception_handling(self):
 
-        adapter = Mock()
+        adapter = Mock(scale_factor=1.0)
         adapter.get_table_row_count.side_effect = RuntimeError("Query failed")
         validator = RowCountValidator(adapter, {})
 

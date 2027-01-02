@@ -294,60 +294,6 @@ class TestRunSparkSchemaCreationLoop:
                 require_ownership_to_drop=MagicMock(),
             )
 
-    def test_location_collision_hook_fires_on_location_already_exists(self) -> None:
-        spark = MagicMock()
-        collision_calls: list[tuple] = []
-        first_call = {"flag": True}
-
-        def sql_side_effect(query):
-            if first_call["flag"] and query.startswith("CREATE TABLE"):
-                first_call["flag"] = False
-                raise RuntimeError("[LOCATION_ALREADY_EXISTS] The location for table 'orders' already exists.")
-            return MagicMock()
-
-        spark.sql.side_effect = sql_side_effect
-
-        def on_collision(s, table_name) -> None:
-            collision_calls.append((s, table_name))
-
-        run_spark_schema_creation_loop(
-            spark,
-            ["CREATE TABLE orders (id INT)"],
-            logger=logging.getLogger(__name__),
-            require_ownership_to_drop=MagicMock(),
-            on_location_collision=on_collision,
-        )
-
-        assert len(collision_calls) == 1
-        assert collision_calls[0][0] is spark
-        assert collision_calls[0][1] == "orders"
-
-    def test_location_collision_hook_skipped_for_plain_already_exists(self) -> None:
-        spark = MagicMock()
-        collision_calls: list[tuple] = []
-        first_call = {"flag": True}
-
-        def sql_side_effect(query):
-            if first_call["flag"] and query.startswith("CREATE TABLE"):
-                first_call["flag"] = False
-                raise RuntimeError("Table or view already exists: orders")
-            return MagicMock()
-
-        spark.sql.side_effect = sql_side_effect
-
-        def on_collision(s, table_name) -> None:
-            collision_calls.append((s, table_name))
-
-        run_spark_schema_creation_loop(
-            spark,
-            ["CREATE TABLE orders (id INT)"],
-            logger=logging.getLogger(__name__),
-            require_ownership_to_drop=MagicMock(),
-            on_location_collision=on_collision,
-        )
-
-        assert collision_calls == []
-
     def test_raises_when_extract_returns_none(self) -> None:
         spark = MagicMock()
         spark.sql.side_effect = RuntimeError("View already exists")

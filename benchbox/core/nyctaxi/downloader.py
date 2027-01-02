@@ -41,6 +41,7 @@ from benchbox.utils.organized_publication import (
     refuse_unlisted_files,
 )
 from benchbox.utils.part_publication import publish_json
+from benchbox.utils.source_files import read_json_object
 from benchbox.utils.tls import download_to_file
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
@@ -251,13 +252,8 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
     def _read_receipt(self, output_path: Path, sidecar: Path | None = None) -> dict[str, Any]:
         if sidecar is None:
             sidecar = self._contract_sidecar_path(output_path)
-        if sidecar.is_symlink():
-            return {}
-        try:
-            persisted = json.loads(sidecar.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        if not isinstance(persisted, dict) or persisted.get("output_name") != output_path.name:
+        persisted = read_json_object(sidecar)
+        if persisted.get("output_name") != output_path.name:
             return {}
         try:
             digest = recorded_sha256({"path": sidecar.name, "sha256": persisted.get("output_sha256")})
@@ -327,9 +323,8 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             },
         )
 
-    def discard_replaced_contract(self, output_path: Path, digest: str) -> None:
-        receipt = self._read_receipt(output_path)
-        if receipt.get("replacement_pending") is True and receipt["output_sha256"] == digest:
+    def discard_replaced_contract(self, output_path: Path) -> None:
+        if self._read_receipt(output_path).get("replacement_pending") is True:
             self._contract_sidecar_path(output_path).unlink()
 
     def _owned_outputs(self) -> dict[str, set[str]]:

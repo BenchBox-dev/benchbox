@@ -57,8 +57,8 @@ every same-stem `.manifest.json`, `.plans.json`, `.tuning.json`, and
 replace bundles. CI refuses a primary deletion while any of those companions
 remains. PRs #1882 and #1940 are worked examples (they targeted the
 former archive branch). During the A0 freeze, do not delete paths from
-`develop`; use the presentation withdrawal and artifact-access suppression
-procedure below.
+`develop`, except a wrong companion file under the standing release below; use
+the presentation withdrawal and artifact-access suppression procedure below.
 
 During the A0 migration freeze, privacy remediation, takedown, or mistaken
 publication authorizes presentation withdrawal and artifact-access suppression,
@@ -71,7 +71,15 @@ not accepted-archive deletion:
 3. Suppress accessible derived artifacts where the provider permits, without claiming
    that Git history or accepted source bytes were erased.
 4. **Do not** delete a path from `develop` while the A0 freeze is
-   active. One-maintainer takedown authority does not supersede the preservation floor.
+   active, except under the standing release for wrong companion files.
+   One-maintainer takedown authority does not supersede the preservation floor.
+
+Standing release: on 2027-01-01 the owner approved the
+[results policy](adr/adr-results-policy.md), which removes companion files that
+prove wrong, such as a query plan that does not match its run. Such a companion
+and its manifest entry may be deleted without asking. The pull request names each
+path and says what was wrong. The result, its timings and the rest of its
+manifest stay. Every other deletion still needs its own release from the owner.
 
 Irreversible source-byte erasure requires a separately approved incident plan that either
 releases the applicable A0 preservation gate or explicitly supersedes it. That plan must

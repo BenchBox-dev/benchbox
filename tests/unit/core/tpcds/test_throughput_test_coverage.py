@@ -67,6 +67,38 @@ def test_run_computes_metrics(monkeypatch):
     assert result.query_throughput == pytest.approx(0.5)
 
 
+def test_start_boundary_extends_the_measured_interval_and_lowers_the_score(monkeypatch):
+    throughput = TPCDSThroughputTest(benchmark=SimpleNamespace(), connection_factory=DummyConn, num_streams=1)
+    monkeypatch.setattr(throughput, "_pregenerate_stream_queries", lambda _config: {})
+    monkeypatch.setattr(
+        throughput,
+        "_execute_stream",
+        lambda stream_id, seed, config: TPCDSThroughputStreamResult(
+            stream_id=stream_id,
+            start_time=10.0,
+            end_time=20.0,
+            duration=10.0,
+            queries_executed=5,
+            queries_successful=5,
+            queries_failed=0,
+            success=True,
+            start_wall_time="2026-10-04T10:00:10",
+            end_wall_time="2026-10-04T10:00:20",
+        ),
+    )
+
+    streams_only = throughput.run(TPCDSThroughputTestConfig(num_streams=1))
+    bounded = throughput.run(TPCDSThroughputTestConfig(num_streams=1, start_boundary=(4.0, "2026-10-04T10:00:04")))
+
+    assert (streams_only.total_time, streams_only.start_time) == (10.0, "2026-10-04T10:00:10")
+    assert (bounded.total_time, bounded.start_time) == (16.0, "2026-10-04T10:00:04")
+    assert bounded.end_time == "2026-10-04T10:00:20"
+    assert bounded.started_at_maintenance_end is True
+    assert streams_only.started_at_maintenance_end is False
+    assert bounded.throughput_at_size == pytest.approx(streams_only.throughput_at_size * 10.0 / 16.0)
+    assert bounded.stream_results[0].duration == 10.0
+
+
 def test_throughput_at_size_scores_99_queries_per_stream_not_executed_statements(monkeypatch):
     benchmark = SimpleNamespace(get_query=lambda *_args, **_kwargs: "SELECT 1")
     throughput = TPCDSThroughputTest(benchmark=benchmark, connection_factory=DummyConn, num_streams=2)
@@ -157,7 +189,7 @@ class DummyStreamQueryWithSql:
 def test_pregenerate_stream_queries_routes_through_dsqgen_streams(monkeypatch):
     benchmark = SimpleNamespace(
         translate_query_text=lambda sql, _src, _tgt, *, query_id: f"TRANSLATED::{sql}",
-        _apply_target_dialect_overrides=lambda _qid, sql, _tgt: sql,
+        _apply_target_dialect_overrides=lambda _qid, sql, _tgt, *, variant: sql,
     )
     throughput = TPCDSThroughputTest(benchmark=benchmark, connection_factory=DummyConn, num_streams=2, dialect="duckdb")
 
@@ -198,7 +230,9 @@ def test_pregenerate_stream_queries_resolves_translation_from_wrapper_impl(monke
     calls: list[tuple[str, object]] = []
     implementation = SimpleNamespace(
         translate_query_text=lambda sql, _src, _tgt, *, query_id: calls.append(("translate", query_id)) or f"T::{sql}",
-        _apply_target_dialect_overrides=lambda qid, sql, _tgt: calls.append(("override", qid)) or f"O::{sql}",
+        _apply_target_dialect_overrides=lambda qid, sql, _tgt, *, variant: (
+            calls.append(("override", qid, variant)) or f"O::{sql}"
+        ),
     )
     throughput = TPCDSThroughputTest(
         benchmark=SimpleNamespace(_impl=implementation),
@@ -208,13 +242,18 @@ def test_pregenerate_stream_queries_resolves_translation_from_wrapper_impl(monke
     )
     monkeypatch.setattr(
         "benchbox.core.tpcds.streams.generate_dsqgen_streams",
-        lambda **_kwargs: {1: [DummyStreamQueryWithSql(query_id=7, sql="select 7;")]},
+        lambda **_kwargs: {
+            1: [
+                DummyStreamQueryWithSql(query_id=7, sql="select 7;"),
+                DummyStreamQueryWithSql(query_id=14, sql="select 14;", variant="b"),
+            ]
+        },
     )
 
     result = throughput._pregenerate_stream_queries(TPCDSThroughputTestConfig(num_streams=1))
 
-    assert result[1][0][1] == "O::T::select 7;"
-    assert calls == [("translate", 7), ("override", 7)]
+    assert [sql for _, sql in result[1]] == ["O::T::select 7;", "O::T::select 14;"]
+    assert calls == [("translate", 7), ("override", 7, None), ("translate", 14), ("override", 14, "b")]
 
 
 def test_pregenerate_stream_queries_wraps_dsqgen_failure(monkeypatch):

@@ -192,9 +192,13 @@ def loaded_storage(data_paths: Mapping[str, Any]) -> dict[str, str]:
                 if path.is_dir() and (path / "_delta_log").is_dir():
                     formats.add("delta")
                     continue
+                iceberg = path.is_dir() and any(path.glob("metadata/*.metadata.json"))
+                if iceberg:
+                    formats.add("iceberg")
                 for file in sorted(path.rglob("*.parquet")) if path.is_dir() else [path]:
                     data_format = detect_data_format(file)
-                    formats.add(data_format)
+                    if not iceberg:
+                        formats.add(data_format)
                     if codec := _file_codec(file, data_format):
                         codecs.add(codec)
     except (OSError, ValueError) as error:
@@ -205,6 +209,65 @@ def loaded_storage(data_paths: Mapping[str, Any]) -> dict[str, str]:
         if values:
             record[key] = next(iter(values)) if len(values) == 1 else _MIXED_STORAGE
     return record
+
+
+def _single_value(values: set[str]) -> str | None:
+    if len(values) > 1:
+        return _MIXED_STORAGE
+    return next(iter(values), None)
+
+
+def file_layout(files: Iterable[Path]) -> dict[str, Any]:
+    formats: set[str] = set()
+    codecs: set[str] = set()
+    writers: set[str] = set()
+    decimal_types: set[str] = set()
+    row_group_size: int | None = None
+    for file in files:
+        data_format = detect_data_format(file)
+        formats.add(data_format)
+        if data_format != "parquet":
+            codecs.add(detect_compression(file) or "none")
+            continue
+        import pyarrow.parquet as pq
+
+        metadata = pq.read_metadata(file)
+        writers.add(metadata.created_by)
+        for group_index in range(metadata.num_row_groups):
+            group = metadata.row_group(group_index)
+            row_group_size = max(row_group_size or 0, group.num_rows)
+            for column_index in range(group.num_columns):
+                codec = group.column(column_index).compression.lower()
+                codecs.add("none" if codec == "uncompressed" else codec)
+        for column_index in range(metadata.num_columns):
+            column = metadata.schema.column(column_index)
+            if column.logical_type.type == "DECIMAL":
+                decimal_types.add(column.physical_type)
+    return {
+        "format": _single_value(formats),
+        "codec": _single_value(codecs),
+        "row_group_size": row_group_size,
+        "writer": _single_value(writers),
+        "decimal_type": _single_value(decimal_types),
+    }
+
+
+def queried_file_layout(data_paths: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    layouts: dict[str, dict[str, Any]] = {}
+    try:
+        for table, entry in data_paths.items():
+            files: list[Path] = []
+            for source in entry if isinstance(entry, list) else [entry]:
+                path = Path(source)
+                if path.is_dir() and (path / "_delta_log").is_dir():
+                    break
+                files.extend(sorted(path.rglob("*.parquet")) if path.is_dir() else [path])
+            else:
+                layouts[table.lower()] = file_layout(files)
+    except (OSError, ValueError) as error:
+        logger.warning("Could not read the layout of the queried files: %s", error)
+        return {}
+    return layouts
 
 
 def money_record(money_type: str) -> dict[str, str]:

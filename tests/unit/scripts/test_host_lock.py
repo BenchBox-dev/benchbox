@@ -1003,11 +1003,11 @@ def test_blocking_lock_primitives_use_the_same_byte_on_windows(lock_file: Path, 
     ]
 
 
-def _refused(refusal: str):
+def _refused(refusal: str, reason: str):
     from benchbox.utils import resource_limits as rl
 
     pressure = rl.HostPressure(16.0, 6.0, 0.0, 1, 55, (rl.DiskReading("boot volume", "/", 40.0),), ())
-    return rl.AdmissionResult(False, (refusal,), pressure)
+    return rl.AdmissionResult(False, (refusal,), pressure, reasons=(reason,))
 
 
 def test_disk_refusal_names_local_snapshots(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1018,7 +1018,7 @@ def test_disk_refusal_names_local_snapshots(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(
         resource_limits,
         "admit_heavy_work",
-        lambda policy, force=False: _refused("free disk on boot volume (/) 40.0 GiB"),
+        lambda policy, force=False: _refused("free disk on boot volume (/) 40.0 GiB", "disk"),
     )
     with pytest.raises(hl.AdmissionRefused) as raised:
         hl.check_admission(environ={}, echo=False)
@@ -1030,7 +1030,7 @@ def test_non_disk_refusal_does_not_query_snapshots(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(local_snapshots, "describe_local_snapshots", lambda **kwargs: pytest.fail("queried"))
     monkeypatch.setattr(
-        resource_limits, "admit_heavy_work", lambda policy, force=False: _refused("memory pressure level 2")
+        resource_limits, "admit_heavy_work", lambda policy, force=False: _refused("memory pressure level 2", "memory")
     )
     with pytest.raises(hl.AdmissionRefused):
         hl.check_admission(environ={}, echo=False)
@@ -1043,7 +1043,7 @@ def test_disk_refusal_without_snapshot_line_is_unchanged(monkeypatch: pytest.Mon
     monkeypatch.setattr(
         resource_limits,
         "admit_heavy_work",
-        lambda policy, force=False: _refused("free disk on boot volume (/) 40.0 GiB"),
+        lambda policy, force=False: _refused("free disk on boot volume (/) 40.0 GiB", "disk"),
     )
     with pytest.raises(hl.AdmissionRefused) as raised:
         hl.check_admission(environ={}, echo=False)
