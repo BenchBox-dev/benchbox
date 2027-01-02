@@ -23,6 +23,9 @@ CLI_DESCRIPTION = (
     "    ``scripts/update_version.py``, refreshes ``uv.lock`` with ``uv lock``, and\n"
     "    compiles the ``changelog.d`` fragments into the dated ``CHANGELOG.md``\n"
     "    section with ``scripts/generate_changelog_entry.py --compile-fragments``.\n"
+    "    A final release is then recorded in ``RELEASE_DATES``\n"
+    "    (``benchbox/core/results/release_history.py``) under the date of that\n"
+    "    section, and prep fails if the section has no date.\n"
     "    Fragments are validated before anything is written. The result is one\n"
     "    normal PR diff.\n"
     "\n"
@@ -51,6 +54,11 @@ CLI_DESCRIPTION = (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SUBPROJECT_LOCK_GLOB = "_project/*/uv.lock"
+RELEASE_HISTORY_PATH = Path("benchbox/core/results/release_history.py")
+_RELEASE_DATES_RE = re.compile(r"^RELEASE_DATES\b[^\n]*\(\n(?P<rows>.*?)^\)\n", re.MULTILINE | re.DOTALL)
+_RELEASE_ROW_RE = re.compile(
+    r'^ +\(date\((?P<year>\d+), (?P<month>\d+), (?P<day>\d+)\), "(?P<version>[^"]+)"\),\n', re.MULTILINE
+)
 
 Runner = Callable[[Sequence[str], Path], tuple[int, str]]
 
@@ -350,6 +358,50 @@ def pricing_age_report(root: Path, today: date) -> list[str]:
     return lines
 
 
+def changelog_release_date(root: Path, version: str) -> date | None:
+    text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    heading = re.search(rf"^## \[{re.escape(version)}\] - (\d{{4}}-\d{{2}}-\d{{2}})\b", text, re.MULTILINE)
+    if heading is None:
+        return None
+    try:
+        return date.fromisoformat(heading[1])
+    except ValueError:
+        return None
+
+
+def record_release_date(root: Path, version: str) -> str | None:
+    from packaging.version import Version
+
+    release = Version(version)
+    if release.is_prerelease or release.is_postrelease:
+        return None
+    released = changelog_release_date(root, version)
+    if released is None:
+        return f"CHANGELOG.md has no '## [{version}] - YYYY-MM-DD' heading to take the release date from"
+    path = root / RELEASE_HISTORY_PATH
+    text = path.read_text(encoding="utf-8")
+    table = _RELEASE_DATES_RE.search(text)
+    if table is None:
+        return f"{RELEASE_HISTORY_PATH.as_posix()}: RELEASE_DATES table not found"
+    rows = table["rows"]
+    kept = "".join(row for row in rows.splitlines(keepends=True) if f', "{release}"),' not in row)
+    position = next(
+        (
+            row.start()
+            for row in _RELEASE_ROW_RE.finditer(kept)
+            if (date(int(row["year"]), int(row["month"]), int(row["day"])), Version(row["version"]))
+            > (released, release)
+        ),
+        len(kept),
+    )
+    new_row = f'    (date({released.year}, {released.month}, {released.day}), "{release}"),\n'
+    updated = kept[:position] + new_row + kept[position:]
+    if updated != rows:
+        history = text[: table.start("rows")] + updated + text[table.end("rows") :]
+        path.write_text(history, encoding="utf-8", newline="\n")
+    return None
+
+
 def prep(root: Path, version: str, release_date: str | None, runner: Runner, section_file: Path | None = None) -> int:
     update_version = root / "scripts" / "update_version.py"
     changelog = root / "scripts" / "generate_changelog_entry.py"
@@ -401,6 +453,13 @@ def prep(root: Path, version: str, release_date: str | None, runner: Runner, sec
             print(f"release-prep failed at: {label}", file=sys.stderr)
             print("Inspect git diff before retrying; preparation may be partial.", file=sys.stderr)
             return code or 1
+
+    print("==> release date")
+    problem = record_release_date(root, version)
+    if problem:
+        print(f"release-prep failed at: release date: {problem}", file=sys.stderr)
+        print("Inspect git diff before retrying; preparation may be partial.", file=sys.stderr)
+        return 1
 
     print()
     print(f"Release {version} prepared. Next:")

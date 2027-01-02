@@ -125,6 +125,7 @@ class DuckdbEngine:
     def __init__(self, timeout: float):
         self.timeout = timeout
         self.connection = None
+        self.columns: tuple[str, ...] = ()
 
     @property
     def version(self) -> str:
@@ -155,14 +156,16 @@ class DuckdbEngine:
         timer = threading.Timer(self.timeout, self.connection.interrupt)
         timer.start()
         rows: list[tuple] = []
+        self.columns = ()
         produced = False
         try:
             for statement in _split(sql, self.dialect):
                 cursor = self.connection.execute(statement)
                 if cursor.description is not None:
+                    names = tuple(column[0] for column in cursor.description)
                     fetched = cursor.fetchall()
                     if not produced:
-                        rows, produced = fetched, True
+                        rows, self.columns, produced = fetched, names, True
         except Exception as error:
             if type(error).__name__ == "InterruptException":
                 raise QueryTimeout(f"exceeded {self.timeout:g}s") from error
