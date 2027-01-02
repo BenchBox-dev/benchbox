@@ -16,6 +16,16 @@
       "recorded_at": "2027-01-01T16:47:20Z",
       "session": "d7f376c7622a4620a88aea8e285973b7",
       "text": "Should the stored tuning metadata change? A (recommended): keep the format, close this item, and open a small item to batch the inserts. B: add a separate state table in a later minor release and keep reading 0.6.0 and 0.6.1 records. C: add a separate state table and require 0.6.x tuned databases to be reloaded. D: keep the format and change nothing."
+    },
+    {
+      "actor": "release-session-061",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T00:04:59Z",
+      "session": "e9455dec911a46d4a37ac91f5eb5705e",
+      "source": "Joe Harris, 0.6.1 release session, 2027-01-02 00:00 UTC, answer to a blocking question form",
+      "text": "B: add a separate, clearer table in a later release, and keep reading older records."
     }
   ],
   "description": "## Question\nThe tuning metadata table stores ownership, progress and completion in columns meant for other values: column_order has several meanings, and column_name and configuration_hash hold packed text. Would explicit state columns or a separate small table be easier to maintain?\n\n## Known limits\n- Databases made by 0.6.0 need a migration.\n- Every ownership check would have to recognise a new bookkeeping table.\n- The completion record must stay a separate, final insert, or an interrupted save could look complete.\n- The re-read after the insert must stay, because it detects a competing writer.",
@@ -73,6 +83,14 @@
       "op": "update",
       "op_id": "affd32f16d93477d8a5de8e1054cd89d",
       "session_id": "d7f376c7622a4620a88aea8e285973b7"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T00:04:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2b4ae073d9bc12ed1364444b63b2b410",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
 }
