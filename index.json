@@ -58534,6 +58534,13 @@
       "status": "done",
       "title": "Fix QuestDB _is_floating wrapper traversal, UPDATE early-return gate, and duplicate cast pass"
     },
+    "questdb-double-subquery-comparisons-20270101": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Check on a real QuestDB whether decimal literals fail against DOUBLE subqueries"
+    },
     "questdb-ilp-date-columns-sent-as-strings-20261106": {
       "claim": null,
       "needs": [

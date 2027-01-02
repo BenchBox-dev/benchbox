@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The result of each of the four comparisons on the pinned QuestDB image is recorded here.",
+    "If one fails, the rewrite is fixed with a test that fails on the current code. Otherwise this item is closed with the evidence."
+  ],
+  "context": "Source: independent review on 2027-01-01 of #5670. Not run on QuestDB yet.",
+  "description": "## Question\n`benchbox/platforms/questdb_rewrites/decimal_comparison.py` (line 33 at 017f2c7e56) still marks a literal as decimal in comparisons whose other side is DOUBLE only through a subquery or a few functions. Does QuestDB reject them?\n\nWith `S = (SELECT AVG(CAST(l_tax AS DOUBLE PRECISION)) FROM lineitem)`, these still end in `> 0.1m`:\n- `l_quantity / S > 0.1`\n- `S * l_quantity > 0.1`\n- `FIRST_VALUE(CAST(l_tax AS DOUBLE PRECISION)) OVER (...) * l_quantity > 0.1`\n- `SQRT(l_tax) * l_quantity > 0.1`\n\n## Reach\nOf 347 rewritten TPC-H, TPC-DS, Read Primitives and SSB queries, only TPC-DS Q21 and Q58 contain both a DOUBLE cast and a decimal literal. No comparison between the two was found in the parts that were read.\n\n## Pass or fail\nRun the four comparisons on the pinned QuestDB image. If all run and return correct rows, close this item. If one fails, treat a subquery as floating unless it is the dividend of a division, and add a test.",
+  "sessions": [
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T00:01:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "806e5eed78d346069631a72c75550b95",
+      "session_id": "50dc1db52eca4e4d9ff2767c7ba15c43"
+    }
+  ]
+}
