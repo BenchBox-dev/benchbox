@@ -10,6 +10,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results import corpus_rule
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -39,6 +40,30 @@ ALLOWED_PATHS = frozenset(
     }
 )
 ALLOWED_PREFIXES = ("docs/", "tests/")
+RANKING_PATHS = frozenset(
+    {
+        "benchbox/core/results/corpus_rule.py",
+        "benchbox/core/results/corpus_score.py",
+        "_project/scripts/explorer_pipeline/corpus_outcome.py",
+        "_project/scripts/explorer_pipeline/medians.py",
+        "_project/scripts/explorer_pipeline/models.py",
+        "_project/scripts/explorer_pipeline/ranking.py",
+    }
+)
+RANKING_KEY_CLASS = "CohortKey"
+RANKING_FIELDS = (
+    "benchmark",
+    "scale_factor",
+    "phase",
+    "stream_count",
+    "power_sequence",
+    "workload_revision",
+    "money_arithmetic",
+    "table_mode",
+)
+PLATFORM_NAMES = frozenset(PlatformRegistry.get_all_platform_metadata())
+RUN_ID_RE = re.compile(r"[0-9a-f]{8}")
+RUN_TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:")
 SCRIPT_SUFFIXES = frozenset({".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"})
 SCANNED_SUFFIXES = SCRIPT_SUFFIXES | {".py"}
 
@@ -290,6 +315,27 @@ def scan_source(path: str, source: str) -> list[Finding]:
     return scan_script(path, source)
 
 
+def _ranking_kinds(node: ast.AST) -> Iterator[tuple[int, str]]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        if node.value.lower() in PLATFORM_NAMES:
+            yield node.lineno, "ranking code names a platform; record known_defects in the result's manifest instead"
+        elif RUN_ID_RE.fullmatch(node.value) or RUN_TIMESTAMP_RE.match(node.value):
+            yield node.lineno, "ranking code names a run; record known_defects in the result's manifest instead"
+    elif isinstance(node, ast.ClassDef) and node.name == RANKING_KEY_CLASS:
+        for field in node.body:
+            if isinstance(field, ast.AnnAssign) and ast.unparse(field.target) not in RANKING_FIELDS:
+                yield (
+                    field.lineno,
+                    "new field splits rankings; adr-results-policy.md rule 3 lists the only ones allowed",
+                )
+
+
+def scan_ranking_code(path: str, source: str) -> list[Finding]:
+    lines = source.splitlines()
+    found = {item for node in ast.walk(ast.parse(source, filename=path)) for item in _ranking_kinds(node)}
+    return [Finding(path, line, kind, lines[line - 1].strip()) for line, kind in sorted(found)]
+
+
 def tracked_files(root: Path) -> list[str]:
     output = subprocess.run(
         ["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True, encoding="utf-8", errors="replace"
@@ -299,12 +345,15 @@ def tracked_files(root: Path) -> list[str]:
 
 def scan_tree(root: Path, paths: Iterable[str]) -> Iterator[Finding]:
     for path in paths:
-        if is_allowed_path(path):
-            continue
+        scans = [scan_ranking_code] if path in RANKING_PATHS else []
+        if not is_allowed_path(path):
+            scans.append(scan_source)
         file_path = root / path
-        if not file_path.is_file():
+        if not scans or not file_path.is_file():
             continue
-        yield from scan_source(path, file_path.read_text(encoding="utf-8", errors="replace"))
+        source = file_path.read_text(encoding="utf-8", errors="replace")
+        for scan in scans:
+            yield from scan(path, source)
 
 
 def load_allowlist(path: Path) -> tuple[list[AllowlistEntry], list[str]]:
@@ -360,7 +409,10 @@ def check(root: Path, allowlist: Path, paths: Iterable[str] | None = None) -> li
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Fail when code outside the corpus rule decides from stored class fields or rule class values."
+        description=(
+            "Fail when code outside the corpus rule decides from stored class fields or rule class values, "
+            "or when ranking code names a platform or run or gains a field that splits rankings."
+        )
     )
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     parser.add_argument("--allowlist", type=Path, default=ALLOWLIST_PATH)

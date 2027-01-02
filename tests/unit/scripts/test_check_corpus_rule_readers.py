@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import scripts.check_corpus_rule_readers as guard
+from _project.scripts.explorer_pipeline.models import CohortKey
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -101,6 +102,30 @@ def test_a_new_typescript_reader_fails(tmp_path: Path, source: str) -> None:
 )
 def test_phase_words_presence_checks_and_allowed_locations_pass(tmp_path: Path, relative: str, source: str) -> None:
     assert _check(tmp_path, relative, source) == []
+
+
+@pytest.mark.parametrize("path", sorted(guard.RANKING_PATHS))
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ('HELD = (("apply", "shadow_swap", "StarRocks"),)\n', "names a platform"),
+        ('RUNS = {"5484ad8d"}\n', "names a run"),
+        ('RUN = "2026-12-20T05:41:57.761620"\n', "names a run"),
+        ("class CohortKey(NamedTuple):\n    benchmark: str\n    file_format: str\n", "new field splits rankings"),
+    ],
+    ids=["platform", "run-id", "run-timestamp", "ranking-field"],
+)
+def test_ranking_code_may_not_single_out_results(tmp_path: Path, path: str, source: str, expected: str) -> None:
+    problems = _check(tmp_path, path, source)
+
+    assert len(problems) == 1
+    assert expected in problems[0]
+
+
+def test_the_guard_reads_the_class_that_separates_rankings() -> None:
+    assert (CohortKey.__name__, CohortKey._fields) == (guard.RANKING_KEY_CLASS, guard.RANKING_FIELDS)
+    for path in guard.RANKING_PATHS:
+        assert (guard.REPO_ROOT / path).is_file()
 
 
 def test_an_allowlisted_reader_passes(tmp_path: Path) -> None:

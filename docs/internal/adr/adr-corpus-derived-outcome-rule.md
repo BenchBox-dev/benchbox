@@ -209,5 +209,8 @@ describe the superseded decisions.
   documentation compares, looks up or branches on a stored class field or a
   rule class or lane value. Exceptions live in
   `quality/corpus-rule-allowlist.json`, each with a reason, at most 15.
+  It also fails when ranking code names a platform or a run, or gains a field
+  that splits rankings. A single result leaves the rankings through
+  `known_defects` in its manifest, with one sentence that says why.
 - Licence coverage for ranking at standard scale is an open question for the
   owner. Nothing in this record answers it.

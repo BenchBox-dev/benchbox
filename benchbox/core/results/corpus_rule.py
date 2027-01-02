@@ -13,7 +13,7 @@ from fractions import Fraction
 from functools import cache
 from pathlib import Path
 from types import ModuleType
-from typing import Any, NamedTuple
+from typing import Any
 
 DATA_PATH = Path(__file__).with_name("corpus_rule_data.json")
 RETAINED_OBT_NO_REFERENCE_DIGESTS = frozenset(
@@ -145,9 +145,6 @@ HELD_GATEWAY_ROUTED = "gateway_routed"
 HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR = "unverified_native_query_generator"
 HELD_KNOWN_DEFECT = "known_defect"
 HELD_FAILED_VALIDATION = "failed_validation"
-HELD_RETIRED_XML_READER = "retired_xml_reader"
-HELD_RETIRED_TABLE_PUBLICATION = "retired_table_publication"
-HELD_RETIRED_MARKET_HISTORY = "retired_market_history"
 
 BAND_STANDARD = "standard"
 BAND_SUBSCALE = "subscale"
@@ -215,42 +212,6 @@ HELD_LABELS = {
 }
 
 
-class RetiredStrategy(NamedTuple):
-    platform: str | None
-    field: str
-    value: str
-    held_reason: str
-    label: str
-
-
-_RETIRED_PUBLICATION_LABEL = (
-    "Not ranked: published its tables by swapping them, which hid them from other sessions; "
-    "not comparable with current results"
-)
-RETIRED_STRATEGIES = (
-    RetiredStrategy(
-        None,
-        "xml",
-        "webbed",
-        HELD_RETIRED_XML_READER,
-        "Not ranked: measured with an XML reader BenchBox no longer uses; not comparable with current results",
-    ),
-    RetiredStrategy("starrocks", "apply", "shadow_swap", HELD_RETIRED_TABLE_PUBLICATION, _RETIRED_PUBLICATION_LABEL),
-    RetiredStrategy("doris", "apply", "shadow_swap", HELD_RETIRED_TABLE_PUBLICATION, _RETIRED_PUBLICATION_LABEL),
-)
-_SF3_MARKET_HISTORY_SELF_JOIN_RUNS = (
-    ("5484ad8d", "2026-12-20T05:41:57.761620"),
-    ("08a780dd", "2026-12-23T10:23:38.897740"),
-    ("5e494e70", "2026-12-24T08:14:26.462213"),
-)
-_RETIRED_LABELS = {
-    **{row.held_reason: row.label for row in RETIRED_STRATEGIES},
-    HELD_RETIRED_MARKET_HISTORY: "Not ranked: the earlier market history query is not comparable with the current one",
-}
-RETIRED_HELD_REASONS = frozenset(_RETIRED_LABELS)
-HELD_LABELS.update(_RETIRED_LABELS)
-
-
 def derived_results_disclaimer(benchmark: str) -> str:
     return (
         f"Derived from {benchmark}. These results do not comply with the {benchmark} Specification "
@@ -273,7 +234,6 @@ class Facts:
     unverified_native_query_generator: bool = False
     tpcdi_problems: tuple[str, ...] | None = None
     median_of_runs: int | None = None
-    retired_strategy: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1433,17 +1393,11 @@ def _held_reason(facts: Facts) -> str | None:
         return HELD_KNOWN_DEFECT
     if facts.validation_failed:
         return HELD_FAILED_VALIDATION
-    if facts.retired_strategy:
-        return facts.retired_strategy
     return None
 
 
 def _hold(outcome: Outcome, reason: str, *, validation_failed: bool = False) -> Outcome:
-    keeps_admission = (
-        reason in (HELD_KNOWN_DEFECT, *RETIRED_HELD_REASONS)
-        and not validation_failed
-        and outcome.class_name != CLASS_UNDETERMINED
-    )
+    keeps_admission = reason == HELD_KNOWN_DEFECT and not validation_failed and outcome.class_name != CLASS_UNDETERMINED
     return replace(
         outcome,
         public_admission=keeps_admission and outcome.public_admission,
@@ -1799,24 +1753,6 @@ def median_run_count(data: Mapping[str, Any]) -> int | None:
     return count
 
 
-def _retired_strategy(data: Mapping[str, Any], benchmark: Mapping[str, Any]) -> str | None:
-    etl = _mapping(_mapping(benchmark.get("tpcdi")).get("etl"))
-    strategies = _mapping(etl.get("strategies"))
-    platform = _platform_key(etl.get("platform") or _mapping(data.get("platform")).get("name"))
-    if etl and benchmark.get("scale_factor") == 3:
-        run = _mapping(data.get("run"))
-        if (run.get("id"), run.get("timestamp")) in _SF3_MARKET_HISTORY_SELF_JOIN_RUNS:
-            return HELD_RETIRED_MARKET_HISTORY
-    return next(
-        (
-            row.held_reason
-            for row in RETIRED_STRATEGIES
-            if strategies.get(row.field) == row.value and (row.platform is None or row.platform == platform)
-        ),
-        None,
-    )
-
-
 def facts_from_result(
     data: Mapping[str, Any],
     *,
@@ -1859,7 +1795,6 @@ def facts_from_result(
         measured_iterations=len(_measured_iterations(data)) or None,
         tpcdi_problems=tpcdi_evidence_problems(data) if normalize_benchmark_id(benchmark_id) == "tpcdi" else None,
         median_of_runs=median_run_count(data),
-        retired_strategy=_retired_strategy(data, benchmark),
     )
 
 
