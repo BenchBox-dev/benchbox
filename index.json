@@ -47171,6 +47171,13 @@
       "status": "done",
       "title": "host_load reports cpu_frequency_mhz as 4 on Apple Silicon"
     },
+    "host-load-survives-export-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep a run's machine load when a result is loaded and exported again"
+    },
     "host-lock-long-holder-blocks-preflight-20261205": {
       "claim": null,
       "needs": [],
