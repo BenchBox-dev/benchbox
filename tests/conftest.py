@@ -56,6 +56,7 @@ import pytest
 pytest.register_assert_rewrite("tests.utilities.leak_detector")
 import _benchbox_pytest_xdist_safety as _xdist_safety
 import benchbox.utils as _benchbox_utils
+from tests.utilities.fast_tier_collection import cannot_hold_fast_tests
 from tests.utilities.optional_engines import (
     chdb_loaded,
     chdb_open_connection_error,
@@ -256,6 +257,10 @@ def _warn_on_unreasoned_skip_markers(items) -> None:
                 UserWarning,
                 stacklevel=0,
             )
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    return cannot_hold_fast_tests(collection_path, config) or None
 
 
 @pytest.hookimpl(trylast=True)

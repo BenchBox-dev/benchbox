@@ -64,8 +64,9 @@ holds the lock, this first check is skipped and the command queues. The full che
 `make heavy-run CMD='...' HEAVY_ADMIT_WAIT=<minutes>` (or `host_lock run --admit-wait-minutes <minutes>`; 1 to 60) checks a
 refused admission again every 60 seconds for up to that many minutes, without holding the lock between checks. The
 deadline starts when the command starts, so time spent queued for the host lock counts against the wait. When it runs
-out the command exits 76 with the last report. Only `make heavy-run` reads `HEAVY_ADMIT_WAIT`; targets that call the host
-lock without going through it do not.
+out the command exits 76 with the last report. `make pr-preflight` also accepts `HEAVY_ADMIT_WAIT`. It applies a
+separate wait to each host check (native tests and Linux VM startup). A refusal inside the guest reports unverified
+Linux coverage rather than waiting with the host lock held.
 
 ## Watchdog
 
