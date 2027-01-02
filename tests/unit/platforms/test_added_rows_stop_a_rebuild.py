@@ -150,10 +150,16 @@ def test_a_new_or_complete_database_gets_neither_message(tmp_path: Path, caplog)
     assert not [record for record in caplog.records if REBUILDING in record.getMessage()]
 
 
-def test_a_refreshed_database_keeps_its_own_rule(tmp_path: Path, monkeypatch):
+def test_a_complete_refreshed_database_keeps_its_own_rule(tmp_path: Path, monkeypatch):
     adapter = _file_adapter(_file_database(tmp_path, orders=15_001))
     refreshed = DatabaseValidationResult(
-        is_valid=False, can_reuse=False, issues=["refreshed"], warnings=[], refreshed=True, extra_rows=("orders",)
+        is_valid=False,
+        can_reuse=False,
+        issues=["refreshed"],
+        warnings=[],
+        tables_valid=True,
+        refreshed=True,
+        extra_rows=("orders",),
     )
     monkeypatch.setattr(adapter, "_validate_database_compatibility", lambda **_: refreshed)
 

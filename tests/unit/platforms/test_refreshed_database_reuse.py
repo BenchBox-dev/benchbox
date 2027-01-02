@@ -153,6 +153,20 @@ def test_a_refresh_record_alone_does_not_block_a_fresh_load(pristine_database, o
         assert connection.execute("SHOW TABLES").fetchall() == []
 
 
+def test_incomplete_refreshed_file_keeps_excess_orders_inside_the_output_root(pristine_database, output_root):
+    path = _database_copy(pristine_database, output_root / "databases")
+    _refresh(path, None, rf1=False, rf2=False)
+    with duckdb.connect(str(path)) as connection:
+        connection.execute("DROP TABLE region")
+        connection.execute("INSERT INTO orders SELECT * FROM orders LIMIT 1")
+
+    with pytest.raises(RuntimeError, match=r"orders \(15,001 rows, at most 15,000 expected\)"):
+        _adapter_for(path).handle_existing_database()
+
+    with duckdb.connect(str(path), read_only=True) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM orders").fetchone() == (15_001,)
+
+
 def test_partial_refreshed_database_keeps_its_rows_outside_the_output_root(
     pristine_database, refresh_update_set, output_root, tmp_path
 ):

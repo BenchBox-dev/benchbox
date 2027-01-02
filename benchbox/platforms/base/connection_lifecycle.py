@@ -416,7 +416,10 @@ class ConnectionLifecycleMixin:
                 f"{self._replacement_advice('recreate it')}{self._rebuild_loss_warning(validation_result)}"
             )
         extra_rows = getattr(validation_result, "extra_rows", None)
-        if isinstance(extra_rows, tuple) and getattr(validation_result, "refreshed", False) is not True:
+        complete_refresh = (
+            getattr(validation_result, "refreshed", False) is True and validation_result.tables_valid is True
+        )
+        if isinstance(extra_rows, tuple) and not complete_refresh:
             self._refuse_excess_rows(extra_rows, db_info, validation_result)
 
     def _check_stored_rows(self, connection: Any, tables: set[str]) -> None:
