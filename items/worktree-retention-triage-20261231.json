@@ -303,6 +303,15 @@
       "op": "update",
       "op_id": "77b37e2f58bd4d3cbabf5d500b699f55",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T15:53:10Z",
+      "client": "omp-coding-agent",
+      "generation": "6a21958302bc419291d52c054ebef7f5",
+      "op": "release",
+      "op_id": "6afa578a8c2b4d479a8e5362a1ed5fa3",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
 }
