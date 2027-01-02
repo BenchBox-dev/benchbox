@@ -54718,15 +54718,10 @@
       "title": "Preserve the engine identity of plans built by shared parsers"
     },
     "plan-signature-step-normalization-and-spark-scan-regex-20261231": {
-      "claim": {
-        "expires_at": "2027-01-02T22:20:20Z",
-        "generation": "48ea99cf3a364102ad82e6624034a050",
-        "renewals": 1,
-        "worker": "review-plan-signature-20261231"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Normalize unrecognized_step in plan signatures and stop Spark _SCAN_COLUMNS_RE before DataFilters"
     },
     "plan-unknown-steps-compare-as-identical-20261230": {

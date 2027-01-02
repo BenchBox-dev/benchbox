@@ -5,6 +5,7 @@
     "Check plan-fingerprint-version-change-guard-20261231 rules: if v0.6.1 is already tagged and any persisted plan fingerprint changes, bump FINGERPRINT_VERSION accordingly.",
     "All existing query-plan parser conformance and structural-signature tests pass; pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
+  "closing_note": "Merged as 7cb1933028 (#5718) on 2027-01-02, after the monthly results (#5723). Steps that the SQLite parser does not recognise are normalized like other text, so comparisons that ignore literals ignore them there too. The Spark scan pattern stops before the filter lists, so filters and file paths are no longer recorded as columns. FINGERPRINT_VERSION is 4; the changelog lists this as an upgrade note, because plans saved by 0.6.1 or earlier must be captured again before they can be compared. Published plans with versions 2 and 3 stay valid; only newly submitted plans must match.",
   "context": "Source: 24-hour adversarial review of #5594 (46590787ed) on 2026-12-30 (finding S5c / P9). Split out from validation-view-only-schema-and-plan-signatures-20261231 so plan-fingerprint versioning does not couple with validation.py. Cross-reference plan-ignored-details-not-reported-20261230.\n\n2027-01-01: PR #5718 raises FINGERPRINT_VERSION to 4. Do not arm it before the monthly results PR #5723 has merged: seed intake refuses plans saved at version 3 once develop is at 4, and the whole monthly run would have to be repeated (see seed-intake-refuses-plans-after-version-change-20270101). Session 26933 will report the merge. The changelog lists the version change as an upgrade note.",
   "description": "## Problem\nTwo plan-comparison defects remain from `#5594`:\n1. `QueryPlan._structural_signature_obj(normalize_literals=True)` (`benchbox/core/results/query_plan_models.py`) normalizes all other text fields but leaves `node[\"step\"]` (`unrecognized_step`) raw, even though `benchbox/core/query_plans/parsers/sqlite.py` now stores full raw detail text in `op_type_str` for `OTHER` steps.\n2. `benchbox/core/query_plans/parsers/spark.py`'s `_SCAN_COLUMNS_RE` (`^\\w*Scan\\b[^\\[]*(?=\\[)`) captures `DataFilters: [...]` as `projection_expressions` on any scan line lacking a column bracket list.\n\n## Outcome\nNormalized plan signatures normalize `unrecognized_step` text consistently, and Spark scan projection parsing stops before filter clauses so filter predicates are never recorded as projected columns.\n\n## Prior art\nExtends `benchbox/core/results/query_plan_models.py` and `benchbox/core/query_plans/parsers/spark.py` from `#5594`.\n\n## Decision gates\n- Check whether `v0.6.1` has already been tagged before merging: if `v0.6.1` is already released and any stored plan fingerprint changes, bump `FINGERPRINT_VERSION` per `plan-fingerprint-version-change-guard-20261231`.\n- Confirm whether `PushedFilters:` or `PartitionFilters:` can also appear before any bracket list on Spark/LakeSail/Velox scan lines and guard all three prefixes.\n\n## Verification rubric\n- Pass: Unit tests reproducing a SQLite `OTHER` step with differing literals under `normalize_literals=True` and a Spark `Scan` line with `DataFilters: [...]` (and no column bracket list) fail on `origin/develop` and pass after the fix; normal bracketed Spark scan lines retain exact `projection_expressions`.\n- Fail: Normal Spark scan projections regress, or stored v0.6.1 fingerprints silently change without a version bump.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Do not edit published result JSON or committed plan fixtures unless justified by a version bump; follow the comment policy (`make comment-policy-check`).\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
@@ -45,6 +46,15 @@
       "op": "renew",
       "op_id": "8d718f7962444f82af6f72f7e69e03ff",
       "session_id": "82490bda0152444fb3a3ac38ad0f8b9f"
+    },
+    {
+      "actor": "review-plan-signature-20261231",
+      "at": "2027-01-02T02:45:25Z",
+      "client": "omp-coding-agent",
+      "generation": "48ea99cf3a364102ad82e6624034a050",
+      "op": "finish",
+      "op_id": "bd411352a16e48b392539b11adab8035",
+      "session_id": "530c45d95a5c42ec96a936af27bfd6d1"
     }
   ]
 }
