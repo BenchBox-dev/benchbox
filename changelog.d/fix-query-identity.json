@@ -19,7 +19,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "SQL runs no longer generate and translate the whole query set again after measurement, so recorded translation outcomes cover only the queries the run used."
+      "text": "SQL runs no longer generate and translate the whole query set again after measurement, so recorded translation outcomes no longer include that extra pass."
     }
   ]
 }

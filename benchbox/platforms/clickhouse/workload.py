@@ -18,7 +18,7 @@ from benchbox.platforms.base.result_capture import strip_leading_sql_comments
 from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
-from benchbox.utils.dialect_utils import translate_ddl
+from benchbox.utils.dialect_utils import mask_literals_and_comments, translate_ddl
 from benchbox.utils.printing import emit
 from benchbox.utils.sql_parsing import find_matching_parenthesis
 
@@ -47,13 +47,15 @@ _RESULT_STATEMENT_RE = re.compile(
 )
 
 
-def _result_statement_index(statements: list[str]) -> int:
+def _result_statement_index(statements: list[str]) -> int | None:
+    if len(statements) == 1:
+        return 0
     producing = [
         index
         for index, statement in enumerate(statements)
-        if _RESULT_STATEMENT_RE.match(strip_leading_sql_comments(statement))
+        if _RESULT_STATEMENT_RE.match(mask_literals_and_comments(statement, "clickhouse"))
     ]
-    return producing[-1] if producing else len(statements) - 1
+    return producing[-1] if producing else None
 
 
 def _clickhouse_handler_for(file_path, adapter, benchmark_instance, table_name=None, data_source=None):
@@ -797,7 +799,7 @@ class ClickHouseWorkloadMixin:
                 fetched = connection.execute_arrow(stmt)
                 if index == result_index:
                     result = fetched
-            return result
+            return fetched.slice(length=0) if result is None else result
 
         return rows, arrow if hasattr(connection, "execute_arrow") and not any(statement_ids) else None
 

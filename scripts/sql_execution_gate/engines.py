@@ -151,14 +151,16 @@ class DuckdbEngine:
             )
             self.connection.execute(f"COPY {table} TO '{parquet_dir / (table + '.parquet')}' (FORMAT parquet)")
 
-    def _returns_rows(self, statement: str) -> bool:
+    def _returns_rows(self, statement: str, names: tuple[str, ...]) -> bool:
         import duckdb
 
         assert self.connection is not None
-        return any(
-            parsed.expected_result_type == [duckdb.ExpectedResultType.QUERY_RESULT]
-            for parsed in self.connection.extract_statements(statement)
-        )
+        parsed = self.connection.extract_statements(statement)
+        if len(parsed) != 1 or parsed[0].type == duckdb.StatementType.CREATE:
+            return False
+        results = parsed[0].expected_result_type
+        reports_change_count = duckdb.ExpectedResultType.CHANGED_ROWS in results and names == ("Count",)
+        return duckdb.ExpectedResultType.QUERY_RESULT in results and not reports_change_count
 
     def execute(self, sql: str) -> list[tuple]:
         assert self.connection is not None
@@ -169,12 +171,11 @@ class DuckdbEngine:
         produced = False
         try:
             for statement in _split(sql, self.dialect):
-                returns_rows = self._returns_rows(statement)
                 cursor = self.connection.execute(statement)
                 if cursor.description is not None:
                     names = tuple(column[0] for column in cursor.description)
                     fetched = cursor.fetchall()
-                    if returns_rows and not produced:
+                    if not produced and self._returns_rows(statement, names):
                         rows, self.columns, produced = fetched, names, True
         except Exception as error:
             if type(error).__name__ == "InterruptException":

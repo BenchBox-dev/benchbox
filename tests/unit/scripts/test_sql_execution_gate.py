@@ -980,3 +980,21 @@ def test_rows_written_by_a_script_are_not_its_result(tmp_path, engine_class):
         assert engine.execute(script) == [(1,), (7,)]
     finally:
         engine.close()
+
+
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        ("CREATE TABLE q AS SELECT 1 AS a, 'x' AS b; PIVOT q ON b USING sum(a); DROP TABLE q", [(1,)]),
+        ("CREATE TABLE q (a INT); INSERT INTO q VALUES (7) RETURNING a; DROP TABLE q", [(7,)]),
+        ("CREATE TABLE q (a INT); INSERT INTO q VALUES (7); DROP TABLE q", []),
+        ('CREATE TABLE q AS SELECT 1 AS a; SELECT count(*) AS "Count" FROM q; DROP TABLE q', [(1,)]),
+    ],
+)
+def test_duckdb_script_tells_rows_from_change_counts(tmp_path, script, expected):
+    engine = DuckdbEngine(30.0)
+    engine.open(Dataset("none", "", {}), tmp_path)
+    try:
+        assert engine.execute(script) == expected
+    finally:
+        engine.close()

@@ -216,10 +216,12 @@ class _ScriptConnection:
 
     def execute(self, sql, **_options):
         self.executed.append(sql)
-        return [(42,)] if "FROM v" in sql and "WHERE" not in sql else []
+        if "FROM v" in sql:
+            return [] if "WHERE" in sql else [(42,)]
+        return [(0, "summary")]
 
     def execute_arrow(self, sql):
-        return pa.table({"a": [42]}) if self.execute(sql) else pa.table({})
+        return pa.table({"a": [row[0] for row in self.execute(sql)]})
 
 
 @pytest.mark.parametrize("fetch_mode", [FETCH_MODE_ROWS, FETCH_MODE_ARROW])
@@ -227,7 +229,7 @@ class _ScriptConnection:
     ("script", "statements", "first_row"),
     [
         ("CREATE VIEW v AS SELECT 42 AS a; SELECT a FROM v; DROP VIEW v", 3, (42,)),
-        ("CREATE VIEW v AS SELECT 42 AS a; /* q */ (SELECT a FROM v); DROP VIEW v", 3, (42,)),
+        ("CREATE VIEW v AS SELECT 42 AS a; /* q */ (/* r */ SELECT a FROM v); DROP VIEW v", 3, (42,)),
         ("CREATE VIEW v AS SELECT 42 AS a; SELECT a FROM v WHERE a = 1; DROP VIEW v", 3, None),
         ("CREATE VIEW v AS SELECT 42 AS a; DROP VIEW v", 2, None),
     ],
