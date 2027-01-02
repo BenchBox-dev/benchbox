@@ -123,13 +123,17 @@ def test_sample_without_a_companion_fails_every_gate(tmp_path: Path) -> None:
     assert not any(sample[gate] for gate in PASSING)
 
 
-def test_sample_is_staged_then_verified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sample_from_a_busy_hosted_runner_is_staged_then_verified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("BENCHBOX_MACHINE_ID_SALT", "unit-test-salt")
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     monkeypatch.delenv("SEED_STATUS_FILE", raising=False)
     results = tmp_path / "results"
     results.mkdir()
-    shutil.copy(FIXTURE, results / FIXTURE.name)
+    primary = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    primary["environment"].update(cpu_count=4, host_load={"start": {"load_average": [9.0, 9.0, 9.0]}})
+    _write(results / FIXTURE.name, primary)
     _write(results / FIXTURE.with_suffix(".plans.json").name, current_plans())
     sample = measure_sample(results, tmp_path / "staged")
     assert sample["serialized_entries"] == 22
