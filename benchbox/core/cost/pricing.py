@@ -56,8 +56,12 @@ SYNAPSE_DEDICATED_DWU_PRICES: dict[str, dict[str, float]] = cast(
 )
 FABRIC_CU_PRICES: dict[str, float] = cast("dict[str, float]", _PRICING_DATA["fabric_cu_prices"])
 FABRIC_SKU_CU_MAP: dict[str, int] = cast("dict[str, int]", _PRICING_DATA["fabric_sku_cu_map"])
-FIREBOLT_NODE_FBU_RATES: dict[str, float] = cast("dict[str, float]", _PRICING_DATA["firebolt_node_fbu_rates"])
-FIREBOLT_FBU_PRICE = float(_PRICING_DATA["firebolt_fbu_price"])
+FIREBOLT_NODE_FBU_RATES: dict[str, dict[str, float]] = cast(
+    "dict[str, dict[str, float]]", _PRICING_DATA["firebolt_node_fbu_rates"]
+)
+FIREBOLT_FBU_PRICES: dict[str, dict[str, float]] = cast(
+    "dict[str, dict[str, float]]", _PRICING_DATA["firebolt_fbu_price"]
+)
 
 
 PRICE_TABLE_PROVENANCE: dict[str, dict[str, Any]] = cast(
@@ -100,18 +104,6 @@ class PriceResolution:
 
 
 DATABRICKS_WAREHOUSE_DBU_PER_HOUR: dict[str, float] = {
-    "2X-Small": 1.0,
-    "X-Small": 2.0,
-    "Small": 4.0,
-    "Medium": 8.0,
-    "Large": 16.0,
-    "X-Large": 32.0,
-    "2X-Large": 64.0,
-    "3X-Large": 128.0,
-    "4X-Large": 256.0,
-}
-
-DATABRICKS_SERVERLESS_SQL_DBU_PER_HOUR: dict[str, float] = {
     "2X-Small": 4.0,
     "X-Small": 6.0,
     "Small": 12.0,
@@ -241,33 +233,37 @@ resolve_athena_price_per_tb = _make_regional_tb_price_resolver(
 )
 
 
+def _unpriced(table: str, key: tuple[str, ...], reason: str) -> PriceResolution:
+
+    logger.warning(reason)
+    return PriceResolution(value=None, table=table, resolved_key=key, fallback_used=True, reason=reason)
+
+
+def _snowflake_region_key(region: str) -> str:
+
+    token = region.strip().lower().rsplit(".", 1)[-1]
+    for prefix in ("aws_", "azure_", "gcp_"):
+        token = token.removeprefix(prefix)
+    return token.replace("-", "").replace("_", "")
+
+
 def resolve_snowflake_credit_price(edition: str, cloud: str, region: str) -> PriceResolution:
 
     table = "snowflake_credit_prices"
     edition = edition.strip().lower().replace("-", "_").replace(" ", "_")
     cloud = cloud.strip().lower()
+    wanted = _snowflake_region_key(region)
 
-    region_tier = _map_region_to_tier(region)
-
-    try:
-        return PriceResolution(
-            value=SNOWFLAKE_CREDIT_PRICES[edition][cloud][region_tier],
-            table=table,
-            resolved_key=(edition, cloud, region_tier),
-            fallback_used=False,
-        )
-    except KeyError:
-        value = SNOWFLAKE_CREDIT_PRICES.get("standard", {}).get("aws", {}).get("us", 2.00)
-        logger.warning(
-            f"Unknown Snowflake edition/cloud '{edition}/{cloud}'; defaulting to standard/aws/us (${value:.2f}/credit)"
-        )
-        return PriceResolution(
-            value=value,
-            table=table,
-            resolved_key=("standard", "aws", "us"),
-            fallback_used=True,
-            reason=f"snowflake edition/cloud '{edition}/{cloud}' not in price table",
-        )
+    for region_id, value in SNOWFLAKE_CREDIT_PRICES.get(edition, {}).get(cloud, {}).items():
+        if _snowflake_region_key(region_id) == wanted:
+            return PriceResolution(
+                value=value, table=table, resolved_key=(edition, cloud, region_id), fallback_used=False
+            )
+    return _unpriced(
+        table,
+        (edition, cloud, region.strip()),
+        f"snowflake has no published credit price for {edition}/{cloud} in region '{region.strip()}'",
+    )
 
 
 def resolve_bigquery_price_per_tb(location: str) -> PriceResolution:
@@ -409,38 +405,26 @@ def resolve_redshift_node_price(node_type: str, region: str) -> PriceResolution:
         )
 
 
-def resolve_databricks_dbu_price(cloud: str, tier: str, workload_type: str) -> PriceResolution:
+def resolve_databricks_dbu_price(cloud: str, tier: str, workload_type: str, region: str = "") -> PriceResolution:
 
     table = "databricks_dbu_prices"
     cloud = cloud.strip().lower()
     tier = tier.strip().lower()
     workload_type = workload_type.strip().lower().replace("-", "_").replace(" ", "_")
+    region = region.strip().lower()
 
     if workload_type == "serverless_sql":
         workload_type = "sql_serverless"
     elif workload_type == "sql_compute":
         workload_type = "sql_pro"
 
-    try:
-        return PriceResolution(
-            value=DATABRICKS_DBU_PRICES[cloud][tier][workload_type],
-            table=table,
-            resolved_key=(cloud, tier, workload_type),
-            fallback_used=False,
-        )
-    except KeyError:
-        value = DATABRICKS_DBU_PRICES.get("aws", {}).get("premium", {}).get("all_purpose", 0.55)
-        logger.warning(
-            f"Unknown Databricks key '{cloud}/{tier}/{workload_type}'; defaulting to aws/premium/all_purpose "
-            f"(${value:.2f}/DBU)"
-        )
-        return PriceResolution(
-            value=value,
-            table=table,
-            resolved_key=("aws", "premium", "all_purpose"),
-            fallback_used=True,
-            reason=f"databricks key '{cloud}/{tier}/{workload_type}' not in price table",
-        )
+    key = (cloud, tier, workload_type)
+    value = DATABRICKS_DBU_PRICES.get(cloud, {}).get(tier, {}).get(workload_type)
+    if value is None:
+        return _unpriced(table, key, f"databricks publishes no list price for '{cloud}/{tier}/{workload_type}'")
+    if region not in PRICE_TABLE_PROVENANCE[table]["verified_regions"]:
+        return _unpriced(table, key, f"databricks region '{region}' has no verified list price")
+    return PriceResolution(value=value, table=table, resolved_key=key, fallback_used=False)
 
 
 def resolve_databricks_warehouse_dbu_per_hour(warehouse_size: str) -> PriceResolution:
@@ -456,39 +440,13 @@ def resolve_databricks_warehouse_dbu_per_hour(warehouse_size: str) -> PriceResol
                 fallback_used=False,
                 unit="DBU/hour",
             )
-    logger.warning(
-        f"Unknown Databricks warehouse size '{warehouse_size.strip()}'; defaulting to a conservative 2.0 DBU/hour"
-    )
-    return PriceResolution(
-        value=2.0,
-        table=table,
-        resolved_key=(normalized,),
-        fallback_used=True,
-        unit="DBU/hour",
-        reason=f"databricks warehouse size '{normalized}' not in size map",
-    )
-
-
-def resolve_databricks_serverless_sql_dbu_per_hour(warehouse_size: str) -> PriceResolution:
-
-    table = "databricks_serverless_sql_dbu_per_hour"
-    normalized = warehouse_size.strip()
-    for size, dbu in DATABRICKS_SERVERLESS_SQL_DBU_PER_HOUR.items():
-        if size.lower() == normalized.lower():
-            return PriceResolution(
-                value=dbu,
-                table=table,
-                resolved_key=(size,),
-                fallback_used=False,
-                unit="DBU/hour",
-            )
     return PriceResolution(
         value=None,
         table=table,
         resolved_key=(normalized,),
         fallback_used=True,
         unit="DBU/hour",
-        reason=f"Databricks serverless SQL warehouse size '{normalized}' not in size map",
+        reason=f"Databricks SQL warehouse size '{normalized}' not in size map",
     )
 
 
@@ -608,33 +566,33 @@ def resolve_fabric_sku_cu_count(sku: str) -> PriceResolution:
     )
 
 
-def resolve_firebolt_fbu_rate(node_type: str) -> PriceResolution:
+def resolve_firebolt_fbu_rate(node_type: str, node_family: str) -> PriceResolution:
 
     table = "firebolt_node_fbu_rates"
-    normalized = node_type.strip().lower()
-    fbu_rate = FIREBOLT_NODE_FBU_RATES.get(normalized)
-    if fbu_rate is not None:
-        return PriceResolution(
-            value=fbu_rate,
-            table=table,
-            resolved_key=(normalized,),
-            fallback_used=False,
-            unit="FBU/hour",
+    node_type = node_type.strip().lower()
+    family = node_family.strip().lower().replace("-", "_")
+    family = {"so": "storage_optimized", "co": "compute_optimized"}.get(family, family)
+    fbu_rate = FIREBOLT_NODE_FBU_RATES.get(family, {}).get(node_type)
+    if fbu_rate is None:
+        return _unpriced(
+            table, (family, node_type), f"firebolt node family '{family}' type '{node_type}' not in rate table"
         )
-    logger.warning(f"Unknown Firebolt node type '{node_type.strip()}'; defaulting to M (16 FBU/hour)")
     return PriceResolution(
-        value=FIREBOLT_NODE_FBU_RATES["m"],
-        table=table,
-        resolved_key=("m",),
-        fallback_used=True,
-        unit="FBU/hour",
-        reason=f"firebolt node type '{normalized}' not in rate table",
+        value=fbu_rate, table=table, resolved_key=(family, node_type), fallback_used=False, unit="FBU/hour"
     )
 
 
-def resolve_firebolt_fbu_price() -> PriceResolution:
+def resolve_firebolt_fbu_price(region: str, edition: str) -> PriceResolution:
 
-    return PriceResolution(value=FIREBOLT_FBU_PRICE, table="firebolt_fbu_price", resolved_key=(), fallback_used=False)
+    table = "firebolt_fbu_price"
+    region = region.strip().lower()
+    edition = edition.strip().lower()
+    price = FIREBOLT_FBU_PRICES.get(edition, {}).get(region)
+    if price is None:
+        return _unpriced(
+            table, (edition, region), f"firebolt has no published price for edition '{edition}' in region '{region}'"
+        )
+    return PriceResolution(value=price, table=table, resolved_key=(edition, region), fallback_used=False)
 
 
 def _map_region_to_tier(region: str) -> str:

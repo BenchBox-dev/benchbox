@@ -42,10 +42,13 @@ has no salt file, so a missing secret fails the lane.
 ## Staging a local run
 
 ```bash
-uv run -- benchbox run ... --capture-plans
+BENCHBOX_HEAVY_MAX_LOAD_RATIO=1 make heavy-run CMD='uv run -- benchbox run ... --capture-plans' HEAVY_ADMIT_WAIT=60
 make corpus-stage-local RESULT=~/Developer/benchmark_runs/results/<run>.json OUT=<staging dir>
 uv run -- python scripts/validate_submission.py --require-manifest --trust-internal-source <staging dir>/<run>.json
 ```
+
+The first command waits until the machine is quiet. Staging refuses a local run
+that started on a busy machine or did not record its load.
 
 `make corpus-stage-local` wraps
 `scripts/stage_seed_corpus_bundle.py`. It writes the

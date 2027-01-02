@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -44,6 +45,7 @@ PRODUCERS = ("ci", "manual")
 CI_PRODUCER = "ci"
 UNREAD_RESULT_SOURCES = ("internal", "community")
 VENDOR_SEGMENT = "vendor"
+MANAGED_RUNTIME_TYPES = frozenset({"managed_cloud", "serverless"})
 STAMPED_VALUES = {"funding": "unspecified", "submitted_by": "maintainer", "manifest_version": "1.0"}
 STAMPED_MANIFEST_KEYS = frozenset(
     {
@@ -171,6 +173,33 @@ def checked_provenance_only(bundle: Mapping[str, Any]) -> bool:
         and set(provenance) <= {"source", *CHECKED_DECLARATION_VALUES}
         and all(provenance.get(key, value) == value for key, value in CHECKED_DECLARATION_VALUES.items())
     )
+
+
+QUIET_RUN = "BENCHBOX_HEAVY_MAX_LOAD_RATIO=1 make heavy-run CMD='...' HEAVY_ADMIT_WAIT=60"
+
+
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def unproven_quiet_start(bundle: Mapping[str, Any]) -> str | None:
+    environment = _mapping(bundle.get("environment"))
+    if _mapping(environment.get("platform_runtime")).get("runtime_type") in MANAGED_RUNTIME_TYPES:
+        return None
+    averages = _mapping(_mapping(environment.get("host_load")).get("start")).get("load_average")
+    cpus = environment.get("cpu_count")
+    if (
+        type(cpus) is not int
+        or cpus <= 0
+        or not isinstance(averages, list)
+        or len(averages) != 3
+        or not all(type(value) in (int, float) and 0 <= value < math.inf for value in averages)
+    ):
+        return "does not record how busy the machine was when it started"
+    for minutes, average in ((1, averages[0]), (5, averages[1])):
+        if average > cpus:
+            return f"started at a {minutes}-minute load average of {average:g} on a machine with {cpus} CPUs"
+    return None
 
 
 def recorded_field(record: Mapping[str, Any], field: str) -> str | None:
@@ -459,6 +488,21 @@ def await_verifier(
     return False
 
 
+def _quiet_start_failures(repo: Path, head: str, found: Findings) -> list[str]:
+    ours = {}
+    for path in found.fresh:
+        record = found.records.get(manifest_path(path), {})
+        if recorded_field(record, "producer") == CI_PRODUCER:
+            continue
+        if recorded_field(record, "result_source") in (None, "internal"):
+            ours[f"{head}:{path}"] = path
+    return [
+        f"{ours[spec]}: {reason}"
+        for spec, bundle in blob_records(repo, ours).items()
+        if (reason := unproven_quiet_start(bundle)) is not None
+    ]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Require every added bundle to record its producer and prove producer ci claims against a seed-corpus run."
@@ -526,6 +570,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             "::error::These added bundles have no sibling manifest that records producer ci or manual. Stage them "
             "with scripts/stage_seed_corpus_bundle.py, which stamps manual unless the seed workflow stamps ci."
+        )
+        return 1
+    unquiet = _quiet_start_failures(Path.cwd(), args.head, found)
+    if unquiet:
+        print("\n".join(unquiet))
+        print(
+            "::error::These runs on our own machines did not start on a machine that was recorded as quiet, so the "
+            f"results policy (rule 8) does not publish them. Run them again with {QUIET_RUN}, which waits for a quiet "
+            "machine."
         )
         return 1
     if not found.claims_ci:

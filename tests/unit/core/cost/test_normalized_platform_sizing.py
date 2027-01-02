@@ -88,7 +88,7 @@ class TestDatabricksSizingFromNormalizedCompute:
         config = _extract_platform_config_from_results(results)
 
         assert config["warehouse_size"] == "2X-Small"
-        assert config["cluster_size_dbu_per_hour"] == 1.0
+        assert config["cluster_size_dbu_per_hour"] == 4.0
         assert config["workload_type"] == "serverless_sql"
         assert "warehouse_size" not in config.get("_defaulted_fields", [])
 
@@ -105,7 +105,7 @@ class TestDatabricksSizingFromNormalizedCompute:
         config = _extract_platform_config_from_results(results)
 
         assert config["warehouse_size"] == "Medium"
-        assert config["cluster_size_dbu_per_hour"] == 8.0
+        assert config["cluster_size_dbu_per_hour"] == 24.0
         assert "warehouse_size" in config["_defaulted_fields"]
 
     def test_published_deployment_carries_the_observed_size(self) -> None:
@@ -123,18 +123,20 @@ class TestDatabricksSizingFromNormalizedCompute:
 
         deployment = (results.cost_summary or {})["normalized_cost"]["deployment"]
         assert deployment["warehouse_size"] == "2X-Small"
-        assert deployment["cluster_size"] == "1.0"
+        assert deployment["cluster_size"] == "4.0"
         assert deployment["cloud_region"] == "us-east-1"
 
     @pytest.mark.usefixtures("fresh_pricing")
     def test_observed_serverless_run_with_runtime_publishes(self) -> None:
         results = _results(
-            platform_info={"name": "Databricks", "configuration": {"platform_type": "databricks"}},
+            platform_info={"name": "Databricks", "configuration": {"platform_type": "databricks", "tier": "premium"}},
             platform_cloud={"provider": "aws", "region": "us-east-1", "source": "observed"},
             platform_compute={
                 "warehouse_size": "2X-Small",
                 "warehouse_type": "SERVERLESS",
                 "source": "observed",
+                "min_cluster_count": 1,
+                "max_cluster_count": 1,
                 "collection_status": "available",
             },
             query_results=[
@@ -144,10 +146,10 @@ class TestDatabricksSizingFromNormalizedCompute:
         add_cost_estimation_to_results(results)
 
         normalized = (results.cost_summary or {})["normalized_cost"]
-        assert normalized["cost_status"] == "normalized"
-        price = resolve_databricks_dbu_price("aws", "premium", "serverless_sql").value
+        assert normalized["cost_status"] == "estimated"
+        price = resolve_databricks_dbu_price("aws", "premium", "serverless_sql", "us-east-1").value
         assert price is not None
-        assert float(normalized["normalized_cost_usd"]) == pytest.approx((60.0 / 3600.0) * 1.0 * price)
+        assert float(normalized["estimated_cost_usd"]) == pytest.approx((60.0 / 3600.0) * 4.0 * price, abs=1e-6)
 
 
 class TestSnowflakeSizingFromNormalizedCompute:
@@ -213,20 +215,26 @@ class TestLocationMetadataIsNotSizingMetadata:
             _results(
                 platform_info={
                     "name": "Databricks",
-                    "configuration": {"platform_type": "databricks", "server_hostname": "dbc-1.cloud.databricks.com"},
+                    "configuration": {
+                        "platform_type": "databricks",
+                        "server_hostname": "dbc-1.cloud.databricks.com",
+                        "tier": "premium",
+                    },
                 },
                 platform_cloud={"provider": "aws", "region": "us-east-1", "source": "inferred"},
                 platform_compute={
                     "warehouse_size": "Large",
                     "warehouse_type": "PRO",
                     "source": "observed",
+                    "min_cluster_count": 1,
+                    "max_cluster_count": 1,
                     "collection_status": "available",
                 },
             )
         )
 
         assert config["warehouse_size"] == "Large"
-        assert config["cluster_size_dbu_per_hour"] == 16.0
+        assert config["cluster_size_dbu_per_hour"] == 40.0
         assert "_defaulted_fields" not in config
 
 
@@ -251,7 +259,7 @@ class TestComputeBlocksMergePerField:
         )
 
         assert config["warehouse_size"] == "Large"
-        assert config["cluster_size_dbu_per_hour"] == 16.0
+        assert config["cluster_size_dbu_per_hour"] == 40.0
         assert "warehouse_size" not in config.get("_defaulted_fields", [])
 
     def test_a_legacy_value_keeps_its_own_provenance(self) -> None:

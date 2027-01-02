@@ -231,5 +231,9 @@ platform_config_requirements:
   firebolt:
     required:
     - node_type
+    - node_family
     - node_count
+    - cluster_count
+    - region
+    - edition
     optional: []

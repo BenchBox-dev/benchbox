@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import gc
 import logging
 import os
+import sys
+import threading
+from concurrent.futures import Future
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
+from benchbox.platforms.dataframe import pyspark_df
 from benchbox.platforms.pyspark import session as session_module
 from benchbox.platforms.pyspark.session import (
     SparkConfigurationError,
@@ -355,3 +360,142 @@ def test_only_a_session_the_manager_created_gets_default_codecs(
     )
 
     assert session.conf.set.called is not borrowed
+
+
+@pytest.fixture
+def manual_gc():
+    was_enabled = gc.isenabled()
+    gc.disable()
+    gc.freeze()
+    yield
+    gc.unfreeze()
+    if was_enabled:
+        gc.enable()
+
+
+@pytest.fixture
+def stub_spark(monkeypatch: pytest.MonkeyPatch, manual_gc: None) -> MagicMock:
+    spark = MagicMock()
+    monkeypatch.setattr(session_module, "PYSPARK_AVAILABLE", True)
+    monkeypatch.setattr(pyspark_df, "PYSPARK_AVAILABLE", True)
+    monkeypatch.setattr(session_module, "_validate_java_version", lambda: None)
+    _patch_classmethod(monkeypatch, "_create_session", lambda cls, config: spark)
+    return spark
+
+
+def _leave_unclosed_adapter_for_collector() -> None:
+    adapter = pyspark_df.PySparkDataFrameAdapter(master="local[1]")
+    assert adapter.spark is not None
+    adapter.reference_cycle = adapter
+
+
+def _acquire(master: str = "local[1]"):
+    return SparkSessionManager.get_or_create(
+        master=master,
+        app_name="BenchBox",
+        driver_memory=None,
+        executor_memory=None,
+        shuffle_partitions=None,
+        enable_aqe=None,
+    )
+
+
+def _run_bounded(operation):
+    outcome: Future = Future()
+
+    def run() -> None:
+        try:
+            outcome.set_result(operation())
+        except Exception as error:
+            outcome.set_exception(error)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout=5)
+    if thread.is_alive():
+        SparkSessionManager._lock.release()
+        thread.join(timeout=5)
+        pytest.fail("collecting an unclosed adapter deadlocked the session manager")
+    return outcome.result()
+
+
+def test_collection_while_reusing_the_session_keeps_it_for_the_caller(
+    monkeypatch: pytest.MonkeyPatch, stub_spark: MagicMock
+) -> None:
+    _leave_unclosed_adapter_for_collector()
+    _patch_classmethod(monkeypatch, "_ensure_compatible_config", lambda cls, config: gc.collect())
+
+    assert _run_bounded(_acquire) is stub_spark
+    assert SparkSessionManager._session is stub_spark
+    assert SparkSessionManager._refcount == 1
+    stub_spark.stop.assert_not_called()
+
+
+def test_releases_waiting_for_an_update_may_exceed_the_recursion_limit(
+    monkeypatch: pytest.MonkeyPatch, stub_spark: MagicMock
+) -> None:
+    waiting = sys.getrecursionlimit() + 1
+    for _ in range(waiting):
+        _acquire()
+
+    def release_all(cls, config) -> None:
+        for _ in range(waiting):
+            cls.release()
+
+    _patch_classmethod(monkeypatch, "_ensure_compatible_config", release_all)
+
+    assert _run_bounded(_acquire) is stub_spark
+    assert SparkSessionManager._refcount == 1
+    assert SparkSessionManager._deferred_releases == 0
+    stub_spark.stop.assert_not_called()
+
+
+def test_collection_during_a_rejected_acquire_still_stops_the_unused_session(
+    monkeypatch: pytest.MonkeyPatch, stub_spark: MagicMock
+) -> None:
+    _leave_unclosed_adapter_for_collector()
+    compare = SparkSessionManager._ensure_compatible_config
+
+    def collect_then_compare(cls, config) -> None:
+        gc.collect()
+        compare(config)
+
+    _patch_classmethod(monkeypatch, "_ensure_compatible_config", collect_then_compare)
+
+    with pytest.raises(SparkConfigurationError):
+        _run_bounded(lambda: _acquire(master="local[2]"))
+
+    assert SparkSessionManager._session is None
+    assert SparkSessionManager._refcount == 0
+    stub_spark.stop.assert_called_once_with()
+
+
+@pytest.mark.parametrize("stop", [SparkSessionManager.release, SparkSessionManager.close], ids=["release", "close"])
+def test_collection_while_stopping_the_session_stops_it_once(stub_spark: MagicMock, stop) -> None:
+    _leave_unclosed_adapter_for_collector()
+    stub_spark.stop.side_effect = lambda: gc.collect()
+
+    _run_bounded(stop)
+
+    assert SparkSessionManager._session is None
+    assert SparkSessionManager._refcount == 0
+    stub_spark.stop.assert_called_once_with()
+
+
+def test_stale_adapter_collected_during_creation_does_not_release_the_new_session(
+    monkeypatch: pytest.MonkeyPatch, stub_spark: MagicMock
+) -> None:
+    _leave_unclosed_adapter_for_collector()
+    SparkSessionManager.close()
+    stub_spark.reset_mock()
+
+    def collect_then_create(cls, config):
+        gc.collect()
+        return stub_spark
+
+    _patch_classmethod(monkeypatch, "_create_session", collect_then_create)
+
+    assert _run_bounded(_acquire) is stub_spark
+    assert SparkSessionManager._session is stub_spark
+    assert SparkSessionManager._refcount == 1
+    stub_spark.stop.assert_not_called()

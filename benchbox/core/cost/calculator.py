@@ -1,16 +1,25 @@
 import logging
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 import yaml
 
+from benchbox.core.cost.estimate_gate import (
+    RUNTIME_ESTIMATE_PLATFORMS,
+    has_concurrent_runtime_estimates,
+    has_runtime_estimate,
+    judge_publication,
+    judge_runtime_estimate,
+)
+from benchbox.core.cost.estimate_text import runtime_estimate_assumptions, runtime_estimate_method
 from benchbox.core.cost.models import BenchmarkCost, DeploymentMetadata, NormalizedCost, PhaseCost, QueryCost
 from benchbox.core.cost.pricing import (
     CURRENCY,
     PRICING_VERSION,
     PriceResolution,
     get_pricing_age_days,
+    get_table_provenance,
     get_table_unit,
     resolve_athena_price_per_tb,
     resolve_bigquery_price_per_tb,
@@ -120,6 +129,122 @@ def validate_resource_usage(platform: str, resource_usage: dict[str, Any]) -> tu
 
     is_valid = len(warnings) == 0 or all("Unexpected fields" in w for w in warnings)
     return is_valid, warnings
+
+
+def _setting(platform_config: dict[str, Any], key: str, default: str = "") -> str:
+    return str(platform_config.get(key) or default)
+
+
+def _snowflake_credit_price(platform_config: dict[str, Any]) -> PriceResolution:
+    return resolve_snowflake_credit_price(
+        _setting(platform_config, "edition", "standard"),
+        _setting(platform_config, "cloud", "aws"),
+        _setting(platform_config, "region"),
+    )
+
+
+def _databricks_dbu_price(platform_config: dict[str, Any]) -> PriceResolution:
+    return resolve_databricks_dbu_price(
+        _setting(platform_config, "cloud", "aws"),
+        _setting(platform_config, "tier", "premium"),
+        _setting(platform_config, "workload_type", "all_purpose"),
+        _setting(platform_config, "region"),
+    )
+
+
+def _firebolt_fbu_price(platform_config: dict[str, Any]) -> PriceResolution:
+    return resolve_firebolt_fbu_price(_setting(platform_config, "region"), _setting(platform_config, "edition"))
+
+
+def _firebolt_fbu_rate(platform_config: dict[str, Any]) -> PriceResolution:
+    return resolve_firebolt_fbu_rate(_setting(platform_config, "node_type"), _setting(platform_config, "node_family"))
+
+
+def _unpriced_lookups(
+    platform_lower: str, platform_config: dict[str, Any], benchmark_cost: BenchmarkCost
+) -> list[PriceResolution]:
+
+    if platform_lower == "snowflake":
+        lookups = [_snowflake_credit_price(platform_config)]
+    elif platform_lower in {"databricks", "databricks-df"}:
+        lookups = [_databricks_dbu_price(platform_config)]
+    elif platform_lower == "firebolt":
+        lookups = [_firebolt_fbu_price(platform_config)]
+        if not benchmark_cost.phase_costs:
+            lookups.append(_firebolt_fbu_rate(platform_config))
+    else:
+        return []
+    return [resolution for resolution in lookups if resolution.value is None]
+
+
+def _runtime_estimate_warnings(
+    platform_lower: str, platform_config: dict[str, Any], benchmark_cost: BenchmarkCost
+) -> list[str]:
+
+    estimated = any(has_runtime_estimate(phase.query_costs or []) for phase in benchmark_cost.phase_costs or [])
+    reasons = judge_publication(platform_lower, platform_config)
+    if estimated or not benchmark_cost.phase_costs:
+        verdict = judge_runtime_estimate(
+            platform_lower, platform_config, overlapping=has_concurrent_runtime_estimates(benchmark_cost)
+        )
+        reasons += verdict.refusals + verdict.withheld if estimated else verdict.refusals
+    return [f"normalized cost unavailable: {reason}" for reason in reasons]
+
+
+def _pricing_tables(platform_lower: str, platform_config: dict[str, Any]) -> tuple[str, ...]:
+    return {
+        "snowflake": ("snowflake_credit_prices",),
+        "bigquery": ("bigquery_on_demand_prices",),
+        "redshift": ("redshift_node_prices",),
+        "databricks": ("databricks_dbu_prices",),
+        "databricks-df": ("databricks_dbu_prices",),
+        "athena": ("athena_price_per_tb",),
+        "synapse": (
+            "synapse_dedicated_dwu_prices"
+            if str(platform_config.get("mode") or "serverless").lower() == "dedicated"
+            else "synapse_serverless_price_per_tb",
+        ),
+        "fabric_dw": ("fabric_cu_prices", "fabric_sku_cu_map"),
+        "firebolt": ("firebolt_node_fbu_rates", "firebolt_fbu_price"),
+    }.get(platform_lower, ())
+
+
+def _publishable_cost(
+    platform_lower: str,
+    benchmark_cost: BenchmarkCost,
+    platform_config: dict[str, Any],
+    *,
+    billing_unit: str,
+    pricing_region: str,
+    deployment: DeploymentMetadata,
+) -> NormalizedCost:
+
+    amount = Decimal(str(benchmark_cost.total_cost))
+    published = {
+        "cost_model_version": PRICING_VERSION,
+        "cost_model_source": _COST_MODEL_SOURCE,
+        "cost_scope": "compute_only",
+        "billing_unit": billing_unit,
+        "pricing_region": pricing_region,
+        "deployment": deployment,
+    }
+    if not any(has_runtime_estimate(phase.query_costs or []) for phase in benchmark_cost.phase_costs or []):
+        return NormalizedCost(normalized_cost_usd=amount, cost_status="normalized", **published)
+
+    provenance = {table: get_table_provenance(table) for table in _pricing_tables(platform_lower, platform_config)}
+    retrieved = {table: str(entry["retrieved"]) for table, entry in provenance.items()}
+    return NormalizedCost(
+        normalized_cost_usd=None,
+        cost_status="estimated",
+        estimated_cost_usd=amount.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP),
+        cost_estimate_method=runtime_estimate_method(platform_lower),
+        cost_estimate_source="; ".join(dict.fromkeys(str(entry["source"]) for entry in provenance.values())),
+        cost_estimate_pricing_date=min(retrieved.values()),
+        cost_estimate_assumptions=runtime_estimate_assumptions(
+            platform_config, retrieved, overlap_checked=platform_lower in RUNTIME_ESTIMATE_PLATFORMS
+        ),
+        **published,
+    )
 
 
 def redshift_nodes(platform_config: dict[str, Any]) -> tuple[str, int] | None:
@@ -242,12 +367,10 @@ class CostCalculator:
             )
 
         return (
-            NormalizedCost(
-                normalized_cost_usd=Decimal(str(benchmark_cost.total_cost)),
-                cost_model_version=PRICING_VERSION,
-                cost_model_source=_COST_MODEL_SOURCE,
-                cost_scope="compute_only",
-                cost_status="normalized",
+            _publishable_cost(
+                platform_lower,
+                benchmark_cost,
+                platform_config,
                 billing_unit=billing_unit,
                 pricing_region=pricing_region,
                 deployment=deployment,
@@ -328,13 +451,7 @@ class CostCalculator:
             warnings.append(f"normalized cost unavailable: pricing region metadata missing for {platform_lower}")
         if platform_lower == "snowflake" and not deployment.warehouse_size:
             warnings.append("normalized cost unavailable: Snowflake warehouse_size metadata missing")
-        estimated_concurrent = platform_lower == "snowflake" and any(
-            (phase.concurrent_streams or 1) > 1
-            and any(query.pricing_details.get("credits_used_estimated") for query in phase.query_costs or [])
-            for phase in benchmark_cost.phase_costs or []
-        )
-        if estimated_concurrent:
-            warnings.append("normalized cost unavailable: runtime-estimated Snowflake costs overlap concurrent streams")
+        warnings.extend(_runtime_estimate_warnings(platform_lower, platform_config, benchmark_cost))
         if platform_lower == "redshift":
             if not deployment.instance_type:
                 warnings.append("normalized cost unavailable: Redshift node_type metadata missing")
@@ -348,26 +465,15 @@ class CostCalculator:
             deployment.warehouse_size or deployment.cluster_size
         ):
             warnings.append("normalized cost unavailable: Databricks warehouse or cluster size metadata missing")
-        for table, reason in sorted(_fallback_price_tables(benchmark_cost).items()):
+        fallbacks = _fallback_price_tables(benchmark_cost)
+        for resolution in _unpriced_lookups(platform_lower, platform_config, benchmark_cost):
+            fallbacks.setdefault(resolution.table, resolution.reason)
+        for table, reason in sorted(fallbacks.items()):
             if reason:
                 warnings.append(f"normalized cost unavailable: fallback pricing used for {table} ({reason})")
             else:
                 warnings.append(f"normalized cost unavailable: fallback pricing used for {table}")
-        pricing_tables = {
-            "snowflake": ("snowflake_credit_prices",),
-            "bigquery": ("bigquery_on_demand_prices",),
-            "redshift": ("redshift_node_prices",),
-            "databricks": ("databricks_dbu_prices",),
-            "databricks-df": ("databricks_dbu_prices",),
-            "athena": ("athena_price_per_tb",),
-            "synapse": (
-                "synapse_dedicated_dwu_prices"
-                if str(platform_config.get("mode") or "serverless").lower() == "dedicated"
-                else "synapse_serverless_price_per_tb",
-            ),
-            "fabric_dw": ("fabric_cu_prices", "fabric_sku_cu_map"),
-            "firebolt": ("firebolt_node_fbu_rates", "firebolt_fbu_price"),
-        }.get(platform_lower, ())
+        pricing_tables = _pricing_tables(platform_lower, platform_config)
         unknown_tables = [table for table in pricing_tables if get_pricing_age_days(table) is None]
         stale_tables = [table for table in pricing_tables if (get_pricing_age_days(table) or 0) > 90]
         if unknown_tables:
@@ -420,11 +526,11 @@ class CostCalculator:
         platform_config: dict[str, Any],
     ) -> Optional[QueryCost]:
 
-        edition = platform_config.get("edition", "standard")
-        cloud = platform_config.get("cloud", "aws")
-        region = platform_config.get("region", "us-east-1")
+        edition = _setting(platform_config, "edition", "standard")
+        cloud = _setting(platform_config, "cloud", "aws")
+        region = _setting(platform_config, "region")
 
-        resolution = resolve_snowflake_credit_price(edition, cloud, region)
+        resolution = _snowflake_credit_price(platform_config)
         if resolution.value is None:
             return None
         price_per_credit = resolution.value
@@ -442,7 +548,6 @@ class CostCalculator:
             execution_seconds = _execution_seconds_from_resource_usage(resource_usage)
             if execution_seconds is not None:
                 details["execution_time_seconds"] = execution_seconds
-            _stamp_price_unavailable(details, resolution)
             return QueryCost(
                 compute_cost=compute_cost,
                 currency=CURRENCY,
@@ -457,7 +562,10 @@ class CostCalculator:
         size_resolution = resolve_snowflake_warehouse_credits_per_hour(str(warehouse_size))
         if size_resolution.value is None:
             return None
-        credits_per_hour = size_resolution.value
+        verdict = judge_runtime_estimate("snowflake", platform_config)
+        if verdict.refusals:
+            return None
+        credits_per_hour = size_resolution.value * verdict.cluster_count
 
         credits_used_estimated = (execution_seconds / 3600.0) * credits_per_hour
         compute_cost = credits_used_estimated * price_per_credit
@@ -476,7 +584,6 @@ class CostCalculator:
         }
 
         _stamp_price_unavailable(estimated_details, size_resolution)
-        _stamp_price_unavailable(estimated_details, resolution)
         return QueryCost(
             compute_cost=compute_cost,
             currency=CURRENCY,
@@ -544,6 +651,7 @@ class CostCalculator:
 
         details = {
             "execution_time_seconds": execution_time_seconds,
+            "is_estimated": True,
             "node_type": node_type,
             "node_count": node_count,
             "price_per_node_hour": price_per_node_hour,
@@ -568,11 +676,12 @@ class CostCalculator:
             execution_time_seconds = resource_usage.get("execution_time_seconds")
             cluster_size_dbu_per_hour = platform_config.get("cluster_size_dbu_per_hour")
 
-            if execution_time_seconds is None or cluster_size_dbu_per_hour is None:
+            verdict = judge_runtime_estimate("databricks", platform_config)
+            if execution_time_seconds is None or verdict.refusals:
                 return None
 
             hours = execution_time_seconds / 3600.0
-            dbu_consumed = hours * cluster_size_dbu_per_hour
+            dbu_consumed = hours * cluster_size_dbu_per_hour * verdict.cluster_count
             is_estimated = True
         else:
             is_estimated = False
@@ -581,7 +690,7 @@ class CostCalculator:
         tier = platform_config.get("tier", "premium")
         workload_type = platform_config.get("workload_type", "all_purpose")
 
-        resolution = resolve_databricks_dbu_price(cloud, tier, workload_type)
+        resolution = _databricks_dbu_price(platform_config)
         if resolution.value is None:
             return None
         price_per_dbu = resolution.value
@@ -596,7 +705,6 @@ class CostCalculator:
             "workload_type": workload_type,
             "is_estimated": is_estimated,
         }
-        _stamp_price_unavailable(details, resolution)
 
         if is_estimated:
             details["note"] = "DBU consumption estimated from execution time"
@@ -693,6 +801,7 @@ class CostCalculator:
 
             details = {
                 "mode": "dedicated",
+                "is_estimated": True,
                 "execution_time_seconds": execution_time_seconds,
                 "dwu_level": dwu_level,
                 "price_per_hour": price_per_hour,
@@ -772,24 +881,20 @@ class CostCalculator:
             if execution_time_seconds is None:
                 return None
 
-            node_type = platform_config.get("node_type", "m")
-            node_count = platform_config.get("node_count", 1)
-
-            rate_resolution = resolve_firebolt_fbu_rate(node_type)
-            if rate_resolution.value is None:
+            rate_resolution = _firebolt_fbu_rate(platform_config)
+            node_count = platform_config.get("node_count")
+            verdict = judge_runtime_estimate("firebolt", platform_config)
+            if rate_resolution.value is None or not node_count or verdict.refusals:
                 return None
-            fbu_per_hour = rate_resolution.value
 
             hours = execution_time_seconds / 3600.0
-            fbu_consumed = hours * fbu_per_hour * node_count
+            fbu_consumed = hours * rate_resolution.value * node_count * verdict.cluster_count
             is_estimated = True
         else:
-            rate_resolution = None
             is_estimated = False
-            node_type = platform_config.get("node_type", "unknown")
-            node_count = platform_config.get("node_count", 1)
+            node_count = platform_config.get("node_count")
 
-        price_resolution = resolve_firebolt_fbu_price()
+        price_resolution = _firebolt_fbu_price(platform_config)
         if price_resolution.value is None:
             return None
         fbu_price = price_resolution.value
@@ -798,13 +903,14 @@ class CostCalculator:
         details: dict[str, Any] = {
             "fbu_consumed": fbu_consumed,
             "fbu_price": fbu_price,
-            "node_type": node_type,
+            "node_type": platform_config.get("node_type"),
+            "node_family": platform_config.get("node_family"),
             "node_count": node_count,
+            "cluster_count": platform_config.get("cluster_count"),
+            "region": platform_config.get("region"),
+            "edition": platform_config.get("edition"),
             "is_estimated": is_estimated,
         }
-        if rate_resolution is not None:
-            _stamp_price_unavailable(details, rate_resolution)
-        _stamp_price_unavailable(details, price_resolution)
 
         if is_estimated:
             details["note"] = "FBU consumption estimated from execution time and node configuration"
