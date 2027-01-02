@@ -143,6 +143,7 @@ classifier:
     - .github/review.yml
     - .github/review-omp-config.yml
     - .github/review-guidance.md
+    - docs/internal/adr/adr-results-policy.md
     - .github/oracle-reviewers.yml
     - .github/oracle-omp-config.yml
     - scripts/oracle_local_review.py

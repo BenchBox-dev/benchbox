@@ -104,6 +104,28 @@ def make_adapter(server: Any, **overrides: Any) -> GizmoSQLAdapter:
     return GizmoSQLAdapter(**config)
 
 
+def test_search_path_spelling_cannot_hide_an_unowned_table(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    running = start_server(tmp_path, "mixed", database=tmp_path / "Sales.duckdb")
+    try:
+        adapter = make_adapter(running, session_settings={"search_path": "sales.main"})
+        connection = adapter.create_connection()
+        try:
+            connection.execute("CREATE TABLE orders (id INTEGER)")
+            connection.commit()
+            source = tmp_path / "orders.tbl"
+            source.write_text("4|\n", encoding="utf-8")
+            workload = SimpleNamespace(tables={"orders": source}, get_schema=lambda: {"orders": {}})
+            with pytest.raises(RuntimeError, match="orders"):
+                adapter.load_data(workload, connection, tmp_path)
+            assert connection.execute("SELECT count(*) FROM orders").fetchone()[0] == 0
+        finally:
+            adapter.close_connection(connection)
+    finally:
+        running.stop()
+
+
 def setup_schema(adapter: GizmoSQLAdapter, benchmark: Any, data_dir: Path) -> tuple[Any, dict[str, int]]:
     adapter.benchmark = benchmark
     connection = adapter.create_connection()

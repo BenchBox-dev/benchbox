@@ -787,6 +787,7 @@ class DuckLakeAdapter(DuckDBAdapter):
         )
 
     def create_connection(self, **connection_config) -> Any:
+        deciding = not getattr(self, "_validating_database", False) and not getattr(self, "_existing_db_decided", False)
         conn = super().create_connection(**connection_config)
 
         setup_conn = conn._connection if isinstance(conn, DuckDBConnectionWrapper) else conn
@@ -797,8 +798,7 @@ class DuckLakeAdapter(DuckDBAdapter):
         if not self._data_path_is_cloud:
             self.data_path.mkdir(parents=True, exist_ok=True)
 
-        data_path_is_cloud = self._data_path_is_cloud
-        if data_path_is_cloud:
+        if self._data_path_is_cloud:
             cloud_info = get_cloud_path_info(str(self.data_path))
             self.log_verbose(
                 f"DuckLake DATA_PATH is a cloud path: {cloud_info['provider']} bucket '{cloud_info['bucket']}'"
@@ -821,7 +821,7 @@ class DuckLakeAdapter(DuckDBAdapter):
                     "CREATE DATABASE)"
                 )
 
-            if data_path_is_cloud:
+            if self._data_path_is_cloud:
                 storage_extension, secret_sql = self._build_cloud_secret_sql()
                 setup_conn.execute(f"INSTALL {storage_extension}")
                 setup_conn.execute(f"LOAD {storage_extension}")
@@ -857,17 +857,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             raise
         except Exception as e:
             self._close_base_connection(setup_conn)
-            holds_secret_material = bool(
-                self.pg_password
-                or self.s3_secret
-                or self.s3_key_id
-                or self.gcs_secret
-                or self.gcs_key_id
-                or self.azure_connection_string
-                or self.azure_account_name
-            )
-            underlying = _redact_secrets(
-                str(e),
+            sensitive = (
                 self.pg_password,
                 self.s3_secret,
                 self.s3_key_id,
@@ -876,17 +866,31 @@ class DuckLakeAdapter(DuckDBAdapter):
                 self.azure_connection_string,
                 self.azure_account_name,
             )
+            underlying = _redact_secrets(str(e), *sensitive)
             raise RuntimeError(
                 "Failed to initialize the DuckLake catalog (INSTALL/LOAD/ATTACH "
                 f"'ducklake' extension, catalog={self.catalog}). DuckLake requires "
                 f"DuckDB >= 1.3; detected DuckDB version: {live_version or 'unknown'}. "
                 f"metadata_path={self.metadata_path if self.catalog != 'postgres' else '(postgres catalog - N/A)'}, "
                 f"data_path={self.data_path}. Underlying error: {underlying}"
-            ) from (None if holds_secret_material else e)
+            ) from (None if any(sensitive) else e)
 
+        connection = _DuckLakeCursorConnection(conn)
         if self.database_was_reused:
-            self._refuse_reused_views(setup_conn)
-        return _DuckLakeCursorConnection(conn)
+            self._validate_reused_lake(setup_conn, connection, deciding)
+        return connection
+
+    def _validate_reused_lake(self, setup_conn: Any, connection: _DuckLakeCursorConnection, deciding: bool) -> None:
+        self._refuse_reused_views(setup_conn)
+        if not deciding or self.catalog == "postgres":
+            return
+        try:
+            existing = {name.lower() for schema, name in self._existing_lake_tables(setup_conn) if schema == "main"}
+            self._check_stored_rows(connection, self._tables_of_this_benchmark(existing))
+        except Exception:
+            self._existing_db_decided = False
+            self._close_base_connection(setup_conn)
+            raise
 
     def _refuse_reused_views(self, setup_conn: Any) -> None:
         from benchbox.core.validation.expected_tables import created_table_names

@@ -226,6 +226,21 @@ def test_platform_audit_receipt_must_match_its_pinned_statements(platform: str, 
     assert problem in tpcdi_evidence_problems(payload)
 
 
+@pytest.mark.parametrize("platform", ["postgresql", "databend"])
+def test_guarded_audits_cannot_claim_the_previous_statement_receipt(platform: str) -> None:
+    profile = profile_for(platform)
+    assert profile is not None
+    payload = _payload(name=platform, platform=platform, strategies=profile.strategy_labels())
+    audit = payload["benchmark"]["tpcdi"]["audit"]
+    receipts = load_data()["tpcdi_audit"]["accepted_audit_receipts"][f"{platform}:sql"]
+    previous = next(row for row in receipts if "decorrelate_aggregate_scalar_subqueries" in row["modifications"])
+    audit["executed_sql_sha256"] = previous["sql_sha256"]
+    audit["approved_modifications"] = previous["modifications"]
+    assert not tpcdi_evidence_problems(payload)
+    audit["approved_modifications"] = list(profile.approved_modifications)
+    assert any("do not belong to the executed audit SQL receipt" in error for error in tpcdi_evidence_problems(payload))
+
+
 def test_a_result_claiming_another_platforms_strategies_is_rejected() -> None:
     claimed = profile_for("duckdb", "sql").strategy_labels()
     assert _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=claimed))

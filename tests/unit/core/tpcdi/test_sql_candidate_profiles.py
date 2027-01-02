@@ -140,3 +140,18 @@ def test_cedardb_frames_the_market_history_year_on_a_numeric_date_key(step):
     assert "EXTRACT(YEAR FROM dm_date) * 372" in sql
     assert "RANGE BETWEEN 371 PRECEDING AND CURRENT ROW" in sql
     assert "__w0" not in sql
+
+
+@pytest.mark.parametrize("platform", ["postgresql", "starrocks", "doris", "databend"])
+@pytest.mark.parametrize("step", ["historical:fact_market_history", "incremental:fact_market_history"])
+def test_the_market_history_year_is_computed_from_whole_months(platform, step):
+    sql = render_etl_step(dict(STEPS)[step], platform)()
+
+    assert "RANGE BETWEEN" not in sql
+    assert "__m0_running" in sql
+
+
+def test_databend_looks_up_the_security_of_each_distinct_symbol_and_day():
+    sql = render_etl_step(dict(STEPS)["historical:dim_trade"], "databend")()
+
+    assert re.search(r"JOIN __bb_lookup AS s ON s\.__bb_k0 = t\.t_s_symb", sql)

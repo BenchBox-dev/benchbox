@@ -278,6 +278,7 @@ def _http_post(url: str, **kwargs: Any) -> Any:
 
 class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
     marks_server_database = True
+    checks_rows_before_replacement = True
     stores_load_layout = False
     resets_tables_in_place = True
     plan_capture_phase_eligible = True
@@ -537,6 +538,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                     cursor.execute("SELECT table_name FROM tables()")
                     existing_tables = {str(row[0]).lower() for row in cursor.fetchall()}
 
+                self._check_stored_rows(test_conn, expected_tables & existing_tables)
                 missing_tables = expected_tables - existing_tables
                 if missing_tables:
                     self.log_verbose(

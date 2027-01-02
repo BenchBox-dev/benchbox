@@ -34,10 +34,15 @@ class _Cursor:
         self.rows = []
         if "FROM tables()" in sql:
             self.rows = [(name,) for name in tables]
+        elif match := re.match(r'SELECT COUNT\(\*\) FROM "?(\w+)', sql):
+            self.rows = [(len(tables[match[1]]),)]
         elif match := re.match(r'\s*CREATE TABLE (?:IF NOT EXISTS )?"?(\w+)', sql):
             tables.setdefault(match[1].lower(), [])
         elif match := re.match(r'DROP TABLE IF EXISTS "(\w+)"', sql):
             tables.pop(match[1].lower(), None)
+
+    def fetchone(self) -> tuple | None:
+        return self.rows[0] if self.rows else None
 
     def fetchall(self) -> list[tuple]:
         return self.rows
@@ -232,6 +237,19 @@ def test_managed_reload_invalidates_previous_tuning(monkeypatch, with_unrelated)
             check(False)
         if with_unrelated:
             assert check(True, "invoices")
+
+
+@pytest.mark.parametrize("complete", [False, True])
+def test_a_marked_load_keeps_added_rows_even_with_a_missing_table(tpch: TPCH, complete: bool) -> None:
+    tables: dict[str, list[int]] = {key: [1] for key in tpch.get_schema()} if complete else {}
+    tables.update({MARKER: [], "orders": [3] * 15_001})
+    database = _Database(tables)
+    adapter = QuestDBAdapter()
+    adapter.benchmark_instance = tpch
+    with pytest.raises(RuntimeError, match=r"orders \(15,001 rows, at most 15,000 expected"):
+        adapter.create_schema(tpch, database)
+    assert database.tables == tables
+    assert not any(sql.startswith(("DROP", "CREATE")) for sql in database.statements)
 
 
 def test_direct_schema_creation_keeps_a_users_unmarked_tables(tpch: TPCH) -> None:
