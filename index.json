@@ -32445,6 +32445,15 @@
       "status": "open",
       "title": "Load ClickBench and Join Order into an existing empty database instead of reusing it"
     },
+    "clickbench-q20-dataframe-parity-20270102": {
+      "claim": null,
+      "needs": [
+        "dataframe-parity-queries-without-rows-20261230"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Project only UserID in the ClickBench user lookup on DataFrames"
+    },
     "clickbench-q4-average-exact-float-compare-20261124": {
       "claim": null,
       "needs": [],

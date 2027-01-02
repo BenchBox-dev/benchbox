@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A populated Q20 test compares the projected columns and values with DuckDB on both DataFrame families.",
+    "The correction merges with CI and hosted review."
+  ],
+  "context": "Populated test data on 5feda32f30. One and three Dask partitions both exposed this difference. Compare with the production DuckDB reference.",
+  "description": "With five hits, three matching the target user, DuckDB returned three UserID values but Dask returned all 105 columns of each matching row. Check the shared select specification on both families.",
+  "sessions": [
+    {
+      "actor": "compare-nonempty-20270102",
+      "at": "2027-01-02T15:43:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9c9800d34ec344a8bbb743bb6d29baf7",
+      "session_id": "0d2cf3f56979410c82ece2cdda5559f0"
+    }
+  ]
+}
