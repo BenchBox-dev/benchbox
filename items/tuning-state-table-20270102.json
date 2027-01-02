@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "A reviewed plan covers the columns, the DDL for each dialect, the read order for 0.6.0, 0.6.1 and new records, interrupted saves, competing writers, mixed versions on one database, and how the change is delivered in small pull requests.",
+    "Tuned databases made by the PyPI releases 0.6.0 and 0.6.1 are reused without a reload on DuckDB and one server engine (tests start from data written by those releases).",
+    "An interrupted save and a competing writer are still detected on engines with and without row deletes.",
+    "Ownership checks on every platform treat the new table as belonging to BenchBox; user tables are still protected.",
+    "The statement count for a full load is recorded here and is not above today.",
+    "Changelog and the run-safety guide describe the change and the behaviour with 0.6.1."
+  ],
+  "description": "## Decision\nThe owner chose a separate, clearer state table for a later release, with older records still readable (tuning-metadata-schema-design-20261229, which holds the measurements and the case for and against).\n\n## Problem\nThe tuning metadata table packs ownership, progress and completion into columns meant for other values. column_order has five meanings. 29 methods, about a third of the manager class, work on these packed states, and they decide whether a database is safe to reuse.\n\n## Limits\n- Records written by 0.6.0 and 0.6.1 stay readable without a reload.\n- The completion record stays a separate, final insert, and the re-read that detects a competing writer stays.\n- Every ownership check must know the new bookkeeping table. 0.6.1 does not know it and would count it as a table of the user, so say what happens when 0.6.1 opens a database made by the new version.\n- StarRocks, Spark, LakeSail and Velox cannot delete selected rows.\n- Do not send more statements per load than today: 51 on cursor connections for 8 tables and 16 tuned columns.\n\n## Order\nA written plan with an independent review comes before any code.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/blob/develop/benchbox/core/tuning/metadata.py"
+  ],
+  "sessions": [
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T00:04:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b9634ffe3b26738fc0f919eb72bddfc0",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    }
+  ]
+}

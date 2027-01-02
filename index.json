@@ -74992,6 +74992,13 @@
       "status": "done",
       "title": "StarRocks DDL generator: render tuned PARTITION BY / DISTRIBUTED BY / ORDER BY via the single renderer"
     },
+    "tuning-state-table-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Store tuning state in its own clear table, and keep reading 0.6.x records"
+    },
     "tuning-stop-false-console-and-explorer-claims-20261001": {
       "claim": null,
       "needs": [],
