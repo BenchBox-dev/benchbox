@@ -59,11 +59,19 @@ def _matches_manifest(root: Path, name: str, recorded: Set[str]) -> bool:
 
 def _committed_wheel(root: Path, wheel: str) -> Optional[bytes]:
     added = ["git", "log", "-1", "--no-renames", "--diff-filter=A", "--format=%H", "--", wheel]
-    commit = subprocess.run(added, cwd=root, capture_output=True, text=True).stdout.strip()
+    commit = subprocess.run(added, cwd=root, capture_output=True, encoding="utf-8").stdout.strip()
     if not commit:
         return None
     blob = subprocess.run(["git", "cat-file", "blob", f"{commit}:{wheel}"], cwd=root, capture_output=True)
     return blob.stdout if blob.returncode == 0 else None
+
+
+def _was_committed(root: Path, member: str, copy: Path) -> bool:
+    blob = subprocess.run(
+        ["git", "hash-object", "--no-filters", str(copy)], cwd=root, capture_output=True, encoding="utf-8"
+    ).stdout.strip()
+    history = ["git", "log", "-1", "--format=%H", f"--find-object={blob}", "--", member]
+    return bool(blob) and bool(subprocess.run(history, cwd=root, capture_output=True, encoding="utf-8").stdout.strip())
 
 
 def _typing_sources(root: Path) -> Dict[str, Set[bytes]]:
@@ -80,8 +88,9 @@ def _typing_sources(root: Path) -> Dict[str, Set[bytes]]:
             for member in bundle.namelist():
                 sources[TYPING_ROOT + member].add(bundle.read(member))
     for member in COPIED_TYPING_FILES:
-        if (root / member).is_file():
-            sources[TYPING_ROOT + member] = {(root / member).read_bytes()}
+        copy = root / TYPING_ROOT / member
+        if copy.is_file() and _was_committed(root, member, copy):
+            sources[TYPING_ROOT + member] = {copy.read_bytes()}
     return sources
 
 
