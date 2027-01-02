@@ -43028,10 +43028,15 @@
       "title": "Fix comparison suite benchmark selection, failed-iteration status, canonical IDs, and warmups"
     },
     "execution-dataframe-skip-evidence-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T03:34:39Z",
+        "generation": "81c7c0993a3d4a168012660d48550bd5",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Record DataFrame skip summaries outside query rows to preserve timing_method 2 and success counts"
     },
     "execution-datafusion-fetch-representation-20261228": {
