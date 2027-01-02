@@ -386,6 +386,8 @@ class RowCountValidator(BaseValidator):
 
         try:
             strategy = self._get_strategy()
+            if isinstance(strategy, GenericRowCountStrategy) and not getattr(self.adapter, "scale_factor", None):
+                return result
 
             sample_tables = strategy.get_sample_tables(expected_tables)
             may_be_empty = staging_tables_that_may_be_empty(self._benchmark())
