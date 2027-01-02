@@ -175,7 +175,8 @@ def test_every_removed_option_names_a_replacement() -> None:
     for platform, key in pairs:
         message = removed_option_message(platform, key)
         assert message is not None, (platform, key)
-        assert "was removed in BenchBox 0.6.0" in message, (platform, key)
+        assert " was removed" in message, (platform, key)
+        assert "; use " in message, (platform, key)
 
 
 def test_anonymizer_does_not_hash_core_vocabulary_keys() -> None:

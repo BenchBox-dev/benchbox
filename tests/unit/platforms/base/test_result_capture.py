@@ -175,6 +175,7 @@ class TestExecuteQueryWithPlanCapture:
 
 class _MetadataHost(ExecutionEngineHook, ResultCaptureMixin):
     database_was_reused = False
+    load_format_defaulted = False
     table_mode = "native"
     external_format = None
 

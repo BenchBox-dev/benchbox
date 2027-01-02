@@ -164,6 +164,7 @@ def test_dataframe_answers_match_between_text_and_native_parquet(request, monkey
     if engine == "pyspark":
         if not pyspark_usable():
             pytest.skip(pyspark_skip_reason())
+        request.getfixturevalue("local_spark_gateway")
         request.getfixturevalue("spark_runtime_environment")
         request.getfixturevalue("pyspark_test_environment")
 
@@ -173,7 +174,10 @@ def test_dataframe_answers_match_between_text_and_native_parquet(request, monkey
         return [tuple(row) for row in getattr(result, "native", result).collect()]
 
     def answers(benchmark, directory):
-        options = {"working_dir": str(tmp_path / directory)} if engine == "datafusion" else {}
+        options = {
+            "datafusion": {"working_dir": str(tmp_path / directory)},
+            "pyspark": {"driver_memory": "1g"},
+        }.get(engine, {})
         adapter = get_adapter(engine, mode="dataframe", **options)
         if close := getattr(adapter, "close", None):
             request.addfinalizer(close)

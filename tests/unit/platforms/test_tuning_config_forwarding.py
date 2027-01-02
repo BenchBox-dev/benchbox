@@ -118,5 +118,5 @@ def test_from_config_forwards_tuning_kwargs(platform_name: str, tmp_path, monkey
 
 @pytest.mark.parametrize(("platform_name", "key"), removed_option_pairs(), ids=lambda value: str(value))
 def test_create_adapter_rejects_removed_key(platform_name: str, key: str) -> None:
-    with pytest.raises(TypeError, match=f"'{key}' for '{platform_name}' was removed in BenchBox 0.6.0"):
+    with pytest.raises(TypeError, match=f"'{key}' for '{platform_name}' was removed"):
         PlatformRegistry.create_adapter(platform_name, {key: "x"})

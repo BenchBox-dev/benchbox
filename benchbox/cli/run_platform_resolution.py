@@ -783,6 +783,19 @@ def _requested_table_codec(s: types.SimpleNamespace) -> str | None:
     return table_format.compression if table_format is not None and table_format.compression_explicit else None
 
 
+def _format_choice_option_entries(s: types.SimpleNamespace) -> dict[str, Any]:
+    entries: dict[str, Any] = {}
+    if getattr(s, "requested_compression", None) is not None:
+        entries["compression_typed"] = True
+    if s.test_execution_type == "data_only" and s.platform_key:
+        entries["format_target"] = {
+            "platform": s.platform_key,
+            "mode": s.resolved_mode,
+            "options": dict(s.parsed_platform_options),
+        }
+    return entries
+
+
 def _table_format_option_entries(s: types.SimpleNamespace) -> dict[str, Any]:
     entries = {"table_format": s.table_format_value, "table_format_compression": s.table_format_compression}
     return {key: value for key, value in entries.items() if value is not None}

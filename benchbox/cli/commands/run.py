@@ -57,6 +57,7 @@ from benchbox.cli.run_platform_resolution import (
     _apply_dataframe_suffix_mode as _apply_dataframe_suffix_mode,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
+    _format_choice_option_entries,
     _parse_plat_bench_options,
     _platform_option_config_entries,
     _refuse_parquet_codec_for_delimited_files,
@@ -1047,8 +1048,7 @@ def _build_benchmark_config(
         **_stream_timeout_config_entries(s),
         **({"validation_mode": s.validation_mode} if s.validation_mode is not None else {}),
         **({"cache_dir": str(Path.home() / ".benchbox" / "datagen")} if s.global_cache else {}),
-        **_table_format_option_entries(s),
-        **_format_choice_option_entries(s),
+        **(_table_format_option_entries(s) | _format_choice_option_entries(s)),
         **(
             {"table_format_partition_cols": list(s.table_format_partition_cols)}
             if s.table_format_partition_cols
@@ -1087,19 +1087,6 @@ def _build_benchmark_config(
         link_probe=not getattr(s, "no_link_probe", False),
         options=options,
     )
-
-
-def _format_choice_option_entries(s: types.SimpleNamespace) -> dict[str, Any]:
-    entries: dict[str, Any] = {}
-    if getattr(s, "requested_compression", None) is not None:
-        entries["compression_typed"] = True
-    if s.test_execution_type == "data_only" and s.platform_key:
-        entries["format_target"] = {
-            "platform": s.platform_key,
-            "mode": s.resolved_mode,
-            "options": dict(s.parsed_platform_options),
-        }
-    return entries
 
 
 def _enforce_billable_acknowledgement(s: types.SimpleNamespace) -> dict[str, object] | None:
@@ -1915,9 +1902,8 @@ def _data_or_load_handle_result(
     type=TABLE_FORMAT,
     default=None,
     help=(
-        "Table format: parquet, vortex, delta:snappy, iceberg:zstd,partition:year,month, or text. "
-        "Omit it for the platform's default (Parquet on engines that scan files); "
-        "text keeps the benchmark's native delimited text."
+        "Table format: parquet, vortex, delta:snappy, iceberg:zstd,partition:year,month, or text (delimited files). "
+        "Omit it for the platform's default: Parquet on engines that scan files."
     ),
 )
 @advanced_option(
