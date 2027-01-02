@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "The TPC-DI audit on PostgreSQL and Databend can use hash joins where equality preserves the same results for NULL keys. PostgreSQL also runs the individual audit checks separately to reduce compilation time."
+      "text": "The TPC-DI audit on PostgreSQL and Databend can use hash joins where equality preserves the same results for NULL keys. PostgreSQL also runs the individual audit checks separately to reduce compilation time, and now passes at scale factor 5."
     }
   ]
 }
