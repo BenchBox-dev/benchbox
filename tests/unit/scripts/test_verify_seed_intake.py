@@ -167,11 +167,14 @@ class World:
         base_after_advance: bool = False,
         precut_ledger: bool = False,
         reference_bundles: tuple[str, ...] = REFERENCE_BUNDLES,
+        plan_models: str | None = f"FINGERPRINT_VERSION = {FINGERPRINT_VERSION}\n",
     ) -> None:
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
         workflow = Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW
         write(self.repo, verifier.SEED_WORKFLOW, workflow.read_bytes())
+        if plan_models is not None:
+            write(self.repo, verifier.PLAN_MODELS_PATH, plan_models.encode())
         for rel in reference_bundles:
             path = verifier.BUNDLES_PREFIX + rel
             write(self.repo, path, (workflow.parents[2] / path).read_bytes())
@@ -908,7 +911,7 @@ def test_official_power_capture_cell_requires_plans_even_without_result_flag(tmp
     )
     errors: list[str] = []
     assert json.loads(cell.files[path.name])["execution"].get("capture_plans") is not True
-    verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
+    verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main", FINGERPRINT_VERSION)
     assert any("no plans companion" in reason for reason in errors)
 
 
@@ -944,11 +947,11 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
         )
 
     errors: list[str] = []
-    verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main")
+    verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main", FINGERPRINT_VERSION)
     assert errors == []
     for refused in (cell_with(True), cell_with(False, PUBLIC_PLAN_ERROR)):
         errors.clear()
-        verifier.collect_new_files([refused], errors, verifier.Git(world.repo), "main")
+        verifier.collect_new_files([refused], errors, verifier.Git(world.repo), "main", FINGERPRINT_VERSION)
         assert any("no plans companion" in reason for reason in errors)
 
 
@@ -1161,3 +1164,68 @@ def test_regeneration_does_not_certify_an_explorer_duplicate(tmp_path: Path) -> 
     world = World(tmp_path)
     world.build(reference_bundles=(*REFERENCE_BUNDLES, CELL_REL + FIXTURE.name), files_tweak=replay)
     assert "roles" not in failing(world, "Explorer skipped new primary")
+
+
+OLDER_VERSION = FINGERPRINT_VERSION - 1
+OLDER_MODELS = f"FINGERPRINT_VERSION = {OLDER_VERSION}\n"
+Q1 = "Q1#0:power"
+
+
+def older_plans(files: dict[str, bytes], **q1_over: str) -> None:
+    plans = json.loads(files[NEW_PLANS])
+    for entry in plans["queries"].values():
+        entry["fingerprint_version"] = entry["plan"]["fingerprint_version"] = OLDER_VERSION
+    entry = plans["queries"][Q1]
+    entry["fingerprint"] = entry["plan"]["plan_fingerprint"] = sha(b"constructed older signature")
+    entry.update(q1_over)
+    files[NEW_PLANS] = canon(plans)
+
+
+def test_plans_are_judged_by_the_producer_fingerprint_version(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(files_tweak=older_plans, plan_models=OLDER_MODELS)
+    code, report = world.run()
+    assert report["errors"] == []
+    assert code == 0
+
+    head_plans = json.loads((world.repo / CELL_PREFIX / NEW_PLANS).read_bytes())
+    head_plans["queries"][Q1]["plan"]["logical_root"]["operator_type"] = "Limit"
+    write(world.repo, CELL_PREFIX + NEW_PLANS, canon(head_plans))
+    world.head = commit_all(world.repo, "tamper")
+    code, report = world.run()
+    assert code == 1
+    assert report["errors"] == [f"{CELL_PREFIX + NEW_PLANS}: head bytes differ from the trusted artifact"]
+
+
+@pytest.mark.parametrize(
+    ("tweak", "plan_models", "expected"),
+    [
+        (lambda files: None, OLDER_MODELS, f"(the producer commit uses {OLDER_VERSION})"),
+        (lambda files: older_plans(files, fingerprint="0" * 64), OLDER_MODELS, "has a mismatching fingerprint"),
+        (lambda files: None, None, "cannot read the producer fingerprint version"),
+    ],
+    ids=["other-version", "tampered-older-fingerprint", "unreadable-version"],
+)
+def test_producer_fingerprint_version_refusals(
+    tmp_path: Path, tweak: Callable[[dict[str, bytes]], None], plan_models: str | None, expected: str
+) -> None:
+    world = World(tmp_path)
+    world.build(files_tweak=tweak, plan_models=plan_models)
+    code, report = world.run()
+    assert code == 1
+    assert any(error.endswith(expected) or f"{expected} from " in error for error in report["errors"]), report
+
+
+def test_producer_fingerprint_version_is_only_read_from_one_integer_literal(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    for source in (
+        "def (",
+        "OTHER = 4\n",
+        "FINGERPRINT_VERSION = int('4')\n",
+        "FINGERPRINT_VERSION = True\n",
+        "FINGERPRINT_VERSION = 3\nFINGERPRINT_VERSION = 4\n",
+    ):
+        write(tmp_path, verifier.PLAN_MODELS_PATH, source.encode())
+        commit = commit_all(tmp_path, "models")
+        with pytest.raises(verifier.Refusal, match="cannot read the producer fingerprint version"):
+            verifier.producer_fingerprint_version(verifier.Git(tmp_path), commit)

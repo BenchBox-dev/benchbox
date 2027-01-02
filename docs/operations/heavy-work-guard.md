@@ -57,8 +57,12 @@ Before starting, the command checks memory pressure, available memory and free d
 `BENCHBOX_HEAVY_ADMIT_MIN_GIB`, `BENCHBOX_HEAVY_MIN_LEVEL` and `BENCHBOX_HEAVY_MIN_FREE_DISK_GIB`.
 `BENCHBOX_HEAVY_ADMIT=force` runs despite a refusal and logs a warning.
 
+When the lock is free, the command first waits up to 30 seconds for one check to pass, and only then takes the lock.
+If none passes it exits 76 without having held the lock, so it does not delay other commands. When another command
+holds the lock, this first check is skipped and the command queues. The full check always runs once it has the lock.
+
 `make heavy-run CMD='...' HEAVY_ADMIT_WAIT=<minutes>` (or `host_lock run --admit-wait-minutes <minutes>`; 1 to 60) checks a
-refused admission again every 60 seconds for up to that many minutes, with the lock released between checks. The
+refused admission again every 60 seconds for up to that many minutes, without holding the lock between checks. The
 deadline starts when the command starts, so time spent queued for the host lock counts against the wait. When it runs
 out the command exits 76 with the last report. `make pr-preflight` also accepts `HEAVY_ADMIT_WAIT`. It applies a
 separate wait to each host check (native tests and Linux VM startup). A refusal inside the guest reports unverified

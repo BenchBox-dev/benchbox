@@ -690,13 +690,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 ):
                     builder.set_phase_status("validation", validation_summary.status)
 
-                for qr in query_results:
-                    builder.add_query_result(
-                        normalize_query_result(
-                            {k: v for k, v in qr.items() if k not in {"data_refreshed", "generation"}}
-                        )
-                    )
-
+                self._record_query_results(builder, query_results)
                 self._finish_plan_capture(builder, benchmark_config, query_results)
 
         except (PlanCaptureError, RunTimeoutError, RunRefusedError):
@@ -1327,7 +1321,6 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if not initial_queries:
             return self._handle_no_queries(
                 skipped_results,
-                filtered_skip_query_ids,
                 benchmark_id=normalize_benchmark_id(benchmark_config.name),
                 query_filter=query_filter,
             )
@@ -1338,7 +1331,6 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         query_results: list[dict[str, Any]] = list(skipped_results)
         share_partial_query_results(query_results)
-        executed_query_ids: list[str] = []
 
         self._run_warmup_iterations(
             ctx=ctx,
@@ -1362,12 +1354,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             monitor=monitor,
             run_options=run_options,
             query_results=query_results,
-            executed_query_ids=executed_query_ids,
             power_refresh=power_refresh,
         )
-
-        if filtered_skip_query_ids:
-            self._append_skip_summary(query_results, set(executed_query_ids), filtered_skip_query_ids)
 
         return query_results
 
@@ -1441,30 +1429,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _handle_no_queries(
         self,
         skipped_results: list[dict[str, Any]],
-        filtered_skip_query_ids: set[str],
         benchmark_id: str = "",
         query_filter: set[str] | None = None,
     ) -> list[dict[str, Any]]:
         logger.warning("No queries found for execution")
         if skipped_results:
-            skipped_categories = self._count_query_categories(filtered_skip_query_ids)
-            skipped_results.append(
-                {
-                    "query_id": "DF_SKIP_SUMMARY",
-                    "status": "SUCCESS",
-                    "execution_time_seconds": 0.0,
-                    "run_type": "summary",
-                    "stream_id": 0,
-                    "iteration": 0,
-                    "rows_returned": len(filtered_skip_query_ids),
-                    "dataframe_skip_summary": {
-                        "executed_total": 0,
-                        "skipped_total": len(filtered_skip_query_ids),
-                        "executed_by_category": {},
-                        "skipped_by_category": skipped_categories,
-                    },
-                }
-            )
             return skipped_results
         raise ConfigurationError(no_dataframe_queries_message(benchmark_id, query_filter))
 
@@ -1553,7 +1522,6 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         monitor: Any | None,
         run_options: DataFrameRunOptions | None,
         query_results: list[dict[str, Any]],
-        executed_query_ids: list[str],
         power_refresh: Any | None = None,
     ) -> None:
         capture_plans = bool(getattr(benchmark_config, "capture_plans", False))
@@ -1613,7 +1581,6 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         if refresh is not None:
                             result["data_refreshed"] = True
                         query_results.append(result)
-                        executed_query_ids.append(str(query.query_id).strip().upper())
                         iteration_results.append(result)
             finally:
                 if refresh is not None:
@@ -1766,29 +1733,27 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             dag.raw_explain_output = plan_text
         return dag
 
-    def _append_skip_summary(
-        self,
-        query_results: list[dict[str, Any]],
-        executed_unique_ids: set[str],
-        filtered_skip_query_ids: set[str],
-    ) -> None:
-        query_results.append(
-            {
-                "query_id": "DF_SKIP_SUMMARY",
-                "status": "SUCCESS",
-                "execution_time_seconds": 0.0,
-                "run_type": "summary",
-                "stream_id": 0,
-                "iteration": 0,
-                "rows_returned": len(filtered_skip_query_ids),
-                "dataframe_skip_summary": {
-                    "executed_total": len(executed_unique_ids),
-                    "skipped_total": len(filtered_skip_query_ids),
-                    "executed_by_category": self._count_query_categories(executed_unique_ids),
-                    "skipped_by_category": self._count_query_categories(filtered_skip_query_ids),
-                },
-            }
-        )
+    def _record_query_results(self, builder: Any, query_results: list[dict[str, Any]]) -> None:
+        for qr in query_results:
+            builder.add_query_result(
+                normalize_query_result({k: v for k, v in qr.items() if k not in {"data_refreshed", "generation"}})
+            )
+        if skip_summary := self._skip_summary(query_results):
+            builder.add_execution_metadata("dataframe_skip_summary", skip_summary)
+
+    def _skip_summary(self, query_results: list[dict[str, Any]]) -> dict[str, Any] | None:
+        skipped = {str(row["query_id"]) for row in query_results if row.get("run_type") == "metadata"}
+        if not skipped:
+            return None
+        executed = {
+            str(row["query_id"]).strip().upper() for row in query_results if row.get("run_type") == "measurement"
+        }
+        return {
+            "executed_total": len(executed),
+            "skipped_total": len(skipped),
+            "executed_by_category": self._count_query_categories(executed),
+            "skipped_by_category": self._count_query_categories(skipped),
+        }
 
     def _print_iteration_summary(
         self,

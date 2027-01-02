@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -343,7 +344,9 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
                     validation_result = self._validate_row_count_and_log(
                         benchmark_type, query_id, len(rows), scale_factor, stream_id
                     )
-                timing_fields = self.timing_fields_for(session, ledger, rows=result, elapsed_seconds=elapsed)
+                timing_fields = self.timing_fields_for(
+                    session, ledger, rows=result, elapsed_seconds=elapsed, is_throughput=is_throughput_stream_active()
+                )
             result_dict = self._build_query_result_with_validation(
                 query_id=query_id,
                 execution_time=elapsed,

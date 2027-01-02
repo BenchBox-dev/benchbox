@@ -14,6 +14,7 @@ from typing import Any
 from benchbox.core.execution_engine import ExecutionEngineHook
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.arrow_result import ArrowRows, ArrowSource, fetch_result
 from benchbox.platforms.base.sql_execution import require_count_result
@@ -538,7 +539,11 @@ class SparkQueryExecutionMixin(ExecutionEngineHook):
                     materialized_rows=fetched.rows,
                     fetch_mode=fetched.fetch_mode,
                     timing_fields=self.timing_fields_for(
-                        connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time
+                        connection,
+                        ledger,
+                        rows=fetched.rows,
+                        elapsed_seconds=execution_time,
+                        is_throughput=is_throughput_stream_active(),
                     ),
                 )
 

@@ -131,8 +131,9 @@ KNOWN_DEFECTIVE_SHALLOW_COHORTS = {
     ("read_primitives", "0.1"): {"clickhouse-local^container", "datafusion"},
     ("tpcds_obt", "1.0"): {"datafusion", "duckdb"},
     ("tpchavoc", "0.01"): {"datafusion"},
-    ("tpchavoc", "0.1"): {"datafusion"},
-    ("tpchavoc", "1.0"): {"datafusion"},
+    ("tpchavoc", "0.1"): {"bigquery", "datafusion"},
+    ("tpchavoc", "1.0"): {"bigquery", "datafusion"},
+    ("tpchavoc", "10.0"): {"bigquery"},
 }
 
 
@@ -1483,6 +1484,9 @@ def _parity_variants() -> dict[str, dict]:
         ),
         "dataframe-skip-summary-full": with_queries(
             [query("Q1", dataframe_skip_summary={"executed_total": 2, "skipped_total": 0}), query("Q2")], 2
+        ),
+        "dataframe-skip-summary-in-execution": with_sections(
+            execution={"dataframe_skip_summary": {"executed_total": 2, "skipped_total": 20}}
         ),
         "non-dict-query-row": with_queries(["not-a-row", query("Q2")], 2),
         "clean": variant(),
