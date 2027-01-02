@@ -156,3 +156,16 @@ mode, and the median of all ranked runs.
   the rule or a manifest, not to a result.
 - The policy does not fix thin evidence: most ranked rows rest on one run, and
   some rankings compare machines with different CPU counts.
+
+### Not enforced yet
+
+The rules apply now. These parts still need a code change, and the change that
+adds one removes its line here:
+
+- Ranking code counts engine settings, not platforms, and the corpus validator
+  still refuses a list with fewer than three.
+- Explorer pages open on the definition with the most results.
+- Ranking rows do not show the file format, BenchBox version or timing method.
+  The result file records them.
+- `corpus_rule.py` names platforms and runs to hold 13 TPC-DI results.
+- Nothing refuses a run that started on a busy host.
