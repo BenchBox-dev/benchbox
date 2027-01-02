@@ -3,7 +3,11 @@
     "Changing the column read by one side of a CedarDB UNION ALL is reported as different (test from a real plan; fails before the fix).",
     "Repeated plans still compare as identical when generated column names change."
   ],
-  "context": "Listed as a known limit of 0.6.1. Found by the 12-change engine check; see plan-ignored-details-not-reported-20261230.\n\n2027-01-02: in progress in the query-plan session, on branch fix/plan-set-columns-and-annotations.",
+  "acceptance_met": [
+    "Changing the column read by one side of a CedarDB UNION ALL is reported as different (test from a real plan; fails before the fix).",
+    "Repeated plans still compare as identical when generated column names change."
+  ],
+  "context": "Listed as a known limit of 0.6.1. Found by the 12-change engine check; see plan-ignored-details-not-reported-20261230.\n\n2027-01-02: in progress in the query-plan session, on branch fix/plan-set-columns-and-annotations.\n\nMerged in #5789 (ced66c329f). The pre-fix comparison of c_id versus c_region on one UNION ALL input returned the same fingerprint. The regression in test_parser_conformance.py now checks both fingerprints, the comparison verdict and generated-name stability; the swapped-output case also passes. These are mutations of a recorded plan, not new engine captures. Ready for closure.",
   "description": "## Problem\nIn CedarDB plans, changing which column one side of a UNION ALL reads compares as identical, although the engine prints the difference.\n\n## Evidence\nLocal CedarDB (PostgreSQL 16.3 compatible), 2026-12-30: select id from t union all select id from u, against ... select k from u. The JSON plans differ in the column references of the set operation and its table scans. The other 11 changes in the same check were detected, and repeats matched.\n\n## Limits\nColumn references carry generated names such as id7, so resolve them to table columns first. Fixing this changes CedarDB fingerprints: if v0.6.1 is already tagged, raise FINGERPRINT_VERSION.",
   "links": [
     "benchbox/core/query_plans/parsers/cedardb.py"
@@ -24,6 +28,14 @@
       "op": "update",
       "op_id": "c91f21c24c8d42eb893bc7b0de7b0ea8",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T15:23:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "20a0860c1e9144df80f18d0440073303",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
 }
