@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any, Protocol
 from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_groups import collect, native_frame, per_group, per_partition
 from benchbox.core.dataframe.pandas_ops import (
-    fixed_quotient,
     grouped_agg,
     is_decimal,
     materialize,
@@ -1103,7 +1102,7 @@ def decimal_arithmetic_expression_impl(ctx: DataFrameContext) -> Any:
         .select(
             col("l_orderkey"),
             (col("l_extendedprice") * (lit(1) - col("l_discount")) * (lit(1) + col("l_tax"))).alias("final_price"),
-            col("l_extendedprice").fixed_quotient(col("l_quantity")).alias("unit_price"),
+            (col("l_extendedprice") / col("l_quantity")).alias("unit_price"),
         )
         .limit(1000)
     )
@@ -1113,7 +1112,7 @@ def decimal_arithmetic_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = ctx.get_table("lineitem")
     filtered = filtered[filtered["l_quantity"] > 0].copy()
     filtered["final_price"] = filtered["l_extendedprice"] * (1 - filtered["l_discount"]) * (1 + filtered["l_tax"])
-    filtered["unit_price"] = fixed_quotient(filtered["l_extendedprice"], filtered["l_quantity"])
+    filtered["unit_price"] = filtered["l_extendedprice"] / filtered["l_quantity"]
     return filtered[["l_orderkey", "final_price", "unit_price"]].head(1000)
 
 

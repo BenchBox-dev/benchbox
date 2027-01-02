@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A normal run no longer deletes a BenchBox database in which a table holds more rows than the run loads. It stops, names the table and both row counts, and changes nothing. Before, it deleted and rebuilt the database, including rows you had added.",
+      "details": [
+        "A run at a smaller scale against the same database now stops too. Use another database, or --force datagen to delete and rebuild it.",
+        "The check knows the row counts of TPC-H, Join Order and some TPC-DS and SSB tables. It allows 0.5% for TPC-H lineitem and 20% for TPC-DS and SSB, so a few added rows there can go unnoticed.",
+        "A database with too few rows, for example after an interrupted load, is still rebuilt without --force. BenchBox now says so before it deletes anything."
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Loading Write Primitives or Transaction Primitives on Citus and local Spark no longer warns that the database could not be marked when it was. The warning said the next run would not replace the tables, but the next run could drop the database."
+    }
+  ]
+}

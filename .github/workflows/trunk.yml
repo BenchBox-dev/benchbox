@@ -306,6 +306,14 @@ jobs:
         if: matrix.partition == 'b'
         run: make test-correctness-gate
 
+      - name: Rerun loads over a local Spark warehouse
+        if: ${{ matrix.partition == 'b' }}
+        timeout-minutes: 15
+        run: >
+          uv run -- python -m pytest
+          tests/integration/platforms/test_spark_rerun_processes_live.py
+          -m "" -n 0 -v --timeout=600
+
       - name: Run TPC-Havoc variant-equivalence gate
         if: matrix.partition == 'b'
         run: make tpchavoc-equivalence-report

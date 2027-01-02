@@ -20,6 +20,10 @@ DUCKDB_VIEWS_SQL = (
     "SELECT lower(view_name), sql FROM duckdb_views() "
     "WHERE NOT internal AND database_name = current_database() AND schema_name = current_schema()"
 )
+DUCKDB_RELATION_KINDS_SQL = (
+    "SELECT lower(table_name), table_type FROM information_schema.tables "
+    "WHERE table_catalog = current_database() AND table_schema = current_schema()"
+)
 _IDENTIFIER = r'(?:"(?:[^"]|"")*"|\w+)'
 _VIEW_BODY = re.compile(rf"CREATE VIEW (?:{_IDENTIFIER}\.)*{_IDENTIFIER} AS (.*?);?\s*", re.DOTALL)
 _DUCKLAKE_CATALOG = re.compile(r"benchbox_lake_[0-9a-f]{12}")
@@ -119,12 +123,12 @@ def _matches_benchbox_form(parser: Any, name: str, sql: str, marked: bool) -> bo
     return _is_file_query(node, exact=not marked, projected=False)
 
 
-def duckdb_relation_kinds(connection: Any, names: set[str]) -> dict[str, str]:
-    rows = connection.execute(
-        "SELECT lower(table_name), table_type FROM information_schema.tables "
-        "WHERE table_catalog = current_database() AND table_schema = current_schema()"
-    ).fetchall()
+def named_relation_kinds(rows: Iterable[tuple[str, str]], names: set[str]) -> dict[str, str]:
     return {name: VIEW if table_type == "VIEW" else TABLE for name, table_type in rows if name in names}
+
+
+def duckdb_relation_kinds(connection: Any, names: set[str]) -> dict[str, str]:
+    return named_relation_kinds(connection.execute(DUCKDB_RELATION_KINDS_SQL).fetchall(), names)
 
 
 _QUOTED = r"""'(?:[^'\\]|\\.|'')*'|"(?:[^"]|"")*"|`[^`]*`"""
