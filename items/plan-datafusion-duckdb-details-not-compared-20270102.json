@@ -4,6 +4,17 @@
     "Two partition sets are told apart without storing private file paths.",
     "Repeated plans stay identical."
   ],
+  "decisions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T13:58:37Z",
+      "session": "1514939d5bf2421699b250dd8b6f0d6a",
+      "source": "Owner answer in the plan-audit question form, query-plan session, 2027-01-02",
+      "text": "Fix all the gaps found by the plan-detail audit now, before the next release."
+    }
+  ],
   "description": "## Problem\nReal query pairs compare as identical:\n- DataFusion: projection=[..] on a join, so select o_id, c_name equals the same query plus o_cust (datafusion.py, about line 319). LakeSail drops the same field.\n- DataFusion and DuckDB: a filter that selects a partition folder (y=2020 against y=2021).\n- DuckDB: LIMIT 10% against LIMIT 20%.\n- DataFusion: recursive UNION against UNION ALL, and the bounds of a generated series.\nThe first three were reproduced separately on 2027-01-02 (the partition filter on DuckDB only).\n\n## Limits\n- A fix changes fingerprints. Version 4 is not released, so use it; the guard in tests/utilities/plan_fingerprints.py allows that once its released-version change is merged. After a release, raise the version.\n- Generated ids must not enter the fingerprint. No paid engine runs.\n- Full evidence: local finding result 2027-01-02-034500-plan-detail-audit-result.",
   "sessions": [
     {
@@ -13,6 +24,14 @@
       "op": "create",
       "op_id": "483e7c689282493991eeb01f3cd01d0f",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T13:58:37Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "24dbcce560e44976acb20b436c9bf315",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
 }
