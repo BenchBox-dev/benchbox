@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import time
@@ -9,6 +10,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
+from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +25,8 @@ BACKOFF_SECONDS = 2.0
 BACKOFF_CAP_SECONDS = 30.0
 PENDING_WAIT_SECONDS = 15 * 60.0
 PENDING_POLL_SECONDS = 30.0
+REQUEST_BUDGET_SECONDS = 19 * 60.0
+RESET_SLACK_SECONDS = 5.0
 
 Fetch = Callable[[str], Any]
 Sleep = Callable[[float], None]
@@ -42,7 +47,43 @@ def _server_error(exc: Exception) -> bool:
     return isinstance(exc, urllib.error.HTTPError) and exc.code >= 500
 
 
-def _fetch(path: str, *, sleep: Callable[[float], None] = time.sleep, opener: Callable[..., Any] | None = None) -> Any:
+def _rate_limit_reset(exc: Exception, now: float) -> float | None:
+    if not isinstance(exc, urllib.error.HTTPError) or exc.code not in (403, 429):
+        return None
+    retry_after = exc.headers.get("Retry-After")
+    if retry_after is not None:
+        return now + int(retry_after) if retry_after.isdigit() else math.inf
+    if exc.headers.get("x-ratelimit-remaining") != "0":
+        return None
+    reset = exc.headers.get("x-ratelimit-reset", "")
+    return float(reset) if reset.isdigit() else math.inf
+
+
+def _rate_limit_failure(path: str, exc: Exception, reset: float) -> str:
+    when = (
+        "an unstated time"
+        if math.isinf(reset)
+        else f"{datetime.fromtimestamp(reset, timezone.utc):%Y-%m-%d %H:%M:%S} UTC"
+    )
+    return f"GitHub API rate limit reached for {path} ({exc}); it resets at {when}, and this step cannot wait for it"
+
+
+def _read(open_url: Callable[..., Any], request: urllib.request.Request) -> Any:
+    with open_url(request, timeout=30) as response:
+        return json.load(response)
+
+
+def _fetch(
+    path: str,
+    *,
+    sleep: Sleep = time.sleep,
+    opener: Callable[..., Any] | None = None,
+    clock: Clock = time.monotonic,
+    now: Clock = time.time,
+    deadline: float | None = None,
+) -> Any:
+    if deadline is None:
+        deadline = clock() + REQUEST_BUDGET_SECONDS
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "benchbox-theseus-release-check"}
     token = os.environ.get("GITHUB_TOKEN")
     authenticated = urllib.request.Request(
@@ -54,18 +95,29 @@ def _fetch(path: str, *, sleep: Callable[[float], None] = time.sleep, opener: Ca
     for attempt in range(1, ATTEMPTS + 1):
         try:
             try:
-                with open_url(authenticated, timeout=30) as response:
-                    return json.load(response)
+                return _read(open_url, authenticated)
             except urllib.error.HTTPError as exc:
-                if anonymous_tried or not _server_error(exc):
+                limited = _rate_limit_reset(exc, now()) is not None
+                if anonymous_tried or not (limited or _server_error(exc)):
                     raise
                 anonymous_tried = True
-                with open_url(anonymous, timeout=30) as response:
-                    return json.load(response)
+                try:
+                    return _read(open_url, anonymous)
+                except (urllib.error.URLError, TimeoutError) as fallback:
+                    if limited or _rate_limit_reset(fallback, now()) is not None:
+                        raise exc from fallback
+                    raise
         except (urllib.error.URLError, TimeoutError) as exc:
-            if attempt == ATTEMPTS or not _transient(exc):
-                raise ReleaseCheckError(f"GitHub API request {path} failed: {exc}") from exc
-            sleep(min(BACKOFF_SECONDS * 2 ** (attempt - 1), BACKOFF_CAP_SECONDS))
+            reset = _rate_limit_reset(exc, now())
+            if reset is None:
+                if attempt == ATTEMPTS or not _transient(exc):
+                    raise ReleaseCheckError(f"GitHub API request {path} failed: {exc}") from exc
+                delay = min(BACKOFF_SECONDS * 2 ** (attempt - 1), BACKOFF_CAP_SECONDS)
+            else:
+                delay = max(reset - now(), 0.0) + RESET_SLACK_SECONDS
+                if attempt == ATTEMPTS or clock() + delay > deadline:
+                    raise ReleaseCheckError(_rate_limit_failure(path, exc, reset)) from exc
+            sleep(delay)
         except json.JSONDecodeError as exc:
             raise ReleaseCheckError(f"GitHub API request {path} failed: {exc}") from exc
     raise ReleaseCheckError(f"GitHub API request {path} failed")
@@ -148,7 +200,14 @@ def _release_tree(root: Path) -> bool:
     return True
 
 
-def main(argv: list[str], fetch: Fetch = _fetch, sleep: Sleep = time.sleep, clock: Clock = time.monotonic) -> int:
+def main(
+    argv: list[str],
+    fetch: Fetch | None = None,
+    sleep: Sleep = time.sleep,
+    clock: Clock = time.monotonic,
+    opener: Callable[..., Any] | None = None,
+) -> int:
+    fetch = fetch or partial(_fetch, sleep=sleep, opener=opener, clock=clock, deadline=clock() + REQUEST_BUDGET_SECONDS)
     root = Path(argv[1]) if len(argv) > 1 else Path.cwd()
     if _release_tree(root):
         return 0

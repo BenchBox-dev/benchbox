@@ -4,6 +4,7 @@ import io
 import json
 import urllib.error
 import urllib.parse
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -158,8 +159,11 @@ def test_an_api_failure_is_a_refusal_not_a_crash(tmp_path: Path) -> None:
     assert check.main(["x", str(tmp_path)], down) == 1
 
 
-def _http_error(code: int) -> urllib.error.HTTPError:
-    return urllib.error.HTTPError("https://api.github.com/x", code, "error", {}, None)
+def _http_error(code: int, headers: dict[str, str] | None = None) -> urllib.error.HTTPError:
+    message = Message()
+    for name, value in (headers or {}).items():
+        message[name] = value
+    return urllib.error.HTTPError("https://api.github.com/x", code, "error", message, None)
 
 
 class _Response(io.BytesIO):
@@ -259,6 +263,107 @@ def test_a_client_error_with_a_token_is_neither_retried_nor_tried_unauthenticate
     with pytest.raises(check.ReleaseCheckError, match="403"):
         check._fetch("/x", sleep=lambda _: None, opener=opener)
     assert seen == ["Bearer secret"]
+
+
+EPOCH = 1_800_000_000
+
+
+def _exhausted(resets_in: float) -> urllib.error.HTTPError:
+    return _http_error(403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(EPOCH + resets_in))})
+
+
+def _limited_fetch(outcomes: list[Any], *, budget: float = 600.0) -> tuple[list[Any], Clock, Any]:
+    seen, opener = _authorizations(outcomes)
+    clock = Clock()
+
+    def fetch() -> Any:
+        return check._fetch(
+            "/x",
+            sleep=clock.sleep,
+            opener=opener,
+            clock=clock,
+            now=lambda: EPOCH + clock.now - 1000.0,
+            deadline=1000.0 + budget,
+        )
+
+    return seen, clock, fetch
+
+
+def test_a_rate_limited_403_is_answered_by_the_anonymous_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    seen, clock, fetch = _limited_fetch([_exhausted(120), _Response(b'{"ok": true}')])
+
+    assert fetch() == {"ok": True}
+    assert seen == ["Bearer secret", None]
+    assert clock.sleeps == []
+
+
+@pytest.mark.parametrize("anonymous", [_exhausted(3000), _http_error(403), _http_error(500)])
+def test_a_rate_limited_403_waits_for_its_own_reset_when_the_anonymous_request_fails(
+    monkeypatch: pytest.MonkeyPatch, anonymous: urllib.error.HTTPError
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    seen, clock, fetch = _limited_fetch([_exhausted(120), anonymous, _Response(b'{"ok": true}')])
+
+    assert fetch() == {"ok": True}
+    assert seen == ["Bearer secret", None, "Bearer secret"]
+    assert clock.sleeps == [120 + check.RESET_SLACK_SECONDS]
+
+
+@pytest.mark.parametrize("code", [403, 429])
+def test_a_retry_after_header_sets_the_wait(monkeypatch: pytest.MonkeyPatch, code: int) -> None:
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    _, clock, fetch = _limited_fetch([_http_error(code, {"Retry-After": "60"}), _Response(b'{"ok": true}')])
+
+    assert fetch() == {"ok": True}
+    assert clock.sleeps == [60 + check.RESET_SLACK_SECONDS]
+
+
+def test_a_403_with_allowance_left_fails_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    seen, clock, fetch = _limited_fetch([_http_error(403, {"X-RateLimit-Remaining": "12"})])
+
+    with pytest.raises(check.ReleaseCheckError, match="403"):
+        fetch()
+    assert seen == ["Bearer secret"]
+    assert clock.sleeps == []
+
+
+def test_a_rate_limit_that_resets_after_the_step_ends_fails_naming_the_reset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    seen, clock, fetch = _limited_fetch([_exhausted(900), _exhausted(900)])
+
+    with pytest.raises(check.ReleaseCheckError, match="rate limit.*resets at 2027-01-15 08:15:00 UTC"):
+        fetch()
+    assert seen == ["Bearer secret", None]
+    assert clock.sleeps == []
+
+
+def test_a_rate_limit_that_never_lifts_gives_up_without_an_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    seen, clock, fetch = _limited_fetch([_exhausted(0) for _ in range(check.ATTEMPTS)])
+
+    with pytest.raises(check.ReleaseCheckError, match="rate limit"):
+        fetch()
+    assert len(seen) == check.ATTEMPTS
+    assert sum(clock.sleeps) < 600
+
+
+def test_the_waits_of_separate_requests_share_one_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github" / "theseus-lock.json").write_text(json.dumps(LOCK), encoding="utf-8")
+    clock = Clock()
+    limited = _http_error(403, {"Retry-After": "700"})
+    _, opener = _authorizations([limited, _Response(b'{"status": "behind"}'), limited])
+
+    assert check.main(["x", str(tmp_path)], sleep=clock.sleep, clock=clock, opener=opener) == 1
+    assert clock.sleeps == [pytest.approx(700 + check.RESET_SLACK_SECONDS, abs=5)]
+    assert "rate limit" in capsys.readouterr().err
 
 
 def test_every_required_check_failed_on_the_commit_refuses_despite_a_green_pull_head() -> None:
