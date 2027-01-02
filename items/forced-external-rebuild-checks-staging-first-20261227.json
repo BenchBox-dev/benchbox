@@ -8,7 +8,8 @@
   "acceptance_met": [
     "On Snowflake, a forced external rebuild with a missing or unreadable staging folder stops before any DROP, shown by a test through the normal run entry point with fakes.",
     "The error names the folder and the first missing table.",
-    "Runs that reuse a database, and runs with a complete staging folder, behave as before."
+    "Runs that reuse a database, and runs with a complete staging folder, behave as before.",
+    "The user guide states that Trino and Presto do not have this check."
   ],
   "context": "Decision gate: these platforms may be able to see the staging folder only through SQL. If a check needs a connection to the database that is about to be dropped, or new cloud credentials, stop and ask. Guardrails: reuse the lifecycle check point from fix/native-missing-sources; no per-table storage calls beyond one listing; no live cloud call.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\nVerification rubric. Pass: on each platform, tests that record statement order through the normal run entry point fail on develop and pass after the fix, with no DROP when the staging folder is missing, unreadable or incomplete. Fail: any DROP before the folder is checked, or an existing refusal is lost.\n\n2026-12-30: PR 5613 is open at 6f9f59f139. Unarmed: BenchBox develop is in the 0.6.1 merge pause. Next: when the release session (agent 86581) ends it, merge develop in if files overlap, wait for CI and the hosted review on that head, make pr-arm, then finish this item.\n\n2026-12-31 adversarial review of #5613 (6f9f59f139) — minor edge-case/perf fixes before arming: in `SnowflakeAdapter._require_staged_tables` (`benchbox/platforms/snowflake.py`), (1) use the `database` resolved from `connection_config` in `reset_database_in_place` rather than `self.database.lower()`; (2) call `self.validate_external_table_requirements()` before `assert self.staging_root is not None` so `staging_root=None` does not crash inside the `except Exception` handler on `self.staging_root.rstrip(\"/\")`; (3) collect staged table folder names into a `set` in one O(F) pass instead of O(T*F) substring scanning, and avoid running `CREATE STAGE IF NOT EXISTS` twice.\n\n2026-12-31: PR 5613 merged as c397180e4e; tested with a fake connection only. Still open: the user guide statement about Trino and Presto, written on benchbox-site branch docs/external-tables-behaviour and published after the external-table replacement rule. Other late refusals in a forced rebuild have their own item, snowflake-forced-external-late-refusals-20261231.",
   "decisions": [
@@ -143,6 +144,14 @@
       "generation": "3361c72baaff4d76b3fada58fb248f9e",
       "op": "take",
       "op_id": "43595056a7424a5d8f8f2d0cd6e9c5ec",
+      "session_id": "b68fd34d490b423987950b442007b384"
+    },
+    {
+      "actor": "external-tables-synapse",
+      "at": "2027-01-02T15:42:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c8cbcf609e454a4386ea9fe6051079af",
       "session_id": "b68fd34d490b423987950b442007b384"
     }
   ]
