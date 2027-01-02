@@ -15,12 +15,13 @@ jobs:
   probe:
     name: ${{ matrix.platform }} ${{ matrix.mode }} ${{ matrix.releases }} ${{ matrix.group }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { platform: timescaledb, mode: benchmarks, releases: "dev", group: load, benchmarks: "tpcds", image: "timescale/timescaledb:latest-pg18" }
+          - { platform: postgresql, mode: workaround, releases: "0.6.1", group: load, benchmarks: "generate,load", image: "public.ecr.aws/docker/library/postgres:18" }
+          - { platform: postgresql, mode: workaround, releases: "0.6.1", group: complete, benchmarks: "generate,load,power", image: "public.ecr.aws/docker/library/postgres:18" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1

@@ -150,7 +150,7 @@ def run(release, label, benchmark, scale, phases, tuning, submit=False, database
     environment = {**os.environ, "BENCHBOX_RESULTS_DIR": str(results)}
     started = time.monotonic()
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=5000, env=environment, cwd=work)
+        done = subprocess.run(command, capture_output=True, text=True, timeout=20000, env=environment, cwd=work)
         code, output = done.returncode, done.stdout + done.stderr
     except subprocess.TimeoutExpired:
         code, output = "timeout", ""
@@ -234,6 +234,9 @@ def main():
                 scale = "1" if name in ("metadata_primitives", "tpcds") else "0.01"
                 for label, tuning in (("fk-on yaml", "fk_on.yaml"), ("tuned", "tuned")):
                     run(release, label, name, scale, "generate,load,power", tuning, submit=True)
+        elif MODE == "workaround":
+            phases = os.environ["PROBE_BENCHMARKS"]
+            run(release, "fk-off yaml", "tpcds", "1", phases, "fk_off.yaml", submit=True)
         elif MODE == "split":
             split(release)
         elif MODE == "tpch":
