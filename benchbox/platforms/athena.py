@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.results.platform_timing import StatementTiming
+from benchbox.core.results.platform_timing import StatementTiming, is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -1289,7 +1289,13 @@ class AthenaAdapter(PlatformAdapter):
                 cost_per_tb = resolve_athena_price_per_tb(self.region or "us-east-1").value or 5.0
                 cost = (data_scanned_bytes / (10**12)) * cost_per_tb
 
-                timing_fields = self.timing_fields_for(connection, ledger, rows=result, elapsed_seconds=execution_time)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=result,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                )
 
             result_dict = self._build_query_result_with_validation(
                 query_id=query_id,

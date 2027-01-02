@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Submission validation accepts three listed BigQuery TPC-Havoc results that were run with a development build, because BenchBox 0.6.1 generates the same queries and data. Other BigQuery, Snowflake and Databricks results still have to come from a released version."
+    }
+  ]
+}

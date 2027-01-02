@@ -13,7 +13,6 @@ from benchbox.core.results.platform_timing import (
     active_deferred_platform_timing,
     build_platform_timing,
     history_lookup_window,
-    is_throughput_stream_active,
     rows_result_bytes,
     unavailable_platform_timing,
 )
@@ -72,13 +71,12 @@ class TimingContractMixin:
         requests: Sequence[RecordedRequest],
         *,
         client_ms: float | None,
-        stream_id: int | None = None,
-        is_throughput: bool = False,
+        is_throughput: bool,
     ) -> dict[str, Any] | None:
         source = self.platform_timing_source
         if source is None:
             return None
-        if is_throughput or (stream_id is not None and stream_id > 0) or is_throughput_stream_active():
+        if is_throughput:
             statements = [StatementTiming(request.statement_id, request.kind, request.attempt) for request in requests]
             return unavailable_platform_timing(
                 source,
@@ -152,8 +150,7 @@ class TimingContractMixin:
         rows: Iterable[Any] | None = None,
         result_bytes: int | None = None,
         elapsed_seconds: float | None = None,
-        stream_id: int | None = None,
-        is_throughput: bool = False,
+        is_throughput: bool,
     ) -> dict[str, Any]:
         fields: dict[str, Any] = {"request_count": ledger.count}
         with outside_query_timer():
@@ -165,7 +162,6 @@ class TimingContractMixin:
             connection,
             ledger.requests,
             client_ms=client_ms,
-            stream_id=stream_id,
             is_throughput=is_throughput,
         )
         if platform_timing is not None:

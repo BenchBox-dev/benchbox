@@ -6,6 +6,7 @@ from typing import Any
 
 from benchbox.core.execution_engine import NOT_CAPTURED
 from benchbox.core.results import comparison_identity, corpus_rule
+from benchbox.core.results.comparison_modes import bundle_timing_method
 from benchbox.core.results.execution_variant import money_float_exceptions, money_state, read_table_mode
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
@@ -111,4 +112,5 @@ def corpus_columns(
         "money_float_exceptions": money_float_exceptions(data),
         "table_mode": table_mode,
         "external_format": external_format,
+        "timing_method": int(bundle_timing_method(data)),
     }

@@ -53,9 +53,10 @@ anonymized bundle and an internal manifest into `OUT`. With `--capture-plans`
 it also sanitizes the `<run>.plans.json` companion (local paths redacted,
 `raw_explain_output` cleared, operator `platform_metadata` emptied), re-scans
 it, and stages it with its hash in the manifest. It still refuses if anything
-unsafe remains. Keep `OUT` outside the repository. Copying staged files into
-`results-data/bundles/` needs the owner's approval. Published bundle JSON is
-never modified.
+unsafe remains. Keep `OUT` outside the repository. Publish staged files through
+a pull request that copies them into `results-data/bundles/`; the
+[results policy](../internal/adr/adr-results-policy.md) asks for no separate
+approval. Published bundle JSON is never modified.
 
 Public results withhold engine diagnostics in both query rows and plan
 companions. They keep failure counts, execution scope and recognized reasons.

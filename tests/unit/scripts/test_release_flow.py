@@ -56,6 +56,12 @@ version = "{version}"
 source = {{ editable = "." }}
 """
 
+RELEASE_HISTORY = """RELEASE_DATES: Final[tuple[tuple[date, str], ...]] = (
+    (date(2025, 12, 1), "1.2.2"),
+)
+_DATES: Final = [released for released, _ in RELEASE_DATES]
+"""
+
 
 def write_tree(root: Path, version: str = VERSION) -> Path:
 
@@ -77,6 +83,8 @@ def write_tree(root: Path, version: str = VERSION) -> Path:
     )
     (root / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
     (root / "uv.lock").write_text(LOCK.format(version=version), encoding="utf-8")
+    (root / "benchbox" / "core" / "results").mkdir(parents=True, exist_ok=True)
+    (root / release_flow.RELEASE_HISTORY_PATH).write_text(RELEASE_HISTORY, encoding="utf-8")
     write_schema_policy(root, "2.14")
     return root
 
@@ -712,6 +720,7 @@ def test_prep_updates_every_marker_and_compiles_the_fragments(tmp_path: Path, ve
         "benchbox/utils/VERSION_MANAGEMENT.md",
         "changelog.d/feat-fixture.json",
         "changelog.d/chore-fixture.json",
+        *([release_flow.RELEASE_HISTORY_PATH.as_posix()] if version == "1.2.3" else []),
     }
     assert not list((root / "changelog.d").glob("*.json"))
     assert release_flow.check_version_markers(root, version) == []
@@ -825,6 +834,44 @@ def test_check_names_a_stale_subproject_lock(tree: Path) -> None:
 
 
 NEW_VERSION = "1.2.4"
+
+
+def test_prep_records_the_changelog_release_date_once(tree: Path) -> None:
+    write_fragment(tree)
+    history = tree / release_flow.RELEASE_HISTORY_PATH
+    expected = RELEASE_HISTORY.replace('"1.2.2"),\n', '"1.2.2"),\n    (date(2026, 2, 3), "1.2.4"),\n')
+
+    assert release_flow.prep(tree, NEW_VERSION, "2026-02-03", real_changelog_runner([])) == 0
+    assert history.read_text(encoding="utf-8") == expected
+
+    assert release_flow.prep(tree, NEW_VERSION, "2026-03-04", real_changelog_runner([])) == 0
+    assert history.read_text(encoding="utf-8") == expected
+
+
+def test_prep_keeps_release_dates_in_date_order(tree: Path) -> None:
+    changelog = tree / "CHANGELOG.md"
+    changelog.write_text(CHANGELOG.replace("[1.2.3] - 2026-01-01", "[1.2.3] - 2025-11-01"), encoding="utf-8")
+
+    assert release_flow.prep(tree, VERSION, None, ok_runner) == 0
+
+    history = (tree / release_flow.RELEASE_HISTORY_PATH).read_text(encoding="utf-8")
+    assert history.index('"1.2.3"') < history.index('"1.2.2"')
+
+
+def test_prep_refuses_to_finish_without_a_release_date(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    changelog = tree / "CHANGELOG.md"
+    changelog.write_text(CHANGELOG.replace("[1.2.3] - 2026-01-01", "[1.2.3] - Unreleased"), encoding="utf-8")
+
+    assert release_flow.prep(tree, VERSION, None, ok_runner) == 1
+
+    assert "release date" in capsys.readouterr().err
+    assert (tree / release_flow.RELEASE_HISTORY_PATH).read_text(encoding="utf-8") == RELEASE_HISTORY
+
+
+@pytest.mark.parametrize("version", ["1.2.4rc1", "1.2.4.dev1", "1.2.3.post1"])
+def test_prep_records_no_release_date_for_a_version_that_is_not_final(tree: Path, version: str) -> None:
+    assert release_flow.prep(tree, version, None, ok_runner) == 0
+    assert (tree / release_flow.RELEASE_HISTORY_PATH).read_text(encoding="utf-8") == RELEASE_HISTORY
 
 
 def write_overflowing_fragments(root: Path) -> tuple[int, list[str]]:

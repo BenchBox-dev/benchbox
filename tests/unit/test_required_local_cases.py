@@ -4,29 +4,40 @@
 
 from __future__ import annotations
 
+import datetime
+import inspect
+import math
+import re
 import subprocess
 import sys
 from collections import Counter
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
+import yaml
 
+from scripts.sql_execution_gate import gate
 from tests import required_local_cases as required
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 MATRIX = required.MATRIX_MODULE
+PARITY = required.ADAPTER_PARITY_MODULE
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_inventory_is_exact_original_four_plus_sqlite() -> None:
+def test_inventory_is_exact_original_four_plus_value_parity() -> None:
     assert (
         f"{MATRIX}::test_local_platform_benchmark_matrix[tpch-duckdb]",
         f"{MATRIX}::test_local_platform_benchmark_matrix[tpcds-duckdb]",
         f"{MATRIX}::test_local_platform_benchmark_matrix[tpch-datafusion]",
         f"{MATRIX}::test_local_dataframe_platform_benchmark_matrix[tpch-polars-df]",
         f"{MATRIX}::test_sqlite_ssb_fixed_seed_value_parity",
+        f"{PARITY}::test_adapter_value_parity[duckdb]",
+        f"{PARITY}::test_adapter_value_parity[datafusion]",
+        f"{PARITY}::test_adapter_value_parity[clickhouse-local]",
     ) == required.REQUIRED_LOCAL_CASES
     required.check_inventory(required.REQUIRED_LOCAL_CASES)
 
@@ -34,7 +45,19 @@ def test_inventory_is_exact_original_four_plus_sqlite() -> None:
 def test_every_required_case_is_a_node_pytest_collects() -> None:
 
     result = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-o", "addopts=", "-p", "no:cacheprovider", MATRIX],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--collect-only",
+            "-q",
+            "-o",
+            "addopts=",
+            "-p",
+            "no:cacheprovider",
+            MATRIX,
+            PARITY,
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -235,3 +258,130 @@ def test_rows_match_rejects_vacuous_empty_reference() -> None:
 
 def test_tolerance_is_pinned() -> None:
     assert required.VALUE_TOLERANCE == 1e-10
+
+
+TYPED = [("A", Decimal("532348211.65"), Fraction(1, 3), datetime.date(1995, 3, 15), 7)]
+
+
+@pytest.mark.parametrize("quotient", [1 / 3, Decimal("0.333333"), Decimal("0.3333333333")])
+def test_typed_rows_accept_exact_money_and_a_faithful_quotient(quotient) -> None:
+    required.check_typed_rows(TYPED, [(*TYPED[0][:2], quotient, *TYPED[0][3:])], "1")
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        pytest.param(1, 532348211.65, id="money-as-float"),
+        pytest.param(1, Decimal("532348211.66"), id="money-off-by-one-cent"),
+        pytest.param(2, Decimal("0.33"), id="quotient-rounded-to-cents"),
+        pytest.param(2, Decimal("0.333335"), id="quotient-wrong-last-digit"),
+        pytest.param(2, 0.333333, id="quotient-rounded-float"),
+        pytest.param(2, math.nan, id="quotient-nan"),
+        pytest.param(3, "1995-03-15", id="date-as-text"),
+        pytest.param(4, 7.0, id="count-as-float"),
+    ],
+)
+def test_typed_rows_reject_a_wrong_type_or_value(column: int, value) -> None:
+    actual = [(*TYPED[0][:2], 1 / 3, *TYPED[0][3:])]
+    required.check_typed_rows(TYPED, actual, "1")
+    wrong = [tuple(value if index == column else cell for index, cell in enumerate(actual[0]))]
+    with pytest.raises(required.RequiredCaseError, match="Q1: row 0"):
+        required.check_typed_rows(TYPED, wrong, "1")
+
+
+def test_typed_rows_reject_reordered_missing_and_vacuous_results() -> None:
+    rows = [(1,), (2,)]
+    for actual in (rows[::-1], rows[:1]):
+        with pytest.raises(required.RequiredCaseError):
+            required.check_typed_rows(rows, actual, "1")
+    with pytest.raises(required.RequiredCaseError, match="vacuous"):
+        required.check_typed_rows([], [], "1")
+
+
+CANDIDATES = [("a", 5), ("b", 4), ("c", 3), ("d", 3), ("e", 3), ("f", 1)]
+
+
+def _check_top_4(rows) -> None:
+    required.check_top_n(CANDIDATES, rows, lambda row: -row[1], 4, "3")
+
+
+def test_top_n_accepts_any_choice_among_rows_tied_at_the_limit() -> None:
+    _check_top_4([("a", 5), ("b", 4), ("c", 3), ("d", 3)])
+    _check_top_4([("a", 5), ("b", 4), ("e", 3), ("c", 3)])
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        pytest.param([("b", 4), ("a", 5), ("c", 3), ("d", 3)], id="out-of-order"),
+        pytest.param([("a", 5), ("c", 3), ("d", 3), ("e", 3)], id="missing-untied-row"),
+        pytest.param([("a", 5), ("b", 4), ("c", 3), ("c", 3)], id="duplicated-tied-row"),
+        pytest.param([("a", 5), ("b", 4), ("z", 3), ("c", 3)], id="invented-row"),
+        pytest.param([("a", 5), ("b", 4), ("c", 3.0), ("d", 3)], id="wrong-type"),
+        pytest.param([("a", 5), ("b", 4), ("c", 3)], id="short"),
+    ],
+)
+def test_top_n_rejects_rows_the_query_cannot_return(rows) -> None:
+    with pytest.raises(required.RequiredCaseError, match="Q3"):
+        _check_top_4(rows)
+
+
+def test_top_n_requires_a_limit_that_truncates() -> None:
+    with pytest.raises(required.RequiredCaseError, match="does not truncate"):
+        required.check_top_n(CANDIDATES, CANDIDATES, lambda row: -row[1], 6, "3")
+
+
+def _parity_selection(tmp_path: Path, changed: str) -> str:
+    steps = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]["ci-paths"]["steps"]
+    (command,) = [step["run"] for step in steps if step.get("id") == "coverage-select"]
+    (tmp_path / ".ci-paths").mkdir()
+    (tmp_path / ".ci-paths/changed.txt").write_text(f"{changed}\n", encoding="utf-8")
+    (tmp_path / "coverage-nodeids.txt").write_text("tests/unit/test_base.py\n", encoding="utf-8")
+    path_filter = command[command.index("if grep -qE") :]
+    subprocess.run(["bash", "-euo", "pipefail", "-c", path_filter], cwd=tmp_path, check=True)
+    return (tmp_path / "coverage-nodeids.txt").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "benchbox/platforms/duckdb.py",
+        "benchbox/platforms/datafusion.py",
+        "benchbox/platforms/datafusion_tpch_rewrites.py",
+        "benchbox/platforms/clickhouse_local.py",
+        "benchbox/platforms/clickhouse/client.py",
+        "benchbox/platforms/clickhouse/workload.py",
+        "benchbox/platforms/base/adapter.py",
+        "benchbox/platforms/base/arrow_result.py",
+        "benchbox/platforms/base/connection_lifecycle.py",
+        "benchbox/platforms/base/data_loading.py",
+        "benchbox/platforms/base/duckdb_dialect.py",
+        "benchbox/platforms/base/local_sources.py",
+        "benchbox/platforms/base/result_capture.py",
+        "benchbox/core/results/fetch_mode.py",
+        "benchbox/utils/dialect_utils.py",
+        "benchbox/utils/duckdb_extensions.py",
+        "benchbox/utils/duckdb_lambda.py",
+        "benchbox/utils/duckdb_paths.py",
+    ],
+)
+def test_a_local_adapter_change_selects_the_value_parity_cases(tmp_path: Path, path: str) -> None:
+    assert (ROOT / path).is_file()
+    assert _parity_selection(tmp_path, path) == f"tests/unit/test_base.py\n{PARITY}\n"
+
+
+@pytest.mark.parametrize("path", ["benchbox/platforms/snowflake.py", "tests/benchbox/platforms/duckdb.py"])
+def test_an_unrelated_change_does_not_select_the_value_parity_cases(tmp_path: Path, path: str) -> None:
+    assert _parity_selection(tmp_path, path) == "tests/unit/test_base.py\n"
+
+
+def test_the_selected_value_parity_cases_run_in_the_medium_tier() -> None:
+    source = (ROOT / PARITY).read_text(encoding="utf-8")
+    assert re.search(r"^pytestmark = \[pytest\.mark\.integration, pytest\.mark\.medium\]$", source, re.MULTILINE)
+
+
+def test_a_change_to_the_order_resolver_runs_the_gate():
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    [pattern] = re.findall(r"grep -qE '([^']+)' \.ci-paths/changed\.txt; then sql_evidence=true", workflow)
+    resolver = Path(inspect.getfile(gate._order_by_result_key)).relative_to(ROOT).as_posix()
+    assert re.match(pattern, resolver)

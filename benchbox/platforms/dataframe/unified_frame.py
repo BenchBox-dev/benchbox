@@ -7,7 +7,8 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Mapping, Sequence
-from functools import wraps
+from contextvars import ContextVar
+from functools import cached_property, wraps
 from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar
 
 from benchbox.platforms.dataframe.datafusion_identifiers import (
@@ -221,16 +222,101 @@ class _DeferredOperations:
                 setattr(cls, name, _defer_operation(member))
 
 
+class _FrameSchema:
+    def __init__(self, frame: Any) -> None:
+        self.frame = frame
+
+    @cached_property
+    def value(self) -> Any:
+        return _read_schema(self.frame)
+
+
+_BOUND_FRAME_SCHEMA: ContextVar[_FrameSchema | None] = ContextVar("bound_frame_schema", default=None)
+
+
 def _bind_arguments(operation: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(operation)
     def apply(self: Any, *args: Any, **kwargs: Any) -> Any:
         frame = self._source_df if isinstance(self, UnifiedGroupBy) else self._df
-        return operation(self, *_resolve_for_frame(args, frame), **_resolve_for_frame(kwargs, frame))
+        token = _BOUND_FRAME_SCHEMA.set(_FrameSchema(frame))
+        try:
+            args = _resolve_for_frame(args, frame)
+            kwargs = _resolve_for_frame(kwargs, frame)
+        finally:
+            _BOUND_FRAME_SCHEMA.reset(token)
+        return operation(self, *args, **kwargs)
 
     return apply
 
 
+def _read_schema(frame: Any) -> Any:
+    if _is_polars_df(frame):
+        return frame.collect_schema()
+    if _is_pyspark_df(frame):
+        return frame.schema
+    return frame.schema()
+
+
+def _bare_column_name(expr: Any) -> str | None:
+    if _is_polars_expr(expr):
+        return expr.meta.output_name() if expr.meta.is_column() else None
+    if _is_datafusion_expr(expr):
+        if not hasattr(expr, "variant_name") or expr.variant_name() != "Column":
+            return None
+        column = expr.to_variant()
+        return column.name() if column.relation() is None else None
+    return _bare_pyspark_column_name(expr)
+
+
+def _bare_pyspark_column_name(column: Any) -> str | None:
+    reference = getattr(column, "_expr", None)
+    if type(reference).__name__ == "ColumnReference":
+        try:
+            return _bare_connect_name(reference)
+        except AttributeError:
+            return None
+    if not _is_pyspark_column(column) or "classic" not in type(column).__module__:
+        return None
+    from py4j.protocol import Py4JError
+
+    try:
+        return _bare_classic_name(column._jc.node())
+    except (AttributeError, Py4JError):
+        return None
+
+
+def _bare_connect_name(reference: Any) -> str | None:
+    name = reference.name()
+    qualified = reference._plan_id is not None or reference._is_metadata_column or "." in name or "`" in name
+    return None if qualified else name
+
+
+def _bare_classic_name(node: Any) -> str | None:
+    if node.getClass().getSimpleName() != "UnresolvedAttribute":
+        return None
+    parts = node.nameParts()
+    if parts.size() != 1 or node.planId().isDefined() or node.isMetadataColumn():
+        return None
+    return parts.apply(0)
+
+
+def _column_type(frame: Any, name: str) -> Any:
+    bound = _BOUND_FRAME_SCHEMA.get()
+    schema = bound.value if bound is not None and bound.frame is frame else _read_schema(frame)
+    if _is_polars_df(frame):
+        return schema.get(name)
+    if _is_pyspark_df(frame):
+        return schema[name].dataType if schema.names.count(name) == 1 else None
+    index = schema.get_field_index(name)
+    return schema.field(index).type if index >= 0 else None
+
+
 def _native_type(frame: Any, expr: Any) -> Any:
+    name = _bare_column_name(expr)
+    if name is not None:
+        column_type = _column_type(frame, name)
+        if column_type is not None:
+            return column_type
     column = frame.select(expr.alias("__type__"))
     if _is_polars_df(frame):
         return column.collect_schema().dtypes()[0]

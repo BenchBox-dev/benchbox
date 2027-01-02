@@ -2122,6 +2122,7 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
         mode=getattr(database_config, "execution_mode", None),
         table_mode=(benchmark_config.options or {}).get("table_mode"),
     )
+    _refuse_unscannable_external_text(benchmark_config, platform, getattr(database_config, "execution_mode", None))
     if benchmark_config.name == "tpcdi":
         from benchbox.core.tpcdi.sources.input_layout import refuse_unused_settings
 
@@ -2135,6 +2136,28 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
     table_format = (benchmark_config.options or {}).get("table_format")
     if table_format and str(table_format).lower() != "parquet":
         raise ValueError("Semi-Structured requires the original Parquet files")
+
+
+_PARQUET_SOURCE_BENCHMARKS = frozenset({"joinorder", "semi_structured"})
+
+
+def _refuse_unscannable_external_text(benchmark_config: BenchmarkConfig, platform: Any, mode: str | None) -> None:
+    from benchbox.core.run_service import RunRefusedError
+
+    options = benchmark_config.options or {}
+    if (
+        str(platform).lower() == "datafusion"
+        and mode != "dataframe"
+        and str(options.get("table_mode")).lower() == "external"
+        and not options.get("table_format")
+        and benchmark_config.name not in _PARQUET_SOURCE_BENCHMARKS
+        and benchmark_config.compress_data
+        and benchmark_config.compression_type != "none"
+    ):
+        raise RunRefusedError(
+            "DataFusion external mode cannot scan compressed text files. "
+            "Use --table-format parquet or --compression none."
+        )
 
 
 def _refuse_unsupported_request(
