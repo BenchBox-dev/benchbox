@@ -313,6 +313,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Resolve the tested base commit
         id: merge-base
@@ -602,6 +603,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Resolve the tested base commit
         id: merge-base
@@ -816,6 +818,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Resolve the tested base commit
         id: merge-base
@@ -1133,6 +1136,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - name: Resolve the tested base commit
@@ -1279,6 +1283,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
