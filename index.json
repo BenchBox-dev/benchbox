@@ -32454,6 +32454,15 @@
       "status": "open",
       "title": "Project only UserID in the ClickBench user lookup on DataFrames"
     },
+    "clickbench-q29-dataframe-parity-20270102": {
+      "claim": null,
+      "needs": [
+        "dataframe-parity-queries-without-rows-20261230"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Correct domain extraction in the DuckDB reference for ClickBench Q29"
+    },
     "clickbench-q4-average-exact-float-compare-20261124": {
       "claim": null,
       "needs": [],
