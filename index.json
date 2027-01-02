@@ -73653,7 +73653,7 @@
         "vendor-publication-decisions-20261227"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Rerun and republish BigQuery TPC-Havoc at SF 0.1, 1 and 10"
     },
     "tpchavoc-bigquery-row-source-order-20261226": {
