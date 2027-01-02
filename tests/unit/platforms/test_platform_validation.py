@@ -235,6 +235,16 @@ class TestSchemaValidator:
 
         assert "no benchmark is set" in result.check_error
 
+    def test_validate_queries_nothing_when_no_tables_are_expected(self):
+
+        mock_adapter = Mock()
+        mock_adapter.benchmark_instance.get_schema.return_value = {}
+
+        result = SchemaValidator(mock_adapter, {}).validate(Mock())
+
+        assert "no tables defined" in result.check_error
+        mock_adapter._get_existing_tables.assert_not_called()
+
     def test_validate_all_tables_present(self):
 
         mock_adapter = Mock()
