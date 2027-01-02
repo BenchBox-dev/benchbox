@@ -6,7 +6,7 @@
     "Verification rubric: tests cover a full bundle (accepted), a bundle missing a canonical query (refused or labelled per the decision), a declared query_subset whose measured rows do not match it, the DuckDB release-UAT 219-variant subset (still refused for publication), and validator parity between bundle publisher, submit classification and scripts/validate_submission.py.",
     "Guardrails: release UAT 5_v1 handling from #5055 is unchanged; no new documented skip is added to pass a test; no change to scoring or ranking rules."
   ],
-  "context": "Noticed while narrowing fix/uat-duckdb-5v1-scope (duckdb-5v1-uat-only-20261212); filed as a separate follow-up per owner scope boundary.",
+  "context": "Noticed while narrowing fix/uat-duckdb-5v1-scope (duckdb-5v1-uat-only-20261212); filed as a separate follow-up per owner scope boundary.\n\nSettled by the results policy, docs/internal/adr/adr-results-policy.md, approved by the owner on 2 January 2027 (\"Approved. Proceed with all remediation steps in order through to merge.\"). Rule 2 answers the decision gate: publish a partial run, label which queries it ran, and do not rank it beside results that completed a different set.",
   "description": "benchbox publish run (benchbox/cli/commands/publish.py), BundlePublisher._validate_source_bundle_for_publication (benchbox/core/publishing/bundle_publisher.py), and classify_result_path (benchbox/core/results/submit_classification.py) do not run canonical query coverage validation or refuse partial query_subset bundles, unlike benchbox submit and scripts/validate_submission.py. Also benchbox/core/results/corpus_rule.py normalize_benchmark_id squashes tpch/tpcds/tpcdi but not tpchavoc aliases.",
   "sessions": [
     {
@@ -24,6 +24,14 @@
       "op": "update",
       "op_id": "bc521c8b0f0441d3baa565a4942910f7",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T06:48:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "948b8c7e49f27f019c972f0a7b0bdb2d",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
 }
