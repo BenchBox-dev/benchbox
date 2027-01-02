@@ -60,12 +60,14 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
         self._duckdb_statements[phase] += engine in ("duckdb", MIXED)
 
     def observed_engine(self, engine: Mapping[str, Any], connection: Any) -> dict[str, Any]:
+        print(f"DEBUG observe conn={connection!r} phase={self._phase} deferred={len(self._audit_statements)} statements={self._statements}", flush=True)
         if connection is not None and self._phase is None:
             deferred, self._audit_statements = self._audit_statements, []
             try:
                 for sql, parameters in deferred:
                     self._observe(unwrap(connection), "audit", sql, parameters)
             except Exception as error:
+                print(f"DEBUG explain failed after {self._statements}: {error!r} sql={sql[:600]}", flush=True)
                 self._statements["audit"] = 0
                 return {**engine, "observed_reason": f"EXPLAIN of the audit failed: {error}"}
         if not all(self._statements.values()):
