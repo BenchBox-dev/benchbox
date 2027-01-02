@@ -78808,10 +78808,15 @@
       "title": "Classify retained worktrees and unpublished refs without expanding cleanup authority"
     },
     "worktree-safe-command-cutover-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T15:54:26Z",
+        "generation": "71e8c6f2fb14461a8a1375041a338da3",
+        "renewals": 0,
+        "worker": "omp:workspace-review-20270101"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Make branch-preserving retirement unambiguous across checkout versions"
     },
     "worktree-scoped-git-identity-at-claim": {
