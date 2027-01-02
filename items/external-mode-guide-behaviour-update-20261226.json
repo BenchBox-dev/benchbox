@@ -88,6 +88,15 @@
       "op": "update",
       "op_id": "27c823f856b04bac97d286826f6a5ce0",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2027-01-02T15:41:28Z",
+      "client": "omp-coding-agent",
+      "generation": "ed003f79e0e44d52961273db20dbd13f",
+      "op": "take",
+      "op_id": "2a900a54fa5646f2ad8ff5d546d57a86",
+      "session_id": "0595801b979e4b6186a7011a25fa0fa8"
     }
   ]
 }
