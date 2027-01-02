@@ -62064,12 +62064,17 @@
       "title": "Separate old and new TPC-DS official scores, and apply the replaced-run rule to the faster TPC-DI engines"
     },
     "results-policy-holds-as-data-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T11:17:26Z",
+        "generation": "727dca097c48449ebc7fe952ba5b2bbc",
+        "renewals": 0,
+        "worker": "results-policy-delivery"
+      },
       "needs": [
         "results-policy-adopt-20270102"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Keep retired-method holds in result manifests instead of code, and guard the ranking fields"
     },
     "results-policy-one-definition-tag-20270102": {
