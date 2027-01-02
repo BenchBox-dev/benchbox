@@ -15,8 +15,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 
-from benchbox._vendor.sqlglot import exp
-from benchbox.core.equivalence.cross_surface import _order_by_result_key, _outer_query
+from benchbox.core.equivalence.cross_surface import _is_star_projection, _order_by_result_key, _outer_query
 from benchbox.utils.dialect_utils import order_by_has_unary_plus
 from scripts.sql_execution_gate import augmentation
 from scripts.sql_execution_gate.engines import ENGINE_CLASSES, Dataset, QueryTimeout, available_engines
@@ -323,8 +322,10 @@ def order_key(sql: str, columns: Sequence[str] = ()) -> list[int] | None:
         return key
     if order_by_has_unary_plus(sql, REFERENCE_ENGINE):
         return None
-    if columns and [type(projection) for projection in tree.expressions] == [exp.Star]:
-        tree.set("expressions", [exp.column(name, quoted=True) for name in columns])
+    if columns and len(tree.expressions) == 1 and _is_star_projection(tree.expressions[0]):
+        names = ", ".join('"{}"'.format(name.replace('"', '""')) for name in columns)
+        tree = _outer_query(f"SELECT {names} FROM result {order.sql(REFERENCE_ENGINE)}")
+        order = tree.args["order"]
     while order.expressions:
         if (key := _order_by_result_key(tree.sql(REFERENCE_ENGINE))) is not None:
             return key
@@ -535,7 +536,9 @@ def render(
         f"{row['expected_differences']} expected differences, {row['unexplained']} unexplained"
         for name, row in coverage(report).items()
     )
-    lines.append(f"ORDER BY NOT CHECKED, no leading term is an output column: {len(report.unchecked_order)}")
+    lines.append(
+        f"ORDER BY NOT CHECKED, no leading term could be read as an output column: {len(report.unchecked_order)}"
+    )
     lines.extend(f"  {query}" for query in report.unchecked_order)
     unproven = [f for f in (*report.explained, *report.unexplained) if f.check == "vacuous"]
     lines.append(f"vacuous comparisons proven by gate-only augmented data: {len(report.proven)}")
