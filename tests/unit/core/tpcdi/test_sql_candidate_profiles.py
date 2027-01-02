@@ -128,9 +128,14 @@ def test_every_candidate_renders_under_strict_rendering_without_rejected_constru
 
 
 def test_adapter_subclasses_do_not_inherit_the_hooks_of_the_engine_they_extend():
+    from benchbox.platforms.pg_duckdb import PgDuckDBAdapter
     from benchbox.platforms.timescaledb import TimescaleDBAdapter
 
+    class Extended(PgDuckDBAdapter):
+        pass
+
     assert TimescaleDBAdapter.__new__(TimescaleDBAdapter).tpcdi_hooks() is None
+    assert Extended.__new__(Extended).tpcdi_hooks() is None
 
 
 @pytest.mark.parametrize("step", ["historical:fact_market_history", "incremental:fact_market_history"])

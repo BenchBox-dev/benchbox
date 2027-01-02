@@ -223,6 +223,16 @@ class PgDuckDBAdapter(PostgreSQLAdapter):
         self.duckdb_db_path: str | None = config.get("duckdb_db_path")
 
         self.motherduck_token = config.get("motherduck_token") or os.environ.get("MOTHERDUCK_TOKEN")
+        self._tpcdi_hooks: Any = None
+
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not PgDuckDBAdapter:
+            return None
+        if self._tpcdi_hooks is None:
+            from benchbox.platforms.pg_duckdb_tpcdi import PgDuckDBTPCDIHooks
+
+            self._tpcdi_hooks = PgDuckDBTPCDIHooks(self)
+        return self._tpcdi_hooks
 
     def resolve_execution_engine(self, requested: str) -> ExecutionEngineReceipt:
         resolved = resolve_requested("pg-duckdb", requested)
@@ -346,9 +356,10 @@ class PgDuckDBAdapter(PostgreSQLAdapter):
         platform_info["configuration"]["force_execution"] = self.force_execution
         platform_info["configuration"]["postgres_scan_threads"] = self.postgres_scan_threads
         platform_info["configuration"]["deployment_mode"] = self.deployment_mode
-        platform_info["configuration"]["execution_engine"] = self.finalize_query_engine_observation(
-            asdict(self._engine_receipt), connection
-        )
+        engine = self.finalize_query_engine_observation(asdict(self._engine_receipt), connection)
+        if self._tpcdi_hooks is not None:
+            engine = self._tpcdi_hooks.observed_engine(engine, connection)
+        platform_info["execution_engine"] = engine
 
         if connection:
             try:

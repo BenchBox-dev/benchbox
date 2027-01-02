@@ -51,6 +51,7 @@ class TPCDIPlatformProfile:
     table_format: str = ""
     sql_engine: str | None = None
     minimum_native_scan_percent: int | None = None
+    requires_statement_share: bool = False
 
     def __post_init__(self) -> None:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]

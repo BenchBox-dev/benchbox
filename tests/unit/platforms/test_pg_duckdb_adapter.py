@@ -40,7 +40,7 @@ class TestPgDuckDBAdapter:
         assert adapter.username == "postgres"
         assert adapter.schema == "public"
         assert adapter.force_execution is True
-        receipt = adapter.get_platform_info()["configuration"]["execution_engine"]
+        receipt = adapter.get_platform_info()["execution_engine"]
         assert receipt["requested"] == "default"
         assert receipt["applied"] == "duckdb"
         assert receipt["resolution"] == "platform_default"
@@ -108,7 +108,7 @@ class TestPgDuckDBAdapter:
         )
 
         assert adapter.force_execution is False
-        assert adapter.get_platform_info()["configuration"]["execution_engine"]["resolution"] == "explicit"
+        assert adapter.get_platform_info()["execution_engine"]["resolution"] == "explicit"
 
     def test_shared_tpch_source_does_not_reuse_staging_tables(self, pg_duckdb_stubs):
         config = {"benchmark": "tpch", "run_benchmark_name": "tpchavoc", "scale_factor": 0.01}
@@ -182,14 +182,14 @@ class TestPgDuckDBAdapter:
         assert info["configuration"]["force_execution"] is True
         assert info["configuration"]["postgres_scan_threads"] == 4
         assert info["configuration"]["deployment_mode"] == "self-hosted"
-        assert info["configuration"]["execution_engine"]["requested"] == "duckdb"
-        assert info["configuration"]["execution_engine"]["applied"] == "duckdb"
+        assert info["execution_engine"]["requested"] == "duckdb"
+        assert info["execution_engine"]["applied"] == "duckdb"
 
     def test_platform_factory_applies_requested_engine(self, pg_duckdb_stubs):
         from benchbox.platforms.adapter_factory import get_adapter
 
         adapter = get_adapter("pg-duckdb", execution_engine="postgres")
-        receipt = adapter.get_platform_info()["configuration"]["execution_engine"]
+        receipt = adapter.get_platform_info()["execution_engine"]
 
         assert adapter.force_execution is False
         assert receipt["requested"] == "postgres"

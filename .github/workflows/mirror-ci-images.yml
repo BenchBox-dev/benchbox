@@ -58,6 +58,7 @@ jobs:
             trino) compose=docker/trino/docker-compose.yml; service=trino ;;
             presto) compose=docker/presto/docker-compose.yml; service=presto ;;
             cedardb) compose=docker/cedardb/docker-compose.yml; service=cedardb ;;
+            pg-duckdb) compose=docker/postgres-extensions/docker-compose.pg-duckdb.yaml; service=pg-duckdb ;;
             starrocks) compose=docker/starrocks/docker-compose.yml; service=starrocks ;;
             doris) compose=docker/doris/docker-compose.yml; service=doris ;;
             databend) compose=docker/databend/docker-compose.yml; service=databend ;;

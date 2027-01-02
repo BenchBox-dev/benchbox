@@ -75,6 +75,13 @@ DEPENDENCIES = (
 SERVERS = {
     "postgresql": {"host": "localhost", "port": 5432, "username": "benchbox", "password": "benchbox"},
     "cedardb": {"host": "localhost", "port": 5435, "username": "benchbox", "password": "Benchbox1!"},
+    "pg-duckdb": {
+        "host": "localhost",
+        "port": 5432,
+        "username": "postgres",
+        "password": "benchbox",
+        "admin_database": "benchbox",
+    },
 }
 SERVER_DATABASE = "tpcdi_reader_visibility"
 MARKER = "reader-marker"
@@ -516,7 +523,7 @@ def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
         port=server["port"],
         user=server["username"],
         password=server["password"],
-        dbname="benchbox_test",
+        dbname=server.get("admin_database", "benchbox_test"),
         autocommit=True,
         connect_timeout=5,
     )
@@ -1037,6 +1044,7 @@ SQL_ENGINES: dict[str, Callable[[Path], tuple[TPCDIHooks, Any]]] = {
     "duckdb": duckdb_engine,
     "postgresql": lambda tmp_path: server_engine("postgresql"),
     "cedardb": lambda tmp_path: server_engine("cedardb"),
+    "pg-duckdb": lambda tmp_path: server_engine("pg-duckdb"),
     "trino": lambda tmp_path: trino_engine(),
     "clickhouse-server": lambda tmp_path: clickhouse_server_engine(),
     "databend": lambda tmp_path: databend_engine(),
@@ -1044,7 +1052,7 @@ SQL_ENGINES: dict[str, Callable[[Path], tuple[TPCDIHooks, Any]]] = {
     "gizmosql": lambda tmp_path: gizmosql_engine(),
     "hardcharger": lambda tmp_path: hardcharger_engine(),
 }
-COMMIT_ENGINES = frozenset({"duckdb", "postgresql", "cedardb", "ducklake", "gizmosql", "hardcharger"})
+COMMIT_ENGINES = frozenset({"duckdb", "postgresql", "cedardb", "pg-duckdb", "ducklake", "gizmosql", "hardcharger"})
 LEFT_OPEN_ENGINES = frozenset({"datafusion", "trino"})
 PYSPARK_TIMEOUT_SECONDS = 1800
 

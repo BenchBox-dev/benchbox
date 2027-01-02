@@ -9,7 +9,6 @@ from benchbox.core.tpcdi.scope_table import (
     BLOCKED,
     FAMILY,
     NOT_EVALUATED,
-    PLANNED,
     SUPPORTED,
     load_dispositions,
     scope_rows,
@@ -55,9 +54,6 @@ def test_recorded_dispositions_render_their_detail() -> None:
     blocked = _row("presto", "sql")
     assert blocked.disposition == BLOCKED
     assert "tpcdi-26-platform-presto-20261120" in blocked.detail
-    planned = _row("pg-duckdb", "sql")
-    assert planned.disposition == PLANNED
-    assert "tpcdi-platform-pg-duckdb-20261227" in planned.detail
     family = _row("clickhouse", "sql")
     assert family.disposition == FAMILY
     assert "clickhouse-local" in family.detail and "tpcdi-clickhouse-local-alias-20261223" in family.detail
@@ -91,5 +87,5 @@ def test_a_disposition_for_a_supported_mode_is_rejected() -> None:
 
 def test_drift_is_reported_when_the_table_is_stale(tmp_path) -> None:
     stale = tmp_path / "table.md"
-    stale.write_text(scope_table.render_scope_table().replace("| planned |", "| blocked |", 1), encoding="utf-8")
+    stale.write_text(scope_table.render_scope_table().replace("| blocked |", "| planned |", 1), encoding="utf-8")
     assert scope_table_drift(stale) is not None

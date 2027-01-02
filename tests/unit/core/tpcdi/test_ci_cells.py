@@ -210,6 +210,8 @@ def test_ci_step_runs_only_when_an_input_of_an_admitted_cell_changes() -> None:
         "benchbox/platforms/dataframe/shared_loading.py",
         "benchbox/platforms/polars_platform.py",
         "benchbox/platforms/cedardb.py",
+        "benchbox/platforms/pg_duckdb.py",
+        *(path.relative_to(REPO_ROOT).as_posix() for path in (REPO_ROOT / "benchbox/platforms").glob("*_tpcdi.py")),
         "benchbox/platforms/doris.py",
         "benchbox/platforms/starrocks/adapter.py",
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py",

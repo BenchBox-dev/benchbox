@@ -546,6 +546,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "hardcharger": locked["hardcharger"],
         "pandas": "3.0.5",
         "polars": locked["polars"],
+        "pg-duckdb": "18.1",
         "postgresql": "18.6",
         "trino": "484",
         "pyspark": locked["pyspark"],
@@ -555,7 +556,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     assert tpcdi_profiles()["databend", "sql"].qualified_requirements == (
         f"databend-driver=={locked['databend-driver']}",
     )
-    for wire_client in ("cedardb", "postgresql"):
+    for wire_client in ("cedardb", "pg-duckdb", "postgresql"):
         assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
             f"psycopg=={locked['psycopg']}",
             f"psycopg-binary=={locked['psycopg-binary']}",
