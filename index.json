@@ -54724,10 +54724,15 @@
       "title": "Update the query plan guide for Citus and embedded DuckDB plans"
     },
     "plan-history-platform-case-sensitive-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T03:25:41Z",
+        "generation": "3f407391fd6a469a97411b4be9686168",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-history"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Accept benchbox plan-history --platform duckdb as its help text shows"
     },
     "plan-ignored-details-not-reported-20261230": {
