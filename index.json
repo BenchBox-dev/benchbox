@@ -62132,10 +62132,15 @@
       "title": "Use one definition tag for float money and query changes in rankings"
     },
     "results-policy-quiet-and-merge-gates-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T15:05:15Z",
+        "generation": "28002dcc8e014693bc3c4c440a134c49",
+        "renewals": 0,
+        "worker": "results-policy-delivery"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Enforce the quiet-machine and no-auto-merge rules of the results policy"
     },
     "results-policy-row-facts-20270102": {

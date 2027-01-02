@@ -75,6 +75,15 @@
       "op": "release",
       "op_id": "50a74bc9dd5b4a4d80ecc83cbcbce37d",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T15:05:15Z",
+      "client": "omp-coding-agent",
+      "generation": "28002dcc8e014693bc3c4c440a134c49",
+      "op": "take",
+      "op_id": "011da18223ea42ba93568e611ba409d6",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
 }
