@@ -4,6 +4,17 @@
     "The change is in both main and next of benchbox-site.",
     "remove-061-only-guide-warnings-20270101 lists this warning."
   ],
+  "decisions": [
+    {
+      "actor": "release-session-061",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T14:51:51Z",
+      "session": "e9455dec911a46d4a37ac91f5eb5705e",
+      "source": "Joe Harris, 0.6.1 follow-up session, 2027-01-02, answer to a blocking question form",
+      "text": "Publish on the site: \"In 0.6.1, tuned TPC-H and TPC-DS runs on PostgreSQL-type databases stop with a foreign-key error. Set `foreign_keys: {enabled: false}` in your tuning file.\""
+    }
+  ],
   "description": "In 0.6.0 and 0.6.1, tuned TPC-H and TPC-DS runs on PostgreSQL-type databases stop with a foreign-key error, because tables load before the tables they reference. Fixed after 0.6.1 in #5778. The live 0.6.1 guides should give the workaround. Evidence: runs 53244316471, 53248447604 and 53281121509.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8eaf2a5c834475ad8e0e86e8b8cc6a56",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T14:51:51Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1ad7a979f84ee994f338a114b9cf9259",
       "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
