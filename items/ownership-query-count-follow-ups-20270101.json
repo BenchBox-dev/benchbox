@@ -3,6 +3,7 @@
     "A test for PostgreSQL and each DuckDB-family adapter fails if a load lists the tables once per table.",
     "The table listing stays ahead of the empty-schema check, so that a denied listing is still named as the cause (test_failed_inspection.py)."
   ],
+  "closing_note": "Merged as #5751 (b76fbf62f4). On PostgreSQL, DuckDB, MotherDuck, GizmoSQL and Hardcharger a load now fails a test if it looks up table ownership once per table again, or repeats row counts on DuckDB's catalogue tables; each case was shown to fail with the fault put back. The early return for benchmarks without tables was dropped on purpose: it would have hidden the real cause when a database denies access, to save one query in a rare case. Limit: on GizmoSQL and Hardcharger the step that writes the files is faked, so a repeat inside that step goes unnoticed.",
   "context": "Source: independent review on 2027-01-01 of #5704. Correction: the closing note on adapter-ownership-centralization-and-n-plus-one-20261231 is wrong on this point. Waits for share-duckdb-dialect-ownership-checks-20261231 (#5701), which reorganises the same checks. #5740 also changes validation.py and goes first. If #5701 is closed without merging, the coverage applies to the code from #5704 instead.\n\n2027-01-02: the early return was built and then taken out. test_failed_inspection.py requires that a denied table listing is named as the cause even when the benchmark has no tables, and returning first hid that. The saved query only matters for a benchmark without tables. What remains is the query-count coverage.\n\n2027-01-02: the hosted review of #5751 found that the GizmoSQL and Hardcharger table loaders were faked. They now run for real, and only adbc_ingest is replaced (ef6245d28a). A catalogue lookup added inside either loader makes the test fail. The reviewer withdrew its finding about the early return.",
   "description": "## Problem\nIn `benchbox/platforms/base/validation.py` (lines 103-104 at 017f2c7e56), `_get_existing_tables` queries the database before the code returns early for an empty list of expected tables. The query is wasted. adapter-ownership-centralization-and-n-plus-one-20261231 asked for the early return to come first, and its closing note wrongly says that it does.\n\n## Outcome\nAn empty list of expected tables returns without a query.\n\n## Second gap\nThe test for the number of ownership queries per load does not cover PostgreSQL, DuckDB, MotherDuck, GizmoSQL or Hardcharger. A change that lists the tables once per table again would go unnoticed there. After #5701, the shared DuckDB-family check is in `benchbox/platforms/base/duckdb_dialect.py`.",
   "links": [
@@ -58,6 +59,15 @@
       "op": "take",
       "op_id": "d8dfaf3e4a1a48e688a54371a18d55a6",
       "session_id": "59f1d75d9cac4bcb803315d118808fbb"
+    },
+    {
+      "actor": "ownership-count-20270102",
+      "at": "2027-01-02T13:54:16Z",
+      "client": "omp-coding-agent",
+      "generation": "daf1e124eef348aaa34e0f4704a78f0e",
+      "op": "finish",
+      "op_id": "dc3a6130bc1c4be3a6f5a84668b10b78",
+      "session_id": "d08c231a55994280a1f1254c49e993f0"
     }
   ]
 }
