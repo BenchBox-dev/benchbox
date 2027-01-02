@@ -59,6 +59,30 @@ def _skip_unless_extensions(*names: str) -> None:
         pytest.skip(f"DuckDB extension(s) not available: {detail}")
 
 
+def test_local_ducklake_rechecks_stored_orders_on_reopen(tmp_path: Path) -> None:
+    from benchbox import TPCH
+
+    _skip_unless_extensions("ducklake")
+    config = {"metadata_path": str(tmp_path / "lake.ducklake"), "data_path": str(tmp_path / "data")}
+    first = DuckLakeAdapter(**config)
+    connection = first.create_connection()
+    try:
+        connection.execute("CREATE TABLE orders AS SELECT * FROM range(15001)")
+    finally:
+        first.close_connection(connection)
+
+    second = DuckLakeAdapter(**config)
+    second.benchmark_instance = TPCH(scale_factor=0.01, output_dir=tmp_path)
+    with pytest.raises(RuntimeError, match=r"orders \(15,001 rows, at most 15,000 expected"):
+        second.create_connection()
+    third = DuckLakeAdapter(**config)
+    connection = third.create_connection()
+    try:
+        assert connection.execute("SELECT count(*) FROM orders").fetchone() == (15_001,)
+    finally:
+        third.close_connection(connection)
+
+
 @pytest.mark.parametrize("format_name", ["delta", "iceberg", "ducklake"])
 def test_ducklake_engine_loads_table_folder_into_the_lake(tmp_path: Path, format_name: str) -> None:
     import pyarrow as pa

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
-from benchbox.core.tpcdi.profile_columns import staged_columns
+from benchbox.core.tpcdi.profile_columns import MARKET_DATE_COLUMNS, staged_columns
 from benchbox.sql_compat.rules.query_adapter.postgresql_tpcdi_rewrites import COMPANION_PACKAGES, STRATEGIES
 
 TPCDI_PROFILE = TPCDIPlatformProfile(
@@ -15,10 +15,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     companion_packages=COMPANION_PACKAGES,
     strategies=STRATEGIES,
     etl_rewrites=(
-        (
-            "year_range_frames_to_numeric_key",
-            {"columns": {"DailyMarketRaw": {"dm_date": "DATE"}, "DimDate": {"DateValue": "DATE"}}},
-        ),
+        ("year_range_frames_to_numeric_key", {"columns": MARKET_DATE_COLUMNS}),
         ("ignore_nulls_to_running_group_max", {"dialect": "postgres"}),
         ("try_cast_to_pattern_check", {}),
         ("regexp_extract_to_regexp_match", {}),
