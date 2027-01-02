@@ -478,6 +478,20 @@ HOST_LOAD_SAMPLE_FIELD_TYPES = {
 HOST_LOAD_SAMPLE_FIELDS = tuple(HOST_LOAD_SAMPLE_FIELD_TYPES)
 
 
+def recorded_start_load(environment: Mapping[str, Any]) -> list[float] | None:
+    host_load = environment.get("host_load")
+    start = host_load.get("start") if isinstance(host_load, Mapping) else None
+    load = start.get("load_average") if isinstance(start, Mapping) else None
+    if not isinstance(load, list) or len(load) != 3:
+        return None
+    if load == [0, 0, 0]:
+        client = environment.get("client_host")
+        os_name = environment.get("os") or (client.get("os") if isinstance(client, Mapping) else None)
+        if isinstance(os_name, str) and os_name.lower().startswith(("windows", "win32")):
+            return None
+    return load
+
+
 def host_load_sample(snapshot: Mapping[str, Any] | None) -> dict[str, Any]:
     source = snapshot if isinstance(snapshot, Mapping) and snapshot.get("available") else {}
     cpu = source.get("cpu") if isinstance(source.get("cpu"), Mapping) else {}

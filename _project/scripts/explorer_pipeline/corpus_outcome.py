@@ -8,6 +8,7 @@ from typing import Any
 from benchbox.core.execution_engine import NOT_CAPTURED
 from benchbox.core.results import comparison_identity, corpus_rule
 from benchbox.core.results.comparison_modes import bundle_timing_method
+from benchbox.core.results.environment import recorded_start_load
 from benchbox.core.results.execution_variant import money_float_exceptions, money_state, read_table_mode
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
@@ -92,8 +93,8 @@ def machine_load_columns(data: Mapping[str, Any]) -> dict[str, Any]:
     environment = _mapping(data.get("environment"))
     cpu_counts = (environment.get("cpu_count"), _mapping(environment.get("client_host")).get("cpu_count"))
     cpu_count = next((count for count in cpu_counts if type(count) is int and count > 0), None)
-    load = _mapping(_mapping(environment.get("host_load")).get("start")).get("load_average")
-    readings = load[:2] if cpu_count and isinstance(load, list) and len(load) == 3 else (None, None)
+    load = recorded_start_load(environment)
+    readings = load[:2] if cpu_count and load else (None, None)
     one_minute, five_minutes = (_reading(value) for value in readings)
     use = _mapping(environment.get("query_phase_cpu"))
     reason = use.get("unknown_reason")

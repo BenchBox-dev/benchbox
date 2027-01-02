@@ -62,6 +62,16 @@ def test_missing_or_invalid_readings_are_unknown(data: dict) -> None:
     assert machine_load_columns(data) == _UNKNOWN
 
 
+@pytest.mark.parametrize("nested", [True, False])
+def test_windows_zero_placeholder_does_not_imply_an_idle_host(nested: bool) -> None:
+    data = _environment([0.0, 0.0, 0.0])
+    host = data["environment"]["client_host"] if nested else data["environment"]
+    host["os"] = "Windows 11"
+    assert machine_load_columns(data) == _UNKNOWN
+    host["os"] = "Linux"
+    assert machine_load_columns(data)["start_load_1m_per_cpu"] == 0.0
+
+
 @pytest.mark.parametrize("reason", ["engine_outside_benchbox", "query_phase_too_short"])
 def test_an_unknown_reason_is_reported_without_a_core_estimate(reason: str) -> None:
     columns = machine_load_columns(
