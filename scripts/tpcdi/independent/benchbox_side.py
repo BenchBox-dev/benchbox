@@ -75,7 +75,7 @@ def main(run: Path, scale: int) -> None:
 
     connection = duckdb.connect(str(run / "benchbox.duckdb"))
     run_initialization(connection)
-    run_historical_load(connection, staging, allow_third_party_extensions=True)
+    run_historical_load(connection, staging)
     print("company references", connection.execute(NUMBER_LIKE_REFERENCES).fetchall(), flush=True)
     visibility = VisibilityRunner(connection.cursor(), default_runtime())
     observe(visibility, VISIBILITY_1)
