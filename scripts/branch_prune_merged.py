@@ -67,9 +67,10 @@ def _run(
     repo_root: Path,
     *,
     check: bool = False,
+    stdin: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     try:
-        proc = subprocess.run(args, cwd=repo_root, capture_output=True, text=True, timeout=120)
+        proc = subprocess.run(args, cwd=repo_root, input=stdin, capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.TimeoutExpired) as err:
         raise PruneError(f"{' '.join(args)} could not run: {err}") from err
     if check and proc.returncode != 0:
@@ -397,7 +398,7 @@ def _plan_candidates(repo_root: Path, out: TextIO) -> tuple[list[Candidate], int
     failed = 0
 
     for branch, local_oid in branches.items():
-        if branch in PROTECTED_BRANCHES or branch == current:
+        if branch in PROTECTED_BRANCHES or branch == current or branch.startswith("rescue/"):
             continue
         if branch in worktree_branches:
             print(f"skip {branch}: attached to a worktree (use worktree-remove)", file=out)
@@ -461,12 +462,54 @@ def _plan_candidates(repo_root: Path, out: TextIO) -> tuple[list[Candidate], int
     return candidates, kept, failed
 
 
+def branch_retention_reason(repo_root: Path, branch: str, tip: str) -> str | None:
+    if branch.startswith("rescue/") or branch in PROTECTED_BRANCHES:
+        return "protected branch"
+    subject = _run(["git", "show", "-s", "--format=%s", tip], repo_root, check=True).stdout.strip()
+    if subject.casefold().startswith("wip:"):
+        return "saved work in progress"
+    return None
+
+
+def delete_local_branch(repo_root: Path, branch: str, expected: str) -> None:
+    ref = f"refs/heads/{branch}"
+    reason = branch_retention_reason(repo_root, branch, expected)
+    if reason:
+        raise PruneError(f"Retaining {branch}: {reason}")
+    history = _run(["git", "rev-list", "-g", ref], repo_root, check=True)
+    if history.stderr:
+        raise PruneError(f"Cannot verify reflog of {branch}: {history.stderr.strip()}")
+    tips = {expected, *history.stdout.split()}
+    stable = _run(
+        ["git", "for-each-ref", "--format=%(objectname)", *(f"refs/heads/{b}" for b in PROTECTED_BRANCHES)],
+        repo_root,
+        check=True,
+    )
+    revisions = [*tips, *(f"^{oid}" for oid in stable.stdout.split())]
+    unique = _run(
+        ["git", "rev-list", "--not", "--tags", "--glob=refs/benchbox/recovery/*", "--not", "--stdin"],
+        repo_root,
+        check=True,
+        stdin="\n".join(revisions) + "\n",
+    )
+    if unique.stderr:
+        raise PruneError(f"Cannot verify retained history: {unique.stderr.strip()}")
+    commands = [f"create refs/benchbox/recovery/{oid} {oid}" for oid in unique.stdout.split() if oid in tips]
+    commands.append(f"delete {ref} {expected}")
+    _run(
+        ["git", "update-ref", "--no-deref", "--stdin"],
+        repo_root,
+        check=True,
+        stdin="\n".join(commands) + "\n",
+    )
+
+
 def _delete_branch(candidate: Candidate, repo_root: Path) -> tuple[bool, str]:
     ref = f"refs/heads/{candidate.branch}"
-    proc = _run(["git", "update-ref", "-d", ref, candidate.local_oid], repo_root)
-    detail = proc.stderr.strip() or proc.stdout.strip()
-    if proc.returncode != 0:
-        return False, detail
+    try:
+        delete_local_branch(repo_root, candidate.branch, candidate.local_oid)
+    except PruneError as err:
+        return False, str(err)
 
     occupancy_error: str | None = None
     try:
@@ -476,7 +519,7 @@ def _delete_branch(candidate: Candidate, repo_root: Path) -> tuple[bool, str]:
         occupancy_error = str(err)
 
     if not became_attached:
-        return True, detail
+        return True, ""
 
     zero_oid = "0" * 40
     restore = _run(["git", "update-ref", ref, candidate.local_oid, zero_oid], repo_root)

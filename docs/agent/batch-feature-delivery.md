@@ -111,7 +111,7 @@ Rules that hold for the whole batch:
 | `make batch-status` | Leader | Reconciles the ledger with the tracker and Git (rebuilding a missing ledger) and names the next step |
 | `make batch-verify` | Leader | Checks first-parent history, recorded heads, and member ancestry |
 | `make batch-evidence` | Leader | Executes every member's receipt command afresh on the clean final head, writes `.todo-batch/<batch>/final-evidence.json` only after all pass, and prints the `finish` payloads with suite `member-reruns`; a test path a receipt names that a recorded `develop-merge` deleted is dropped from that rerun and listed under `dropped_receipt_paths` in the evidence (a path a member itself deleted still fails, and a receipt left with no verification path is refused). Overlap reruns, fix reruns and the evidence rows keep `command` as recorded and add `ran_command` and `dropped_paths`; a rerun whose recorded test paths are all gone fails without running pytest |
-| `make batch-finish [EXECUTE=1]` | Leader, integration worktree | After the batch is completed and final PR merged: dry run by default; execute removes qualifying member worktrees/branches, then finishes the integration worktree and local branch last |
+| `make batch-finish WORKTREE_PATH=<integration> [EXECUTE=1]` | Leader, outside the batch | After the batch is completed and final PR merged: dry run by default; execute removes qualifying member worktrees/branches, then finishes the integration worktree and local branch last |
 
 The scripts only read the tracker. Every tracker write is printed as a payload
 and submitted by the leader through the tractable MCP tools.
@@ -337,7 +337,8 @@ edit `changed_files` to make an older server accept it. Finish follows the
 PR's merge decision; an open or green PR is not proof of merge.
 
 After every member is `done`, the batch is completed, and the final PR has
-merged, run `make batch-finish` from the integration worktree. It is a dry run
+merged, leave the batch worktrees and run `make batch-finish WORKTREE_PATH=<integration>`
+from a current checkout. Use an absolute path. It is a dry run
 unless `EXECUTE=1`. It removes a clean member worktree and deletes a member
 branch (and its remote branch if it matches) only when the branch tip equals the
 accepted head in the member's receipt and that head is an ancestor of the merged

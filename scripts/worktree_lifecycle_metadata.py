@@ -209,11 +209,7 @@ def live_session(worktree_path: Path, *, include_own: bool = False) -> Optional[
         return "unknown"
     if not _owner_alive(str(record["pid"]), record["start"]):
         return None
-    if not include_own and (
-        record["session"] == current_session_id()
-        or record["pid"] == harness_pid()
-        or os.environ.get("BENCHBOX_WORKTREE_TAKEOVER") == "1"
-    ):
+    if not include_own and record["session"] == current_session_id():
         return None
     return str(record["session"])
 
@@ -248,15 +244,28 @@ def _would_orphan_commits(worktree_path: Path) -> bool:
     return orphans.returncode != 0 or bool(orphans.stdout)
 
 
+def _process_folders(proc: Path = Path("/proc")) -> list[Path]:
+    if (proc / "self").exists():
+        folders = []
+        for process in proc.glob("[0-9]*"):
+            try:
+                folders.append(Path(os.readlink(process / "cwd")))
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                continue
+        return folders
+    listing = subprocess.run(["lsof", "-w", "-d", "cwd", "-Fn"], capture_output=True, text=True, check=False)
+    folders = [Path(line[1:]) for line in listing.stdout.splitlines() if line.startswith("n")]
+    if listing.returncode or not folders:
+        raise OSError("lsof could not verify process folders")
+    return folders
+
+
 def removal_hold(worktree_path: Path, *, detached: bool = False) -> Optional[tuple[str, str]]:
     from scripts.worktree_ignored_files import unrecognised_ignored_file
 
     session = live_session(worktree_path, include_own=detached)
     if session:
-        advice = (
-            "" if detached else "; once it has stopped working there, set BENCHBOX_WORKTREE_TAKEOVER=1 to retire it"
-        )
-        return "live_session", f"Worktree is owned by live session {session} or its owner cannot be verified{advice}"
+        return "live_session", f"Worktree is owned by live session {session} or its owner cannot be verified"
     result = _run_git(["rev-parse", "--absolute-git-dir"], worktree_path)
     if result.returncode or not result.stdout.strip():
         return "unsafe_removal", "Cannot verify the worktree Git directory"
@@ -267,6 +276,14 @@ def removal_hold(worktree_path: Path, *, detached: bool = False) -> Optional[tup
         return "unsafe_removal", "Worktree has a Git operation in progress"
     if detached and not (git_dir / "logs" / "HEAD").is_file():
         return "unsafe_removal", "Detached worktree has no HEAD reflog"
+    index = _run_git(["ls-files", "-v", "-z"], worktree_path)
+    if index.returncode or any(s[:1].islower() or s.startswith("S ") for s in index.stdout.split("\0")):
+        return "unsafe_removal", "Cannot verify the index or some tracked files are hidden from git status"
+    try:
+        if any(folder.is_relative_to(worktree_path) for folder in _process_folders()):
+            return "unsafe_removal", "A running process is working in it"
+    except OSError as err:
+        return "unsafe_removal", f"Cannot verify that the worktree is unused: {err}"
     if not detached and _would_orphan_commits(worktree_path):
         return "unsafe_removal", "Worktree HEAD history holds commits that no branch or tag keeps"
     try:

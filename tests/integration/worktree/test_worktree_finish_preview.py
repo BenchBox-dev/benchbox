@@ -631,8 +631,7 @@ def test_apply_refuses_branch_drift_without_mutation(tmp_path: Path):
     assert wt.exists()
 
 
-def test_apply_from_inside_target_worktree_still_deletes_ref(tmp_path: Path, monkeypatch):
-
+def test_apply_from_inside_target_holds_until_process_leaves(tmp_path: Path, monkeypatch):
     repo = init_repo_with_origin(tmp_path / "repo")
     wt = add_linked_worktree(repo, "feat/apply-cwd", tmp_path / "wt_cwd")
 
@@ -675,16 +674,14 @@ def test_apply_from_inside_target_worktree_still_deletes_ref(tmp_path: Path, mon
 
     monkeypatch.chdir(wt)
     removed, deleted, executed = apply_finish_actions(res, wt)
-    assert removed is True
-    assert deleted == "feat/apply-cwd"
-    proc = subprocess.run(
-        ["git", "rev-parse", "--verify", "refs/heads/feat/apply-cwd"],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    assert proc.returncode != 0
+    assert not removed and deleted is None
+    assert "running process" in executed[-1]["outcome"]
+    assert wt.is_dir() and _branch_tip(repo, "feat/apply-cwd") == branch_tip
+
+    monkeypatch.chdir(repo)
+    removed, deleted, _ = apply_finish_actions(res, repo)
+    assert removed and deleted == "feat/apply-cwd"
+    assert not wt.exists() and not _branch_tip(repo, "feat/apply-cwd")
 
 
 def _unpublished_worktree(tmp_path: Path, branch: str = "scratch/baseline") -> tuple[Path, Path, str]:
@@ -1178,7 +1175,7 @@ def test_a_worktree_owned_by_another_live_session_is_held(tmp_path: Path, monkey
     assert "other-session" in (held.hold_reason or "")
 
     monkeypatch.setenv("BENCHBOX_WORKTREE_TAKEOVER", "1")
-    assert evaluate_finish_preview(wt, tip, repo, **options).status == "actionable"
+    assert evaluate_finish_preview(wt, tip, repo, **options).hold_code == "live_session"
 
 
 def test_failed_ignored_listing_holds_even_after_clean_preview(tmp_path: Path) -> None:
@@ -1217,16 +1214,91 @@ def test_reused_pid_does_not_own_the_old_worktree(tmp_path: Path) -> None:
     assert evaluate_finish_preview(wt, head, repo, keep_branch=True).status == "actionable"
 
 
-@pytest.mark.parametrize("owner", ["same_session", "same_harness", "dead"])
+@pytest.mark.parametrize("owner", ["same_session", "dead"])
 def test_a_worktree_no_other_live_session_owns_is_actionable(tmp_path: Path, monkeypatch, owner: str) -> None:
     monkeypatch.delenv("BENCHBOX_WORKTREE_TAKEOVER", raising=False)
     monkeypatch.setenv("PI_SESSION_ID", "this-session")
-    if owner == "same_harness":
-        monkeypatch.setenv("BENCHBOX_HARNESS_PID", str(os.getpid()))
     repo, wt, tip = _unpublished_worktree(tmp_path, branch="feat/own")
     _own(wt, session="this-session" if owner == "same_session" else "other-session", alive=owner != "dead")
 
     assert evaluate_finish_preview(wt, tip, repo, keep_branch=True).status == "actionable"
+
+
+@pytest.mark.parametrize("identity", ["CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID"])
+def test_shared_harness_requires_matching_session(tmp_path: Path, monkeypatch, identity: str) -> None:
+    for key in ("PI_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CODEX_SESSION_ID"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("BENCHBOX_HARNESS_PID", str(os.getpid()))
+    monkeypatch.setenv(identity, "sibling")
+    repo, wt, tip = _unpublished_worktree(tmp_path)
+    _own(wt, session="writer")
+    assert evaluate_finish_preview(wt, tip, repo, keep_branch=True).hold_code == "live_session"
+    monkeypatch.setenv(identity, "writer")
+    assert evaluate_finish_preview(wt, tip, repo, keep_branch=True).status == "actionable"
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_finish_rechecks_hidden_edits(tmp_path: Path, flag: str) -> None:
+    repo, wt, tip = _unpublished_worktree(tmp_path)
+    preview = evaluate_finish_preview(wt, tip, repo, keep_branch=True)
+    tracked = _git(["ls-files"], wt).splitlines()[0]
+    _git(["update-index", flag, tracked], wt)
+    (wt / tracked).write_bytes(b"unfinished work")
+    removed, _, _ = apply_finish_actions(preview, repo)
+    assert not removed and (wt / tracked).read_bytes() == b"unfinished work"
+
+
+@pytest.mark.parametrize("changed", ["activate", "python"])
+def test_changed_environment_layout_holds_removal(tmp_path: Path, changed: str) -> None:
+    repo, wt, tip = _unpublished_worktree(tmp_path)
+    (repo / ".git" / "info" / "exclude").write_bytes(b".venv/\n")
+    for root in (repo, wt):
+        scripts = root / ".venv/bin"
+        scripts.mkdir(parents=True)
+        (scripts / "activate").write_text(f"VIRTUAL_ENV={root}/.venv\n", encoding="utf-8")
+        (scripts / "python").symlink_to(sys.executable)
+    preview = evaluate_finish_preview(wt, tip, repo, keep_branch=True)
+    assert preview.status == "actionable"
+    target = wt / ".venv/bin" / changed
+    if changed == "activate":
+        target.write_bytes(b"custom edits\n")
+    else:
+        target.unlink()
+        target.symlink_to("/bin/sh")
+    assert not apply_finish_actions(preview, repo)[0]
+    assert target.exists()
+
+
+@pytest.mark.parametrize("flags", [("KEEP_BRANCH=yes",), ("UNPUBLISHED=yes",), ("KEEP_BRANCH=1", "DELETE_BRANCH=1")])
+def test_make_finish_rejects_ambiguous_branch_flags(tmp_path: Path, flags: tuple[str, ...]) -> None:
+    repo, wt, tip = _unpublished_worktree(tmp_path)
+    result = make_target(
+        repo,
+        "worktree-finish",
+        f"WORKTREE_PATH={wt}",
+        f"EXPECTED_HEAD_OID={tip}",
+        "APPLY=1",
+        *flags,
+        env=make_test_env(tmp_path / "home"),
+    )
+    assert result.returncode != 0 and wt.exists()
+    assert _branch_tip(repo, "scratch/baseline") == tip
+
+
+def test_dedicated_idle_target_keeps_local_history(tmp_path: Path) -> None:
+    repo, wt, tip = _unpublished_worktree(tmp_path)
+    _own(wt, alive=False)
+    env = make_test_env(tmp_path / "home")
+    for mode in ("1", "yes"):
+        refused = make_target(repo, "worktree-reap", f"IDLE={mode}", "APPLY=1", env=env)
+        assert refused.returncode and "IDLE is obsolete" in refused.stderr
+        assert wt.is_dir()
+    preview = make_target(repo, "worktree-reap-idle", env=env)
+    assert preview.returncode == 0 and wt.is_dir(), preview.stderr
+    applied = make_target(repo, "worktree-reap-idle", "APPLY=1", env=env)
+    assert applied.returncode == 0 and not wt.exists(), applied.stderr
+    assert _branch_tip(repo, "scratch/baseline") == tip
+    assert not _git(["for-each-ref", "refs/benchbox/recovery"], repo)
 
 
 def test_make_finish_apply_keeps_a_worktree_owned_by_another_live_session(tmp_path: Path) -> None:

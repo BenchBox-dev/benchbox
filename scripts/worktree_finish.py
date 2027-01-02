@@ -32,7 +32,10 @@ from _project.scripts.worktree_audit import (
     resolve_repository_identity,
 )
 from scripts.branch_prune_merged import (
+    PruneError,
     RepositoryIdentity as BranchPruneRepositoryIdentity,
+    branch_retention_reason,
+    delete_local_branch,
     get_historical_head_at_merge,
 )
 from scripts.worktree_lifecycle_metadata import (
@@ -153,6 +156,8 @@ def _finish_locked(res: FinishPreviewResult, repo_root: Path) -> Tuple[bool, Opt
             }
         )
         return False, None, executed
+    if not res.detached and not res.keep_branch and not res.branch:
+        return False, None, executed
     if not _remove_tool_files(res, executed):
         return False, None, executed
     return _remove_and_update_ref(res, git_cwd, executed)
@@ -203,11 +208,15 @@ def _remove_and_update_ref(
             }
         )
         return True, res.branch, executed
-    code, _, stderr = _run_git(["update-ref", "-d", f"refs/heads/{res.branch}", res.expected_head], git_cwd)
+    assert res.branch is not None
+    try:
+        delete_local_branch(git_cwd, res.branch, res.expected_head)
+    except PruneError as err:
+        code, stderr = 1, str(err)
     executed.append(
         {
             "action": "branch_deletion",
-            "command": f"git update-ref -d refs/heads/{res.branch} {res.expected_head}",
+            "command": f"git update-ref --no-deref --stdin (delete refs/heads/{res.branch} {res.expected_head})",
             "outcome": "deleted" if code == 0 else f"failed: {stderr}",
         }
     )
@@ -920,7 +929,16 @@ def _actionable_result(
     keep_branch: bool = False,
 ) -> FinishPreviewResult:
     action_remove = " ".join(["git", "worktree", "remove"])
-    action_delete_ref = " ".join(["git", "update-ref", "-d"])
+    action_delete_ref = "git update-ref --no-deref --stdin: protect local history and delete"
+    if branch and not keep_branch:
+        try:
+            reason = branch_retention_reason(target_path, branch, expected_head_oid)
+        except PruneError as err:
+            reason = str(err)
+        if reason:
+            return _make_hold_result(
+                target_path, expected_head_oid, reason, timestamp, hold_code="protected_branch", branch=branch
+            )
 
     proposed = [
         {
@@ -941,7 +959,7 @@ def _actionable_result(
         proposed.append(
             {
                 "action": "branch_deletion",
-                "description": f"Atomically delete local branch ref refs/heads/{branch} with expected old OID {expected_head_oid}",
+                "description": f"Protect unique reflog commits and delete refs/heads/{branch} at {expected_head_oid}",
                 "command": f"{action_delete_ref} {_branch_ref_argument(branch)} {expected_head_oid}",
             }
         )
@@ -1321,7 +1339,10 @@ def _parse_args() -> argparse.Namespace:
         help="Repository root directory (default: parent repository root).",
     )
 
+    parser.add_argument("--delete-branch", action="store_true", help="Authorize local branch deletion during apply.")
     args = parser.parse_args()
+    if args.delete_branch and (not args.apply or args.keep_branch):
+        parser.error("--delete-branch requires --apply and conflicts with --keep-branch")
     if args.keep_branch and args.unpublished:
         parser.error("--keep-branch and --unpublished are mutually exclusive")
     if args.pr is not None and (args.keep_branch or args.unpublished):
@@ -1356,6 +1377,9 @@ def main() -> int:
         return 0
     if res.status != "actionable":
         print(f"\nApply refused: target is held ({res.hold_reason or 'no reason recorded'}).", file=sys.stderr)
+        return 1
+    if not (res.detached or res.keep_branch or args.delete_branch):
+        print("Refusing branch deletion without DELETE_BRANCH=1 (or --delete-branch).", file=sys.stderr)
         return 1
     worktree_removed, branch_deleted, executed = apply_finish_actions(res, args.repo_root)
     if args.format == "json":

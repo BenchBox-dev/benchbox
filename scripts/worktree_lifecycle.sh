@@ -317,6 +317,17 @@ session_release_worktree() {
 }
 
 finish_worktree() {
+  [ -z "${IDLE+x}" ] || die "Use make worktree-reap-idle instead of IDLE"
+  for flag in "${APPLY-0}" "${KEEP_BRANCH-0}" "${UNPUBLISHED-0}" "${DELETE_BRANCH-0}"; do
+    case "$flag" in
+      0|1) ;;
+      *) die "APPLY, KEEP_BRANCH, UNPUBLISHED and DELETE_BRANCH accept only 0 or 1" ;;
+    esac
+  done
+  case "${FORMAT:-human}" in
+    human|json) ;;
+    *) die "FORMAT must be human or json" ;;
+  esac
   worktree_input=${WORKTREE_PATH:-}
   [ -n "$worktree_input" ] || die "Usage: make worktree-finish WORKTREE_PATH=<path> EXPECTED_HEAD_OID=<oid>"
 
@@ -339,6 +350,9 @@ finish_worktree() {
   apply_args=""
   if [ "${APPLY:-}" = "1" ]; then
     apply_args="--apply"
+  fi
+  if [ "${DELETE_BRANCH:-}" = "1" ]; then
+    apply_args="$apply_args --delete-branch"
   fi
 
   unpublished_args=""

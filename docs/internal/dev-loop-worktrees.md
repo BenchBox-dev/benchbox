@@ -191,7 +191,7 @@ Finish preview performs comprehensive live revalidation:
 - Enforces controller safety: worktrees bound to an external controller (e.g. `bossmode`) are held unless explicitly released.
 - Revalidates fresh GitHub PR integration evidence (merged PR, target base branch `develop`, `release`, the retired `published-results` archive (pull requests merged before its retirement), or a release line `release/<major>.<minor>.x` (for example `release/0.5.x`; `release/foo` and other names are not accepted), merge commit reachability, tip commit match, and zero unintegrated descendants).
 - **Preview is the default / no worktree or branch mutation**: without APPLY=1, emits human or JSON previews naming the exact proposed worktree removal and atomic expected-OID ref deletion commands, while making no changes to worktrees, local branches, locks, or tracker state. It does refresh the remote-tracking ref of the merged PR's target branch (`git fetch origin <base>:refs/remotes/origin/<base>`) to check integration.
-- **Separately gated apply**: `APPLY=1 make worktree-finish ...` re-evaluates fresh evidence in the same invocation, then executes normal `git worktree remove` on the canonical path followed by `git update-ref -d` on the local branch with the expected OID. A held target, a moved branch, or a failed removal stops the sequence; partial success (worktree removed, branch preserved) is reported explicitly.
+- **Separately gated apply**: `make worktree-finish ... APPLY=1 DELETE_BRANCH=1` revalidates evidence and runs `git worktree remove`. One Git transaction saves unprotected reflog commits under `refs/benchbox/recovery/<oid>` and deletes the local branch only at its expected OID. A failed transaction leaves the branch intact even if the directory has gone. Inspect with `git for-each-ref refs/benchbox/recovery`; create a branch at the required commit to resume work. Do not publish recovery refs.
 
 ### Remove a worktree and keep its branch
 
@@ -210,7 +210,7 @@ A baseline or scratch worktree whose branch never had a PR has no merged-PR evid
 
 ```bash
 make worktree-finish WORKTREE_PATH="$WORKTREE_PATH" EXPECTED_HEAD_OID="$OID" UNPUBLISHED=1
-APPLY=1 make worktree-finish WORKTREE_PATH="$WORKTREE_PATH" EXPECTED_HEAD_OID="$OID" UNPUBLISHED=1
+make worktree-finish WORKTREE_PATH="$WORKTREE_PATH" EXPECTED_HEAD_OID="$OID" UNPUBLISHED=1 APPLY=1 DELETE_BRANCH=1
 ```
 
 The dry run stays the default and the expected-head check, managed provenance, lock, detached and controller holds all still apply. In place of merged-PR evidence it requires all of:
@@ -219,7 +219,7 @@ The dry run stays the default and the expected-head check, managed provenance, l
 - No tracked file is modified or staged.
 - Every untracked file matches a known tool temp path (`.tmp/duckdb_temp_storage*` and `.tmp/duckdb_temp_attach*`, DuckDB spill files written to `.tmp/` of the working directory). Any other untracked file is listed in the hold reason and the target is kept.
 
-Apply deletes the listed temp files, then runs the normal `git worktree remove` (no `--force`, so a file that appears meanwhile still blocks removal) and the expected-OID `git update-ref -d`. `worktree-reap` does not use this path.
+Apply deletes the listed temp files, then runs the normal `git worktree remove` without `--force` and the expected-OID ref transaction. `worktree-reap` does not use this path.
 
 DuckDB temp storage is tolerated by this check rather than cleaned by the run that creates it: the spill directory is chosen by DuckDB per connection and is created from many entry points, so a central cleanup would be broad and could delete files of a concurrent run.
 
@@ -227,16 +227,17 @@ To sweep every registered worktree at once, run the reaper from any worktree:
 
 ```bash
 make worktree-reap
-make worktree-reap APPLY=1
+make worktree-reap APPLY=1 DELETE_BRANCH=1
 ```
 
-To clear idle worktrees whether or not their work merged, add `IDLE=1`. This
+To clear idle worktrees whether or not their work merged, use the separate target below.
+Never substitute the old `IDLE` option: older checkouts ignore it and can delete branches. This
 mode keeps every branch, makes no GitHub query, and judges only whether removing
 the folder would lose anything:
 
 ```bash
-make worktree-reap IDLE=1
-make worktree-reap IDLE=1 APPLY=1
+make worktree-reap-idle
+make worktree-reap-idle APPLY=1
 ```
 
 It keeps a worktree that is locked, detached, dirty, in the middle of a Git

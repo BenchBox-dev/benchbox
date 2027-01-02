@@ -245,27 +245,6 @@ def remove_worktrees(
             yield remove_worktree(candidate, repo_root, repo_slug, pr_lookup, refresh_target)
 
 
-def _process_folders(proc: Path = Path("/proc")) -> List[Path]:
-    if (proc / "self").exists():
-        folders = []
-        for process in proc.glob("[0-9]*"):
-            try:
-                folders.append(Path(os.readlink(process / "cwd")))
-            except (FileNotFoundError, ProcessLookupError, PermissionError):
-                continue
-        return folders
-    listing = subprocess.run(["lsof", "-w", "-d", "cwd", "-Fn"], capture_output=True, text=True, check=False)
-    folders = [Path(line[1:]) for line in listing.stdout.splitlines() if line.startswith("n")]
-    if not folders:
-        raise OSError("lsof listed no process folders")
-    return folders
-
-
-def _hides_changes(path: Path) -> bool:
-    code, listing, _ = _run_git(["ls-files", "-v"], path)
-    return code != 0 or any(line[:1].islower() or line.startswith("S ") for line in listing.splitlines())
-
-
 def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_worktree: Optional[Path]) -> Optional[str]:
     path = Path(entry["worktree"]).resolve()
     if path == primary_clone:
@@ -291,26 +270,24 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
     code, changes, _ = _run_git(["status", "--porcelain", "--untracked-files=all"], path)
     if code != 0 or changes:
         return "uncommitted changes or untracked files"
-    if _hides_changes(path):
-        return "some tracked files are hidden from git status"
-    try:
-        if any(folder.is_relative_to(path) for folder in _process_folders()):
-            return "a running process is working in it"
-    except OSError as err:
-        return f"cannot verify that it is unused: {err}"
     return None
 
 
 def classify_idle_worktree(
     entry: Dict[str, Any], primary_clone: Optional[Path], current_worktree: Optional[Path]
 ) -> ReapVerdict:
-    hold = idle_hold(entry, primary_clone, current_worktree)
-    if hold is None:
-        unsafe = removal_hold(Path(entry["worktree"]))
-        hold = unsafe[1] if unsafe else None
+    path = Path(entry["worktree"])
+    try:
+        path = path.resolve()
+        hold = idle_hold(entry, primary_clone, current_worktree)
+        if hold is None:
+            unsafe = removal_hold(path)
+            hold = unsafe[1] if unsafe else None
+    except (OSError, MetadataError, UnicodeError) as err:
+        hold = f"cannot verify worktree: {err}"
     return ReapVerdict(
         verdict=KEEP if hold else REMOVE,
-        path=str(Path(entry["worktree"]).resolve()),
+        path=str(path),
         branch=entry.get("branch"),
         head=entry.get("HEAD"),
         reason=hold or "clean and its owning session has ended; the branch is kept",
@@ -393,7 +370,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         default="BenchBox-dev/benchbox",
         help="GitHub repository slug (default: BenchBox-dev/benchbox).",
     )
+    parser.add_argument("--delete-branch", action="store_true", help="Authorize deletion of merged local branches.")
     args = parser.parse_args(argv)
+    if "IDLE" in os.environ:
+        parser.error("IDLE is obsolete; use make worktree-reap-idle")
+    if any(os.environ.get(flag, "0") not in ("0", "1") for flag in ("APPLY", "DELETE_BRANCH")):
+        parser.error("APPLY and DELETE_BRANCH accept only 0 or 1")
+    if "KEEP_BRANCH" in os.environ or "UNPUBLISHED" in os.environ:
+        parser.error("KEEP_BRANCH and UNPUBLISHED are single-target finish options")
+    if args.delete_branch != (args.apply and not args.idle):
+        parser.error("DELETE_BRANCH=1 is required only for merged apply and forbidden for idle or preview")
+    if args.apply and os.environ.get("BENCHBOX_WORKTREE_TAKEOVER") == "1":
+        parser.error("bulk retirement does not support ownership takeover")
 
     try:
         current_worktree = resolve_current_worktree(Path.cwd())
@@ -416,7 +404,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not args.apply:
         print(
             "Dry run: no worktrees or branches changed; only remote-tracking refs for target branches were refreshed. "
-            "Re-run with APPLY=1 to remove the 'remove' verdicts."
+            "Re-run with APPLY=1 DELETE_BRANCH=1 to remove the 'remove' verdicts and their local branches."
         )
         return 0
 
