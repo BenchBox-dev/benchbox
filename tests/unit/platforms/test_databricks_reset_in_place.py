@@ -70,6 +70,17 @@ def _forced_connect(adapter, connection):
         adapter.create_connection()
 
 
+def test_forced_native_run_checks_a_schema_written_in_another_case(adapter):
+    adapter.catalog, adapter.schema = "Cat", "SCH"
+    types = {row[1]: "MANAGED" for row in BENCHMARK_ROWS} | {"orders": "EXTERNAL"}
+    connection, executed = _connection(BENCHMARK_ROWS, types=types)
+
+    with pytest.raises(RuntimeError, match=r"orders \(EXTERNAL\).*Nothing was changed"):
+        _forced_connect(adapter, connection)
+
+    assert _changes(executed) == []
+
+
 @pytest.mark.parametrize("catalog_has_information_schema", [True, False], ids=["unity", "no-information-schema"])
 @pytest.mark.parametrize("table", ["orders", "benchbox_tuning_metadata"])
 @pytest.mark.parametrize("kind", ["EXTERNAL", "FOREIGN", "VIEW"])

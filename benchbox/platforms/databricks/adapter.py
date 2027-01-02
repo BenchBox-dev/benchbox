@@ -1168,15 +1168,15 @@ class DatabricksAdapter(PlatformAdapter):
             schema = connection_config.get("schema", self.schema)
 
             cursor.execute("SHOW CATALOGS")
-            catalogs = [row[0] for row in cursor.fetchall()]
+            catalogs = {row[0].lower() for row in cursor.fetchall()}
 
-            if catalog not in catalogs:
+            if catalog.lower() not in catalogs:
                 return False
 
             cursor.execute(f"SHOW SCHEMAS IN {catalog}")
-            schemas = [row[0] for row in cursor.fetchall()]
+            schemas = {row[0].lower() for row in cursor.fetchall()}
 
-            return schema in schemas
+            return schema.lower() in schemas
 
         except Exception as e:
             return self._existence_check_failed(e)

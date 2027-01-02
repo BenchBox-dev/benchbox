@@ -9,6 +9,7 @@
         "The run also stops, changing nothing, if a table it would empty is another kind that is not a managed table, or if BenchBox cannot read its type.",
         "A forced external run now stops, changing nothing, if a table with a benchmark table's name is a managed table. Before, it emptied the table and then refused to replace it. Drop the table yourself or use another schema.",
         "A forced external run no longer empties external tables. It keeps or refuses them under the same rule as other external runs.",
+        "These checks now also run when the configured catalog or schema name differs from Databricks' own only in upper and lower case. Before, BenchBox treated such a schema as new.",
         "Schemas that hold only managed tables are reset as before, including those in hive_metastore."
       ]
     }
