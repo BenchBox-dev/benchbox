@@ -7,6 +7,17 @@
     "The statement count for a full load is recorded here and is not above today.",
     "Changelog and the run-safety guide describe the change and the behaviour with 0.6.1."
   ],
+  "decisions": [
+    {
+      "actor": "release-session-061",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T00:04:53Z",
+      "session": "e9455dec911a46d4a37ac91f5eb5705e",
+      "source": "Joe Harris, 0.6.1 release session, 2027-01-02 00:00 UTC, answer to a blocking question form",
+      "text": "Add a separate, clearer table in a later release, and keep reading older records."
+    }
+  ],
   "description": "## Decision\nThe owner chose a separate, clearer state table for a later release, with older records still readable (tuning-metadata-schema-design-20261229, which holds the measurements and the case for and against).\n\n## Problem\nThe tuning metadata table packs ownership, progress and completion into columns meant for other values. column_order has five meanings. 29 methods, about a third of the manager class, work on these packed states, and they decide whether a database is safe to reuse.\n\n## Limits\n- Records written by 0.6.0 and 0.6.1 stay readable without a reload.\n- The completion record stays a separate, final insert, and the re-read that detects a competing writer stays.\n- Every ownership check must know the new bookkeeping table. 0.6.1 does not know it and would count it as a table of the user, so say what happens when 0.6.1 opens a database made by the new version.\n- StarRocks, Spark, LakeSail and Velox cannot delete selected rows.\n- Do not send more statements per load than today: 51 on cursor connections for 8 tables and 16 tuned columns.\n\n## Order\nA written plan with an independent review comes before any code.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/blob/develop/benchbox/core/tuning/metadata.py"
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b9634ffe3b26738fc0f919eb72bddfc0",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T00:04:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ba42315eaa3512d66cda19cfc2d72e58",
       "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
