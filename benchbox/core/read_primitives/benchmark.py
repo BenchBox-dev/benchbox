@@ -34,7 +34,7 @@ from benchbox.core.read_primitives.schema import TABLES, get_all_create_table_sq
 from benchbox.core.read_primitives.simplification import PROBES, Probe
 from benchbox.core.utils.tuning import extract_constraint_flags
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.dialect_utils import UnknownSqlDialectError, resolve_sql_dialect
+from benchbox.utils.dialect_utils import GENERIC_DIALECT_ALIASES, UnknownSqlDialectError, resolve_sql_dialect
 from benchbox.utils.file_format import get_delimiter_for_file, is_tpc_format
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -50,19 +50,23 @@ _DRIVER_DIALECTS = {
 }
 
 
+def _known_dialect(name: str) -> Optional[str]:
+    if name.lower() in GENERIC_DIALECT_ALIASES:
+        return None
+    try:
+        return resolve_sql_dialect(name)
+    except UnknownSqlDialectError:
+        return None
+
+
 def _connection_dialect(connection: Any) -> Optional[str]:
     declared = getattr(connection, "dialect", None)
-    if isinstance(declared, str) and declared:
-        return declared
+    if isinstance(declared, str) and (dialect := _known_dialect(declared)):
+        return dialect
     if isinstance(connection, DatabaseConnection):
         connection = connection.connection
     driver = type(connection).__module__.removeprefix("benchbox.platforms.").split(".")[0].lstrip("_")
-    dialect = _DRIVER_DIALECTS.get(driver, driver)
-    try:
-        resolve_sql_dialect(dialect)
-    except UnknownSqlDialectError:
-        return None
-    return dialect
+    return _known_dialect(_DRIVER_DIALECTS.get(driver, driver))
 
 
 def _fetch_rows(connection: Any, sql: str) -> Any:

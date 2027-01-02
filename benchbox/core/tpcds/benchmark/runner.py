@@ -87,6 +87,13 @@ _ZERO_DIVISOR_COLUMNS_BY_QUERY = {75: ("sales_cnt",), 90: ("pmc",)}
 
 
 class _BorrowedConnection(_DatabaseConnection):
+    def execute(self, query: str, parameters: Any = None) -> Any:
+        cursor = super().execute(query, parameters)
+        return self.connection if cursor is None else cursor
+
+    def commit(self) -> None:
+        return None
+
     def close(self) -> None:
         return None
 

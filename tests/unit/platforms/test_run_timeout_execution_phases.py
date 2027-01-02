@@ -956,13 +956,14 @@ class TestAfterTheFactChecksAreGone:
         benchmark.scale_factor = 1.0
         benchmark.verbose = False
         benchmark.get_query = lambda query_id, **_options: "SELECT 1"
-        connection = SimpleNamespace(execute=lambda sql: SimpleNamespace(fetchall=lambda: [(1,)]))
+        connection = SimpleNamespace(execute=lambda sql: None, fetchall=lambda: [(1,)])
         monkeypatch.setattr(tpcds_power, "elapsed_seconds", lambda start: 100000.0)
 
         result = benchmark.run_power_test(connection, warm_up=False)["query_results"][1]
 
         assert result["status"] == "success"
         assert result["execution_time_seconds"] == pytest.approx(100000.0)
+        assert result["result_count"] == 1
 
     def test_the_tpcds_throughput_api_has_no_default_limits_and_applies_none(self) -> None:
         from benchbox.core.tpcds.benchmark.runner import TPCDSBenchmark

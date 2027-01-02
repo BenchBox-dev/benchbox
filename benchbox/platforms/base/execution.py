@@ -242,6 +242,12 @@ class TestDriversMixin:
         connection_adapter.scale_factor = scale_factor
         return connection_adapter
 
+    def _make_borrowed_power_connection_adapter(self, connection: Any, benchmark_id: str, scale_factor: float):
+        connection_adapter = self._make_power_connection_adapter(connection, benchmark_id, scale_factor)
+        if connection_adapter.connection is connection:
+            connection_adapter.close = lambda: None
+        return connection_adapter
+
     def _make_direct_power_connection_adapter(self, connection: Any, benchmark_id: str, scale_factor: float):
         connection_adapter = PlatformAdapterConnection(connection, self)
         connection_adapter.benchmark_type = benchmark_id
@@ -347,7 +353,7 @@ class TestDriversMixin:
             benchmark,
             connection,
             run_config,
-            make_connection_adapter=self._make_power_connection_adapter,
+            make_connection_adapter=self._make_borrowed_power_connection_adapter,
             console=quiet_console,
         )
 
@@ -1672,6 +1678,8 @@ class TestDriversMixin:
 
         benchmark_id = _throughput_benchmark_id(benchmark)
         if benchmark_id in ("tpch", "tpcds"):
+            if "connection" in kwargs and kwargs["connection"] is None:
+                raise ValueError("run_power_test got connection=None; pass an open connection or leave it out")
             fixed = {"scale_factor": benchmark.scale_factor, "dialect": self._query_target(benchmark_id)}
             kwargs = _public_power_run_config(benchmark_id, fixed, kwargs)
         result = self.run_benchmark(benchmark, **kwargs).__dict__

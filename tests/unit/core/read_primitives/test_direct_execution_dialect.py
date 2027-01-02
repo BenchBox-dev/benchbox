@@ -101,6 +101,16 @@ def test_a_declared_dialect_selects_the_translation(primitives) -> None:
     assert "ILIKE" not in connection.statements[0].upper()
 
 
+@pytest.mark.parametrize(
+    ("declared", "expected"),
+    [("postgresql", "postgres"), ("SQLite", "sqlite"), ("no_such_dialect", "sqlite"), ("standard", "sqlite")],
+)
+def test_a_declared_name_is_resolved_or_gives_way_to_the_driver(sqlite_database, declared: str, expected: str) -> None:
+    connection = DatabaseConnection(sqlite_database, dialect=declared)
+
+    assert read_primitives._connection_dialect(connection) == expected
+
+
 def test_an_unknown_connection_gets_the_source_sql_and_no_sampling(primitives) -> None:
     connection = RecordingConnection()
 

@@ -271,6 +271,10 @@ class TestOptions:
             caller.adapter.run_power_test(loaded.benchmark(), connection=caller.connection, **option)
         caller.assert_session_intact()
 
+    def test_a_missing_connection_is_refused(self, loaded: Loaded, caller: Caller) -> None:
+        with pytest.raises(ValueError, match="connection=None"):
+            caller.adapter.run_power_test(loaded.benchmark(), connection=None)
+
     def test_warm_up_false_runs_measured_queries_only(self, loaded: Loaded, caller: Caller) -> None:
         result = caller.adapter.run_power_test(
             loaded.benchmark(), connection=caller.connection, iterations=1, warm_up=False, validation=False
@@ -337,6 +341,20 @@ class TestTPCDSBenchmarkPowerMethod:
         measured = clock.durations[-103:]
         assert len(clock.durations) == 2 * 103
         assert result["power_at_size"] == pytest.approx(3600 * 10.0 / _geometric_mean(measured), rel=0.01)
+
+    def test_the_open_transaction_of_the_caller_stays_open(self, tpcds_database) -> None:
+        connection, directory = tpcds_database
+        connection.execute("BEGIN")
+        connection.execute("CREATE TABLE uncommitted (value INTEGER)")
+
+        result = TPCDSBenchmark(scale_factor=1.0, output_dir=directory).run_power_test(
+            connection, dialect="duckdb", warm_up=False
+        )
+        connection.rollback()
+
+        assert result["success"] is True
+        with pytest.raises(duckdb.CatalogException):
+            connection.execute("SELECT * FROM uncommitted")
 
     def test_a_failed_query_and_an_exception_leave_the_connection_open(
         self, tpcds_database, monkeypatch: pytest.MonkeyPatch

@@ -26,9 +26,10 @@ Raw means that the method sends the text of `get_query()` unchanged. It does not
 look at the connection. A query can fail with a syntax error when the database
 does not accept the source dialect.
 
-The facades `benchbox.ReadPrimitives`, `benchbox.DataVault`, `benchbox.CoffeeShop`,
-`benchbox.ClickBench`, `benchbox.SSB`, `benchbox.AMPLab` and `benchbox.H2ODB`
-follow the class that they wrap.
+`benchbox.ReadPrimitives` passes `execute_query` to the class that it wraps. The
+facades `benchbox.DataVault`, `benchbox.CoffeeShop`, `benchbox.ClickBench`,
+`benchbox.SSB`, `benchbox.AMPLab` and `benchbox.H2ODB` have only the
+`BaseBenchmark` methods `run_query` and `run_benchmark`, which send raw SQL.
 
 ## Run a raw-SQL benchmark on another database
 
@@ -41,13 +42,31 @@ rows = connection.execute(queries["Q1.1"]).fetchall()
 
 ## How Read Primitives finds the dialect
 
-1. The `dialect` attribute of the connection, if it is a non-empty string.
+1. The `dialect` attribute of the connection, if it names a dialect that
+   BenchBox knows. `standard` and `ansi` do not count.
    `benchbox.core.connection.DatabaseConnection(connection, dialect="sqlite")` sets it.
 2. Otherwise the driver module of the connection, such as `sqlite3`, `duckdb`
    or `psycopg`.
 
-If neither names a known dialect, the source SQL is sent unchanged.
+If neither names a known dialect, the source SQL is sent unchanged. The sampling
+queries have no source SQL that is safe to send, so they raise
+`QuerySkippedError` instead.
 
 A query that the catalog skips on the dialect raises `QuerySkippedError` from
 `execute_query`. `run_benchmark` records it as a failed iteration with that
 message. Translation is outside the query timer.
+
+## Power tests on a connection that you opened
+
+`PlatformAdapter.run_power_test(benchmark, connection=connection)` runs TPC-H
+and TPC-DS on your connection and leaves it open. Know these limits:
+
+- The run uses the connection as you configured it. Options of the adapter that
+  apply when it connects, such as the DuckDB `database_path`, `thread_limit` and
+  `memory_limit`, have no effect, but the result still records them. Build the
+  adapter with the settings of your connection.
+- Some adapters set session options for the benchmark. They stay set.
+- The run commits after each query, so it can commit a transaction that you left
+  open. `TPCDSBenchmark.run_power_test` does not commit.
+- Some steps use `connection.cursor()`. On DuckDB that is a new session, so the
+  tables must be in the default schema and must not be temporary or uncommitted.
