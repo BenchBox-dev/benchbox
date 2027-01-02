@@ -16,22 +16,6 @@
       "benchmarks": [
         "tpcds"
       ]
-    },
-    {
-      "category": "fixed",
-      "breaking": false,
-      "text": "TPC-H, TPC-DS and TPC-Havoc queries that collect keys into a list no longer call a conversion that cuDF refuses.",
-      "details": [
-        "The keys now go through Arrow, as cuDF recommends. This was checked with a stand-in column, not on a GPU."
-      ],
-      "platforms": [
-        "cudf-df"
-      ],
-      "benchmarks": [
-        "tpch",
-        "tpcds",
-        "tpchavoc"
-      ]
     }
   ]
 }

@@ -9,11 +9,6 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from benchbox.core.dataframe.pandas_ops import single_group_output
 
-try:
-    import pandas as pd
-except ImportError:
-    pd = None
-
 if TYPE_CHECKING:
     from benchbox.platforms.dataframe.pandas_family import PandasFamilyAdapter
 
@@ -153,8 +148,10 @@ class UnifiedPandasFrame(Generic[DF]):
     ) -> UnifiedPandasFrame[DF]:
         frame = self._df
         if _is_dask_df(frame) and frame.npartitions > 1:
+            from pandas.api.types import is_numeric_dtype
+
             first = by if isinstance(by, str) else by[0]
-            if not pd.api.types.is_numeric_dtype(frame._meta.dtypes[first]):
+            if not is_numeric_dtype(frame._meta.dtypes[first]):
                 frame = frame.repartition(npartitions=1)
         result = frame.sort_values(by=by, ascending=ascending, **kwargs)
         return UnifiedPandasFrame(result, self._adapter)

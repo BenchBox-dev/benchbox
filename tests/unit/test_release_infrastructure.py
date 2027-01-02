@@ -113,6 +113,17 @@ class TestReleaseInfrastructure:
         )
         assert result.returncode == 0, f"import benchbox eagerly imported pandas:\n{result.stdout}{result.stderr}"
 
+    def test_polars_queries_do_not_load_pandas(self):
+        pytest.importorskip("polars")
+        code = """
+import sys
+from benchbox.platforms.dataframe import polars_df
+from benchbox.core.tpch import dataframe_queries
+from benchbox.core.tpcds.dataframe_queries import queries
+assert 'pandas' not in sys.modules
+"""
+        subprocess.run([sys.executable, "-c", code], check=True)
+
     def test_github_issue_url_fix(self):
         exceptions_path = REPO_ROOT / "benchbox" / "cli" / "exceptions.py"
 
