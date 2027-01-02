@@ -920,6 +920,32 @@ def test_idle_mode_holds_a_file_added_or_edited_inside_a_generated_folder(
     assert (wt / stray).read_text(encoding="utf-8") == "mine\n"
 
 
+@pytest.mark.parametrize("edited", [False, True])
+def test_idle_mode_accepts_an_outdated_typing_copy_only_when_unedited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edited: bool
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    vendor = repo / "benchbox" / "_vendor"
+    vendor.mkdir(parents=True)
+    for version in ("1", "2"):
+        for outdated in vendor.glob("*.zip"):
+            outdated.unlink()
+        with zipfile.ZipFile(vendor / f"benchbox_sqlglot-{version}-py3-none-any.whl.zip", "w") as bundle:
+            bundle.writestr("benchbox/_vendor/sqlglot/_version.py", f"__version__ = '{version}'\n")
+            bundle.writestr("benchbox/_vendor/sqlglot/time.py", f"source {version}\n")
+        _git(["add", "--all", "benchbox"], repo)
+        _git(["commit", "-q", "-m", f"wheel {version}"], repo)
+    wt, _ = _idle_worktree(repo, "outdated")
+    (repo / ".git" / "info" / "exclude").write_text("/quality/\n", encoding="utf-8")
+    copy = wt / "quality" / "sqlglot-typing" / "benchbox" / "_vendor" / "sqlglot"
+    copy.mkdir(parents=True)
+    (copy / "_version.py").write_text("__version__ = '1'\n", encoding="utf-8")
+    (copy / "time.py").write_text("mine\n" if edited else "source 1\n", encoding="utf-8")
+
+    assert _run_idle(repo, monkeypatch, "--apply") == 0
+    assert wt.exists() is edited
+
+
 def test_idle_mode_holds_an_installed_file_replaced_by_a_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _init_repo(tmp_path / "repo")
     wt = _with_generated_files(repo, "linked")
