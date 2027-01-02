@@ -57,6 +57,7 @@ STAMPED_MANIFEST_KEYS = frozenset(
         "submitted_by",
     }
 )
+UNRANKING_KEYS = frozenset({"known_defects", "known_defect_reason"})
 ZERO_BLOB = "0" * 40
 BLOB_BATCH = 25
 REGULAR_MODES = ("100644", "100755")
@@ -218,6 +219,25 @@ def withdraws_only_its_plans(
     return json.dumps(records[change.new_blob], sort_keys=True) == json.dumps(expected, sort_keys=True)
 
 
+def only_records_a_known_defect(
+    present: set[str],
+    change: Change,
+    statuses: Mapping[str, str],
+    records: Mapping[str, Mapping[str, Any]],
+) -> bool:
+    if change.status != "M" or not change.path.endswith(MANIFEST_SUFFIX):
+        return False
+    primary = change.path.removesuffix(MANIFEST_SUFFIX) + ".json"
+    if primary in statuses or primary not in present:
+        return False
+    after = records[change.new_blob]
+    defects = after.get("known_defects")
+    if not isinstance(defects, list) or not defects:
+        return False
+    unchanged = {key: value for key, value in after.items() if key not in UNRANKING_KEYS}
+    return json.dumps(unchanged, sort_keys=True) == json.dumps(records[change.old_blob], sort_keys=True)
+
+
 def stale_plan_claims(repo: Path, head: str, present: set[str], diff: Iterable[Change]) -> list[str]:
     stale = []
     for change in diff:
@@ -320,7 +340,10 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         had_claim = change.status != "A" and producers[change.old_blob] == CI_PRODUCER
         if not (claimed or had_claim) or relocated(change):
             return False
-        return not withdraws_only_its_plans(present, change, statuses, records)
+        return not (
+            withdraws_only_its_plans(present, change, statuses, records)
+            or only_records_a_known_defect(present, change, statuses, records)
+        )
 
     claims_ci = sorted(
         {path for path, change in manifests.items() if needs_proof(change)}

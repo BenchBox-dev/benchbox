@@ -673,6 +673,50 @@ def test_every_other_change_to_a_ci_manifest_still_needs_proof(
     assert _claims_after(tmp_path, manifest, deleted=deleted, edited=edited) == [SIBLING]
 
 
+UNRANKED = {
+    **CI_MANIFEST,
+    "known_defects": ["superseded-measurement-method"],
+    "known_defect_reason": "Measured with an XML reader BenchBox no longer uses.",
+}
+
+
+def test_a_ci_manifest_may_gain_the_reason_its_result_is_not_ranked(tmp_path: Path) -> None:
+    assert _claims_after(tmp_path, UNRANKED, deleted=()) == []
+
+
+@pytest.mark.parametrize(
+    ("manifest", "deleted", "edited"),
+    [
+        pytest.param({**UNRANKED, "known_defects": []}, (), (), id="no-defect-named"),
+        pytest.param({**CI_MANIFEST, "known_defect_reason": "Old."}, (), (), id="reason-alone"),
+        pytest.param({**UNRANKED, "bundle_hash": "d" * 64}, (), (), id="bundle-hash-changed"),
+        pytest.param({**UNRANKED, "funding": "personal"}, (), (), id="other-edit"),
+        pytest.param({**UNRANKED, "producer": "manual"}, (), (), id="producer-changed"),
+        pytest.param(UNRANKED, (), (f"{BUNDLE}.json",), id="primary-changed"),
+        pytest.param(UNRANKED, (f"{BUNDLE}.json",), (), id="primary-deleted"),
+    ],
+)
+def test_a_known_defect_covers_no_other_change_to_a_ci_manifest(
+    tmp_path: Path, manifest: dict, deleted: tuple[str, ...], edited: tuple[str, ...]
+) -> None:
+    assert _claims_after(tmp_path, manifest, deleted=deleted, edited=edited) == [SIBLING]
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        pytest.param(CI_MANIFEST, id="defect-removed"),
+        pytest.param({**UNRANKED, "known_defect_reason": "Another reason."}, id="reason-rewritten"),
+        pytest.param({**UNRANKED, "known_defects": ["superseded-data-generator"]}, id="defect-replaced"),
+    ],
+)
+def test_changing_a_recorded_defect_on_a_ci_manifest_needs_proof(tmp_path: Path, after: dict) -> None:
+    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": "{}\n", SIBLING: json.dumps(UNRANKED) + "\n"})
+    head = _seed(repo, {SIBLING: json.dumps(after) + "\n"})
+
+    assert guard.producer_findings(repo, base, head).claims_ci == [SIBLING]
+
+
 def test_a_new_ci_manifest_beside_a_deleted_plans_file_needs_proof(tmp_path: Path) -> None:
     repo, base = _repo(tmp_path, {f"{BUNDLE}.json": "{}\n", PLANS: "{}\n"})
     (repo / PLANS).unlink()

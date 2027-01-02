@@ -486,6 +486,7 @@ KNOWN_DEFECT_IDS = frozenset(
         "defective-variant-or-loader-wrong-result",
         "defective-windows-dsdgen-scale",
         "superseded-data-generator",
+        "superseded-measurement-method",
     }
 )
 
@@ -499,6 +500,7 @@ KNOWN_DEFECT_REASONS = {
     "defective-variant-or-loader-wrong-result": "A BenchBox query variant or data loader produced wrong values.",
     "defective-windows-dsdgen-scale": "Data came from a Windows dsdgen build with a wrong scale factor.",
     "superseded-data-generator": "Produced by a superseded data generator; not comparable with current bundles.",
+    "superseded-measurement-method": "Measured with a method BenchBox has since replaced; not comparable with current results.",
 }
 KNOWN_DEFECT_REASON_MAX_LEN = 200
 
