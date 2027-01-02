@@ -9,6 +9,7 @@
     "Require identical rows and decimal types, no more remote schema requests on supported paths, and correct fallback without private fields (including Spark 3.5).",
     "Record measurements and a retain-or-simplify recommendation. If no simpler option passes, document why and keep existing behavior."
   ],
+  "closing_note": "Investigation complete. Retain #5727: carrying bare names reduces 3.5 schema requests in the usual case but introduces an extra request for case-mismatched names; no implementation authorized or needed for the investigation. Measurements and limits are in Context.",
   "context": "Follow-up to dataframe-schema-lookup-cache-20261229 (merged cc203f3a36).\n\nAt 5feda32f30: name-retention prototype, real local Classic 3.5.10 and 4.2.0, four rows. Identical rows and types (decimal(16,2), bigint, double, product decimal(37,2)); ambiguous joins rejected in both. Connect used real clients with a counted stub for schema, not servers. The Q1 shape (three named averages) costs 3 to 1 lookups on Classic and Connect 3.5.10, 4 to 1 on Databricks Connect 16.1.7, unchanged 1 on Classic/Connect 4.2 and Connect 4.0.5. Computed, aliased, dotted and cast inputs keep fallback. Upper-case reference A to a regressed 1 to 2 on 3.5, so the no-extra-requests criterion rules out shipping this prototype. Retain #5727 now. Revisit only with case resolution and frame-wide means covered. No new LakeSail or live Connect server run. Prior LakeSail Q1 3 to 1 is for #5727, not this prototype.",
   "description": "#5727 reduced LakeSail Q1 schema calls from three to one. benchbox/platforms/dataframe/unified_frame.py now inspects private Spark expression fields. A version change can silently lose the saving; no wrong answer was observed. Investigate only whether carrying the name from ctx.col is sufficient, keeping the existing fallback for unsupported expressions. Do not assume a speedup or remove compatibility on speculation.",
   "sessions": [
@@ -35,6 +36,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5572a9e6c63148709bf53930bf18d004",
+      "session_id": "d60a1e874aa04fc9bf3be7214301bc91"
+    },
+    {
+      "actor": "parity-spark-20270102",
+      "at": "2027-01-02T15:33:27Z",
+      "client": "omp-coding-agent",
+      "generation": "a9c1e439728c46f1ab661af1566a0d12",
+      "op": "finish",
+      "op_id": "9c583e2684074e26b42f4d84de7f1430",
       "session_id": "d60a1e874aa04fc9bf3be7214301bc91"
     }
   ]
