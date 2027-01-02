@@ -27,36 +27,6 @@ _CREATED_TABLE_RE = re.compile(
 )
 
 
-_DUCKDB_NAMESPACE_SQL = "SELECT current_database(), current_schema(), current_setting('search_path')"
-_DUCKDB_RELATIONS_SQL = (
-    "SELECT database_name, schema_name, lower(table_name) FROM duckdb_tables() "
-    "UNION ALL SELECT database_name, schema_name, lower(view_name) FROM duckdb_views() WHERE NOT internal"
-)
-
-
-def duckdb_names_written_elsewhere(query: Callable[[str], Any], names: set[str]) -> set[str]:
-    current = query(_DUCKDB_NAMESPACE_SQL)
-    if not (isinstance(current, list) and current and isinstance(current[0], tuple) and len(current[0]) == 3):
-        return set()
-    database, schema, search_path = current[0]
-    reachable = {database} | {
-        entry.split(".")[0].strip(' "') for entry in str(search_path or "").split(",") if "." in entry
-    }
-    here: set[str] = set()
-    elsewhere: set[str] = set()
-    temporary: set[str] = set()
-    for holder, namespace, name in query(_DUCKDB_RELATIONS_SQL):
-        if name not in names:
-            continue
-        if holder == "temp":
-            temporary.add(name)
-        elif (holder, namespace) == (database, schema):
-            here.add(name)
-        elif holder in reachable:
-            elsewhere.add(name)
-    return temporary | (elsewhere - here)
-
-
 def _in_benchmark_runs_dir(path: str | Path) -> bool:
     from benchbox.utils.path_utils import resolve_benchmark_runs_dir
 
@@ -687,7 +657,7 @@ class ConnectionLifecycleMixin:
             existing = {name.lower() for name in self._get_existing_tables(connection)}
             self._refuse_loads_written_elsewhere(connection, sources | created_table_names(benchmark), existing)
             targets = self._tables_of_this_benchmark(existing) | (existing & sources) - BOOKKEEPING_TABLES
-            self.require_ownership(connection, targets, existing)
+            self._require_proof(connection, targets, existing)
         finally:
             self.benchmark_instance = previous
 
@@ -770,6 +740,9 @@ class ConnectionLifecycleMixin:
             return
         if self._session_created_tables:
             self._scope_created_tables(connection)
+        self._require_proof(connection, table_names, existing)
+
+    def _require_proof(self, connection: Any, table_names: Iterable[str], existing: set[str] | None) -> None:
         unproven = {name.strip('"`').lower() for name in table_names} - self._session_created_tables
         if not unproven:
             return

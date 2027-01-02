@@ -352,7 +352,15 @@ def _dirty_reason(target_path: Path, tool_temp_files: Optional[List[str]]) -> Op
     return "Worktree is not removable as unpublished: " + "; ".join(details)
 
 
-IN_PROGRESS_MARKERS = ("rebase-merge", "rebase-apply", "BISECT_LOG", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
+IN_PROGRESS_MARKERS = (
+    "rebase-merge",
+    "rebase-apply",
+    "BISECT_LOG",
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "sequencer",
+)
 IGNORED_CACHE_NAMES = frozenset(
     {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".venv", "node_modules", ".DS_Store"}
 )

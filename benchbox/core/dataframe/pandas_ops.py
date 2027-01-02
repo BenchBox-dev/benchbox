@@ -143,21 +143,6 @@ def ratio(numerator: Any, denominator: Any) -> Any:
     return numerator / denominator
 
 
-def fixed_quotient(numerator: Any, denominator: Any) -> Any:
-    if not (is_decimal(numerator) or is_decimal(denominator)):
-        return numerator / denominator
-    import pandas as pd
-    import pyarrow as pa
-
-    from benchbox.core.dataframe.fixed_quotient import divide_fixed, fixed_quotient_type
-
-    dtype = pd.ArrowDtype(fixed_quotient_type())
-    if is_lazy_frame(numerator):
-        return numerator.map_partitions(fixed_quotient, denominator, meta=(numerator.name, dtype))
-    values = divide_fixed(pa.array(numerator.array), pa.array(denominator.array))
-    return pd.Series(values, index=numerator.index, name=numerator.name, dtype=dtype)
-
-
 def stored_value_below_scaled_half(value: Any, scaled: Any, nearest: Any, decimals: int) -> Any:
     half = nearest - 0.5
     shifted = value * 2**decimals

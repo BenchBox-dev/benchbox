@@ -56,7 +56,8 @@ def spark_runtime_environment(monkeypatch: pytest.MonkeyPatch) -> Generator[None
     own_environment(monkeypatch, SPARK_RUNTIME_ENV_KEYS)
     formatters = [(handler, handler.formatter) for handler in logging.root.handlers]
     yield
-    logging.root.manager.loggerDict.pop("SQLQueryContextLogger", None)
+    for name in ("DataFrameQueryContextLogger", "SQLQueryContextLogger"):
+        logging.root.manager.loggerDict.pop(name, None)
     for handler, formatter in formatters:
         handler.setFormatter(formatter)
 

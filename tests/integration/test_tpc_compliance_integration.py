@@ -201,32 +201,6 @@ class TestTPCDSCompliance:
             assert result.throughput_at_size > 0
             assert len(result.stream_results) == 2
 
-    def test_tpcds_maintenance_test_integration(self) -> None:
-
-        def mock_connection_factory():
-            mock_conn = Mock()
-            mock_cursor = Mock()
-            mock_cursor.fetchall.return_value = [("result1",), ("result2",)]
-            mock_conn.execute.return_value = mock_cursor
-            mock_conn.cursor.return_value = mock_cursor
-            mock_conn.commit.return_value = None
-            mock_conn.close.return_value = None
-            return mock_conn
-
-        benchmark = TPCDSBenchmark(scale_factor=1.0, output_dir=self.temp_dir)
-
-        with patch.object(benchmark, "run_maintenance_test") as mock_run_test:
-            mock_result = Mock()
-            mock_result.test_duration = 60.0
-            mock_result.overall_throughput = 100.0
-            mock_result.operation_metrics = []
-            mock_run_test.return_value = mock_result
-
-            result = benchmark.run_maintenance_test(connection_factory=mock_connection_factory)
-
-            assert result.test_duration == 60.0
-            assert result.overall_throughput == 100.0
-
 
 class TestTPCBenchmarkFlows:
     def setup_method(self) -> None:

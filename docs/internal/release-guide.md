@@ -23,8 +23,10 @@ cd <the WORKTREE_PATH it prints>
 make agent-write-preflight
 ```
 
-Announce the `develop` merge pause now, before `release-prep` compiles the
-fragments (see "The release merge pause"), then run:
+Work in this order: early checks, the entry acceptance run, then pause merging,
+prepare, and qualify the exact commit (steps 1 to 4). Once the entry run has
+passed, announce the `develop` merge pause (see "The release merge pause"),
+then run:
 
 ```bash
 make release-prep VERSION=X.Y.Z
@@ -38,13 +40,24 @@ unchanged. Apply decisions 10–12 in the 2026-12-18 amendment of
 The release driver runs steps 1 to 8 and records the run links on the release's
 tracker item; the owner sets the required scope, tags and approves.
 
-1. *Entry.* Wait for the commit that completed the required work to pass
-   `trunk.yml` and qualify as releasable. When no trunk UAT run is running
-   or pending, dispatch trunk UAT with `source_sha` set to that commit.
+Release work does not stop for an owner question. Put it to the owner without
+blocking, record it on the tracker item it governs, and continue every step that
+does not depend on the answer. An open decision blocks only the work it governs
+([owner decisions](../agent/owner-decisions.md)).
+
+1. *Early checks and entry.* Wait for the commit that completed the required
+   work to pass `trunk.yml` and qualify as releasable. First dispatch the early
+   checks on it:
+   `gh workflow run uat-early-checks.yml --ref develop -f source_sha=<SHA>`.
+   They build the release gate's container images and run the heaviest pandas
+   and Dask cells under the release limits, and they are not release evidence.
+   Fix any failure before spending a full run. Then, when no trunk UAT run is
+   running or pending, dispatch trunk UAT with `source_sha` set to that commit.
    An eligible executed scheduled run counts toward the streak in
    step 4 but cannot replace this dispatch. Keep merges open until the entry
    run and the newest release canary are green. Starting preparation earlier
-   requires an owner waiver; record the reason on the release item.
+   requires an owner waiver; record the reason on the release item. The waiver
+   does not start the merge pause earlier.
 2. *Pause and preparation.* Pause merges to `develop` (see "The release merge
    pause" below). `release-prep` bumps the version markers, refreshes
    `uv.lock`, and compiles the `changelog.d` fragments into the dated
@@ -114,10 +127,12 @@ preparation starts again.
 
 So every release, release candidate or final, has a merge pause on `develop`:
 
-- The release driver announces it to the working sessions and the owner before
-  running `release-prep`, naming the version and the preparation branch.
-- It lasts until the preparation pull request has merged and its `trunk.yml`
-  push run is green, about three hours. The driver announces the end.
+- It starts only after the entry run has passed. The release driver announces it
+  to the working sessions and the owner before running `release-prep`, naming the
+  version, the preparation branch and the end.
+- The end is stated: the preparation pull request has merged and its `trunk.yml`
+  push run is green (step 3 names the canary case), about three hours. Whoever
+  set the pause lifts it and announces that.
 - During it, only the preparation pull request and fixes for a red `develop`
   merge. The driver does not label, hold or close other pull requests on its
   own. A `no-auto-merge` hold or any other enforcement is applied by the owner,
@@ -456,8 +471,9 @@ or `LIVE_PLATFORM=hardcharger`.
 
 - Pull requests start a job only when the PR changes that platform's adapter
   (including `gizmosql_*.py` and `hardcharger_*.py` helpers,
-  `base/external_scan.py` for Hardcharger, and `base/arrow_ingest.py` for both),
-  its live test files, or its pinned packages. `pyproject.toml` and `uv.lock`
+  `base/external_scan.py` for Hardcharger, and `base/arrow_ingest.py`,
+  `base/duckdb_dialect.py` and `base/external_objects.py` for both), its live
+  test files, or its pinned packages. `pyproject.toml` and `uv.lock`
   select a platform only when that platform's package and driver entries
   changed (the `validate-input` job compares the base and merge commit), so
   other dependency changes start nothing. A PR that touches only these files
@@ -837,6 +853,7 @@ minutes.
 | --- | --- |
 | `plan` | Decision above. Needs `actions: read` and the locked runtime dependencies to verify evidence. |
 | `admit` | Trunk dist of the source commit, uploaded as `admitted-v<version>` for the action. |
+| `images` | Builds every container image the gate builds from a Dockerfile (`uat-images.yml`); the shards need it. |
 | `uat-stage1`, `uat-stage2`, `uat-stage3` | The same 16 shard jobs, matrices, timeouts and step definitions as `release-v2.yml`. A workflow test compares them with the live `release-v2.yml`. |
 | `gate` | `scripts/release_uat_evidence_check.py` (every shard staged a run with attempted cells), then `make uat-gate-check` over every shard with the dist digest, as `release-uat` does. |
 | `record` | Per-cell records, cost, and the zero-cell detector. Runs after a cancellation. |
