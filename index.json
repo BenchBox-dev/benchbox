@@ -54707,6 +54707,13 @@
       "status": "done",
       "title": "benchbox run --plan-config queries:<id> does not limit plan capture or analysis on SQL platforms"
     },
+    "plan-datafusion-duckdb-details-not-compared-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Compare join outputs, partition filters and percentage limits on DataFusion and DuckDB"
+    },
     "plan-differences-reported-as-identical-20261229": {
       "claim": null,
       "needs": [],
