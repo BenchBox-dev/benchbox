@@ -9,7 +9,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "DataFusion DataFrame runs now apply the configured memory limit and spill directory, which were previously ignored. The memory limit applies only when one is set, and a run with a small limit can now fail where it used to succeed."
+      "text": "DataFusion DataFrame runs now apply the configured memory limit and spill directory, which were previously ignored. The memory limit applies only when one is set, and a run with a small limit can now fail where it used to succeed. Results no longer state a memory limit that was not set; earlier results of this platform can show one that was never applied."
     },
     {
       "category": "changed",

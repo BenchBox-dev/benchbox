@@ -116,7 +116,8 @@ def get_platform_config(
         )
 
     if system_profile:
-        applied_defaults = applied_system_defaults(database_config.type)
+        dataframe_run = database_config.execution_mode == "dataframe"
+        applied_defaults = frozenset() if dataframe_run else applied_system_defaults(database_config.type)
         total_memory_gb = getattr(system_profile, "memory_total_gb", 4)
         try:
             total_memory_gb_val = float(total_memory_gb)
