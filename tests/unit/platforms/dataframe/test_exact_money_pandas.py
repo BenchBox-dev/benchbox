@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -458,24 +460,30 @@ def test_a_failed_plugin_registration_releases_decimal_support(monkeypatch) -> N
     assert closed == [True]
 
 
-def test_an_extra_decimal_support_teardown_does_not_disable_the_next_setup(monkeypatch) -> None:
+_EXTRA_DECIMAL_SUPPORT_TEARDOWN = """\
+from decimal import Decimal
+
+import pandas as pd
+from dask.dataframe.dispatch import from_pyarrow_table_dispatch
+from dask.dataframe.extensions import make_scalar
+
+from benchbox.platforms.dataframe import dask_decimals
+
+original = from_pyarrow_table_dispatch.dispatch(pd.DataFrame)
+support = dask_decimals.DecimalSupport()
+support.teardown(None)
+support.setup(None)
+assert from_pyarrow_table_dispatch.dispatch(pd.DataFrame) is dask_decimals._from_arrow_keeping_decimals
+assert Decimal in make_scalar._lookup
+support.teardown(None)
+assert from_pyarrow_table_dispatch.dispatch(pd.DataFrame) is original
+assert Decimal not in make_scalar._lookup
+"""
+
+
+def test_an_extra_decimal_support_teardown_does_not_disable_the_next_setup() -> None:
     pytest.importorskip("distributed")
-    import pandas as pd
-    from dask.dataframe.dispatch import from_pyarrow_table_dispatch
-
-    from benchbox.platforms.dataframe import dask_decimals
-
-    monkeypatch.setattr(dask_decimals, "_users", 0)
-    original = from_pyarrow_table_dispatch.dispatch(pd.DataFrame)
-    support = dask_decimals.DecimalSupport()
-    support.teardown(None)
-    support.setup(None)
-    try:
-        assert from_pyarrow_table_dispatch.dispatch(pd.DataFrame) is dask_decimals._from_arrow_keeping_decimals
-    finally:
-        support.teardown(None)
-
-    assert from_pyarrow_table_dispatch.dispatch(pd.DataFrame) is original
+    subprocess.run([sys.executable, "-c", _EXTRA_DECIMAL_SUPPORT_TEARDOWN], check=True, timeout=45)
 
 
 def _decimal_series(values: list[Any], precision: int = 38) -> Any:
