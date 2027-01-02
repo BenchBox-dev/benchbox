@@ -104,6 +104,21 @@ class TestLivePostgreSQLQueryExecution:
             postgresql_adapter.close_connection(connection)
 
 
+class TestLivePostgreSQLForeignKeys:
+    def test_tuned_load_keeps_foreign_keys_and_loads_every_row(self, user_database, tmp_path):
+        run = _run_tpch(user_database, tmp_path, "--tuning", "tuned", "--phases", "generate,load,power")
+
+        output = (run.stdout + run.stderr)[-6000:]
+        assert run.returncode == 0, output
+        counts = _row_counts(user_database)
+        expected = {"region": 5, "nation": 25, "supplier": 100, "part": 2000}
+        expected |= {"partsupp": 8000, "customer": 1500, "orders": 15000, "lineitem": 60175}
+        assert {name: counts[name] for name in expected} == expected, output
+        with _connect(user_database) as connection:
+            query = "SELECT count(*) FROM pg_constraint WHERE contype = 'f'"
+            assert connection.execute(query).fetchone()[0] == 9
+
+
 class TestLivePostgreSQLQueryPlanCapture:
     def test_get_query_plan_returns_json(self, postgresql_adapter):
         connection = postgresql_adapter.create_connection()
@@ -430,18 +445,3 @@ class TestLivePostgreSQLExistingDatabase:
 
         assert second.returncode == 0, (second.stdout + second.stderr)[-6000:]
         assert _table_id(user_database, "orders") == before
-
-
-class TestLivePostgreSQLForeignKeys:
-    def test_tuned_load_keeps_foreign_keys_and_loads_every_row(self, user_database, tmp_path):
-        run = _run_tpch(user_database, tmp_path, "--tuning", "tuned", "--phases", "generate,load,power")
-
-        output = (run.stdout + run.stderr)[-6000:]
-        assert run.returncode == 0, output
-        counts = _row_counts(user_database)
-        expected = {"region": 5, "nation": 25, "supplier": 100, "part": 2000}
-        expected |= {"partsupp": 8000, "customer": 1500, "orders": 15000, "lineitem": 60175}
-        assert {name: counts[name] for name in expected} == expected, output
-        with _connect(user_database) as connection:
-            query = "SELECT count(*) FROM pg_constraint WHERE contype = 'f'"
-            assert connection.execute(query).fetchone()[0] == 9
