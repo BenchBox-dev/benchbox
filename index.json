@@ -37763,10 +37763,15 @@
       "title": "Test that DataFusion SQL keeps decimal division exact"
     },
     "datafusion-external-text-has-no-column-names-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T07:06:40Z",
+        "generation": "7c6a13112de64cc1be19af339ac21a77",
+        "renewals": 0,
+        "worker": "omp-parquet-inputs-delivery-20261230"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Make DataFusion external mode work with generated text files"
     },
     "datafusion-grouped-filtered-n-unique-two-stage-20261117": {
