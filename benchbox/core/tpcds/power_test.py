@@ -19,6 +19,7 @@ from benchbox.core.plan_capture_phase import (
 from benchbox.core.result_receipt import cursor_result_count
 from benchbox.core.results.fetch_mode import ConversionClock
 from benchbox.core.results.platform_timing import deferred_platform_timing
+from benchbox.core.tpcds.streams import MULTI_PART_QUERY_IDS, TPCDSStreamManager
 from benchbox.core.validation.stream_checks import QueryGeneration
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.run_deadline import TIMED_OUT_QUERY_STATUS, failed_query_status, stop_requested_before_query
@@ -28,14 +29,26 @@ def power_parameter_seed(seed: Optional[int], stream_id: int) -> int:
     return (seed or 1) + stream_id + 1000
 
 
-def _parse_tpcds_query_id(qid: object) -> int:
-    text = str(qid).strip()
-    if text[:1] in ("Q", "q"):
-        text = text[1:]
+def _parse_tpcds_query_id(qid: object) -> tuple[int, Optional[str]]:
+    text = str(qid).strip().lower().removeprefix("q")
+    variant = text[-1:] if text[-1:] in ("a", "b") else None
     try:
-        return int(text)
+        query_id = int(text.removesuffix(variant or ""))
     except ValueError as exc:
-        raise ValueError(f"Invalid TPC-DS query id: {qid!r} (expected 1-99, optionally Q-prefixed)") from exc
+        raise ValueError(
+            f"Invalid TPC-DS query id: {qid!r} (expected 1-99, or a statement such as 14a, optionally Q-prefixed)"
+        ) from exc
+    if variant and query_id not in MULTI_PART_QUERY_IDS:
+        raise ValueError(f"Invalid TPC-DS query id: {qid!r} (query {query_id} has a single statement)")
+    return query_id, variant
+
+
+def _subset_statements(query_subset: list[str]) -> list[tuple[int, Optional[str]]]:
+    return [
+        (query_id, statement)
+        for query_id, variant in map(_parse_tpcds_query_id, query_subset)
+        for statement in ([variant] if variant else TPCDSStreamManager._get_query_variants(query_id))
+    ]
 
 
 @dataclass
@@ -216,9 +229,9 @@ class TPCDSPowerTest:
 
     def _build_queries_to_execute(self, available_query_ids: list[int]) -> list[tuple]:
         if self.config.query_subset:
-            queries = [(_parse_tpcds_query_id(qid), None) for qid in self.config.query_subset]
+            queries = _subset_statements(self.config.query_subset)
             if self.config.verbose:
-                self.logger.info(f"Using user-specified query subset: {[q[0] for q in queries]}")
+                self.logger.info(f"Using user-specified query subset: {[self._query_display_id(q) for q in queries]}")
             self.logger.warning(
                 "⚠️  query_subset overrides standard query sequence - results may not be compliant. "
                 "Official TPC-DS benchmarks require running all queries in the specified order."

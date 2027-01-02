@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from scripts.sql_execution_gate import augmentation, gate
-from scripts.sql_execution_gate.engines import Dataset, DuckdbEngine, PostgresEngine, SqliteEngine
+from scripts.sql_execution_gate.engines import DatafusionEngine, Dataset, DuckdbEngine, PostgresEngine, SqliteEngine
 from scripts.sql_execution_gate.rows import first_difference, is_vacuous, vacuity_detail
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -946,3 +946,37 @@ def test_obt_base_equivalence_fails_closed_without_base_rows(base):
     report = gate.evaluate(results, {"candidate": side}, {}, [], ["duckdb"])
     assert not report.passed
     assert [(f.benchmark, f.check) for f in report.unexplained] == [("tpcds_obt", "base-equivalence")]
+
+
+@pytest.mark.parametrize("engine_class", [SqliteEngine, DuckdbEngine, DatafusionEngine], ids=lambda item: item.name)
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        ("CREATE VIEW v AS SELECT 42 AS a; SELECT a FROM v; DROP VIEW v", [(42,)]),
+        ("CREATE VIEW v AS SELECT 42 AS a; SELECT a FROM v WHERE a = 1; DROP VIEW v", []),
+        ("CREATE VIEW v AS SELECT 42 AS a; DROP VIEW v", []),
+        ("SELECT 1; SELECT 2", [(1,)]),
+    ],
+)
+def test_script_returns_the_rows_of_its_query(tmp_path, engine_class, script, expected):
+    if not engine_class.available():
+        pytest.skip(f"{engine_class.name} is not installed")
+    engine = engine_class(30.0)
+    engine.open(Dataset("none", "", {}), tmp_path)
+    try:
+        assert engine.execute(script) == expected
+    finally:
+        engine.close()
+
+
+@pytest.mark.parametrize("engine_class", [DuckdbEngine, DatafusionEngine], ids=lambda item: item.name)
+def test_rows_written_by_a_script_are_not_its_result(tmp_path, engine_class):
+    if not engine_class.available():
+        pytest.skip(f"{engine_class.name} is not installed")
+    engine = engine_class(30.0)
+    engine.open(Dataset("none", "", {}), tmp_path)
+    try:
+        script = "CREATE TABLE t AS SELECT 1 AS a; INSERT INTO t VALUES (7); SELECT a FROM t ORDER BY a; DROP TABLE t"
+        assert engine.execute(script) == [(1,), (7,)]
+    finally:
+        engine.close()

@@ -151,6 +151,15 @@ class DuckdbEngine:
             )
             self.connection.execute(f"COPY {table} TO '{parquet_dir / (table + '.parquet')}' (FORMAT parquet)")
 
+    def _returns_rows(self, statement: str) -> bool:
+        import duckdb
+
+        assert self.connection is not None
+        return any(
+            parsed.expected_result_type == [duckdb.ExpectedResultType.QUERY_RESULT]
+            for parsed in self.connection.extract_statements(statement)
+        )
+
     def execute(self, sql: str) -> list[tuple]:
         assert self.connection is not None
         timer = threading.Timer(self.timeout, self.connection.interrupt)
@@ -160,11 +169,12 @@ class DuckdbEngine:
         produced = False
         try:
             for statement in _split(sql, self.dialect):
+                returns_rows = self._returns_rows(statement)
                 cursor = self.connection.execute(statement)
                 if cursor.description is not None:
                     names = tuple(column[0] for column in cursor.description)
                     fetched = cursor.fetchall()
-                    if not produced:
+                    if returns_rows and not produced:
                         rows, self.columns, produced = fetched, names, True
         except Exception as error:
             if type(error).__name__ == "InterruptException":
@@ -209,13 +219,15 @@ class DatafusionEngine:
         rows: list[tuple] = []
         produced = False
         for statement in _split(sql, self.dialect):
-            batches = self.context.sql(statement).collect()
+            frame = self.context.sql(statement)
+            returns_rows = bool(frame.schema().names) and not frame.logical_plan().display().startswith("Dml:")
+            batches = frame.collect()
             fetched = [
                 tuple(column[index].as_py() for column in batch.columns)
                 for batch in batches
                 for index in range(batch.num_rows)
             ]
-            if not produced:
+            if returns_rows and not produced:
                 rows, produced = fetched, True
         return rows
 

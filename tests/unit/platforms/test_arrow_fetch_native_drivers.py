@@ -208,3 +208,39 @@ class TestClickHouseLocalFetchMode:
         assert result["rows_returned"] == 3
         assert result["first_row"] == DENSE_ROWS[0]
         assert seen["q"] == DENSE_ROWS
+
+
+class _ScriptConnection:
+    def __init__(self):
+        self.executed = []
+
+    def execute(self, sql, **_options):
+        self.executed.append(sql)
+        return [(42,)] if "FROM v" in sql and "WHERE" not in sql else []
+
+    def execute_arrow(self, sql):
+        return pa.table({"a": [42]}) if self.execute(sql) else pa.table({})
+
+
+@pytest.mark.parametrize("fetch_mode", [FETCH_MODE_ROWS, FETCH_MODE_ARROW])
+@pytest.mark.parametrize(
+    ("script", "statements", "first_row"),
+    [
+        ("CREATE VIEW v AS SELECT 42 AS a; SELECT a FROM v; DROP VIEW v", 3, (42,)),
+        ("CREATE VIEW v AS SELECT 42 AS a; /* q */ (SELECT a FROM v); DROP VIEW v", 3, (42,)),
+        ("CREATE VIEW v AS SELECT 42 AS a; SELECT a FROM v WHERE a = 1; DROP VIEW v", 3, None),
+        ("CREATE VIEW v AS SELECT 42 AS a; DROP VIEW v", 2, None),
+    ],
+)
+def test_clickhouse_script_returns_the_rows_of_its_query(fetch_mode, script, statements, first_row):
+    from benchbox.platforms.clickhouse_local import ClickHouseLocalAdapter
+
+    adapter = ClickHouseLocalAdapter()
+    adapter.fetch_mode = fetch_mode
+    connection = _ScriptConnection()
+
+    result = adapter.execute_query(connection, script, "q15")
+
+    assert (result["status"], result["fetch_mode"]) == ("SUCCESS", fetch_mode)
+    assert len(connection.executed) == statements
+    assert (result["rows_returned"], result["first_row"]) == (int(first_row is not None), first_row)

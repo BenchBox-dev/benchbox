@@ -42,6 +42,18 @@ logger = logging.getLogger(__name__)
 
 WIDE_TABLE_COLUMN_THRESHOLD = 500
 WIDE_TABLE_PART_SETTINGS = {"min_bytes_for_wide_part": 10_000_000_000, "min_rows_for_wide_part": 100_000_000}
+_RESULT_STATEMENT_RE = re.compile(
+    r"[\s(]*(?:SELECT|WITH|FROM|VALUES|SHOW|DESC|DESCRIBE|EXPLAIN|EXISTS|CHECK)\b", re.IGNORECASE
+)
+
+
+def _result_statement_index(statements: list[str]) -> int:
+    producing = [
+        index
+        for index, statement in enumerate(statements)
+        if _RESULT_STATEMENT_RE.match(strip_leading_sql_comments(statement))
+    ]
+    return producing[-1] if producing else len(statements) - 1
 
 
 def _clickhouse_handler_for(file_path, adapter, benchmark_instance, table_name=None, data_source=None):
@@ -768,18 +780,23 @@ class ClickHouseWorkloadMixin:
         statement_ids = [self.new_statement_id() for _ in statements]
         for stmt_id in statement_ids:
             ledger.add_request(REQUEST_KIND_QUERY, stmt_id)
+        result_index = _result_statement_index(statements)
 
         def rows() -> list[Any]:
             result = None
-            for stmt, stmt_id in zip(statements, statement_ids):
+            for index, (stmt, stmt_id) in enumerate(zip(statements, statement_ids)):
                 options = {"query_id": stmt_id} if stmt_id else {}
-                result = connection.execute(stmt, **options)
+                fetched = connection.execute(stmt, **options)
+                if index == result_index:
+                    result = fetched
             return result or []
 
         def arrow() -> Any:
             result = None
-            for stmt in statements:
-                result = connection.execute_arrow(stmt)
+            for index, stmt in enumerate(statements):
+                fetched = connection.execute_arrow(stmt)
+                if index == result_index:
+                    result = fetched
             return result
 
         return rows, arrow if hasattr(connection, "execute_arrow") and not any(statement_ids) else None

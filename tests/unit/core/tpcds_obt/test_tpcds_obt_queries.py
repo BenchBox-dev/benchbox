@@ -356,3 +356,12 @@ def test_statement_queries_are_single_statements_named_like_tpcds() -> None:
 def test_a_statement_letter_beyond_the_query_is_unknown(query_id: str) -> None:
     with pytest.raises(ValueError, match="Unknown query id"):
         TPCDSOBTQueryManager().get_query(query_id)
+
+
+def test_clickhouse_cloud_gets_every_clickhouse_query_rewrite(tmp_path):
+    from benchbox.core.tpcds_obt.benchmark import _CLICKHOUSE_OBT_REWRITES, TPCDSOBTBenchmark
+
+    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path)
+    for query_id in _CLICKHOUSE_OBT_REWRITES:
+        expected = benchmark.get_query(query_id, seed=1, dialect="clickhouse")
+        assert benchmark.get_query(query_id, seed=1, dialect="clickhouse-cloud") == expected, query_id

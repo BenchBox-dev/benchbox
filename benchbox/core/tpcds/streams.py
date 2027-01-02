@@ -157,7 +157,8 @@ class TPCDSStreamManager:
 
         return stream_queries
 
-    def _get_query_variants(self, query_id: int) -> list[Optional[str]]:
+    @staticmethod
+    def _get_query_variants(query_id: int) -> list[Optional[str]]:
         if query_id in MULTI_PART_QUERY_IDS:
             return ["a", "b"]
         else:
@@ -441,7 +442,7 @@ def translate_stream_query_sql(benchmark: Any, stream_query: StreamQuery, target
     if not callable(override_fn) and implementation is not None:
         override_fn = getattr(implementation, "_apply_target_dialect_overrides", None)
     if callable(override_fn):
-        translated = override_fn(stream_query.query_id, translated, target)
+        translated = override_fn(stream_query.query_id, translated, target, variant=stream_query.variant)
     return translated
 
 

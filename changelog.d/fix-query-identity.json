@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Qualification receipts now record the hash of the SQL text submitted to the engine (`submitted_sql_sha256`) next to the hash of the specification SQL. Existing receipts without it still load."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse scripts that create a view, query it and drop it now return the rows of the query instead of an empty result."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS power runs accept single statements of split queries, such as `--queries 14a`, and run both statements of `14`, `23`, `24` and `39` separately."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "SQL runs no longer generate and translate the whole query set again after measurement, so recorded translation outcomes cover only the queries the run used."
+    }
+  ]
+}

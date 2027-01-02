@@ -103,7 +103,7 @@ def test_sql_qualification_closes_the_connection_and_discards_the_scratch_file(t
         close_connection=closed.append,
         get_target_dialect=lambda: "dialect-a",
     )
-    monkeypatch.setattr(qualification, "cursor_executor", lambda connection, prepare=None: connection)
+    monkeypatch.setattr(qualification, "cursor_executor", lambda connection: connection)
     monkeypatch.setattr(qualification, "_qualify", lambda *args: {"args": args})
 
     receipt = qualification.qualify_sql(
@@ -121,6 +121,7 @@ def test_sql_qualification_closes_the_connection_and_discards_the_scratch_file(t
         {"name": "run_qualification", "scale_factor": 1.0},
         {"execution": "sql"},
         ("legacy", None, {"backend": "legacy", "version": None}),
+        qualification.submit_unchanged,
     )
 
 
@@ -423,7 +424,7 @@ def test_receipt_records_the_actual_data_writer_next_to_the_run_generator(monkey
     )
     monkeypatch.setattr("benchbox.core.tpch.qualification.qualify_tpch", lambda *a, **k: receipt)
     generator = qualification.RunGenerator("legacy", None, {"backend": "benchbox-datagen", "version": "0.1.0"})
-    result = qualification._qualify("tpch", None, "d", {}, {}, generator)
+    result = qualification._qualify("tpch", None, "d", {}, {}, generator, None)
     assert result["generator"] == {"backend": "legacy", "data": {"backend": "benchbox-datagen", "version": "0.1.0"}}
 
 
@@ -463,3 +464,30 @@ def test_separate_qualification_benchmark_is_bound_to_the_runs_backend(monkeypat
         table_mode="",
     )
     assert seen == {"at_generation": "legacy", "qualified": ("legacy", None)}
+
+
+def test_sql_qualification_prepares_statements_with_the_adapter_hook(monkeypatch, tmp_path):
+    adapter = _server_scratch([], marked=_unreadable, open_database=lambda benchmark, **config: object())
+    adapter.prepare_sql_for_execution = lambda sql: f"{sql} prepared"
+    monkeypatch.setattr(qualification, "_qualify", lambda *args: {"prepare": args[-1]})
+
+    assert _qualify_scratch(adapter, tmp_path, monkeypatch)["prepare"]("q") == "q prepared"
+
+
+def test_dataframe_qualification_records_no_submitted_sql(monkeypatch, tmp_path):
+    context = SimpleNamespace(clear_tables=lambda: None)
+    adapter = SimpleNamespace(family="expression", load_benchmark_into_context=lambda *args, **kwargs: context)
+    monkeypatch.setattr(
+        qualification,
+        "require_run_generator_data",
+        lambda *args: qualification.RunGenerator("native", None, {}),
+    )
+    monkeypatch.setattr(qualification, "dataframe_runners", lambda *args: {})
+
+    receipt = qualification.qualify_dataframe(
+        benchmark_id="tpch", adapter=adapter, benchmark=SimpleNamespace(), data_directory=tmp_path
+    )
+
+    assert len(receipt["statements"]) == 22
+    assert all(len(entry["sql_sha256"]) == 64 for entry in receipt["statements"])
+    assert all("submitted_sql_sha256" not in entry for entry in receipt["statements"])
