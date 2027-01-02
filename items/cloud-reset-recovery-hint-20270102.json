@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "A new adapter encountering the missing target names it and the manual recovery action without auto-creation or a second drop.",
+    "Prove denied and other errors are not mislabeled; no live cloud run."
+  ],
+  "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
+  "description": "An authorized drop can be interrupted before the target is recreated. An absent name at the next connection may be a typo. Preserve in-process guarded reset retry and default database protection.",
+  "links": [
+    "benchbox/platforms/clickhouse/setup.py",
+    "tests/unit/platforms/test_clickhouse_cloud_reset.py"
+  ],
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T03:26:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "031be8a4bce4447d9057f0644bc081c4",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}

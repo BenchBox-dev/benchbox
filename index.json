@@ -33449,6 +33449,15 @@
       "status": "open",
       "title": "Design a cloud mode that runs preflight on a fork head without pushing a branch or opening a pull request"
     },
+    "cloud-reset-recovery-hint-20270102": {
+      "claim": null,
+      "needs": [
+        "verify-stored-loads-20270102"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Explain recovery of a missing ClickHouse Cloud target after reset"
+    },
     "cloud-review-claude-5-6-served-check-20261222": {
       "claim": null,
       "needs": [
