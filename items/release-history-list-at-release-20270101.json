@@ -4,6 +4,7 @@
     "A test fails when benchbox.__version__ is a final release missing from RELEASE_DATES, shown by removing the newest row.",
     "docs/internal/release-guide.md names the step."
   ],
+  "closing_note": "Merged as #5758 (4bf257b814). Release preparation adds the new version and its date to RELEASE_DATES and refuses to finish if it cannot; the new row is ignored when the final package is compared with its tested release candidate, and the file keeps the repository's line endings on Windows. A test fails when a final version has no row. The release guide names the step.",
   "context": "Source: the owner asked on 2027-01-01 to track version-list updates for each release. Found in the hosted review of #5685.\n\n2027-01-02: open as #5758. The new row exists only in the final package, which would have stopped a final release from reusing its candidate's acceptance tests. The package comparison now ignores that one row. Limits: for a maintenance release, step 8 of the release guide says to copy the row to develop by hand, and no test on develop notices if it is missing. The run-date lookup would assign later results without a recorded version to such a backport.",
   "description": "## Problem\n`RELEASE_DATES` in `benchbox/core/results/release_history.py` tells BenchBox which version made a result that does not record one. No release step updates it. It stopped at 0.5.1 while 0.6.0 and 0.6.1 shipped, so results from 0.6.1 without a recorded version could be compared with runs that calculate one unit price differently. #5685 adds the two missing releases by hand.\n\n## Outcome\nA release cannot ship without its own row in the list.\n\n## Approach\nExtend the existing release preparation (`release-prep`, described in `docs/internal/release-guide.md`), which already changes the version markers. Add a check that fails when `benchbox.__version__` is a final release that the list does not contain. Do not add a second list of releases.",
   "links": [
@@ -43,6 +44,15 @@
       "op": "take",
       "op_id": "5eeeb6198c2e4cf288d273a7a1d0d3c9",
       "session_id": "bef53423670d45b5b84e273101433f01"
+    },
+    {
+      "actor": "relhist-20270102",
+      "at": "2027-01-02T13:52:13Z",
+      "client": "omp-coding-agent",
+      "generation": "450a021e83d84fe5b8fab44bad4f6709",
+      "op": "finish",
+      "op_id": "72830aa540f4452ca21eb65ef118aedb",
+      "session_id": "a4daba959f454479b05b44c41f1be58f"
     }
   ]
 }
