@@ -9,7 +9,8 @@
   "description": "## Problem\nTwo tests failed pull requests that did not touch the code they check, and passed on a rerun.\n1. tests/unit/platforms/test_datafusion_adapter.py::TestDataFusionAdapter::test_working_dir_lock_recovers_stale_dead_owner failed #5667 (run 53080731592). It calls _acquire_working_dir_lock(timeout_seconds=1). Recovery needs two passes of the loop, so a pause of one real second after the first pass makes it return False.\n2. tests/unit/cli/test_guided_platform_options.py::test_typed_secret_never_appears_on_a_real_terminal reached the 60-second pytest limit on #5671 (run 53069116634) and, by another session's report, on #5645. Its own waits also allow 60 seconds, so pytest stops it first and the message that shows the screen is never printed.\n\n## Outcome\nNeither test depends on how fast the runner is, and a real failure still says what went wrong.\n\n## Guardrails\nDo not rerun, skip or loosen the tests to hide the problem. Recovery from a dead owner's lock and the hidden secret must still be checked. Measure what takes the time in the terminal test before changing it; the cause is not known.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5667",
-    "https://github.com/BenchBox-dev/BenchBox/pull/5671"
+    "https://github.com/BenchBox-dev/BenchBox/pull/5671",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5760"
   ],
   "sessions": [
     {
@@ -44,6 +45,14 @@
       "op": "update",
       "op_id": "0179f577b0215c0bde59aeb56f5ecaf6",
       "session_id": "fd19052e8d344969b9aecb25398c6841"
+    },
+    {
+      "actor": "testrel-timing-20270102",
+      "at": "2027-01-02T03:41:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8d5596288a850ddf14938cd989da33a8",
+      "session_id": "b8a5b480432443ae88cd2e685296508a"
     }
   ]
 }
