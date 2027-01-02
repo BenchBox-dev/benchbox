@@ -67,7 +67,7 @@ from benchbox.utils.dependencies import (
     get_package_install_message,
 )
 from benchbox.utils.dialect_utils import ddl_column_names, schema_ddl_read_dialect, translate_ddl
-from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, is_csv_format, is_parquet_format
+from benchbox.utils.file_format import is_csv_format, is_parquet_format, split_part_number
 from benchbox.utils.tls import ca_bundle_path
 
 try:
@@ -1735,33 +1735,16 @@ class DatabricksAdapter(PlatformAdapter):
         return planned
 
     def _detect_sharded_files(self, local_path: Path, table_name: str) -> tuple[bool, str, list[Path]]:
-        filename = local_path.name
-        parts = filename.split(".")
+        part = split_part_number(local_path.name)
+        if part is None or "." not in part[0]:
+            return False, "", []
 
-        is_sharded = False
-        chunk_files: list[Path] = []
-        pattern = ""
+        pattern = f"{part[0]}.*{part[1]}"
+        chunk_files = sorted([f for f in local_path.parent.glob(pattern) if f.is_file()])
+        if chunk_files:
+            self.log_verbose(f"Found {len(chunk_files)} chunk files for {table_name}: {pattern}")
 
-        compression_exts_nodot = {ext.lstrip(".") for ext in COMPRESSION_EXTENSIONS}
-
-        if len(parts) >= 3:
-            if len(parts) >= 4 and parts[-1] in compression_exts_nodot and parts[-2].isdigit():
-                is_sharded = True
-                base_parts = parts[:-2]
-                compression = parts[-1]
-                pattern = f"{'.'.join(base_parts)}.*.{compression}"
-            elif parts[-1].isdigit():
-                is_sharded = True
-                base_parts = parts[:-1]
-                pattern = f"{'.'.join(base_parts)}.*"
-
-            if is_sharded:
-                parent_dir = local_path.parent
-                chunk_files = sorted([f for f in parent_dir.glob(pattern) if f.is_file()])
-                if chunk_files:
-                    self.log_verbose(f"Found {len(chunk_files)} chunk files for {table_name}: {pattern}")
-
-        return is_sharded, pattern, chunk_files
+        return True, pattern, chunk_files
 
     def _upload_file_content_to_uc(
         self, file_path: Path, target_path: str, uc_volume_path: str, workspace: Any
@@ -1882,11 +1865,8 @@ class DatabricksAdapter(PlatformAdapter):
 
     @staticmethod
     def _is_manifest_shard_name(name: str) -> bool:
-        parts = Path(name).name.split(".")
-        compression_exts_nodot = {ext.lstrip(".") for ext in COMPRESSION_EXTENSIONS}
-        if len(parts) >= 4 and parts[-1] in compression_exts_nodot and parts[-2].isdigit():
-            return True
-        if len(parts) >= 2 and parts[-1].isdigit():
+        part = split_part_number(Path(name).name)
+        if part is not None and (not part[1] or "." in part[0]):
             return True
         return DatabricksAdapter._underscore_chunk_base(Path(name).name) is not None
 
@@ -1904,11 +1884,9 @@ class DatabricksAdapter(PlatformAdapter):
 
     @staticmethod
     def _manifest_pattern_for_name(name: str) -> tuple[str, str]:
-        parts = name.split(".")
-        if len(parts) >= 3 and parts[-2].isdigit():
-            return ".".join(parts[:-2]), "." + parts[-1]
-        if len(parts) >= 2 and parts[-1].isdigit():
-            return ".".join(parts[:-1]), ""
+        part = split_part_number(name)
+        if part is not None:
+            return part
         underscore = DatabricksAdapter._underscore_chunk_base(Path(name).name)
         if underscore is not None:
             return underscore
