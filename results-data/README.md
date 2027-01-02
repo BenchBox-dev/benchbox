@@ -189,8 +189,10 @@ the validator answers `only compliance_class=official may be submitted`.
 The staged bundle carries `export.anonymized: true`, redacted paths and tuning
 statements, and a `<run>.manifest.json` with `result_source: internal`. Bundles
 destined for the corpus must use the maintainer salt (see "Pseudonym salt"
-below) so pseudonyms stay stable across runs. Copying staged files into
-`results-data/bundles/` needs the owner's approval.
+below) so pseudonyms stay stable across runs. Publish staged files through a
+pull request that copies them into `results-data/bundles/`. The
+[results policy](../docs/internal/adr/adr-results-policy.md) asks for no separate
+approval, and decides how the new results rank with the old ones.
 
 ### Pseudonym salt
 

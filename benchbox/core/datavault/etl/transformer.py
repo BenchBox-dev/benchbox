@@ -16,7 +16,7 @@ from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_outpu
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import PARQUET_SOURCE_FIELDS, read_source_manifest, select_source_provenance
 from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list
-from benchbox.utils.file_format import detect_compression
+from benchbox.utils.file_format import detect_compression, split_part_number
 from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
 from benchbox.utils.organized_publication import owned_table_paths, publishing_files, remove_replaced_files
 
@@ -274,7 +274,7 @@ class DataVaultETLTransformer(CompressionMixin):
         for ext in [".zst", ".gz"]:
             pattern = f"{base_filename}.*{ext}"
             matches = list(tpch_dir.glob(pattern))
-            sharded_matches = [m for m in matches if m.name.replace(ext, "").split(".")[-1].isdigit()]
+            sharded_matches = [m for m in matches if split_part_number(m.name)]
             if sharded_matches:
                 logger.debug(f"Found {len(sharded_matches)} compressed sharded files for {table_name}")
                 return str(tpch_dir / pattern)
@@ -286,7 +286,7 @@ class DataVaultETLTransformer(CompressionMixin):
                 return str(compressed_path)
 
         sharded_pattern = f"{base_filename}.*"
-        sharded_matches = [m for m in tpch_dir.glob(sharded_pattern) if m.name.split(".")[-1].isdigit()]
+        sharded_matches = [m for m in tpch_dir.glob(sharded_pattern) if (split_part_number(m.name) or ())[1:] == ("",)]
         if sharded_matches:
             logger.debug(f"Found {len(sharded_matches)} uncompressed sharded files for {table_name}")
             return str(tpch_dir / sharded_pattern)

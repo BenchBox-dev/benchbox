@@ -35,7 +35,7 @@ from benchbox.utils.datagen_manifest import (
     require_manifest_files,
     resolve_compression_metadata,
 )
-from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format
+from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format, split_part_number
 from benchbox.utils.filesystem_flush import flush_filesystem
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, track_generation
 from benchbox.utils.native_datagen import NativeDatagenMixin
@@ -1230,27 +1230,14 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 continue
 
             first_file_path = file_path_or_paths
-            filename = first_file_path.name
-            is_sharded = False
-            pattern = ""
-
-            parts = filename.split(".")
-            if len(parts) >= 3 and parts[-2].isdigit():
-                is_sharded = True
-                base_parts = parts[:-2]
-                compression_ext = parts[-1]
-                pattern = f"{'.'.join(base_parts)}.*{compression_ext}"
-            elif len(parts) >= 2 and parts[-1].isdigit():
-                is_sharded = True
-                base_parts = parts[:-1]
-                pattern = f"{'.'.join(base_parts)}.*"
-
-            if is_sharded and pattern:
+            part = split_part_number(first_file_path.name)
+            if part is not None:
+                base, codec = part
                 chunk_files = sorted(
                     [
                         f
-                        for f in output_dir.glob(pattern)
-                        if f.name.split(".")[-2 if self.should_use_compression() else -1].isdigit()
+                        for f in output_dir.glob(f"{base}.*{codec}")
+                        if (split_part_number(f.name) or ())[1:] == (codec,)
                     ]
                 )
 

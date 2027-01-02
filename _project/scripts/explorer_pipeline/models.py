@@ -272,6 +272,7 @@ class ManifestEntry(BaseModel):
     money_float_exceptions: str | None = None
     table_mode: str = NATIVE_TABLE_MODE
     external_format: str | None = None
+    timing_method: int | None = None
 
     @field_serializer("normalized_cost")
     def _serialize_normalized_cost(self, cost: NormalizedCost) -> dict[str, Any]:

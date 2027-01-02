@@ -15,7 +15,7 @@ from weakref import WeakKeyDictionary
 from benchbox.core.benchmark_mixins import CursorValidationQueryExecutionMixin
 from benchbox.core.manifest.file_headers import partition_files_by_header
 from benchbox.core.operations import OperationExecutor
-from benchbox.core.results.platform_timing import StatementTiming
+from benchbox.core.results.platform_timing import StatementTiming, is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_BEGIN,
     REQUEST_KIND_QUERY,
@@ -2306,7 +2306,13 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                         benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
 
-                timing_fields = self.timing_fields_for(connection, ledger, rows=result, elapsed_seconds=execution_time)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=result,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                )
 
             result_dict = self._build_query_result_with_validation(
                 query_id=query_id,
