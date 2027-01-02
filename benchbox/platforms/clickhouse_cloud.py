@@ -730,14 +730,10 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         self,
         connection: Any,
         kind: str,
-        sql_fn: str,
-        safe_key: str,
-        safe_secret: str,
         table_name_lower: str,
         valid_files: list[Path],
         upload_fn: Any,
-        glob_url_fn: Any,
-        columns: list[str] | None,
+        ingest_sql: str,
     ) -> int:
         for file_path in valid_files:
             upload_start = mono_time()
@@ -745,9 +741,6 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             upload_fn(file_path, table_name_lower, file_path.name)
             upload_time = elapsed_seconds(upload_start)
             self.log_verbose(f"Uploaded {file_path.name} in {upload_time:.2f}s")
-
-        glob_url = glob_url_fn(table_name_lower)
-        ingest_sql = _staged_insert_sql(table_name_lower, columns, sql_fn, glob_url, safe_key, safe_secret)
 
         ingest_start = mono_time()
         connection.execute(ingest_sql)
@@ -800,17 +793,16 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                     if glob_url_fn is not None and not _names_contain_glob_syntax(
                         [table_name_lower, *(file_path.name for file_path in valid_files)]
                     ):
-                        total_rows_loaded = self._ingest_staged_glob(
-                            connection,
-                            kind,
+                        ingest_sql = _staged_insert_sql(
+                            table_name_lower,
+                            columns,
                             sql_fn,
+                            glob_url_fn(table_name_lower),
                             safe_key,
                             safe_secret,
-                            table_name_lower,
-                            valid_files,
-                            upload_fn,
-                            glob_url_fn,
-                            columns,
+                        )
+                        total_rows_loaded = self._ingest_staged_glob(
+                            connection, kind, table_name_lower, valid_files, upload_fn, ingest_sql
                         )
                     else:
                         for file_path in valid_files:
