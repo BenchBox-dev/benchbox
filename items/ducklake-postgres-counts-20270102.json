@@ -3,6 +3,17 @@
     "Reject 15,001 stored orders at a 15,000 limit before reuse and preserve them. Accept an in-range lake.",
     "Keep mismatched identity, unsupported force, view and secondary-connection behavior intact."
   ],
+  "decisions": [
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:30:24Z",
+      "session": "69a62e1faeba4481967414a7019a4f23",
+      "source": "Owner selected all seven workstreams in the 2027-01-02 deliver confirmation after the independent counterreview.",
+      "text": "Verify PostgreSQL-backed DuckLake counts without expanding force or cloud access. Bounded local or hosted Linux engine checks, no live cloud databases."
+    }
+  ],
   "description": "Apply the existing DuckLake count guard on initial managed reuse, after identity and view checks. Do not repeat it for secondary connections or widen force eligibility.",
   "links": [
     "benchbox/platforms/ducklake.py",
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7b72a395a3db4c7ea4515b959e9e77b2",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
+    },
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:30:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1c76e813f90f4d55bd91a24d26f481e8",
       "session_id": "69a62e1faeba4481967414a7019a4f23"
     }
   ]
