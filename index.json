@@ -73870,6 +73870,13 @@
       "status": "open",
       "title": "Stop TPC-H Q15 and its 15_v* variants returning no row on engines that sum DOUBLE in varying order"
     },
+    "tpchavoc-q17-empty-sum-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Return SQL NULL rather than zero for empty TPC-Havoc Q17 totals"
+    },
     "tpchavoc-q2-v10-projection-faithfulness": {
       "claim": null,
       "needs": [],

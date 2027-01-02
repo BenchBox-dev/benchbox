@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Use the actual SQL reference for all ten Q17 variants, including a fixture with no qualifying rows. Assert one row with a missing avg_yearly, not numeric zero or zero rows. Demonstrate the old failure.",
+    "Check pandas and Dask (one and three partitions), including non-empty amounts summing to zero and a nonzero control, so only missing aggregates become NULL. Preserve decimal handling.",
+    "Verify the final integrated version against DuckDB and merge with required checks and review."
+  ],
+  "context": "Related sweep: dataframe-gates-split-tables-missing-values-20270101. Local finding 2027-01-01-175500-equivalence-gates-see-one-small-complete-partition. Independent review of BenchBox #5752; this is a separate defect, not a requirement to expand that PR.",
+  "description": "The shared _q17_pandas_sum in benchbox/core/tpchavoc/dataframe_queries/q17.py:163 uses a bare sum. Empty input returned avg_yearly=0.0; SQL SUM over no values is NULL. Variants 2–10 use the helper, while variant 1 delegates to TPC-H. Distinct from the decimal mean precision work in pandas-dask-ops-correctness-and-perf-20261231.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T15:15:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e39b18a67a6c4a36880a5bf4b1659b0c",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
