@@ -9,6 +9,7 @@
     "Demonstrate a smaller safe producer change or verify the precise reproducible set. Preserve editor and plain ty resolution established by #3584, concurrent run isolation and failure exits. An unknown note, modified module, link or extra file anywhere in generated trees must survive both ordinary tool runs and preview-to-apply. Never execute a target checkout to classify it.",
     "No policy exemption for environments, shared mutable environments, removal of existing outputs or editor-contract change without a separate recorded decision. Use isolated positive and negative fixtures before changing behavior; keep branch preservation and all owner checks intact."
   ],
+  "closing_note": "Delivered by #5755 (f440c2f66c), with #5682 and #5722. No producer, editor or environment change was needed: environments are checked against recorded hashes, the import-linter cache by fixed names, and the typing copy against the committed wheel of its own version and any committed version of its two package files. Edited, added and linked files still hold. Proof: on 13 real worktrees with a typing copy, 10 clear, up from 6; #5682's own worktree, with a copy two versions old, finished without a refresh. Still held by design: evil.duckdb left by older test runs, and a nested .pytest_cache.",
   "context": "2027-01-01 evidence for criterion 0, from #5722: checking each environment file against its package's recorded SHA-256 recognised sampled real environments without changing any producer. The typing copy compares equal to its archive, and the import-linter cache has three fixed file names. What still held otherwise clean worktrees was evil.duckdb and memory.db from the DuckDB fuzz test, which #5682 moves to a temporary folder. Re-run criterion 0 after both merge; it may close without a producer change.\n\n2027-01-02 evidence for criterion 0: after #5682's shared check, a finished worktree was held because quality/sqlglot-typing came from benchbox-sqlglot 30.41.0.14 while the branch had merged 30.41.0.16. The 4 stale copied files all matched an older bundled wheel. The wheel changed about 10 times from 24 December to 1 January, so this will recur in any worktree that type-checks and then merges develop. Refreshing the copy with scripts.typecheck.extract_typing_data cleared it. Options: accept a copy that matches an earlier committed wheel, or refresh it when the wheel changes.\n\n2027-01-02: fix committed on fix/worktree-stale-typing-copy (5337af63cc). A typing copy is compared with the committed wheel of its own version as well as the current one; no producer or editor change. On 13 real worktrees with a typing copy, 4 held before are now cleared, 6 stay cleared and 3 stay held for other unknown files (2 evil.duckdb, 1 nested .pytest_cache).\n\nGap to close before finishing: the typing copy also holds benchbox/__init__.py, compared only with the worktree's current file. That file changed 10 times in 60 days, including each release, so a copy made before a release will hold the worktree after it merges develop. Probe: copy the file, change and commit benchbox/__init__.py, run idle cleanup. Pass: removed when the copy matches an earlier committed version, held when it was edited.",
   "description": "Reconcile routine idle retirement with the ignored-file safety contract. A prior sample would hold 12 of 13 otherwise eligible checkouts. Evaluate producer-side options for import-linter, the SQLGlot typing overlay and virtual environments. Reuse the shared lifecycle check; do not fork cleanup policy. Inspect the idle-reaper change first and do not duplicate it. No live cleanup or blanket directory exemptions.",
   "links": [
@@ -91,6 +92,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1b28fb6df498478fba7a2e072ea55221",
+      "session_id": "1732ce599341435aa2fd4f335e4928ba"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-02T04:17:47Z",
+      "client": "omp-coding-agent",
+      "generation": "ea641ac704a74af888166cb7458705f3",
+      "op": "finish",
+      "op_id": "cfa8fa3dbbf342bbb50ca5244c512899",
       "session_id": "1732ce599341435aa2fd4f335e4928ba"
     }
   ]
