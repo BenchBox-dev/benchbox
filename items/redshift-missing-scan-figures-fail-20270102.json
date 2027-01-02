@@ -21,6 +21,15 @@
       "op": "create",
       "op_id": "1cc9692d571d4d1e8b47978dbeaf3dbb",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "external-tables-redshift",
+      "at": "2027-01-02T03:01:06Z",
+      "client": "omp-coding-agent",
+      "generation": "15ba654caac24bc38dd6b975e969121a",
+      "op": "take",
+      "op_id": "8471f873e16a448eb39578b5fba0b67e",
+      "session_id": "97ee7ee567f84c859b276340811af302"
     }
   ]
 }
