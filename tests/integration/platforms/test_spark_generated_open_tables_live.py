@@ -121,7 +121,7 @@ def test_restart_counts_only_the_current_snapshot(tmp_path: Path, table_format: 
 
 
 @pytest.mark.usefixtures("spark_runtime_environment", "pyspark_test_environment")
-def test_restart_reads_catalog_iceberg_metadata_without_a_hadoop_version_hint(tmp_path: Path) -> None:
+def test_restart_preserves_iceberg_when_only_the_catalog_knows_the_committed_snapshot(tmp_path: Path) -> None:
     import pyarrow as pa
     from pyiceberg.catalog.sql import SqlCatalog
 
@@ -137,14 +137,19 @@ def test_restart_reads_catalog_iceberg_metadata_without_a_hadoop_version_hint(tm
         catalog.create_namespace("bench")
         rows = pa.table({"id": range(15_001)})
         table = catalog.create_table("bench.orders", schema=rows.schema, location=orders.as_uri())
+        empty_metadata = Path(table.metadata_location.removeprefix("file://")).read_bytes()
         table.append(rows)
+        uncommitted = orders / "metadata" / "00002-abandoned.metadata.json"
+        uncommitted.write_bytes(empty_metadata)
+        assert catalog.load_table("bench.orders").scan().count() == 15_001
     finally:
         catalog.engine.dispose()
 
     with _spark_adapter(benchmark, config, tmp_path) as (adapter, spark):
-        with pytest.raises(RuntimeError, match="15,001 rows, at most 15,000 expected"):
+        with pytest.raises(RuntimeError, match="cannot identify the committed Iceberg snapshot"):
             adapter._clear_own_orphaned_tables(spark, ["orders"], benchmark)
-        assert orders.is_dir()
+        assert uncommitted.read_bytes() == empty_metadata
+        assert table.scan().count() == 15_001
 
 
 def _load(directory: Path, config: BenchmarkConfig, work: Path) -> dict[str, tuple[int, int]]:

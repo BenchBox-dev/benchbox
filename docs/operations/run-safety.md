@@ -162,8 +162,10 @@ your administrator to recreate the missing database before you retry. A new run 
 database automatically.
 
 Local Spark can lose the catalog when the process stops while keeping the table folders. Before clearing
-those folders, BenchBox checks the row counts where a range is known. It reads Parquet and ORC file metadata
-or the current Delta or Iceberg snapshot. It ignores unfinished Spark task output in `_temporary`.
+those folders, BenchBox checks the data and staging tables together, including staging manifests. It checks row
+counts where a range is known using Parquet or ORC metadata or the current Delta or Hadoop Iceberg snapshot.
+If Iceberg needs the original catalog to identify the committed snapshot, BenchBox stops rather than guessing
+from metadata filenames. It ignores unfinished Spark task output in `_temporary` and regular `.DS_Store` files.
 If the files cannot be checked, use a different warehouse, or back up the data and use `--force datagen` to rebuild.
 BenchBox does not remove a table through a symbolic link.
 
