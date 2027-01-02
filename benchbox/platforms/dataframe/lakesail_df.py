@@ -79,10 +79,6 @@ class LakeSailDataFrameAdapter(PySparkDataFrameAdapter):
         self._staged = None
         self._validate_and_apply_tuning()
 
-    @property
-    def engine_in_process_tree(self) -> bool:
-        return False
-
     def _apply_tuning(self) -> None:
         config = self._tuning_config
         if config.parallelism.thread_count is not None:

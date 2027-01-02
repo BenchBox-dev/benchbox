@@ -159,7 +159,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
 
     @property
     def engine_in_process_tree(self) -> bool:
-        return self._master.startswith("local")
+        return getattr(self, "_master", "").startswith("local")
 
     def tpcdi_hooks(self) -> Any:
         if type(self) is not PySparkDataFrameAdapter:
@@ -194,11 +194,11 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return self._get_or_create_session()
 
     def begin_task_attempt_count(self) -> None:
-        if self._spark is not None and getattr(self, "_master", "").startswith("local"):
+        if self._spark is not None and self.engine_in_process_tree:
             self._failed_task_baseline = failed_task_total(self._spark)
 
     def failed_task_attempts(self) -> int | str | None:
-        if self._spark is None or not getattr(self, "_master", "").startswith("local"):
+        if self._spark is None or not self.engine_in_process_tree:
             return None
         return failed_task_attempts(self._spark, self._failed_task_baseline)
 
