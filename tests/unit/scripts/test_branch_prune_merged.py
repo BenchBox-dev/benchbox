@@ -119,6 +119,19 @@ def test_exact_branch_name_survives_tag_collision(repo: Path) -> None:
     assert "heads/v0.4.0" not in branches
 
 
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_merged_wip_is_reported_retained(repo: Path, monkeypatch: pytest.MonkeyPatch, dry_run: bool) -> None:
+    _git(repo, "commit", "--allow-empty", "-m", "WIP: retain this work")
+    tip = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "fix/saved", tip)
+    _stub_evidence(monkeypatch, {}, {})
+    output = io.StringIO()
+    result = mod.prune_merged_branches(repo, dry_run=dry_run, out=output)
+    assert result == mod.PruneResult(deleted=0, would_delete=0, kept=1, failed=0)
+    assert "keep fix/saved: saved work in progress" in output.getvalue()
+    assert _git(repo, "rev-parse", "fix/saved") == tip
+
+
 def test_dry_run_reports_candidate_without_deleting(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     branch = "fix/candidate"
     head, merge_commit = _add_merged_candidate(repo, branch)

@@ -1971,6 +1971,15 @@ def _plan_member_cleanup(repo: Path, batch_id: str, pull_head: str, member: str,
     if not _is_ancestor(repo, str(accepted), pull_head):
         entry["reason"] = f"accepted head {accepted} is not an ancestor of the final PR head {pull_head}"
         return entry
+    _checkout_root_modules()
+    from scripts.branch_prune_merged import PruneError, branch_retention_reason
+
+    try:
+        entry["reason"] = branch_retention_reason(repo, branch, accepted)
+    except PruneError as exc:
+        entry["reason"] = str(exc)
+    if entry["reason"]:
+        return entry
     worktree, problem = _member_worktree_problem(repo, batch_id, member, branch)
     entry["worktree"] = str(worktree) if worktree else None
     if problem:

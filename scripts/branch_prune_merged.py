@@ -115,18 +115,19 @@ def get_current_branch(repo_root: Path) -> str | None:
     return ref[len(prefix) :] if ref.startswith(prefix) else None
 
 
+def _local_tips(repo_root: Path) -> list[tuple[str, str, str]]:
+    fmt = "%(refname:lstrip=2)%09%(objectname)%09%(subject)"
+    proc = _run(["git", "for-each-ref", f"--format={fmt}", "refs/heads/"], repo_root, check=True)
+    tips = []
+    for line in proc.stdout.rstrip("\n").split("\n"):
+        if line:
+            branch, oid, subject = line.split("\t", 2)
+            tips.append((branch, oid, subject))
+    return tips
+
+
 def get_local_branches(repo_root: Path) -> dict[str, str]:
-    proc = _run(
-        ["git", "for-each-ref", "--format=%(refname:lstrip=2)\t%(objectname)", "refs/heads/"],
-        repo_root,
-        check=True,
-    )
-    branches: dict[str, str] = {}
-    for line in proc.stdout.splitlines():
-        branch, separator, oid = line.partition("\t")
-        if separator and branch and oid:
-            branches[branch] = oid
-    return branches
+    return {branch: oid for branch, oid, _ in _local_tips(repo_root)}
 
 
 def get_worktree_branches(repo_root: Path) -> set[str]:
@@ -389,7 +390,6 @@ def _remote_candidate(
 
 
 def _plan_candidates(repo_root: Path, out: TextIO) -> tuple[list[Candidate], int, int]:
-    branches = get_local_branches(repo_root)
     current = get_current_branch(repo_root)
     worktree_branches = get_worktree_branches(repo_root)
     candidates: list[Candidate] = []
@@ -397,8 +397,13 @@ def _plan_candidates(repo_root: Path, out: TextIO) -> tuple[list[Candidate], int
     kept = 0
     failed = 0
 
-    for branch, local_oid in branches.items():
-        if branch in PROTECTED_BRANCHES or branch == current or branch.startswith("rescue/"):
+    for branch, local_oid, subject in _local_tips(repo_root):
+        if branch in PROTECTED_BRANCHES or branch == current:
+            continue
+        reason = _retention_reason(branch, subject)
+        if reason:
+            print(f"keep {branch}: {reason}", file=out)
+            kept += 1
             continue
         if branch in worktree_branches:
             print(f"skip {branch}: attached to a worktree (use worktree-remove)", file=out)
@@ -462,13 +467,16 @@ def _plan_candidates(repo_root: Path, out: TextIO) -> tuple[list[Candidate], int
     return candidates, kept, failed
 
 
-def branch_retention_reason(repo_root: Path, branch: str, tip: str) -> str | None:
+def _retention_reason(branch: str, subject: str) -> str | None:
     if branch.startswith("rescue/") or branch in PROTECTED_BRANCHES:
         return "protected branch"
-    subject = _run(["git", "show", "-s", "--format=%s", tip], repo_root, check=True).stdout.strip()
-    if subject.casefold().startswith("wip:"):
+    if subject.strip().casefold().startswith("wip:"):
         return "saved work in progress"
     return None
+
+
+def branch_retention_reason(repo_root: Path, branch: str, tip: str) -> str | None:
+    return _retention_reason(branch, _run(["git", "show", "-s", "--format=%s", tip], repo_root, check=True).stdout)
 
 
 def delete_local_branch(repo_root: Path, branch: str, expected: str) -> None:
@@ -560,8 +568,8 @@ def prune_merged_branches(repo_root: Path, *, dry_run: bool, out: TextIO = sys.s
     deleted = 0
     failed = planning_failed
     for candidate in candidates:
-        current_oid = get_local_branches(repo_root).get(candidate.branch)
-        if current_oid != candidate.local_oid:
+        current_ref = _run(["git", "rev-parse", "--verify", f"refs/heads/{candidate.branch}"], repo_root)
+        if current_ref.returncode or current_ref.stdout.strip() != candidate.local_oid:
             print(f"keep {candidate.branch}: branch changed after evidence collection", file=out)
             kept += 1
             continue

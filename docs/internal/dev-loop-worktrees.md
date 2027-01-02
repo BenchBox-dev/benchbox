@@ -163,7 +163,8 @@ checkout); receipts stay as recorded, and evidence is regenerated at the new pat
 
 Ordinary worktree cleanup does not finish an active batch. Only after every
 member is `done`, the batch is completed, and the final PR has actually merged,
-the leader runs `make batch-finish` from the integration worktree. It is a dry
+the leader runs `make batch-finish WORKTREE_PATH=<integration>` from outside the
+batch, using the integration worktree's absolute path. It is a dry
 run by default; `EXECUTE=1` removes eligible member worktrees and branches first,
 then finishes the integration worktree and local branch last.
 
