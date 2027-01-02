@@ -28,6 +28,7 @@ from benchbox.core.tpcdi.run_gate import tpcdi_target
 from benchbox.mcp.schemas import (
     validate_execution_engine,
     validate_iterations,
+    validate_option_mode,
     validate_phases,
     validate_platform_options,
     validate_seed,
@@ -1557,6 +1558,7 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
         platform, mode = tpcdi_target(platform, mode, benchmark)
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
+            validate_option_mode(platform, mode, normalized_platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)
             resolve_run_selection(platform, resolved_execution_engine, normalized_platform_options)
             phases = validate_phases(phases)

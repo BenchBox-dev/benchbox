@@ -48,6 +48,7 @@ from benchbox.mcp.schemas import (
     resolve_clickhouse_connection_profile,
     validate_execution_engine,
     validate_iterations,
+    validate_option_mode,
     validate_phases,
     validate_platform_options,
     validate_seed,
@@ -178,6 +179,7 @@ def register_benchmark_tools(
         platform, mode = tpcdi_target(platform, mode, benchmark)
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
+            validate_option_mode(platform, mode, normalized_platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)
             selection = resolve_run_selection(platform, resolved_execution_engine, normalized_platform_options)
             validate_seed(seed, benchmark, scale_factor)

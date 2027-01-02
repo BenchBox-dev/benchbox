@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import functools
 import json
 from types import SimpleNamespace
 
+import anyio
 import pytest
 from click.testing import CliRunner
 
@@ -18,6 +20,7 @@ from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import admitted_keys
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal, tpcdi_runtime, tpcdi_target
 from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, PHASE_SESSION, AppliedTuningLedger
+from benchbox.mcp.jobs import DurableJobWorker, register_durable_job_tools
 from benchbox.platforms import get_platform_adapter
 from tests.unit.mcp.public_api import get_tool_functions
 
@@ -311,6 +314,26 @@ class TestSparkSelector:
 
         assert selected == [("pyspark", "sql")]
 
+    def test_cli_rejects_a_spark_only_option(self) -> None:
+        result = CliRunner().invoke(
+            cli,
+            [
+                "run",
+                "--benchmark",
+                "tpcdi",
+                "--platform",
+                "spark",
+                "--platform-option",
+                "java_home=/opt/java",
+                "--scale",
+                "3",
+                "--non-interactive",
+            ],
+        )
+
+        assert result.exit_code != 0
+        assert "Unknown platform option 'java_home' for platform 'pyspark'" in " ".join(result.output.split())
+
     def test_spark_dataframe_mode_stays_refused(self) -> None:
         result = CliRunner().invoke(cli, ["run", "--benchmark", "tpcdi", "--platform", "spark", "--mode", "dataframe"])
 
@@ -319,6 +342,114 @@ class TestSparkSelector:
 
     def test_other_benchmarks_keep_spark(self) -> None:
         assert tpcdi_target("spark", None, "tpch") == ("spark", None)
+
+
+class _ToolRegistry:
+    def __init__(self) -> None:
+        self.functions: dict = {}
+
+    def tool(self, **_):
+        def register(function):
+            self.functions[function.__name__] = function
+            return function
+
+        return register
+
+
+class _Submitted(Exception):
+    pass
+
+
+def _stub_the_run(monkeypatch) -> list[tuple[str, str, str | None]]:
+    reached: list[tuple[str, str, str | None]] = []
+
+    def run(*, database_config, output_root, adapter_factory, **_):
+        adapter = adapter_factory(
+            execution_mode=database_config.execution_mode,
+            output_root=output_root,
+            phases=SimpleNamespace(load=True, execute=True, qualify=False),
+        )
+        reached.append((database_config.type, database_config.execution_mode, adapter.table_format))
+        tpcdi_runtime(adapter)
+        raise RuntimeError("run stubbed")
+
+    monkeypatch.setattr("benchbox.core.run_service.execute_run", run)
+    return reached
+
+
+def _run_over_mcp(entry: str, tools, monkeypatch, tmp_path, options: dict | None) -> str:
+    call = {"platform": "spark", "benchmark": "tpcdi", "scale_factor": 0.01, "platform_options": options}
+    if entry == "run_benchmark":
+        return json.dumps(tools["run_benchmark"](**call))
+    submitted: list[dict] = []
+
+    def submit(_principal, request, **_):
+        submitted.append(request)
+        raise _Submitted
+
+    registry = _ToolRegistry()
+    register_durable_job_tools(registry, SimpleNamespace(repository=SimpleNamespace(submit=submit)))
+    monkeypatch.setattr("benchbox.mcp.jobs.authenticated_principal", lambda: SimpleNamespace(principal_id="tenant"))
+    with pytest.raises(_Submitted):
+        anyio.run(functools.partial(registry.functions["start_benchmark"], **call))
+    job = SimpleNamespace(request=submitted[0], execution_id="mcp_spark")
+    try:
+        return json.dumps(DurableJobWorker._execute_benchmark(job, tmp_path))
+    except (RunRefusedError, RuntimeError) as exc:
+        return str(exc)
+
+
+class TestSparkOverMcp:
+    @pytest.mark.parametrize("entry", ["run_benchmark", "start_benchmark"])
+    def test_delta_reaches_the_pyspark_sql_run(self, entry: str, tools, monkeypatch, tmp_path) -> None:
+        pytest.importorskip("pyspark", reason="PySpark SQL needs pyspark")
+        monkeypatch.chdir(tmp_path)
+        reached = _stub_the_run(monkeypatch)
+
+        response = _run_over_mcp(entry, tools, monkeypatch, tmp_path, {"table_format": "delta"})
+
+        assert reached == [("pyspark", "sql", "delta")]
+        assert "run stubbed" in response
+
+    @pytest.mark.parametrize("entry", ["run_benchmark", "start_benchmark"])
+    def test_without_delta_the_run_is_refused(self, entry: str, tools, monkeypatch, tmp_path) -> None:
+        pytest.importorskip("pyspark", reason="PySpark SQL needs pyspark")
+        monkeypatch.chdir(tmp_path)
+        reached = _stub_the_run(monkeypatch)
+
+        response = _run_over_mcp(entry, tools, monkeypatch, tmp_path, None)
+
+        assert reached == [("pyspark", "sql", "parquet")]
+        assert "TPC-DI on pyspark needs --platform-option table_format=delta" in response
+
+    @pytest.mark.parametrize(
+        ("options", "message"),
+        [
+            ({"table_format": "avro"}, "Platform option 'table_format' has an unsupported value"),
+            ({"java_home": "/opt/java"}, "Platform option 'java_home' is not authorized for MCP"),
+        ],
+    )
+    def test_options_pyspark_does_not_take_are_rejected(self, tools, options: dict, message: str) -> None:
+        response = tools["run_benchmark"](
+            platform="spark", benchmark="tpcdi", scale_factor=3, platform_options=options, dry_run=True
+        )
+
+        assert response["status"] == "failed"
+        assert message in json.dumps(response)
+
+    def test_table_format_stays_closed_for_spark_on_other_benchmarks(self, tools) -> None:
+        response = tools["run_benchmark"](
+            platform="spark", benchmark="tpch", platform_options={"table_format": "delta"}, dry_run=True
+        )
+
+        assert "Platform option 'table_format' is not authorized for MCP" in json.dumps(response)
+
+    def test_table_format_is_refused_in_dataframe_mode(self, tools) -> None:
+        response = tools["run_benchmark"](
+            platform="pyspark", benchmark="tpch", platform_options={"table_format": "delta"}, dry_run=True
+        )
+
+        assert "applies to SQL mode only" in json.dumps(response)
 
 
 class TestPythonEntryPoints:
