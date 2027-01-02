@@ -4,7 +4,11 @@
     "Compare the returned rows directly with DuckDB, including values and ascending supplier order. Apply the map_access limit after global ordering; do not sort in the comparison to hide the fault.",
     "Verify the pandas control and record the checked revision and non-empty query results. Merge with required checks and review."
   ],
-  "context": "Related sweep: dataframe-gates-split-tables-missing-values-20270101. Local finding 2027-01-01-175500-equivalence-gates-see-one-small-complete-partition. Independent review of BenchBox #5752; this is a separate defect, not a requirement to expand that PR.",
+  "acceptance_met": [
+    "Demonstrate the order mismatch before the fix with supplier keys spread across partitions. Exercise all three queries with one and at least three parts.",
+    "Compare the returned rows directly with DuckDB, including values and ascending supplier order. Apply the map_access limit after global ordering; do not sort in the comparison to hide the fault."
+  ],
+  "context": "Related sweep: dataframe-gates-split-tables-missing-values-20270101. Local finding 2027-01-01-175500-equivalence-gates-see-one-small-complete-partition. Independent review of BenchBox #5752; this is a separate defect, not a requirement to expand that PR.\n\n63e0d0b369: 14 interleaved supplier keys, six parts with one missing pair. All three queries failed on three partitions before, passed on one and pandas. After: rows and entries matched DuckDB in returned order on pandas and Dask at 1 and 3 partitions, including first ten suppliers for map_access. Related checks: 1119 tests passed.",
   "description": "At SF 0.01 with three partitions, map_access, map_construction and map_keys_values return supplier 3 first instead of 1. One partition matches DuckDB. Reproduced at 06ba4e35c0 (#5752), also reported on develop. benchbox/core/read_primitives/dataframe_queries.py:295 returns per_group output without a global sort; catalog/queries.yaml:148-150 requires ORDER BY ps_suppkey. A count-only check misses the wrong order.",
   "sessions": [
     {
@@ -22,6 +26,14 @@
       "generation": "2c8ee5bd9f114bf4967b42de41705732",
       "op": "take",
       "op_id": "b16b1e9fdff5482eaaa7f80542eaa758",
+      "session_id": "d5ac2625a52b413581e64259d3321026"
+    },
+    {
+      "actor": "parity-maps-20270102",
+      "at": "2027-01-02T15:48:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "350cbf6b7fcc47b1825be69e064706a6",
       "session_id": "d5ac2625a52b413581e64259d3321026"
     }
   ]
