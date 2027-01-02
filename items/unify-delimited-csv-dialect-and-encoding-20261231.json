@@ -5,7 +5,7 @@
     "No existing Parquet conversion, TPC-DI, or Spark external CSV test regresses; make duplicate-check-delta is clean.",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
-  "context": "Source: 24-hour adversarial review of PR #5612 (5a2e879e07) and PR #5628 (4d6e949632) on 2026-12-30 (finding S4). Waits on both PRs so the shared helper unifies their final landed contracts.\n\n2027-01-01: PR #5700 has passed review. Its head 7d2dfa9c72 is going through preflight and CI again after develop changed. It shares benchbox/platforms/firebolt.py with #5703, so #5700 merges first.",
+  "context": "Source: 24-hour adversarial review of PR #5612 (5a2e879e07) and PR #5628 (4d6e949632) on 2026-12-30 (finding S4). Waits on both PRs so the shared helper unifies their final landed contracts.\n\n2027-01-02: PR #5700 at 5076b6c1a4 has passed the hosted review, including the fix that AWS Glue refuses files declared as unquoted. It now merges after #5691, #5720 and #5703, which change some of the same files (firebolt.py is shared with #5703). Then merge develop and run CI once.",
   "description": "## Problem\nPR `#5612` (`fix/spark-external-csv-options`) and PR `#5628` (`fix/parquet-converter-native-layout`) standardize delimited quoting, null, and encoding handling in incompatible places:\n1. `#5628` extracts `delimited_value_options` in `benchbox/utils/arrow_rows.py` (disabling quotes for `.tbl`/`.dat` when `dialect.quote is None`), whereas `#5612` hardcodes `quote = dialect.quote or '\"'` in `benchbox/platforms/base/cloud_spark/external_tables.py`, and `benchbox/platforms/pyspark_tpcdi.py` uses `NO_QUOTE_CHARACTER = \"\"`.\n2. `#5612` adds `csv_encoding` and `conflicting_settings` in `file_headers.py`/`data_loading.py`, whereas `#5628`'s `FormatConversionOrchestrator` and `BaseFormatConverter._iter_file_batches` ignore `csv_encoding`.\n\n## Outcome\nA single shared delimited-dialect helper governs quote, null-marker, and encoding normalization across `ParquetConverter`, Spark external CSV registration, and PySpark TPC-DI, preserving `quote=None` and `csv_encoding` uniformly.\n\n## Prior art\nExtends `delimited_value_options` (`benchbox/utils/arrow_rows.py`) and `file_headers.py` / `data_loading.py` (`csv_encoding`, `conflicting_settings`).\n\n## Decision gates\n- Wait until both `shared-parquet-converter-fixes-20261230` (`#5628`) and `spark-job-scripts-write-empty-ddl-results-20261226` (`#5612`) merge before implementing, and verify whether either PR already converged quote or encoding handling before merge.\n- Preserve `#5628`'s empty-string preservation contract when a dataset declares no null marker.\n\n## Verification rubric\n- Pass: Unit tests confirm unquoted `.tbl` files with embedded literal `\"` characters and non-UTF-8 `csv_encoding` inputs behave identically across `ParquetConverter`, Spark external CSV tables, and PySpark TPC-DI; `make duplicate-check-delta` reports zero new duplication.\n- Fail: Unquoted delimited files silently enable double-quote parsing on any path, or `csv_encoding` is silently ignored by `FormatConversionOrchestrator`.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Follow the comment policy (`make comment-policy-check`) and keep adapter SDK imports lazy.\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5612",
@@ -46,6 +46,14 @@
       "op": "renew",
       "op_id": "d89fdfa636a34b33b67c36ebc5dc1618",
       "session_id": "a4ba20d36f1b4ec0849dd188c4f29f8c"
+    },
+    {
+      "actor": "reconcile-20270102",
+      "at": "2027-01-02T02:53:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "96a12aa2aa8448b7b737ca09f9deec15",
+      "session_id": "8bb6b4095fed4a0c9b05e7e6b3fa449d"
     }
   ]
 }
