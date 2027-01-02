@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.utils import host_lock as hl, resource_limits as rl
+from benchbox.utils import heavy_status, host_lock as hl, resource_limits as rl
+from tests.utilities.lock_holder import held_lock
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -393,7 +394,86 @@ def test_acquire_raises_and_releases_when_admission_is_refused(
     assert not hl.lock_is_held(lock_file)
 
 
-def test_an_admitted_acquirer_keeps_the_lock(lock_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_refused_acquirer_never_takes_a_free_lock(
+    lock_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rl, "read_host_pressure", lambda: healthy(pressure_level=2))
+    monkeypatch.setattr(hl, "wait_for_lock", lambda *args, **kwargs: pytest.fail("the lock must not be taken"))
+    with pytest.raises(hl.AdmissionRefused):
+        hl.acquire(lock_file, phase="test", admit=True)
+
+
+def test_an_unready_host_does_not_turn_away_a_job_that_arrives_while_the_lock_is_held(
+    lock_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rl, "read_host_pressure", lambda: pytest.fail("pressure must not be sampled before the wait"))
+    with held_lock(lock_file.parent), pytest.raises(hl.LockUnavailable):
+        hl.acquire(lock_file, phase="test", admit=True)
+
+
+def test_a_refusal_before_the_lock_still_names_a_runaway_process(
+    lock_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(rl, "read_host_pressure", lambda: healthy(pressure_level=2))
+    monkeypatch.setattr(heavy_status, "active_spin_lines", lambda environ=None: ["ORPHAN SPIN pid 4242"])
+    with pytest.raises(hl.AdmissionRefused):
+        hl.acquire(lock_file, phase="test", admit=True)
+    assert capsys.readouterr().err.count("ORPHAN SPIN pid 4242") == 1
+
+
+def test_a_job_queues_when_another_takes_the_lock_during_its_first_check(
+    lock_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = iter([False, True])
+    monkeypatch.setattr(hl, "lock_is_held", lambda path: next(held))
+    monkeypatch.setattr(rl, "read_host_pressure", lambda: healthy(pressure_level=2))
+
+    def queue(*args: object, **kwargs: object) -> int:
+        raise hl.LockUnavailable("queued")
+
+    monkeypatch.setattr(hl, "wait_for_lock", queue)
+    with pytest.raises(hl.LockUnavailable, match="queued"):
+        hl.acquire(lock_file, phase="test", admit=True)
+
+
+def test_a_host_that_fails_after_the_first_check_is_still_refused_under_the_lock(
+    lock_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held_when_sampled: list[bool] = []
+
+    def pressure() -> rl.HostPressure:
+        held_when_sampled.append(hl.lock_is_held(lock_file))
+        return healthy(pressure_level=2 if held_when_sampled[-1] else 1)
+
+    monkeypatch.delenv(hl.RUNS_FILE_ENV, raising=False)
+    monkeypatch.setattr(rl, "read_host_pressure", pressure)
+    with pytest.raises(hl.AdmissionRefused):
+        hl.acquire(lock_file, phase="test", admit=True)
+    assert held_when_sampled[0] is False
+    assert all(held_when_sampled[1:]) and len(held_when_sampled) > 1
+    assert not hl.lock_is_held(lock_file)
+    lines = (lock_file.parent / hl.RUNS_FILE_NAME).read_text(encoding="utf-8").splitlines()
+    finished = [event for event in map(json.loads, lines) if event["event"] == "admission_finished"]
+    assert [event["details"]["reasons"] for event in finished] == ["memory"]
+
+
+@pytest.mark.parametrize(
+    ("environ", "expected"),
+    [
+        ({}, rl.RETRY_WINDOW_SECONDS),
+        ({rl.TEST_RETRY_WINDOW_ENV: "0"}, rl.RETRY_WINDOW_SECONDS),
+        ({rl.TEST_RETRY_WINDOW_ENV: "0", rl.PYTEST_CURRENT_TEST_ENV: "t (call)"}, 0.0),
+        ({rl.TEST_RETRY_WINDOW_ENV: "900", rl.PYTEST_CURRENT_TEST_ENV: "t (call)"}, rl.RETRY_WINDOW_SECONDS),
+    ],
+    ids=["default", "ignored outside a test", "shorter in a test", "never longer"],
+)
+def test_the_refusal_window_is_shortened_only_inside_a_test(environ: dict[str, str], expected: float) -> None:
+    assert rl.retry_window_from_env(environ) == expected
+
+
+def test_an_admitted_acquirer_keeps_the_lock(
+    lock_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(rl, "read_host_pressure", healthy)
     handle = hl.acquire(lock_file, phase="test", admit=True)
     try:
@@ -487,7 +567,7 @@ def test_an_admission_wait_runs_the_command_once_the_host_admits(
 
     assert code == 0
     assert marker.read_text(encoding="utf-8") == "x"
-    assert script.checks == 3
+    assert script.checks == 4
     assert script.sleeps == [hl.ADMIT_RETRY_SECONDS, hl.ADMIT_RETRY_SECONDS]
     assert script.lock_held_while_waiting == [False, False]
     assert not hl.lock_is_held(lock_file)
