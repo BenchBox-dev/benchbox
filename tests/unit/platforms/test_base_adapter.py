@@ -1004,18 +1004,11 @@ class _DummyProcess:
         return "running"
 
 
-def _stub_cpu_percent(interval=None, percpu=False):
-    if percpu:
-        return [20.0, 22.0]
-    return 21.5
-
-
 def _build_dummy_psutil():
     return SimpleNamespace(
         cpu_count=lambda: 16,
         virtual_memory=lambda: SimpleNamespace(total=64 * _MB, available=40 * _MB, percent=37.5),
         swap_memory=lambda: SimpleNamespace(total=8 * _MB, used=2 * _MB, percent=25.0),
-        cpu_percent=_stub_cpu_percent,
         getloadavg=lambda: (0.5, 0.4, 0.3),
         cpu_freq=lambda: SimpleNamespace(current=3200.0),
         disk_usage=lambda path: SimpleNamespace(total=120 * _MB, used=60 * _MB, free=60 * _MB, percent=50.0),
@@ -1043,6 +1036,14 @@ def test_collect_resource_utilization_reports_reading_off_apple_silicon(monkeypa
     monkeypatch.setitem(sys.modules, "psutil", _build_dummy_psutil())
 
     assert MockPlatformAdapter()._collect_resource_utilization()["cpu"]["frequency_mhz"] == 3200.0
+
+
+@pytest.mark.parametrize(("system", "load"), [("Windows", None), ("Linux", (0.5, 0.4, 0.3))])
+def test_the_placeholder_zero_load_of_windows_is_not_recorded(monkeypatch, system, load):
+    monkeypatch.setattr("benchbox.platforms.base.result_capture.platform.system", lambda: system)
+    monkeypatch.setitem(sys.modules, "psutil", _build_dummy_psutil())
+
+    assert MockPlatformAdapter()._collect_resource_utilization()["cpu"]["load_average"] == load
 
 
 def test_collect_resource_utilization_nulls_apple_silicon_frequency(monkeypatch):
@@ -1074,8 +1075,6 @@ def test_collect_resource_utilization_with_stub(monkeypatch):
     assert snapshot["available"] is True
     assert snapshot["psutil_version"] == "6.0.0"
     assert snapshot["cpu_count"] == 16
-    assert snapshot["cpu_percent"] == pytest.approx(21.5)
-    assert snapshot["cpu"]["per_cpu_percent"] == [20.0, 22.0]
     assert snapshot["memory"]["total_mb"] == pytest.approx(64.0)
     assert snapshot["memory"]["used_mb"] == pytest.approx(24.0)
     assert snapshot["disk_io"]["read_mb"] == pytest.approx(600.0)

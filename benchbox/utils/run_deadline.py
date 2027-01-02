@@ -72,6 +72,7 @@ class RunDeadline:
         self.timeout: RunTimeoutError | None = None
         self.partial_query_results: list[dict[str, Any]] | None = None
         self.stamp_partial_result: Callable[[Any], None] | None = None
+        self.starting_resources: dict[str, Any] | None = None
         self.write_partial_result: Callable[[], None] | None = None
         self.run_timed_out = False
         self._started: float | None = mono_time() if started else None
@@ -369,6 +370,12 @@ def mark_cut_short_query(result: dict[str, Any]) -> None:
 def limit_to_remaining(seconds: float | None) -> float | None:
     deadline = current_run_deadline()
     return seconds if deadline is None else deadline.limit_to_remaining(seconds)
+
+
+def share_starting_resources(snapshot: dict[str, Any]) -> None:
+    deadline = current_run_deadline()
+    if deadline is not None:
+        deadline.starting_resources = snapshot
 
 
 def share_partial_query_results(

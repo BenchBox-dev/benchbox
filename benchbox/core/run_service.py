@@ -494,6 +494,11 @@ def build_timed_out_result(config: BenchmarkConfig, database_config: Any, deadli
     )
     if deadline.stamp_partial_result is not None:
         deadline.stamp_partial_result(result)
+    if deadline.starting_resources is not None:
+        result.execution_metadata = {
+            **(result.execution_metadata or {}),
+            "resource_utilization_start": deadline.starting_resources,
+        }
     return result
 
 

@@ -1430,6 +1430,49 @@
               ]
             }
           }
+        },
+        "query_phase_cpu": {
+          "type": "object",
+          "required": [
+            "duration_seconds",
+            "machine_cpu_seconds",
+            "benchbox_cpu_seconds",
+            "other_programs_cores",
+            "unknown_reason"
+          ],
+          "properties": {
+            "duration_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "machine_cpu_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "benchbox_cpu_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "other_programs_cores": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unknown_reason": {
+              "enum": [
+                null,
+                "engine_outside_benchbox",
+                "query_phase_too_short"
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       }
     },

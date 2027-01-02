@@ -230,6 +230,7 @@ def test_a_failed_row_count_is_unknown_in_the_saved_result_and_a_real_zero_stays
             adapter._setup_reused_database_phases(benchmark, connection)
         )
         validation = adapter._create_enhanced_validation_phase(benchmark, connection, table_stats)
+        adapter._run_start_resources = {"available": True, "cpu": {"load_average": (9.0, 8.0, 7.0)}}
         result = adapter._create_failed_benchmark_result(
             benchmark, validation, table_stats, loading_time, schema_phase, loading_phase, None, None, saved, None
         )
@@ -242,6 +243,7 @@ def test_a_failed_row_count_is_unknown_in_the_saved_result_and_a_real_zero_stays
     assert validation.validation_details["uncounted_tables"] == ["gone"]
     payload = build_result_payload(result)
     assert payload["tables"] == {"gone": {}, "hits": {"rows": 0}}
+    assert payload["environment"]["host_load"]["start"]["load_average"] == [9.0, 8.0, 7.0]
     assert "rows_loaded" not in payload["summary"].get("data", {})
 
 

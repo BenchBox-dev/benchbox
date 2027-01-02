@@ -575,21 +575,10 @@ class ResultCaptureMixin:
         except Exception:
             process = None
 
-        cpu_percent = None
-        per_cpu_percent: list[float] | None = None
-        try:
-            psutil.cpu_percent(interval=None)
-            cpu_percent = psutil.cpu_percent(interval=0.0)
-            per_cpu_percent = psutil.cpu_percent(interval=0.0, percpu=True)
-        except Exception:
-            cpu_percent = None
-            per_cpu_percent = None
-
-        snapshot["cpu_percent"] = cpu_percent
-        snapshot["cpu"] = {"percent": cpu_percent, "per_cpu_percent": per_cpu_percent}
+        snapshot["cpu"] = {}
 
         try:
-            load_avg = psutil.getloadavg()
+            load_avg = None if platform.system() == "Windows" else psutil.getloadavg()
         except Exception:
             load_avg = None
         snapshot["cpu"]["load_average"] = load_avg
@@ -1376,6 +1365,7 @@ class ResultCaptureMixin:
         execution_metadata = {
             "execution_timestamp": _datetime.now().isoformat(),
             "data_validation_failed": True,
+            "resource_utilization_start": self._run_start_resources,
             "validation_details": validation_phase.validation_details,
             "benchbox_version": "0.1.0",
             "sorted_ingestion": self.get_sorted_ingestion_metadata(),

@@ -77,6 +77,7 @@ from benchbox.platforms.base.tuning import TuningHooksMixin
 from benchbox.platforms.base.tuning_config import TuningConfigMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
 from benchbox.utils.cloud_storage import is_cloud_path
+from benchbox.utils.cpu_use import cpu_use_since, read_cpu
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.query_generation import QUERY_GENERATOR_KEY, resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
@@ -85,6 +86,7 @@ from benchbox.utils.run_deadline import (
     mark_timed_out,
     own_run_deadline,
     register_remote_cleanup,
+    share_starting_resources,
 )
 from benchbox.utils.toggles import is_probe_requested
 from benchbox.utils.verbosity import VerbosityMixin, VerbositySettings
@@ -197,6 +199,8 @@ class PlatformAdapter(
     deployment_selected_class: str | None = None
     default_fetch_mode: str = FETCH_MODE_ROWS
     declared_decimal_money_type: str | None = None
+    _run_start_resources: dict[str, Any] | None = None
+    _query_phase_cpu: dict[str, Any] | None = None
     column_types_sql: str | None = None
     information_schema_column_types_sql = (
         "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
@@ -855,9 +859,11 @@ class PlatformAdapter(
             scope = nullcontext()
         with scope:
             self.open_engine_observation_window()
+            cpu_start = read_cpu()
             try:
                 results = self._execute_queries_by_type(benchmark, connection, run_config)
             finally:
+                self._query_phase_cpu = cpu_use_since(cpu_start, engine_in_process_tree=self.engine_in_process_tree)
                 self.close_engine_observation_window()
             elapsed, report = self._post_measurement_queries(benchmark, connection, run_config, paired)
             if benchmark_id == "tpchavoc" and report is not None:
@@ -883,7 +889,9 @@ class PlatformAdapter(
         execution_id = str(uuid.uuid4())[:8]
         self._reset_run_scoped_state()
         plan_capture_config = self._apply_run_plan_flags(run_config)
-        resource_start_snapshot = self._collect_resource_utilization()
+        self._query_phase_cpu = None
+        resource_start_snapshot = self._run_start_resources = self._collect_resource_utilization()
+        share_starting_resources(resource_start_snapshot)
 
         try:
             paired = self._prepare_pairing(benchmark, run_config)
@@ -1031,6 +1039,7 @@ class PlatformAdapter(
 
             resource_snapshot = self._collect_resource_utilization()
             execution_metadata["resource_utilization_start"] = resource_start_snapshot
+            execution_metadata["query_phase_cpu"] = self._query_phase_cpu
             performance_summary = self._summarize_performance_characteristics(
                 query_results=query_results,
                 total_duration=total_duration,

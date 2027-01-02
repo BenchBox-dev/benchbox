@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Results now record how many CPU cores other programs used while the queries ran, or why that is unknown, for example when the engine runs in a container or in the cloud"
+    }
+  ]
+}

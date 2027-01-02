@@ -157,6 +157,10 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def platform_name(self) -> str:
         return "PySpark"
 
+    @property
+    def engine_in_process_tree(self) -> bool:
+        return self._master.startswith("local")
+
     def tpcdi_hooks(self) -> Any:
         if type(self) is not PySparkDataFrameAdapter:
             return None

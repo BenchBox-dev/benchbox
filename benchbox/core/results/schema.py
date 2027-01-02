@@ -19,6 +19,7 @@ from benchbox.core.results.environment import (
     build_environment_payload,
     build_host_load_block,
     build_platform_metadata_payload,
+    build_query_phase_cpu_block,
 )
 from benchbox.core.results.execution_variant import (
     execution_engine_payload,
@@ -2235,11 +2236,16 @@ def _build_environment_block(result: BenchmarkResults) -> dict[str, Any]:
     )
     metadata = result.execution_metadata if isinstance(result.execution_metadata, Mapping) else {}
     start, end = metadata.get("resource_utilization_start"), metadata.get("resource_utilization")
-    recorded = execution_environment.get("host_load") if isinstance(execution_environment, Mapping) else None
+    recorded = execution_environment if isinstance(execution_environment, Mapping) else {}
     if start or end:
         environment["host_load"] = build_host_load_block(start, end)
-    elif recorded:
-        environment["host_load"] = recorded
+    elif recorded.get("host_load"):
+        environment["host_load"] = recorded["host_load"]
+    if use := metadata.get("query_phase_cpu"):
+        runtime_type = environment.get("platform_runtime", {}).get("runtime_type")
+        environment["query_phase_cpu"] = build_query_phase_cpu_block(use, runtime_type)
+    elif recorded.get("query_phase_cpu"):
+        environment["query_phase_cpu"] = recorded["query_phase_cpu"]
     return environment
 
 

@@ -293,6 +293,7 @@ def test_a_timed_out_run_keeps_the_partial_timing_contract_of_its_platform(tmp_p
     deadline = RunDeadline(5)
     deadline.partial_query_results = rows
     deadline.stamp_partial_result = Platform().stamp_timing_contract
+    deadline.starting_resources = {"available": True, "cpu": {"load_average": (9.0, 8.0, 7.0)}}
     deadline.enter_phase("execute")
     deadline.record_timeout()
 
@@ -307,3 +308,4 @@ def test_a_timed_out_run_keeps_the_partial_timing_contract_of_its_platform(tmp_p
         "coverage": 1.0,
     }
     assert bundle["queries"][0]["platform_timing"]["platform_ms"] == 400.0
+    assert bundle["environment"]["host_load"]["start"]["load_average"] == [9.0, 8.0, 7.0]

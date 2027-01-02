@@ -85,6 +85,7 @@ from benchbox.platforms.dataframe._result_helpers import (
     dataframe_result_bytes,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.cpu_use import cpu_use_since, read_cpu
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION
 from benchbox.utils.file_format import detect_data_format
@@ -97,6 +98,7 @@ from benchbox.utils.run_deadline import (
     mark_cut_short_query,
     run_stop_requested,
     share_partial_query_results,
+    share_starting_resources,
     stop_requested_before_query,
 )
 from benchbox.utils.source_files import refuse_repeated_sources
@@ -661,6 +663,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 _apply_official_load_end_seed(builder, benchmark_config, options_map, self.requested_execution_engine)
                 enter_run_phase("execute")
                 builder.set_query_generator_source(lambda: resolve_query_generator_provenance(benchmark))
+                cpu_start = read_cpu()
                 query_results = self._execute_query_phases(
                     ctx=ctx,
                     builder=builder,
@@ -669,6 +672,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     benchmark_instance=benchmark,
                     monitor=monitor,
                     run_options=options,
+                )
+                builder.add_execution_metadata(
+                    "query_phase_cpu",
+                    cpu_use_since(cpu_start, engine_in_process_tree=self.engine_in_process_tree),
                 )
 
                 validation_summary = validate_dataframe_query_results(
@@ -760,7 +767,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
     def _start_run_facts(self) -> dict[str, Any]:
         self.begin_task_attempt_count()
-        return ResultCaptureMixin._collect_resource_utilization()
+        snapshot = ResultCaptureMixin._collect_resource_utilization()
+        share_starting_resources(snapshot)
+        return snapshot
 
     def begin_task_attempt_count(self) -> None:
         pass
