@@ -137,6 +137,7 @@ class AthenaAdapter(PlatformAdapter):
     load_staging_suffix = "_staging"
     guards_unmarked_tables = True
     stores_staging_ownership = False
+    external_name_mapped_formats = frozenset({"parquet", "iceberg"})
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "athena.get_query_execution"
     platform_timing_definition = "server_complete"

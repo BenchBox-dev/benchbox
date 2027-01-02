@@ -2230,14 +2230,18 @@ def _extract_tuning_profile_metadata(result: BenchmarkResults) -> dict[str, Any]
 
 
 def _build_environment_block(result: BenchmarkResults) -> dict[str, Any]:
+    execution_environment = getattr(result, "execution_environment", None)
     environment = build_environment_payload(
         system_profile=getattr(result, "system_profile", None),
-        execution_environment=getattr(result, "execution_environment", None),
+        execution_environment=execution_environment,
     )
     metadata = result.execution_metadata if isinstance(result.execution_metadata, Mapping) else {}
-    environment["host_load"] = build_host_load_block(
-        metadata.get("resource_utilization_start"), metadata.get("resource_utilization")
-    )
+    start, end = metadata.get("resource_utilization_start"), metadata.get("resource_utilization")
+    recorded = execution_environment.get("host_load") if isinstance(execution_environment, Mapping) else None
+    if start or end:
+        environment["host_load"] = build_host_load_block(start, end)
+    elif recorded:
+        environment["host_load"] = recorded
     return environment
 
 
