@@ -308,3 +308,58 @@ def test_computed_term_does_not_fail_an_order_the_check_could_never_resolve():
         library.compare_rows([(1, 1), (2, 2)], [(1, 1), (2, 2)], "1", sql, [("a", "BIGINT"), ("b", "BIGINT")])["status"]
         == "match"
     )
+
+
+@pytest.mark.parametrize("rewrite", [lambda sql: sql, lambda sql: f"{sql} SETTINGS x = 1"], ids=["same", "rewritten"])
+@pytest.mark.parametrize("fails", [False, True])
+def test_receipt_hashes_the_specification_and_the_text_the_engine_received(monkeypatch, rewrite, fails):
+    from benchbox.core.qualification.receipt import sha256_text
+
+    monkeypatch.setattr(library, "STATEMENTS", ("36",))
+    monkeypatch.setattr(
+        library,
+        "prepare_inputs",
+        lambda *args: _prepared("36", Q36_EXECUTED, Q36_SPECIFICATION, _answer(Q36_ROWS)),
+    )
+    clock = [0.0]
+    monkeypatch.setattr(library, "mono_time", lambda: clock[0])
+    monkeypatch.setattr(library, "elapsed_seconds", lambda start: clock[0] - start)
+    received = []
+
+    def prepare(sql):
+        clock[0] += 50.0
+        return rewrite(sql)
+
+    def execute(sql):
+        received.append(sql)
+        clock[0] += 2.0
+        if fails:
+            raise RuntimeError("no engine")
+        return Q36_COLUMNS, _typed(Q36_ROWS, Q36_COLUMNS)
+
+    receipt = library.qualify_tpcds(execute, Path("."), "postgres", {"name": "d"}, {}, prepare=prepare)
+    statement = receipt.to_dict()["statements"][0]
+
+    assert received == [rewrite(Q36_EXECUTED)]
+    assert statement["verdict"] == ("error" if fails else "match")
+    assert statement["sql_sha256"] == sha256_text(Q36_EXECUTED)
+    assert statement["submitted_sql_sha256"] == sha256_text(received[0])
+    assert statement["seconds"] == 2.0
+
+
+def test_receipt_of_a_failed_preparation_records_no_submitted_text(monkeypatch):
+    monkeypatch.setattr(library, "STATEMENTS", ("36",))
+    monkeypatch.setattr(
+        library,
+        "prepare_inputs",
+        lambda *args: _prepared("36", Q36_EXECUTED, Q36_SPECIFICATION, _answer(Q36_ROWS)),
+    )
+
+    def prepare(_sql):
+        raise ValueError("cannot prepare")
+
+    receipt = library.qualify_tpcds(pytest.fail, Path("."), "postgres", {"name": "d"}, {}, prepare=prepare)
+    statement = receipt.to_dict()["statements"][0]
+
+    assert (statement["verdict"], statement["detail"]) == ("error", "cannot prepare")
+    assert "submitted_sql_sha256" not in statement

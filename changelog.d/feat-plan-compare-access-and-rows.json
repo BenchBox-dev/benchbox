@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Plan comparisons now note when two plans with the same fingerprint read a table in different ways, such as a SQLite index search instead of a full scan, or two different covering indexes. The plans are still reported as identical."
+    },
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "When two DuckDB runs or two PostgreSQL runs were captured with `--analyze-plans`, plan comparisons now show the rows read by table scans in each run. PostgreSQL values are approximate, and are left out when the plan does not record enough to work them out."
+    }
+  ]
+}
