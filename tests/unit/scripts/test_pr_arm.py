@@ -36,6 +36,7 @@ def _load():
 
 pr_arm = _load()
 LandingError = pr_arm.pr_landing.LandingError
+RESULTS_POLICY = pr_arm.pr_landing.RESULTS_POLICY
 
 
 @pytest.fixture(autouse=True)
@@ -83,6 +84,7 @@ class FakeGh:
         self.rules_script = list(kwargs.get("rules_script", []))
         self.verdict_head = kwargs.get("verdict_head", self.local_head)
         self.changed_files = kwargs.get("changed_files", ["scripts/x.py"])
+        self.renamed_from = kwargs.get("renamed_from", [])
         self.rules = kwargs.get("rules", ["core"])
         self.core_url = kwargs.get("core_url", "")
         self.ci_runs = kwargs.get("ci_runs", [])
@@ -150,8 +152,9 @@ class FakeGh:
             return self._workflow_runs(cmd)
         if cmd[:3] == ["gh", "api", "--paginate"] and "/check-runs?" in cmd[-1]:
             return 0, self._check_runs()
-        if cmd[:2] == ["gh", "api"] and cmd[-1].endswith("/pulls/7/files"):
-            return 0, "\n".join(self.changed_files)
+        if cmd[:2] == ["gh", "api"] and "/pulls/7/files" in cmd[-1]:
+            previous = self.renamed_from if "previous_filename" in cmd[cmd.index("--jq") + 1] else []
+            return 0, "\n".join([*self.changed_files, *previous])
         if cmd[:3] == ["gh", "workflow", "run"]:
             return self.dispatch_code, "" if self.dispatch_code == 0 else "gh: HTTP 403"
         handled = self._tracker_call(cmd) or self._config_call(cmd)
@@ -410,6 +413,59 @@ def test_a_clean_pull_request_whose_direct_merge_fails_is_refused(capsys: pytest
     assert _arm(gh) == 1
     assert len(gh.merged()) == 2
     assert "outcome: refused: gh pr merge exited 1" in capsys.readouterr().out
+
+
+def test_a_results_policy_change_is_merged_directly_and_never_armed(capsys: pytest.CaptureFixture[str]) -> None:
+    gh = FakeGh(changed_files=["AGENTS.md", RESULTS_POLICY], extra_runs=[("advisory", "completed", "failure")])
+    assert _arm(gh) == 0
+    assert gh.merged() == [
+        ["gh", "pr", "merge", "7", "--repo", pr_arm.REPOSITORY, "--squash", "--match-head-commit", HEAD]
+    ]
+    assert "outcome: merged: PR #7" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("unfinished", "named"),
+    [
+        ({"extra_runs": [("advisory", "in_progress", None)]}, "advisory"),
+        ({"ci_runs": [(91, "in_progress")]}, "CI run 91"),
+        ({"statuses": {"review-gate": "success", "probe": "pending"}}, "probe"),
+    ],
+    ids=["optional-check", "jobs-not-created-yet", "commit-status"],
+)
+def test_a_results_policy_change_waits_for_every_check_even_an_optional_one(
+    capsys: pytest.CaptureFixture[str], unfinished: dict, named: str
+) -> None:
+    gh = FakeGh(changed_files=[RESULTS_POLICY], **unfinished)
+    assert _arm(gh) == 2
+    assert gh.merged() == []
+    out = capsys.readouterr().out
+    assert "outcome: waiting: PR #7" in out
+    assert f"still running: {named}" in out
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"changed_files": ["docs/moved.md"], "renamed_from": [RESULTS_POLICY]},
+        {"changed_files": [f"data/{index}.json" for index in range(3000)]},
+    ],
+    ids=["renamed-away", "too-many-files-to-list"],
+)
+def test_a_hidden_results_policy_change_is_not_armed_either(files: dict) -> None:
+    gh = FakeGh(**files)
+    assert _arm(gh) == 0
+    assert "--auto" not in gh.merged()[0]
+
+
+def test_remote_close_out_refuses_the_results_policy_as_a_protected_path() -> None:
+    assert pr_arm.pr_landing.any_soundness_path([RESULTS_POLICY])
+
+
+def test_a_running_optional_check_does_not_delay_any_other_pull_request() -> None:
+    gh = FakeGh(extra_runs=[("advisory", "in_progress", None)])
+    assert _arm(gh) == 0
+    assert "--auto" in gh.merged()[0]
 
 
 def test_other_auto_merge_refusals_never_fall_back_to_a_direct_merge() -> None:
@@ -765,7 +821,6 @@ def test_pass_neutral_and_not_applicable_verdicts_arm_normally(verdict: dict | N
     gh = FakeGh(verdict=verdict)
     assert _arm(gh) == 0
     assert len(gh.merged()) == 1
-    assert not any(call[-1].endswith("/pulls/7/files") for call in gh.calls)
 
 
 @pytest.mark.parametrize(

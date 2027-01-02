@@ -85,10 +85,11 @@ Five of these contexts are always-reporting result jobs in
 it passes at once for a change confined to inert paths (see Inert-path
 manifest in `docs/internal/review-v2.md`). `hold` comes from
 `.github/workflows/pr-hold.yml` and fails while the PR carries the
-`no-auto-merge` label, while its newest CI run did not use its current base, or
-while its title needs a changelog fragment it lacks. It reads all three live
-from the API on every run including a re-run, and re-runs when a label is added
-or removed or the title, description or base is edited.
+`no-auto-merge` label, while its newest CI run did not use its current base,
+while its title needs a changelog fragment it lacks, or while auto-merge is on
+and it changes the results policy. It reads all four live from the API on every
+run including a re-run, and re-runs when a label is added or removed, auto-merge
+is turned on or off, or the title, description or base is edited.
 `.github/workflows/review-request.yml` reports no check: it runs a no-op
 `review-event` job on review edited and dismissed events only, and its
 completion makes `review-gate` re-evaluate that head.

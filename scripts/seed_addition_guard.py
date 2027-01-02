@@ -173,6 +173,24 @@ def checked_provenance_only(bundle: Mapping[str, Any]) -> bool:
     )
 
 
+QUIET_RUN = "BENCHBOX_HEAVY_MAX_LOAD_RATIO=1 make heavy-run CMD='...' HEAVY_ADMIT_WAIT=60"
+
+
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def busy_start(bundle: Mapping[str, Any]) -> str | None:
+    environment = _mapping(bundle.get("environment"))
+    averages = _mapping(_mapping(environment.get("host_load")).get("start")).get("load_average")
+    cpus = environment.get("cpu_count")
+    if not isinstance(averages, list) or len(averages) != 3 or not isinstance(averages[1], int | float):
+        return None
+    if not isinstance(cpus, int) or averages[1] <= cpus:
+        return None
+    return f"started at a 5-minute load average of {averages[1]:g} on a machine with {cpus} CPUs"
+
+
 def recorded_field(record: Mapping[str, Any], field: str) -> str | None:
     value = record.get(field)
     return value.strip().lower() if isinstance(value, str) else None
@@ -526,6 +544,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             "::error::These added bundles have no sibling manifest that records producer ci or manual. Stage them "
             "with scripts/stage_seed_corpus_bundle.py, which stamps manual unless the seed workflow stamps ci."
+        )
+        return 1
+    ours = {
+        f"{args.head}:{path}": path
+        for path in found.fresh
+        if recorded_field(found.records.get(manifest_path(path), {}), "producer") != CI_PRODUCER
+        and recorded_field(found.records.get(manifest_path(path), {}), "result_source") in (None, "internal")
+    }
+    busy = [
+        f"{ours[spec]}: {reason}"
+        for spec, bundle in blob_records(Path.cwd(), ours).items()
+        if (reason := busy_start(bundle)) is not None
+    ]
+    if busy:
+        print("\n".join(busy))
+        print(
+            "::error::These runs on our own machines started while the machine was busy, so the results policy (rule 8) "
+            f"does not publish them. Run them again with {QUIET_RUN}, which waits for a quiet machine."
         )
         return 1
     if not found.claims_ci:

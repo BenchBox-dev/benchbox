@@ -433,6 +433,63 @@ def test_a_plans_file_added_alone_is_refused(tmp_path: Path, monkeypatch: pytest
     assert _main_with(tmp_path, monkeypatch, {}, {f"{BUNDLE}.plans.json": "{}\n"}) == 1
 
 
+def _run_at_load(load_average: list[float] | None, cpu_count: int | None) -> str:
+    environment = {"cpu_count": cpu_count, "host_load": {"start": {"load_average": load_average}}}
+    return json.dumps({"run": 1, "environment": environment}) + "\n"
+
+
+@pytest.mark.parametrize(
+    ("load_average", "cpu_count", "result_source", "status"),
+    [
+        ([9.0, 10.1, 3.0], 10, "internal", 1),
+        ([30.0, 10.0, 30.0], 10, "internal", 0),
+        (None, 10, "internal", 0),
+        ([40.0, 40.0, 40.0], None, "internal", 0),
+        ([40.0, 40.0, 40.0], 10, "community", 0),
+    ],
+    ids=["busy", "at-the-limit", "load-not-recorded", "engine-on-another-machine", "community-run"],
+)
+def test_a_new_result_of_ours_that_started_on_a_busy_machine_is_refused(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    load_average: list[float] | None,
+    cpu_count: int | None,
+    result_source: str,
+    status: int,
+) -> None:
+    manifest = {**json.loads(_manifest("manual")), "result_source": result_source}
+    files = {f"{BUNDLE}.json": _run_at_load(load_average, cpu_count), _sibling(f"{BUNDLE}.json"): json.dumps(manifest)}
+
+    assert _main_with(tmp_path, monkeypatch, {}, files) == status
+    assert ("5-minute load average of 10.1 on a machine with 10 CPUs" in capsys.readouterr().out) is bool(status)
+
+
+@pytest.mark.parametrize(("result_source", "status"), [("vendor", 0), ("internal", 1)])
+def test_a_vendors_own_busy_machine_is_not_ours(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result_source: str, status: int
+) -> None:
+    bundle = f"{BUNDLE.replace('/bundles/', '/bundles/vendor/')}.json"
+    manifest = {**json.loads(_manifest("manual")), "result_source": result_source}
+    files = {bundle: _run_at_load([40.0, 40.0, 40.0], 10), _sibling(bundle): json.dumps(manifest)}
+
+    assert _main_with(tmp_path, monkeypatch, {}, files) == status
+
+
+def test_a_published_result_that_started_on_a_busy_machine_can_still_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flat = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817.json"
+    repo, base = _repo(tmp_path, {flat: _run_at_load([40.0, 40.0, 40.0], 10), "policy.yml": yaml.safe_dump(POLICY)})
+    (repo / BUNDLE).parent.mkdir(parents=True)
+    (repo / flat).rename(repo / f"{BUNDLE}.json")
+    head = _commit(repo, "move")
+    monkeypatch.chdir(repo)
+
+    arguments = ["--policy", "policy.yml", "--check", "results-data", "--repository", REPO]
+    assert guard.main([*arguments, "--base", base, "--head", head]) == 0
+
+
 def test_a_plans_file_added_for_an_existing_bundle_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     existing = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(BUNDLE + ".json"): _manifest("manual")}
 
