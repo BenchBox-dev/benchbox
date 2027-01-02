@@ -33269,7 +33269,7 @@
         "cloud-review-claude-5-6-served-check-20261222"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Enable usage-aware handoffs and document evidence, limits and operation"
     },
     "cloud-handoff-plain-push-rejected-after-rebase-then-wait-stalls-20261209": {

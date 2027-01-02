@@ -5,6 +5,7 @@
     "Document safe environment setup, gateway restart, troubleshooting, live limitations and rollback; hosted CI stays authoritative. Verify actual wrapper and both paths; normal merged PR and final pilot reconciliation.",
     "Only after parity: switch to automatic by default, verify both explicit overrides and rollback, document stage deadlines, live evidence, failure fields and safe retry instructions. Do not treat a role label as served-model evidence."
   ],
+  "blocked_reason": "Owner selected native only. Await owner/platform confirmation that GitHub authentication stays outside reviewer reach, then revalidate isolation in a fresh runtime before any cloud review, publication, arming or activation. Keep #5769 unarmed. No reroute or bypass.",
   "context": "Should delivery wait for owner-confirmed native GitHub credential isolation in Codex Cloud, or should publication move to a separately reviewed trusted closer design? Builder reported possible credential reachability, not confirmed disclosure. No new cloud reviews or automatic activation pending resolution. #5769 unarmed; local arm waiter stopped.",
   "decisions": [
     {
@@ -166,6 +167,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d1e691615a8251b67c74d4f548ec2e3c",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-02T13:40:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0825b26c200f8ca74fcb9aa2aec49d97",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
