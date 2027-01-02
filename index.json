@@ -48852,12 +48852,17 @@
       "title": "Fail load validation when an expected table was never loaded"
     },
     "loaded-storage-and-historical-money-labels-20261231": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T13:45:41Z",
+        "generation": "509e724a795d49728fd01041189c4ea0",
+        "renewals": 0,
+        "worker": "storage-labels-20270102"
+      },
       "needs": [
         "datafusion-parquet-input-fixes-20261230"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Fix loaded_storage Iceberg/sampling/reset, historical float-money labels, and released_build validation"
     },
     "loader-dialect-source-and-pandas-null-groups": {
