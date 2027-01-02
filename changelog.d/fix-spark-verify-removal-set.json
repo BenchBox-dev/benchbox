@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Keep Spark tables when a restart cannot verify the warehouse",
+      "text": "Local Spark checks staging manifests before removing data and ignores regular .DS_Store files. If only the original Iceberg catalog can identify the committed snapshot, the run stops. Use another warehouse to keep the existing tables."
+    }
+  ]
+}

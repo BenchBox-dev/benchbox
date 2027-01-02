@@ -8,7 +8,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from benchbox import TPCH
+from benchbox import TPCH, TransactionPrimitives, WritePrimitives
+from benchbox.core.benchmark_table_ownership import STAGING_MANIFEST_TABLES
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER, TUNING_METADATA_TABLE
 from benchbox.platforms.spark import SparkAdapter
 
@@ -59,6 +60,57 @@ def test_interrupted_task_output_is_not_committed_data(tmp_path: Path, monkeypat
         _session(tmp_path, set()), _CREATED, TPCH(scale_factor=0.01, output_dir=tmp_path)
     )
     assert not (database / "orders").exists()
+
+
+@pytest.mark.parametrize("benchmark_type", [TransactionPrimitives, WritePrimitives])
+@pytest.mark.parametrize("manifest", sorted(STAGING_MANIFEST_TABLES))
+def test_fresh_load_checks_all_staging_manifests_before_cleanup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, benchmark_type: type, manifest: str
+) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+    benchmark = benchmark_type(scale_factor=0.01, output_dir=tmp_path / "source")
+    for name in (
+        TUNING_METADATA_TABLE,
+        "__benchbox_refresh_state__",
+        benchmark._impl._STAGING_TABLE_NAMES[0],
+        manifest,
+    ):
+        folder = database / name
+        folder.mkdir()
+        if name == manifest:
+            (folder / "part-0.parquet").write_bytes(b"invalid")
+        else:
+            pq.write_table(pa.table({"id": [1]}), folder / "part-0.parquet")
+    before = {file: file.read_bytes() for file in database.rglob("*.parquet")}
+    adapter = _adapter(monkeypatch)
+    adapter.benchmark_instance = benchmark
+    monkeypatch.setattr(adapter, "_check_load_source", lambda _: None)
+    monkeypatch.setattr(adapter, "_get_existing_tables", lambda _: [])
+    with pytest.raises(RuntimeError, match=f"Cannot check stored Spark table {manifest} "):
+        adapter._setup_fresh_database_phases(benchmark, _session(tmp_path, set()), None)
+    assert {file: file.read_bytes() for file in database.rglob("*.parquet")} == before
+
+
+def test_regular_finder_metadata_does_not_prevent_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+    (database / "orders" / ".DS_Store").write_bytes(b"finder")
+    _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
+    assert not (database / "orders").exists()
+
+
+@pytest.mark.parametrize("name", [".DS_Store", ".DS_Store.bak"])
+def test_finder_exemption_rejects_links_and_unknown_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+    target = database / "orders" / name
+    if name == ".DS_Store":
+        target.symlink_to(target.with_name("part-0.parquet"))
+    else:
+        target.write_bytes(b"other")
+    with pytest.raises(RuntimeError, match="remove a link|unsupported file"):
+        _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
+    assert target.exists()
 
 
 @pytest.mark.parametrize("stored", ["excess", "corrupt", "unknown", "link"])

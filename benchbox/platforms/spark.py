@@ -639,7 +639,9 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                     yield from SparkAdapter._stored_files(entry)
             elif not entry.is_file():
                 raise ValueError(f"unsupported file {entry}")
-            elif entry.name != "_SUCCESS" and not (entry.name.startswith(".") and entry.suffix == ".crc"):
+            elif entry.name not in {"_SUCCESS", ".DS_Store"} and not (
+                entry.name.startswith(".") and entry.suffix == ".crc"
+            ):
                 yield entry
 
     @staticmethod
@@ -667,20 +669,15 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         if not snapshot:
             return total
 
+        if snapshot == "iceberg" and not (folder / "metadata" / "version-hint.text").is_file():
+            raise ValueError("cannot identify the committed Iceberg snapshot without the original catalog")
+
         from py4j.protocol import Py4JError
         from pyspark.errors import PySparkException
 
-        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
-
-        target = folder
-        if snapshot == "iceberg" and not (folder / "metadata" / "version-hint.text").is_file():
-            metadata = resolve_iceberg_metadata_file(folder)
-            if metadata is None:
-                raise ValueError("missing Iceberg snapshot metadata")
-            target = metadata
         try:
             reader = spark.read.format(snapshot).options(ignoreMissingFiles=False, ignoreCorruptFiles=False)
-            return reader.load(target.as_uri()).count()
+            return reader.load(folder.as_uri()).count()
         except (Py4JError, PySparkException) as exc:
             raise ValueError(f"unreadable {snapshot} snapshot: {exc}") from exc
 
@@ -749,22 +746,30 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 "link yourself, or use another database name or output folder."
             )
 
-    def _drop_leftover_records(self, connection: Any) -> None:
-        from benchbox.core.validation.expected_tables import created_table_names
-
-        tables = created_table_names(self._current_benchmark()) or set()
-        self._clear_own_orphaned_tables(connection, tables | (BOOKKEEPING_TABLES - {DATABASE_MARKER}))
-        super()._drop_leftover_records(connection)
-
-    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+    @staticmethod
+    def _staging_locations(benchmark: Any) -> frozenset[str]:
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
 
         target = getattr(benchmark, "_impl", benchmark)
-        if isinstance(target, TransactionalBenchmarkBase):
+        if not isinstance(target, TransactionalBenchmarkBase):
+            return frozenset()
+        return STAGING_MANIFEST_TABLES.union(target._STAGING_TABLE_NAMES)
+
+    def _drop_leftover_records(self, connection: Any) -> None:
+        from benchbox.core.validation.expected_tables import created_table_names
+
+        benchmark = self._current_benchmark()
+        tables = created_table_names(benchmark)
+        tables.update(self._staging_locations(benchmark), BOOKKEEPING_TABLES - {DATABASE_MARKER})
+        self._clear_own_orphaned_tables(connection, tables, benchmark)
+        super()._drop_leftover_records(connection)
+
+    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+        if staging := self._staging_locations(benchmark):
             from benchbox.core.validation.expected_tables import created_table_names
 
-            staging = STAGING_MANIFEST_TABLES.union(target._STAGING_TABLE_NAMES, created_table_names(benchmark))
-            self._clear_own_orphaned_tables(self._raw_schema_connection(connection), staging, benchmark)
+            tables = staging.union(created_table_names(benchmark))
+            self._clear_own_orphaned_tables(self._raw_schema_connection(connection), tables, benchmark)
         super()._staging_ownership_claim(benchmark, connection)
 
     def _publish_server_marker(self, connection: Any, should_commit: bool) -> None:
