@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A test imports from another thread while a fake module is being removed, fails with the present pattern, and passes with the replacement.",
+    "No test empties sys.modules on exit: uses go through one shared helper or monkeypatch.setitem, and a check rejects new patch.dict(sys.modules, ...) uses.",
+    "The tests whose background threads outlive them are named, or a full run on Python 3.14 shows that there are none.",
+    "No test is removed or skipped, and no assertion is weakened."
+  ],
+  "description": "unittest.mock.patch.dict(sys.modules, ...) clears the whole dict and refills it when it exits. Any thread that imports in that gap gets a bare sys module. On Python 3.12 and 3.14 the import then fails with: AttributeError: module sys has no attribute builtin_module_names. Tests use this pattern in about 170 places, so an unrelated test can fail at random. Seen once: run 53220337281, job 164814559318 (Python 3.14), reported on test_starburst_requires_host, 46,123 other tests passed. Reproduced by importing os from a thread inside the gap; a natural race with a 1e-6 switch interval also failed within 600 cycles. Not known: which background threads were running, and what first raised in them, because the traceback itself failed to format. monkeypatch.setitem(sys.modules, ...) changes single keys and has no gap.",
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2027-01-02T00:55:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ae532b322e724b2795a8a6aa51a635f8",
+      "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    }
+  ]
+}

@@ -68817,6 +68817,13 @@
       "status": "done",
       "title": "Adversarially review the vacuous-test audit and propose fixes for test value and repeated setup time"
     },
+    "test-sys-modules-patch-race-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop tests from emptying sys.modules while background threads run"
+    },
     "test-translation-source-dialects-timeout-20261028": {
       "claim": null,
       "needs": [],
