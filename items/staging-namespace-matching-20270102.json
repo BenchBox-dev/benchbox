@@ -3,6 +3,11 @@
     "Transaction and Write Primitives preserve staging history with case-variant catalog and schema names.",
     "Refuse unowned objects before mutation. Preserve temporary shadow protection and non-DuckDB behavior."
   ],
+  "acceptance_met": [
+    "Transaction and Write Primitives preserve staging history with case-variant catalog and schema names.",
+    "Refuse unowned objects before mutation. Preserve temporary shadow protection and non-DuckDB behavior."
+  ],
+  "context": "PR #5805; 144 staging checks passed locally and 165 including dialects on hosted Linux with local Spark 3.5.7: https://github.com/BenchBox-dev/benchbox/actions/runs/53319050308. Lint, types and code policy passed.",
   "decisions": [
     {
       "actor": "stored-safety-delivery-20270102",
@@ -43,6 +48,14 @@
       "generation": "657fcc72eed141e8adf619c29e50d087",
       "op": "take",
       "op_id": "b77d7bd0177540519d66ef33b0760ec8",
+      "session_id": "43a27a1730e0434cb9c1b5b6a2e36d1d"
+    },
+    {
+      "actor": "stagecheck-20270102",
+      "at": "2027-01-02T15:52:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dbdbb404b83a4375b9fd921a25b69804",
       "session_id": "43a27a1730e0434cb9c1b5b6a2e36d1d"
     }
   ]
