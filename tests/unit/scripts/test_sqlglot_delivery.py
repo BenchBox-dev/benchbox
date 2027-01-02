@@ -661,6 +661,53 @@ def test_runs_are_listed_across_every_page(world: World) -> None:
     assert world.plan()["expected"]["version"] == NEW
 
 
+def job_reads(world: World) -> list[int]:
+    found = (
+        re.fullmatch(rf"repos/{PRODUCER}/actions/runs/(\d+)/attempts/\d+/jobs", path) for _, path in world.api.calls
+    )
+    return sorted(int(match[1]) for match in found if match)
+
+
+def test_jobs_are_read_only_for_delivering_runs_and_runs_newer_than_the_last_delivery(world: World) -> None:
+    for number in (1, 3, 5):
+        world.deliver(NEWER, number, receipts=set())
+        world.api.artifacts.pop(number)
+    world.deliver(OLD, 2, wheel=world.pin_wheel)
+    world.deliver(NEW, 4)
+    assert world.plan()["expected"]["version"] == NEW
+    assert job_reads(world) == [2, 4, 5]
+
+
+def test_a_receipt_newer_than_every_artifact_is_refused_when_its_artifact_is_gone(world: World) -> None:
+    world.deliver(NEW, 2)
+    world.deliver(NEWER, 3)
+    world.api.artifacts.pop(3)
+    with pytest.raises(DeliveryError, match="no unexpired"):
+        world.plan()
+
+
+def test_an_older_delivery_with_an_expired_artifact_still_counts_against_a_second_hash(world: World) -> None:
+    world.deliver(NEW, 2, expired={1})
+    world.deliver(NEW, 3, wheel=world.build(NEW, dirty=True))
+    assert world.plan()["state"] == "exception"
+
+
+def test_a_rate_limited_plan_defers_without_a_proposal(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api, _, _ = scripted_download(monkeypatch, [(1, b"", b"gh: API rate limit exceeded for installation (HTTP 403)")])
+    output = world.tmp / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    out_dir = world.tmp / "deferred"
+    code = delivery.main(
+        ["--config", str(REAL_CONFIG), "plan", "--root", str(world.clone), "--out-dir", str(out_dir)], api=api
+    )
+    assert code == 0
+    assert output.read_text(encoding="utf-8") == "state=deferred\n"
+    assert list(out_dir.iterdir()) == []
+    assert "try again later" in capsys.readouterr().out
+
+
 def test_a_suppressed_pair_is_skipped_for_the_next_best_delivery(world: World) -> None:
     world.deliver(NEW, 2)
     newer = world.deliver(NEWER, 3)
