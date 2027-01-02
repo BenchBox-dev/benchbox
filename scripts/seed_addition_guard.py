@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -188,10 +189,11 @@ def unproven_quiet_start(bundle: Mapping[str, Any]) -> str | None:
     averages = _mapping(_mapping(environment.get("host_load")).get("start")).get("load_average")
     cpus = environment.get("cpu_count")
     if (
-        not isinstance(cpus, int)
+        type(cpus) is not int
+        or cpus <= 0
         or not isinstance(averages, list)
         or len(averages) != 3
-        or not all(isinstance(average, int | float) for average in averages)
+        or not all(type(value) in (int, float) and 0 <= value < math.inf for value in averages)
     ):
         return "does not record how busy the machine was when it started"
     for minutes, average in ((1, averages[0]), (5, averages[1])):
@@ -486,6 +488,21 @@ def await_verifier(
     return False
 
 
+def _quiet_start_failures(repo: Path, head: str, found: Findings) -> list[str]:
+    ours = {}
+    for path in found.fresh:
+        record = found.records.get(manifest_path(path), {})
+        if recorded_field(record, "producer") == CI_PRODUCER:
+            continue
+        if recorded_field(record, "result_source") in (None, "internal"):
+            ours[f"{head}:{path}"] = path
+    return [
+        f"{ours[spec]}: {reason}"
+        for spec, bundle in blob_records(repo, ours).items()
+        if (reason := unproven_quiet_start(bundle)) is not None
+    ]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Require every added bundle to record its producer and prove producer ci claims against a seed-corpus run."
@@ -555,17 +572,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "with scripts/stage_seed_corpus_bundle.py, which stamps manual unless the seed workflow stamps ci."
         )
         return 1
-    ours = {
-        f"{args.head}:{path}": path
-        for path in found.fresh
-        if recorded_field(found.records.get(manifest_path(path), {}), "producer") != CI_PRODUCER
-        and recorded_field(found.records.get(manifest_path(path), {}), "result_source") in (None, "internal")
-    }
-    unquiet = [
-        f"{ours[spec]}: {reason}"
-        for spec, bundle in blob_records(Path.cwd(), ours).items()
-        if (reason := unproven_quiet_start(bundle)) is not None
-    ]
+    unquiet = _quiet_start_failures(Path.cwd(), args.head, found)
     if unquiet:
         print("\n".join(unquiet))
         print(
