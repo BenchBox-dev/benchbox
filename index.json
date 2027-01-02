@@ -33611,7 +33611,12 @@
       "title": "Prove the primary-clone guard in Codex once apply_patch calls PreToolUse hooks"
     },
     "codex-cloud-builder-push-access-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T03:39:37Z",
+        "generation": "db1278226255499e84aef3c7c62213db",
+        "renewals": 0,
+        "worker": "cloud-codex-builder-pilot-20270101"
+      },
       "needs": [
         "cloud-builder-explicit-draft-20270101",
         "cloud-codex-access-probe-20261214",
@@ -33622,7 +33627,7 @@
         "preflight-receipt-passes-when-killed-20261125"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Codex Cloud builder tasks cannot push: choose and prove a publication path through make pr-open"
     },
     "codex-memory-provenance-cursor-and-summary-treatment": {
