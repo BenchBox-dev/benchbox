@@ -16,6 +16,7 @@ import pytest
 
 from benchbox import TPCH
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats, write_manifest
 from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
@@ -409,6 +410,22 @@ def test_a_missing_benchmark_column_is_refused_before_any_table_is_created(adapt
     ids=["pipe", "empty-null-marker", "trailing-delimiter"],
 )
 def test_csv_the_glue_catalog_entry_cannot_describe_is_refused_before_upload(adapter, tmp_path, row, dialect):
+    _assert_lineitem_csv_is_refused_before_upload(adapter, tmp_path, row, **dialect)
+
+
+def test_csv_declared_unquoted_is_refused_before_upload(adapter, tmp_path):
+    row = '"1",2\n'
+    metadata = {"csv_delimiter": ",", "csv_has_header": False, "csv_quote": ""}
+    entry = ConvertedFileEntry(path="lineitem.csv", size_bytes=len(row), row_count=1, metadata=metadata)
+    write_manifest(
+        ManifestV2(benchmark="tpch", scale_factor=0.01, tables={"lineitem": TableFormats({"csv": [entry]})}),
+        tmp_path / "_datagen_manifest.json",
+    )
+
+    _assert_lineitem_csv_is_refused_before_upload(adapter, tmp_path, row)
+
+
+def _assert_lineitem_csv_is_refused_before_upload(adapter, tmp_path, row, **dialect):
     (tmp_path / "lineitem.csv").write_text(row, encoding="utf-8")
     adapter.requested_table_format = "csv"
     adapter._staging = MagicMock()

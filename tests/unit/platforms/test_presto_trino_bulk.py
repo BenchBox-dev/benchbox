@@ -1,3 +1,4 @@
+import gzip
 import logging
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -76,6 +77,18 @@ class TestIneligibilityReason:
         reason = ineligibility_reason(columns, [csv_file], dialect)
         assert reason is not None
         assert "quoted CSV fields" in reason
+
+    @pytest.mark.parametrize("name", ["test.csv", "test.csv.gz"])
+    @pytest.mark.parametrize(("content", "eligible"), [("1,alpha\n", True), ('1,"a,b"\n', False)])
+    def test_a_declared_quote_refuses_only_files_that_use_it(self, tmp_path, name, content, eligible):
+        csv_file = tmp_path / name
+        opener = gzip.open if name.endswith(".gz") else open
+        with opener(csv_file, "wt", encoding="utf-8") as handle:
+            handle.write(content)
+        columns = [("id", "integer"), ("name", "varchar")]
+        dialect = CsvDialect(delimiter=",", has_header=False, null_marker=None, normalize_booleans=False, quote='"')
+
+        assert (ineligibility_reason(columns, [csv_file], dialect) is None) is eligible
 
     def test_ineligible_multi_char_delimiter(self, tmp_path):
         csv_file = tmp_path / "test.csv"

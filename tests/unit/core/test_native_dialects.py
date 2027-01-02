@@ -23,7 +23,11 @@ def test_headerless_benchmarks_never_declare_a_header(key):
 
 
 def test_joinorder_declares_no_header_key():
-    assert native_entry_metadata("joinorder_synthetic", 1) == {"csv_delimiter": ",", "csv_null_marker": ""}
+    assert native_entry_metadata("joinorder_synthetic", 1) == {
+        "csv_delimiter": ",",
+        "csv_null_marker": "",
+        "csv_quote": '"',
+    }
 
 
 def test_parts_differ_only_in_header_flag():

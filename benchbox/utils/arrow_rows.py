@@ -4,10 +4,7 @@ import csv
 import io
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
-from pathlib import Path
 from typing import Any, BinaryIO
-
-from benchbox.utils.file_format import is_tpc_format
 
 DEFAULT_BATCH_ROWS = 65536
 _INT64_MIN = -(2**63)
@@ -18,7 +15,6 @@ BOOLEAN_FALSE_VALUES = ["0", "False", "false", "FALSE", "f", "F"]
 
 
 def delimited_value_options(
-    path: Path,
     *,
     delimiter: str,
     quote: str | None,
@@ -28,7 +24,7 @@ def delimited_value_options(
 ) -> tuple[Any, Any]:
     import pyarrow.csv as pacsv
 
-    quote_char = quote if quote else (False if is_tpc_format(path) else '"')
+    quote_char = quote or False
     parse_options = pacsv.ParseOptions(
         delimiter=delimiter,
         quote_char=quote_char,

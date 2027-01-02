@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import codecs
 import logging
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -27,7 +26,11 @@ from benchbox.platforms.base.external_table_mixin import external_columns, map_e
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.file_format import get_data_extension, has_trailing_delimiter
+from benchbox.utils.file_format import (
+    delimited_encoding,
+    get_data_extension,
+    has_trailing_delimiter,
+)
 from benchbox.utils.iceberg_layout import is_iceberg_directory
 
 logger = logging.getLogger(__name__)
@@ -59,6 +62,10 @@ def _spark_column_type(column_type: str) -> str:
         return "STRING"
     mapped = map_external_column_type(normalized, text="STRING")
     return "DOUBLE" if mapped == "REAL" else mapped
+
+
+def spark_quoting_options(quote: str | None, escape: str | None = None) -> dict[str, str]:
+    return {"quote": quote or "", "escape": escape or quote or ""}
 
 
 def _spark_literal(value: str) -> str:
@@ -324,7 +331,11 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
     def _refuse_extra_fields(self, table: str, files: list[Path], dialect: CsvDialect, names: list[str]) -> None:
         if any(
             has_trailing_delimiter(
-                path, dialect.delimiter, names, quotechar=dialect.quote or '"', encoding=dialect.encoding
+                path,
+                dialect.delimiter,
+                names,
+                quotechar=dialect.quote,
+                encoding=dialect.encoding,
             )
             for path in files
         ):
@@ -349,20 +360,18 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
             if dialect.normalize_booleans and any(column_type == "BOOLEAN" for _, column_type in types):
                 raise self._csv_refusal(table, "Spark cannot read the way its boolean values are written")
             self._refuse_extra_fields(table, files, dialect, [name for name, _ in types])
-            quote = dialect.quote or '"'
             options = {
                 "header": str(dialect.has_header).lower(),
                 "delimiter": dialect.delimiter,
-                "quote": quote,
-                "escape": quote,
+                **spark_quoting_options(dialect.quote),
                 "mode": "FAILFAST",
             }
             if dialect.has_header:
                 options["enforceSchema"] = "false"
             if dialect.null_marker is not None:
                 options["nullValue"] = dialect.null_marker
-            if codecs.lookup(dialect.encoding).name != "utf-8":
-                options["encoding"] = codecs.lookup(dialect.encoding).name
+            if (encoding := delimited_encoding(dialect.encoding)) != "utf-8":
+                options["encoding"] = encoding
             definitions[table] = (
                 types,
                 ", ".join(f"{key} {_spark_literal(value)}" for key, value in options.items()),

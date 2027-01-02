@@ -6,6 +6,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from benchbox.core.native_dialects import native_entry_metadata
+from benchbox.platforms.base.data_loading import CsvDialect
 from benchbox.platforms.databend.adapter import DatabendAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -133,7 +135,7 @@ class TestNativeLoadPath:
         assert stats["t"] == 2
         options = connection.calls[0][2]
         assert options["field_delimiter"] == ","
-        assert "quote" not in options
+        assert options["quote"] == '"'
 
     def test_crlf_and_blank_lines_are_normalised_before_load(self, adapter, tmp_path):
         benchmark = _benchmark(tmp_path, "t", "1,a\n", ".csv")
@@ -340,6 +342,25 @@ class TestNativeLoadPath:
             adapter.load_data(benchmark, connection, tmp_path)
 
         assert connection.calls[0][2]["quote"] == "'"
+
+    def test_quoted_fields_of_a_declared_quoting_writer_are_staged(self, adapter, tmp_path):
+        benchmark = _benchmark(tmp_path, "t", '1,"say ""hi"""\n', ".csv")
+        connection = _NativeConnection()
+        declared = native_entry_metadata("joinorder_synthetic", 1)
+        with patch(
+            "benchbox.platforms.base.data_loading.resolve_csv_dialect",
+            return_value=CsvDialect(
+                delimiter=declared["csv_delimiter"],
+                has_header=False,
+                null_marker=declared["csv_null_marker"],
+                normalize_booleans=False,
+                quote=declared["csv_quote"],
+            ),
+        ):
+            adapter.load_data(benchmark, connection, tmp_path)
+
+        assert connection.methods == ["stage"]
+        assert connection.calls[0][2]["quote"] == '"'
 
     def test_unsafe_delimiter_rejected(self, adapter, tmp_path):
         benchmark = _benchmark(tmp_path, "t", "1;a\n", ".csv")

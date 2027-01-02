@@ -8,17 +8,25 @@ _PIPE_PLAIN: dict[str, Any] = {
     "csv_normalize_booleans": False,
     "csv_quote": None,
 }
-_COMMA_NULL_EMPTY: dict[str, Any] = {"csv_delimiter": ",", "csv_null_marker": "", "csv_normalize_booleans": False}
+_COMMA_NULL_EMPTY: dict[str, Any] = {
+    "csv_delimiter": ",",
+    "csv_null_marker": "",
+    "csv_normalize_booleans": False,
+    "csv_quote": '"',
+}
 
 DATAVAULT_VALUE_DIALECT: dict[str, Any] = {"csv_null_marker": "", "csv_quote": '"'}
 
 _FIRST_PART_HEADER: dict[str, tuple[dict[str, Any], bool | None]] = {
     "amplab": ({**_PIPE_PLAIN, "csv_null_marker": ""}, False),
     "clickbench": ({**_PIPE_PLAIN, "csv_null_marker": "__NULL__", "csv_quote": '"'}, False),
-    "coffeeshop": ({"csv_delimiter": ","}, False),
-    "joinorder_synthetic": ({"csv_delimiter": ",", "csv_null_marker": ""}, None),
+    "coffeeshop": ({"csv_delimiter": ",", "csv_quote": '"'}, False),
+    "joinorder_synthetic": ({"csv_delimiter": ",", "csv_null_marker": "", "csv_quote": '"'}, None),
     "vector_search": (_PIPE_PLAIN, True),
-    "tsbs_devops": ({"csv_delimiter": ",", "csv_null_marker": None, "csv_normalize_booleans": False}, True),
+    "tsbs_devops": (
+        {"csv_delimiter": ",", "csv_null_marker": None, "csv_normalize_booleans": False, "csv_quote": '"'},
+        True,
+    ),
     "nyctaxi": (_COMMA_NULL_EMPTY, True),
     "flightdata": (_COMMA_NULL_EMPTY, True),
 }

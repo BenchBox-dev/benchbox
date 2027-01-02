@@ -53,6 +53,6 @@ def test_local_dialect_is_unchanged_when_only_later_entries_declare_settings(tmp
 
     assert source.table_metadata == {}
     assert resolve_csv_dialect(source, "nation", files[0], benchmark) == CsvDialect(
-        delimiter=",", has_header=True, null_marker=None, normalize_booleans=False, quote=None
+        delimiter=",", has_header=True, null_marker=None, normalize_booleans=False, quote='"'
     )
     assert source.conflicting_settings == {"nation": ["csv_delimiter", "csv_null_marker"]}

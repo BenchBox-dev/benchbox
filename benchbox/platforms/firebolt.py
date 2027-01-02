@@ -893,7 +893,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     def _core_native_load_eligible(self, file_path: Path, dialect: Any) -> bool:
         if not self._core_upload_enabled():
             return False
-        if len(dialect.delimiter) != 1 or dialect.quote is not None:
+        if len(dialect.delimiter) != 1 or dialect.quote not in (None, '"'):
             return False
         if not isinstance(FileFormatRegistry.get_compression_handler(file_path), NoCompressionHandler):
             return False

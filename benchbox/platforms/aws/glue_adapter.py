@@ -382,7 +382,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
                 dialect.delimiter != ","
                 or dialect.has_header
                 or dialect.null_marker is not None
-                or dialect.quote not in (None, '"')
+                or dialect.quote != '"'
                 or codecs.lookup(dialect.encoding).name != "utf-8"
             ):
                 raise self._csv_refusal(

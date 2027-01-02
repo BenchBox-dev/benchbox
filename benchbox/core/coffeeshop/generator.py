@@ -456,7 +456,13 @@ class CoffeeShopDataGenerator(
         )
 
         for table, path in table_paths.items():
-            manifest.add_entry(table, path, row_count=self._table_row_counts.get(table, 0), format="csv")
+            manifest.add_entry(
+                table,
+                path,
+                row_count=self._table_row_counts.get(table, 0),
+                format="csv",
+                metadata=native_entry_metadata("coffeeshop", 1),
+            )
 
         manifest.write()
 

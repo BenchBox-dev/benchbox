@@ -18,13 +18,13 @@ from benchbox.core.manifest import (
     upgrade_v1_to_v2,
     write_manifest,
 )
-from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
+from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, conflicting_settings, merge_entry_metadata
 from benchbox.core.native_dialects import declared_value_dialect
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
 from benchbox.utils.datagen_manifest import file_sha256, forget_replaced_files, layout_requested, read_source_manifest
 from benchbox.utils.datagen_version import PARQUET_WRITER, PARTITIONED_PARQUET_WRITER, native_source_staleness
-from benchbox.utils.file_format import is_tpc_format
+from benchbox.utils.file_format import delimited_encoding, delimited_null_marker
 from benchbox.utils.format_converters import (
     ConversionOptions,
     ConversionResult,
@@ -83,6 +83,7 @@ def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
         "has_header": options.has_header,
         "null_marker": options.null_marker,
         "quote": options.quote,
+        **({"encoding": options.encoding} if options.encoding not in (None, "utf-8") else {}),
         "file_headers": options.file_headers,
         "strict_schema": options.strict_schema,
     }
@@ -587,6 +588,17 @@ class FormatConversionOrchestrator:
         source_entries: list[Any] | None = None,
     ) -> ConversionOptions:
         base_opts = options or ConversionOptions()
+        overrides = {
+            "csv_delimiter": base_opts.delimiter is not None,
+            "csv_quote": base_opts.quote is not None,
+            "csv_encoding": base_opts.encoding is not None,
+            "csv_null_marker": base_opts.null_marker is not DEFAULT_NULL_MARKER,
+        }
+        if conflicting := [key for key in conflicting_settings(source_entries or []) if not overrides.get(key, True)]:
+            raise RuntimeError(
+                f"Cannot convert {Path(source_entries[0].path).name}: "
+                f"the files of this table differ in {', '.join(conflicting)}"
+            )
         extras = manifest.extra_fields or {}
         entry_meta: dict[str, Any] = {}
         for entry in source_entries or ():
@@ -615,21 +627,31 @@ class FormatConversionOrchestrator:
             if null_marker is None:
                 null_marker = current.get("csv_null_marker")
             if null_marker is None and "csv_null_marker" not in declared:
-                if not source_entries or is_tpc_format(source_entries[0].path):
-                    null_marker = ""
+                null_marker = delimited_null_marker(source_entries[0].path) if source_entries else ""
 
-        quote = base_opts.quote or entry_meta.get("csv_quote", extras.get("csv_quote")) or current.get("csv_quote")
+        quote = base_opts.quote
+        if quote is None:
+            quote = entry_meta.get("csv_quote", extras.get("csv_quote"))
+        if quote is None:
+            quote = current.get("csv_quote")
+
+        encoding = base_opts.encoding
+        if encoding is None:
+            declared_encoding = entry_meta.get("csv_encoding", extras.get("csv_encoding"))
+            if declared_encoding:
+                encoding = delimited_encoding(declared_encoding)
 
         file_headers = dict(base_opts.file_headers)
         if base_opts.has_header is None:
             merged = merge_entry_metadata(source_entries or [])
             file_headers = (merged or {}).get(FILE_HEADERS_KEY) or file_headers
 
-        if (delimiter, has_header, null_marker, quote, file_headers) == (
+        if (delimiter, has_header, null_marker, quote, encoding, file_headers) == (
             base_opts.delimiter,
             base_opts.has_header,
             base_opts.null_marker,
             base_opts.quote,
+            base_opts.encoding,
             base_opts.file_headers,
         ):
             return base_opts
@@ -639,6 +661,7 @@ class FormatConversionOrchestrator:
             has_header=has_header,
             null_marker=null_marker,
             quote=quote,
+            encoding=encoding,
             file_headers=file_headers,
         )
 

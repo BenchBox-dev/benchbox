@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import logging
@@ -151,13 +152,28 @@ def get_delimiter_for_file(path: Union[str, Path]) -> str:
     return "|" if is_tpc_format(path) else ","
 
 
+def delimited_quote(path: Union[str, Path], quote: str | None) -> str | None:
+    if quote is None:
+        return None if is_tpc_format(path) else '"'
+    return quote or None
+
+
+def delimited_null_marker(path: Union[str, Path]) -> str | None:
+    return "" if is_tpc_format(path) else None
+
+
+def delimited_encoding(encoding: str | None) -> str:
+    return codecs.lookup(encoding or "utf-8").name
+
+
 TRAILING_DUMMY_COLUMN: str = "_trailing_delimiter_"
 
 
-def count_delimited_fields(line: str, delimiter: str, quotechar: str = '"') -> int:
+def count_delimited_fields(line: str, delimiter: str, quotechar: str | None = '"') -> int:
     stripped = line.rstrip("\r\n")
+    quoting = csv.QUOTE_NONE if quotechar is None else csv.QUOTE_MINIMAL
     try:
-        return len(next(csv.reader([stripped], delimiter=delimiter, quotechar=quotechar, doublequote=True)))
+        return len(next(csv.reader([stripped], delimiter=delimiter, quotechar=quotechar, quoting=quoting)))
     except (csv.Error, StopIteration):
         return len(stripped.split(delimiter))
 
@@ -167,7 +183,7 @@ def has_trailing_delimiter(
     delimiter: str,
     column_names: list[str] | None = None,
     *,
-    quotechar: str = '"',
+    quotechar: str | None = '"',
     encoding: str = "utf-8",
 ) -> bool:
     from benchbox.utils.compression import CompressionError, CompressionManager

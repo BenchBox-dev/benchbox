@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import queue
 import re
 import threading
@@ -23,6 +24,8 @@ from benchbox.utils.arrow_rows import delimited_value_options
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE, CompressionManager
 from benchbox.utils.file_format import (
     count_delimited_fields,
+    delimited_encoding,
+    delimited_quote,
     detect_compression,
     get_column_names_with_trailing,
     get_delimiter_for_file,
@@ -162,6 +165,7 @@ class ConversionOptions:
     file_headers: dict[str, bool] = field(default_factory=dict)
     null_marker: str | None = DEFAULT_NULL_MARKER
     quote: str | None = None
+    encoding: str | None = None
     expected_row_count: int | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -392,19 +396,15 @@ class BaseFormatConverter(FormatConverter):
             [field.with_type(lists[field.name]) if field.name in lists else field for field in arrow_schema]
         )
 
-    def _peek_nonempty_lines(self, file_path: Path, count: int = 2) -> list[str]:
+    def _peek_nonempty_lines(self, file_path: Path, count: int = 2, encoding: str = "utf-8") -> list[str]:
         lines: list[str] = []
         compression_type = detect_compression(file_path)
-        if compression_type:
-            compressor = CompressionManager().get_compressor(compression_type)
-            with compressor.open_for_read(file_path, mode="rt") as handle:
-                for line in handle:
-                    if line.strip():
-                        lines.append(line.rstrip("\r\n"))
-                        if len(lines) >= count:
-                            break
-            return lines
-        with file_path.open("rt", encoding="utf-8", errors="replace") as handle:
+        source = (
+            CompressionManager().get_compressor(compression_type).open_for_read(file_path, mode="rb")
+            if compression_type
+            else file_path.open("rb")
+        )
+        with io.TextIOWrapper(source, encoding=encoding, errors="replace") as handle:
             for line in handle:
                 if line.strip():
                     lines.append(line.rstrip("\r\n"))
@@ -425,7 +425,9 @@ class BaseFormatConverter(FormatConverter):
         column_names: list[str],
         options: ConversionOptions | None = None,
     ) -> tuple[str, bool, bool, bool]:
-        preview = self._peek_nonempty_lines(file_path, count=2)
+        encoding = delimited_encoding(options.encoding if options else None)
+        quote = delimited_quote(file_path, options.quote if options else None)
+        preview = self._peek_nonempty_lines(file_path, count=2, encoding=encoding)
         if not preview:
             default_delim = (
                 options.delimiter if options and options.delimiter is not None else get_delimiter_for_file(file_path)
@@ -457,11 +459,13 @@ class BaseFormatConverter(FormatConverter):
             if len(preview) < 2:
                 return delimiter, True, False, True
             data_line = preview[1]
-            has_trailing = count_delimited_fields(data_line, delimiter) > len(column_names) and data_line.endswith(
-                delimiter
-            )
+            has_trailing = count_delimited_fields(data_line, delimiter, quote) > len(
+                column_names
+            ) and data_line.endswith(delimiter)
         else:
-            has_trailing = has_trailing_delimiter(file_path, delimiter, column_names)
+            has_trailing = has_trailing_delimiter(
+                file_path, delimiter, column_names, quotechar=quote, encoding=encoding
+            )
 
         return delimiter, has_header, has_trailing, False
 
@@ -583,11 +587,11 @@ class BaseFormatConverter(FormatConverter):
             autogenerate_column_names=False,
             skip_rows=1 if has_header else 0,
             block_size=block_size,
+            encoding=delimited_encoding(options.encoding if options is not None else None),
         )
         parse_options, convert_options = delimited_value_options(
-            file_path,
             delimiter=delimiter,
-            quote=options.quote if options is not None else None,
+            quote=delimited_quote(file_path, options.quote if options is not None else None),
             null_marker=options.null_marker if options is not None else "",
             column_types=arrow_schema,
             include_columns=column_names,

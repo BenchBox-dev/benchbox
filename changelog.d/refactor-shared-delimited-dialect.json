@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Format conversion now reads the declared file encoding and refuses tables whose files declare different delimiter, quote, encoding or null settings, and Spark external CSV tables no longer treat quote characters in .tbl and .dat files as quoting."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "NYC Taxi, FlightData, CoffeeShop, JoinOrder synthetic and TSBS data now declare double-quote quoting, which changes some load paths: Databend stages files with quoted fields instead of inserting values, PostgreSQL copies JoinOrder synthetic files and headerless NYC Taxi and FlightData parts as CSV, Firebolt Core uploads ClickBench and Data Vault files that contain no quote characters, and the Presto and Trino external-table bulk load now accepts files that declare a quote but contain none (including ClickBench and Data Vault), while files of the five datasets that do contain quote characters use batched inserts."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Data loading now reads .csv files that do not declare a quote character as double-quoted CSV, as format conversion already did, so a quoted field with an embedded delimiter is no longer split."
+    }
+  ]
+}

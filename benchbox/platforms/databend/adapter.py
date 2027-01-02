@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 from benchbox.core.deployment import deployment_class, select_adapter_deployment
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
-from benchbox.platforms.base.data_loading import FileFormatRegistry, resolve_adapter_data_source
+from benchbox.platforms.base.data_loading import FileFormatRegistry, file_contains_byte, resolve_adapter_data_source
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -445,7 +445,7 @@ class DatabendAdapter(PlatformAdapter):
             normalize_line_endings=True,
             blank_null_text=True,
         ) as load_path:
-            if not dialect.quote and self._file_contains_byte(load_path, b'"'):
+            if not dialect.quote and file_contains_byte(load_path, b'"'):
                 self.logger.warning(f"{file_path.name} contains quote characters, using INSERT VALUES")
                 return None
             stats = connection.load_file(
@@ -470,7 +470,7 @@ class DatabendAdapter(PlatformAdapter):
     @staticmethod
     def _count_source_records(path: Path, dialect: Any) -> int:
         skip = 1 if dialect.has_header else 0
-        needs_csv_parse = bool(dialect.quote) and DatabendAdapter._file_contains_byte(path, dialect.quote.encode())
+        needs_csv_parse = bool(dialect.quote) and file_contains_byte(path, dialect.quote.encode())
         with path.open("r", encoding="utf-8", newline="") as handle:
             if needs_csv_parse:
                 reader = csv.reader(handle, delimiter=dialect.delimiter, quotechar=dialect.quote)
@@ -478,14 +478,6 @@ class DatabendAdapter(PlatformAdapter):
             else:
                 records = sum(1 for line in handle if line.strip("\r\n"))
         return max(records - skip, 0)
-
-    @staticmethod
-    def _file_contains_byte(path: Path, needle: bytes) -> bool:
-        with path.open("rb") as handle:
-            while chunk := handle.read(1 << 20):
-                if needle in chunk:
-                    return True
-        return False
 
     def _has_trailing_delimiter(self, file_path: Path, dialect: Any) -> bool:
         from benchbox.utils.file_format import get_data_extension
