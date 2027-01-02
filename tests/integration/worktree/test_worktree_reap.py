@@ -650,7 +650,8 @@ def _rewrite_on_origin(repo: Path, line: str, parent: str) -> str:
     _git(["add", "rewritten.txt"], repo)
     _git(["commit", "-q", "-m", "rewritten"], repo)
     rewritten = _git(["rev-parse", "HEAD"], repo)
-    _git(["push", "-q", "--force", str(_origin(repo)), f"HEAD:refs/heads/{line}"], repo)
+    _git(["--git-dir", str(_origin(repo)), "fetch", "-q", str(repo), "HEAD"], repo)
+    _git(["--git-dir", str(_origin(repo)), "update-ref", f"refs/heads/{line}", rewritten], repo)
     _git(["checkout", "-q", "develop"], repo)
     return rewritten
 
@@ -688,8 +689,10 @@ def test_rewritten_develop_is_never_forced_over_its_tracking_ref(tmp_path: Path)
     repo = _init_repo(tmp_path / "repo")
     base = _git(["rev-parse", "develop"], repo)
     _commit_on_develop(repo, "develop-only")
+    old_tip = _git(["rev-parse", "develop"], repo)
     wt = _detached_worktree(repo, "det-develop", _rewrite_on_origin(repo, "develop", base))
     before = _remote_refs(repo)
+    assert before["refs/remotes/origin/develop"] == old_tip
 
     _assert_held(repo, wt)
     assert _remote_refs(repo) == before
