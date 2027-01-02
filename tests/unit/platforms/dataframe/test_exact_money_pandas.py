@@ -35,7 +35,6 @@ def _context(engine: str, table: pa.Table) -> Any:
 
         adapter = DaskDataFrameAdapter(execution_engine="threaded")
         _OPEN_ADAPTERS.append(adapter)
-        adapter.create_etl_context()
         ctx = adapter.create_context()
         ctx.register_table("t", dd.from_pandas(table.to_pandas(types_mapper=pd.ArrowDtype), npartitions=3))
         return ctx
@@ -370,7 +369,7 @@ def test_tpcdi_money_stays_decimal_while_loaded_tables_use_floats(engine: str) -
     assert sorted(table["fee"].to_pylist()) == [Decimal("0.10"), LARGE]
 
 
-def test_tpcdi_amounts_stay_decimal_after_another_dask_adapter_closes() -> None:
+def test_amounts_stay_decimal_after_another_dask_adapter_closes() -> None:
     pd = pytest.importorskip("pandas")
     dd = pytest.importorskip("dask.dataframe")
     pytest.importorskip("distributed")
@@ -379,9 +378,7 @@ def test_tpcdi_amounts_stay_decimal_after_another_dask_adapter_closes() -> None:
     table = _money([1, 2, 1, 1], [LARGE, Decimal("5.00"), None, Decimal("0.01")])
     adapter = DaskDataFrameAdapter(n_workers=1, threads_per_worker=1, execution_engine="distributed")
     try:
-        adapter.create_etl_context()
         other = DaskDataFrameAdapter(execution_engine="threaded")
-        other.create_etl_context()
         other.close()
         other.close()
         frame = dd.from_pandas(table.to_pandas(types_mapper=pd.ArrowDtype), npartitions=3)
@@ -411,7 +408,7 @@ def test_a_second_distributed_tpcdi_run_keeps_shuffled_decimal_types() -> None:
         assert sorted(shuffled["v"].drop_null().to_pylist()) == [Decimal("0.01"), Decimal("5.00"), LARGE]
 
 
-def test_decimal_support_is_registered_for_tpcdi_only() -> None:
+def test_decimal_support_lasts_from_adapter_start_to_close() -> None:
     pytest.importorskip("distributed")
     from benchbox.platforms.dataframe import dask_decimals
     from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
@@ -419,9 +416,6 @@ def test_decimal_support_is_registered_for_tpcdi_only() -> None:
     before = dask_decimals._users
     adapter = DaskDataFrameAdapter(execution_engine="threaded")
     try:
-        assert dask_decimals._users == before
-        adapter.create_etl_context()
-        adapter.create_etl_context()
         assert dask_decimals._users == before + 1
     finally:
         adapter.close()
@@ -429,12 +423,13 @@ def test_decimal_support_is_registered_for_tpcdi_only() -> None:
     assert dask_decimals._users == before
 
 
-def test_a_failed_plugin_registration_releases_decimal_support() -> None:
+def test_a_failed_plugin_registration_releases_decimal_support(monkeypatch) -> None:
     pytest.importorskip("distributed")
     from benchbox.platforms.dataframe import dask_decimals
     from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 
     registered: list[str] = []
+    closed: list[bool] = []
 
     class _RefusingClient:
         def register_plugin(self, plugin: Any) -> None:
@@ -446,18 +441,21 @@ def test_a_failed_plugin_registration_releases_decimal_support() -> None:
             raise ValueError("already gone")
 
         def close(self) -> None:
-            return None
+            closed.append(True)
 
+    def connect(adapter: Any) -> None:
+        adapter._client = _RefusingClient()
+
+    monkeypatch.setattr(DaskDataFrameAdapter, "_setup_distributed", connect)
+    monkeypatch.setattr(DaskDataFrameAdapter, "_record_distributed_tuning", lambda adapter: None)
     before = dask_decimals._users
-    adapter = DaskDataFrameAdapter(execution_engine="threaded")
-    adapter._client = _RefusingClient()
-    try:
-        with pytest.raises(OSError, match="refused"):
-            adapter.create_etl_context()
-        assert dask_decimals._users == before
-        assert registered == []
-    finally:
-        adapter.close()
+
+    with pytest.raises(OSError, match="refused"):
+        DaskDataFrameAdapter(execution_engine="distributed", scheduler_address="tcp://127.0.0.1:1")
+
+    assert dask_decimals._users == before
+    assert registered == []
+    assert closed == [True]
 
 
 def test_an_extra_decimal_support_teardown_does_not_disable_the_next_setup(monkeypatch) -> None:

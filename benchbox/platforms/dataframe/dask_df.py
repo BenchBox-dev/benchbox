@@ -175,22 +175,14 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         else:
             self._warn_cluster_only_options()
 
-    def _register_decimal_support(self) -> None:
-        if self._decimal_support is not None:
-            return
-        support = DecimalSupport()
-        support.setup(None)
+        self._decimal_support = DecimalSupport()
+        self._decimal_support.setup(None)
         if self._client is not None:
             try:
-                self._client.register_plugin(support)
-            except BaseException as error:
-                support.teardown(None)
-                try:
-                    self._client.unregister_worker_plugin(support.name)
-                except Exception as cleanup:
-                    error.add_note(f"could not remove Dask decimal support from the workers: {cleanup}")
+                self._client.register_plugin(self._decimal_support)
+            except BaseException:
+                self.close()
                 raise
-        self._decimal_support = support
 
     def _warn_cluster_only_options(self) -> None:
         from benchbox.core.option_notices import warn_option_not_applied
@@ -477,7 +469,6 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     def create_etl_context(self, partitions: int = 4) -> Any:
         from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
 
-        self._register_decimal_support()
         return PandasEtlContext(self, partitions)
 
     def read_csv(
