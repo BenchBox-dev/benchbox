@@ -10,7 +10,8 @@
     "For ClickBench, AMPLab and a table split into several files, the query plan names the generated files and no Parquet file is written to the working directory (test).",
     "Filters and column selection reach the file scan for the renamed and multi-file cases (test on the plan).",
     "CoffeeShop passes 33 of 33 executions on DataFusion SQL from native Parquet and from text, and TM1 gives the same answer on every other supported engine as before.",
-    "A text value with a backslash loads unchanged (test that fails on the current code)."
+    "A text value with a backslash loads unchanged (test that fails on the current code).",
+    "Merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "2026-12-30: implementation started on branch fix/datafusion-generated-file-inputs (shared with the external-text and queried-layout items).\n\n2026-12-30: implemented and reviewed on fix/datafusion-generated-file-inputs at 2d94c073e3, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.\n\n2026-12-31 status refresh: PR #5645 (`fix/datafusion-generated-file-inputs`) is now open and actively updated (17:31Z). Note overlap with `loaded-storage-and-historical-money-labels-20261231`: `queried_file_layout` in `benchbox/core/loaded_data.py` currently skips `_delta_log` only (not Iceberg `metadata/` directories) and opens every Parquet file, and `BenchmarkExecutionMixin._loaded_paths` / `_loaded_storage` are not reset at run start on reused adapter instances.\n\n2026-12-31: in PR #5645 (head 9572c0259a), all checks green, unarmed, waiting for 0.6.1.\n\n2027-01-01: criteria 0-3 proven. The backslash test now fails on the old adapter. ClickBench and AMPLab plans name the generated files. CoffeeShop: 33 of 33 (11 queries each from native Parquet, converted text and external text) with equal answers at SF 0.01. TM1 SQL is unchanged for the other dialects compared. Commits e8ef66a4c8 and ce8d5df227, local, go up with the next refresh of PR #5645.",
   "decisions": [
@@ -161,6 +162,14 @@
       "generation": "bb36d469b3a44ec480ead753f5b366bc",
       "op": "take",
       "op_id": "1ebd4fb6f31948b1a19c6370fca40925",
+      "session_id": "e406709404324ae499b714eb63957d33"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-02T07:06:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9d5cdcde58f847daa3578efc9c1335c8",
       "session_id": "e406709404324ae499b714eb63957d33"
     }
   ]
