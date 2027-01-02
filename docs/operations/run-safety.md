@@ -183,6 +183,10 @@ reload. Athena, DataFusion, Polars, InfluxDB and QuestDB cannot store the record
 reuse when you specify a layout and cannot detect a layout change you do not specify. For databases that BenchBox does
 not drop, including managed ones, follow the error message to remove or reset the database yourself.
 
+benchbox 0.6.0 recorded its tuning before it loaded data, so a database from it cannot show that the load finished. When
+a run requests table sorting, clustering, partitioning or distribution, BenchBox leaves such a database unchanged and
+stops. Reload it as the error message says. A run without these table tunings decides as it does for other databases.
+
 ## Generation time estimate
 
 Before TPC-H or TPC-DS data generation, and before TPC-H or TPC-DS query generation, BenchBox prints a rough estimate
