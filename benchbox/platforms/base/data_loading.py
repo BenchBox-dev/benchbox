@@ -732,8 +732,11 @@ def parquet_loader_files(platform: str, data_dir: Path, tables: Iterable[str]) -
     recorded = manifest_parquet_files(platform, data_dir)
     if key == "motherduck":
         return recorded if recorded is not None else {path.stem: [path] for path in sorted(data_dir.glob("*.parquet"))}
+    listed = recorded or {}
     return {
-        table: (recorded or {}).get(table) or [*data_dir.glob(f"{table}.*"), *data_dir.glob(f"{table}/*.parquet")]
+        table: listed[table]
+        if table in listed
+        else [*data_dir.glob(f"{table}.*"), *data_dir.glob(f"{table}/*.parquet")]
         for table in tables
     }
 

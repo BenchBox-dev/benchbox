@@ -451,7 +451,16 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      directory of the same format. `run_benchmark_lifecycle` binds the native
      writer and picks the directory just before generation, so a format chosen
      after the benchmark object is built is honoured. Both datasets stay on
-     disk; the extra space is the user's choice.
+     disk; the extra space is the user's choice. A folder that is not named
+     `<benchmark>_sf<scale>`, such as a Python `output_root="/mnt/data"`, holds
+     its format directory inside it. `benchbox compare --data-dir` takes the
+     format from a `__format_<format>` folder and refuses a layout folder.
+   - **Old Parquet folders.** A delimited run in an unsuffixed folder that holds
+     only native Parquet removes that folder's manifest before generating, so
+     the Parquet files are no longer owned, replaced or deleted; the new
+     manifest lists only the delimited files. Parquet in per-table directories
+     would collide with the delimited tables, so that run is refused before
+     generation.
    - **Reuse.** A cache is reused only when its recorded format and codec match
      the request, so a warm rerun makes no generator call and a codec change
      regenerates inside the format's directory. A Parquet cache is never reused
