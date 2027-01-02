@@ -6,6 +6,17 @@
     "No command, and no button on the pull request page, can auto-merge a change to the results policy",
     "The policy states the exemptions and no longer lists either rule as not enforced"
   ],
+  "decisions": [
+    {
+      "actor": "results-policy-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T14:00:21Z",
+      "session": "9c54e3c2eade40ae8110191f932c6856",
+      "source": "Owner's answers to the question form in the results policy session, 2027-01-02: close both gaps and publish both blocks in one PR; then build all load tracking steps, warning end users and never blocking them.",
+      "text": "Refuse new local results that have no load reading and check the 1-minute average as well as the 5-minute average; publish this and the auto-merge block in one pull request."
+    }
+  ],
   "description": "The results policy says our own runs must start on a quiet machine and that a change to the policy is never merged by auto-merge. Neither rule was enforced. A new local result must be refused when its starting load is above the CPU count on the 1-minute or the 5-minute average, and when it has no usable load reading. Results already published are not touched. CI-produced, community and vendor results, and engines on another machine, stay exempt, and the policy must say so.",
   "links": [
     "docs/internal/adr/adr-results-policy.md",
@@ -19,6 +30,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0ac6a30d731f437d8bf5f650ac5a3010",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T14:00:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5bba2d0ac8ee4a13a98c8c427d186d7b",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
