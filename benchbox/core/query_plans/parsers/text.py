@@ -4,6 +4,31 @@ import re
 
 NULLS_EQUAL = "NullsEqual: true"
 
+_QUOTED_RE = re.compile(r"'((?:[^']|'')*)'")
+_DATA_FILE_PATH_RE = re.compile(
+    r".*[\\/].*\.(?:parquet|csv|tsv|json|ndjson|jsonl|orc|avro|arrow|feather|tbl|dat|txt)(?:\.(?:gz|zst|bz2|xz))?$",
+    re.IGNORECASE,
+)
+
+
+def path_tail(path: str) -> str:
+    *directories, name = re.split(r"[\\/]+", path)
+    kept: list[str] = []
+    while directories and "=" in directories[-1]:
+        kept.insert(0, directories.pop())
+    return "/".join([*kept, name] if name else kept)
+
+
+def strip_literal_directories(text: str, *, any_separator: bool = False) -> str:
+    def replace(literal: re.Match[str]) -> str:
+        value = literal.group(1)
+        if (any_separator and ("/" in value or "\\" in value)) or _DATA_FILE_PATH_RE.match(value):
+            return f"'{path_tail(value)}'"
+        return literal.group(0)
+
+    return _QUOTED_RE.sub(replace, text)
+
+
 _OPENING = "([{"
 _CLOSING = ")]}"
 _SORT_DIRECTION_RE = re.compile(r"\s+(ASC|DESC)((?:\s+[\w'\"]+)*)$", re.IGNORECASE)

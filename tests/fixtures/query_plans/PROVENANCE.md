@@ -120,10 +120,19 @@ parser gaps:
 - Polars DataFrame: the columns of `unique()`, and null-safe joins.
 - QuestDB 10.4.0: output columns, including inside joins and set operations.
 
-Two limits affect repeats. Spark numbers the groups of a query with more than
-one `count(DISTINCT ...)` differently in each session, so a repeat can look
-different. Spark's sampling seed is compared only when the plan shows that the
-query set it.
+Some limits come from values that an engine makes up for each run:
+
+- Spark can number the groups of a query with more than one
+  `count(DISTINCT ...)` differently in each session, so a repeat can look
+  different.
+- Spark seeds for sampling, `rand` and `uuid` are compared only when the plan
+  shows that the query set them. Current dates and times are compared by their
+  expression. A number derived from one, such as `year(current_date())`, is
+  compared as printed.
+- A SingleStore alias that the user chose and that looks generated, such as
+  `t AS t_1`, is numbered like a generated one.
+- A Trino expression longer than 1,000 characters is compared by a digest, so
+  the fingerprint that ignores literals still sees the literals inside it.
 
 Run `tests/unit/query_plans/test_parser_conformance.py` to exercise public
 export, reload and comparison. Its additional recorded cases check that

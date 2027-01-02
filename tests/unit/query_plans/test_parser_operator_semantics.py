@@ -495,16 +495,18 @@ def test_sqlite_correlated_subquery_differs_from_uncorrelated():
     connection = sqlite3.connect(":memory:")
     connection.execute("CREATE TABLE o (o_id INTEGER PRIMARY KEY, o_total INT)")
     connection.execute("CREATE TABLE c (c_id INTEGER PRIMARY KEY, c_region INT)")
-    connection.execute("CREATE INDEX ot ON o (o_total)")
 
     def plan(predicate):
-        query = f"SELECT * FROM c WHERE NOT EXISTS (SELECT 1 FROM o WHERE {predicate})"
+        query = f"SELECT (SELECT count(*) FROM o WHERE {predicate}) FROM c"
         rows = connection.execute(f"EXPLAIN QUERY PLAN {query}").fetchall()
         text = "\n".join(f"{row[0]}|{row[1]}|{row[3]}" for row in rows)
         return SQLiteQueryPlanParser().parse_explain_output("1", text)
 
-    assert not _identical(plan("c_region > o_total"), plan("c_region > 7"))
-    assert _identical(plan("c_region > o_total"), plan("c_region > o_total"))
+    correlated, uncorrelated = plan("o_total > c_region"), plan("o_total > 7")
+    assert "CORRELATED" in correlated.raw_explain_output
+    assert "CORRELATED" not in uncorrelated.raw_explain_output
+    assert not _identical(correlated, uncorrelated)
+    assert _identical(correlated, plan("o_total > c_region"))
 
 
 def _pg(node_type, *plans, relationship="Outer", **fields):
@@ -540,6 +542,13 @@ def test_postgresql_scan_direction_counts_only_when_no_sort_sets_the_order_const
         "unique": lambda scan: _pg("Sort", _pg("Unique", scan), **{"Sort Key": ["x"]}),
         "ordered aggregate": lambda scan: _pg("Aggregate", scan, Strategy="Hashed", Output=["array_agg(x)"]),
         "subplan": lambda scan: _pg("Sort", other, {**scan, "Parent Relationship": "SubPlan"}, **{"Sort Key": ["x"]}),
+        "plain aggregate without output": lambda scan: _pg("Aggregate", scan, Strategy="Plain"),
+        "ordered having": lambda scan: _pg(
+            "Aggregate", scan, Strategy="Plain", Output=["count(*)"], Filter="(array_agg(x) IS NOT NULL)"
+        ),
+        "max by limit": lambda scan: _pg(
+            "Result", {**_pg("Limit", scan), "Parent Relationship": "InitPlan"}, Output=["$0"]
+        ),
     }
     unused = {
         "sort": lambda scan: _pg("Sort", scan, **{"Sort Key": ["x"]}),
@@ -547,6 +556,7 @@ def test_postgresql_scan_direction_counts_only_when_no_sort_sets_the_order_const
         "nested loop inner": lambda scan: _pg("Nested Loop", other, scan),
         "hash aggregate": lambda scan: _pg("Aggregate", scan, Strategy="Hashed"),
         "gather": lambda scan: _pg("Gather", scan),
+        "plain count": lambda scan: _pg("Aggregate", scan, Strategy="Plain", Output=["count(*)"]),
     }
     for name, wrap in (relied_on | unused).items():
         forward, backward = _pg_plan(wrap(_pg_scan())), _pg_plan(wrap(_pg_scan("Backward")))

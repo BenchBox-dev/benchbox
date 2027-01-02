@@ -54,6 +54,10 @@ class DatabendQueryPlanParser(QueryPlanParser):
     _PUSHED_LIMIT_RE = re.compile(r"\], limit: (\d+)\]$")
     _COLUMN_ID_RE = re.compile(r"""('[^'\n]*'|"[^"\n]*")|([^\s(\[,'"]*) \(#(\d+)\)""")
     _RIGHT_SIDE_RE = re.compile(r"right (?:semi|anti|mark|single)", re.IGNORECASE)
+    _RANKED_NAME_RE = re.compile(r"#\d+\)?$")
+    _TYPED_LITERAL_RE = re.compile(
+        r"(?<![\w.])(\d+(?:\.\d+)?)_(?:[ui](?:8|16|32|64)|f(?:32|64)|d(?:64|128|256)\(\d+,\s*\d+\))(?!\w)"
+    )
     _OPERATOR_RE = re.compile(r"^[A-Za-z][\w]*(?:\([^)]*\))?$")
 
     def __init__(self):
@@ -89,6 +93,8 @@ class DatabendQueryPlanParser(QueryPlanParser):
         def replace(match: re.Match[str]) -> str:
             if match[1]:
                 return match[1]
+            if cls._RANKED_NAME_RE.search(match[2]):
+                return match[0]
             found = ranks[match[2]]
             return match[2] if len(found) == 1 else f"{match[2]}#{found[int(match[3])]}"
 
@@ -182,6 +188,7 @@ class DatabendQueryPlanParser(QueryPlanParser):
             windows = [column for column in self._split_list(details.get("output columns", "")) if " OVER " in column]
             aggregates = windows or aggregates
             if frame := details.get("frame"):
+                frame = self._TYPED_LITERAL_RE.sub(r"\1", frame)
                 aggregates = [*aggregates, f"frame: {frame}"]
         if aggregates:
             kwargs["aggregation_functions"] = aggregates

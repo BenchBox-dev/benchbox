@@ -73,6 +73,7 @@ class DorisQueryPlanParser(QueryPlanParser):
     _LABEL_RE = re.compile(r"[A-Za-z][A-Za-z ]*:")
     _SLOT_RE = re.compile(r"""('[^'\n]*'|"[^"\n]*")|\[#(\d+)\]""")
     _SLOT_DESCRIPTOR_RE = re.compile(r"SlotDescriptor\{id=(\d+), col=([^,]*)")
+    _RANKED_NAME_RE = re.compile(r"#\d+$")
     _REPEAT_RE = re.compile(r"(repeat: repeat \d+ lines )\[(\[.*\])\]")
     _ID_LIST_RE = re.compile(r"\[([\d, ]*)\]")
 
@@ -106,7 +107,10 @@ class DorisQueryPlanParser(QueryPlanParser):
         suffixes: dict[str, str] = {}
         for slot, column in columns.items():
             seen[column] += 1
-            suffixes[slot] = f"#{seen[column]}" if totals[column] > 1 else ""
+            if self._RANKED_NAME_RE.search(column):
+                suffixes[slot] = f"[#{slot}]"
+            else:
+                suffixes[slot] = f"#{seen[column]}" if totals[column] > 1 else ""
 
         def resolve(slot: str) -> str:
             return suffixes.setdefault(slot, f"#{len(suffixes) + 1}")

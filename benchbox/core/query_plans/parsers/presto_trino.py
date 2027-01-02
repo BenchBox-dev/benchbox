@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
@@ -21,8 +23,11 @@ _JOINED_ORDER_RE = re.compile(r"[ _](?:ASC|DESC)(?:[ _]NULLS[ _](?:FIRST|LAST))?
 _RANKING_NAMES = ("topnranking", "topnrownumber", "rownumber")
 _SYMBOL_TOKEN_RE = re.compile(r"'(?:[^']|'')*'|(?<![\w$.:@])([A-Za-z_$][\w$]*)(?![\w$]|\s*\(|\.|:(?!:))")
 _GENERATED_SUFFIX_RE = re.compile(r"[_$]\d+$")
-_COLUMN_HANDLE_RE = re.compile(r"Handle\{name=([^,}]+)")
-_COLUMN_REFERENCE_RE = re.compile(r"(?:(?:tpch|tpcds|\d+):)?([A-Za-z_]\w*)(?::\S.*)?")
+_COLUMN_HANDLE_RE = re.compile(r"\w*Handle\s*[\[{(]")
+_HANDLE_NAME_RE = re.compile(r"[\[{(,]\s*(?:name|logicalName|columnName)=([^,}\])]+)")
+_TYPED_COLUMN_RE = re.compile(r"(?:(?:tpch|tpcds|\d+):)?([^()':]+)(?::(?!:).*)?")
+_WORD_RE = re.compile(r"[\w$]+")
+_EXPANDED_LIMIT = 1000
 
 
 class PrestoTrinoQueryPlanParser(QueryPlanParser):
@@ -62,6 +67,8 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         self._symbols: set[str] = set()
         self._scans: Counter[str] = Counter()
         self._outputs: list[tuple[LogicalOperator, list[tuple[str, str]]]] = []
+        self._unnests: list[tuple[LogicalOperator, list[str]]] = []
+        self._resolved: dict[str, str | None] = {}
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
         if not explain_output or not explain_output.strip():
@@ -200,6 +207,8 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         )
         if output_columns:
             self._outputs.append((operator, output_columns))
+        if "unnest" in name.lower():
+            self._record_unnest(node, operator)
         return operator
 
     def _join_fields(self, node: dict[str, Any], name: str, details: str) -> dict[str, Any]:
@@ -244,19 +253,20 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             self._symbols.add(symbol)
             column = self._scanned_column(symbol, expression) if logical_type == LogicalOperatorType.SCAN else None
             if column:
-                self._columns.add(column)
+                self._columns.update(_WORD_RE.findall(expression))
                 self._scan_columns[symbol] = f"{label}.{column}"
             else:
                 self._expressions[symbol] = expression
 
     @staticmethod
     def _scanned_column(symbol: str, expression: str) -> str | None:
-        if handle := _COLUMN_HANDLE_RE.search(expression):
-            return handle.group(1)
+        if _COLUMN_HANDLE_RE.match(expression):
+            named = _HANDLE_NAME_RE.search(expression)
+            return named.group(1) if named else expression
         if ":" not in expression and expression != symbol:
             return None
-        reference = _COLUMN_REFERENCE_RE.fullmatch(expression)
-        return reference.group(1) if reference else None
+        typed = _TYPED_COLUMN_RE.fullmatch(expression)
+        return typed.group(1) if typed else None
 
     @staticmethod
     def _output_symbols(node: dict[str, Any]) -> list[str]:
@@ -279,16 +289,22 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         self._symbols.update(symbols)
         return list(zip(names, symbols, strict=True))
 
-    def _resolve_symbol(self, symbol: str, seen: frozenset[str] = frozenset()) -> str:
+    def _resolve_symbol(self, symbol: str, alias: Callable[[str], str]) -> str:
         if symbol in self._scan_columns:
             return self._scan_columns[symbol]
-        if symbol not in self._expressions or symbol in seen:
-            return symbol
-        seen = seen | {symbol}
-        return _SYMBOL_TOKEN_RE.sub(
-            lambda match: self._resolve_symbol(match[1], seen) if match[1] else match[0],
+        if symbol not in self._expressions:
+            return alias(symbol)
+        if symbol in self._resolved:
+            return self._resolved[symbol] or alias(symbol)
+        self._resolved[symbol] = None
+        text = _SYMBOL_TOKEN_RE.sub(
+            lambda match: self._resolve_symbol(match[1], alias) if match[1] else match[0],
             self._expressions[symbol],
         )
+        if len(text) > _EXPANDED_LIMIT:
+            text = f"<expr x{hashlib.sha256(text.encode()).hexdigest()[:32]}>"
+        self._resolved[symbol] = text
+        return text
 
     def _result_flags(self, node: dict[str, Any], name: str) -> list[str]:
         flags = []
@@ -296,29 +312,27 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             flags.append("WithTies")
         if self._extract_descriptor_field(node, ("isDistinct",)) or name.lower().startswith("distinctlimit"):
             flags.append("Distinct")
-        if "unnest" in name.lower():
-            flags.append(self._unnest_arguments(node))
         return flags
 
-    def _unnest_arguments(self, node: dict[str, Any]) -> str:
+    def _record_unnest(self, node: dict[str, Any], operator: LogicalOperator) -> None:
         printed = self._extract_descriptor_field(node, ("unnest",))
         if not printed:
             identifier = re.search(r"\bunnest=(.*)\]$", str(node.get("identifier", "")))
             printed = identifier.group(1) if identifier else None
-        if not printed:
-            return f"Unnest: {self._node_details(node)}"
-        inputs = [entry.partition(":")[0] for entry in split_top_level(bracketed(printed))]
-        return f"Unnest: {', '.join(self._resolve_symbol(symbol) for symbol in inputs)}"
+        if printed:
+            inputs = [entry.partition(":")[0] for entry in split_top_level(bracketed(printed))]
+            self._unnests.append((operator, inputs))
+        else:
+            operator.filter_expressions = [*(operator.filter_expressions or []), f"Unnest: {self._node_details(node)}"]
 
     def _canonicalize_symbols(self, root: LogicalOperator) -> None:
         generated = {symbol for symbol in self._symbols - self._columns if _GENERATED_SUFFIX_RE.search(symbol)}
         aliases: dict[str, str] = {}
         counts: Counter[str] = Counter()
 
-        def alias(match: re.Match[str]) -> str:
-            token = match[1]
+        def alias(token: str) -> str:
             if token not in generated:
-                return match[0]
+                return token
             if token not in aliases:
                 base = _GENERATED_SUFFIX_RE.sub("", token)
                 counts[base] += 1
@@ -326,10 +340,10 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             return aliases[token]
 
         def rename(text: str) -> str:
-            return _SYMBOL_TOKEN_RE.sub(alias, text)
+            return _SYMBOL_TOKEN_RE.sub(lambda match: alias(match[1]) if match[1] else match[0], text)
 
         for operator, columns in self._outputs:
-            sources = [(name, rename(self._resolve_symbol(symbol))) for name, symbol in columns]
+            sources = [(name, self._resolve_symbol(symbol, alias)) for name, symbol in columns]
             operator.projection_expressions = [
                 name if source == name else f"{name} := {source}" for name, source in sources
             ]
@@ -345,6 +359,9 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
                     setattr(operator, field, [rename(text) for text in values])
             if operator.sort_keys:
                 operator.sort_keys = [{**key, "expr": rename(key["expr"])} for key in operator.sort_keys]
+        for operator, inputs in self._unnests:
+            sources = ", ".join(self._resolve_symbol(symbol, alias) for symbol in inputs)
+            operator.filter_expressions = [*(operator.filter_expressions or []), f"Unnest: {sources}"]
 
     def _extract_ordering(self, node: dict[str, Any], name: str, logical_type: LogicalOperatorType) -> dict[str, Any]:
         identifier = node.get("identifier")

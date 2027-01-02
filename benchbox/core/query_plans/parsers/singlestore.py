@@ -51,7 +51,8 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
     _NOTICE_RE = re.compile(r"^(?:WARNING\b|See\s+https?://)")
     _JOIN_TYPE_RE = re.compile(r"\btype:\s*(\w+)|\[(INNER|LEFT|RIGHT|FULL|CROSS|SEMI|ANTI)[A-Z ]*\]")
     _JOIN_ON_RE = re.compile(r"\]\s+ON\s+(.+?)(?:\s+est_\w+:.*)?$")
-    _GENERATED_ALIAS_RE = re.compile(r"\b(remote_\d+)\b|Scan [\w.]+ AS (\w+_\d+)\b")
+    _REMOTE_ALIAS_RE = re.compile(r"\balias:(remote_\d+)\b")
+    _SCAN_ALIAS_RE = re.compile(r"Scan (?:\w+\.)*(\w+) AS (\w+)_(\d{1,2})\b")
 
     def __init__(self):
         super().__init__("singlestore")
@@ -77,12 +78,30 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
 
     @classmethod
     def _renumber_aliases(cls, text: str) -> str:
-        found = dict.fromkeys(first or second for first, second in cls._GENERATED_ALIAS_RE.findall(text))
+        found = [(match.start(1), match[1]) for match in cls._REMOTE_ALIAS_RE.finditer(text)]
+        for match in cls._SCAN_ALIAS_RE.finditer(text):
+            table, source, number = match.groups()
+            if source in ("remote", table) or re.search(rf"\balias:{source}\b|(?<!Scan)[\[( ]{source}\.", text):
+                found.append((match.start(2), f"{source}_{number}"))
         if not found:
             return text
-        names = {name: f"{name.rsplit('_', 1)[0]}#{number}" for number, name in enumerate(found, 1)}
-        pattern = rf"""('[^'\n]*'|"[^"\n]*")|\b({"|".join(map(re.escape, names))})\b"""
-        return re.sub(pattern, lambda match: match[1] or names[match[2]], text)
+        ordered = dict.fromkeys(name for _, name in sorted(found))
+        names = {name: f"{name.rsplit('_', 1)[0]}#{number}" for number, name in enumerate(ordered, 1)}
+        generated = "|".join(map(re.escape, names))
+        pattern = (
+            rf"""(?P<quoted>'[^'\n]*'|"[^"\n]*"|`[^`\n]*`)"""
+            rf"|(?P<position>\balias:|Scan [\w.]+ AS )(?P<alias>{generated})\b"
+            rf"|(?<![\w.])(?P<qualifier>{generated})(?=\.)"
+        )
+
+        def replace(match: re.Match[str]) -> str:
+            if match["quoted"]:
+                return match["quoted"]
+            if match["alias"]:
+                return match["position"] + names[match["alias"]]
+            return names[match["qualifier"]]
+
+        return re.sub(pattern, replace, text)
 
     def _parse_lines(self, explain_output: str) -> list[dict[str, Any]]:
         parsed: list[dict[str, Any]] = []

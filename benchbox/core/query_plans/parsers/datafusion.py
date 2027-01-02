@@ -8,6 +8,7 @@ from benchbox.core.query_plans.parsers.base import QueryPlanParser, strip_estima
 from benchbox.core.query_plans.parsers.text import (
     NULLS_EQUAL,
     bracket_content,
+    path_tail,
     scan_predicate,
     sort_key,
     split_top_level,
@@ -57,6 +58,10 @@ def _bracketed(details: str, key: str) -> str | None:
 
 _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+?)(?::\d+\.\.\d+)?[\],]")
 _PARTITION_DIRS_RE = re.compile(r"((?:[^/\[\],]+=[^/\[\],]*/)+)[^/\[\],]+(?=[\],])")
+_SCANNED_NAME_RE = re.compile(r"TableScan: (.+?)(?= projection=| full_filters=| partial_filters=| fetch=|$)")
+_TYPED_LITERAL_RE = re.compile(
+    r'\b((?:Utf8View|LargeUtf8|Utf8|Date32|Date64|Timestamp\w*|Time\d\w*)\()"((?:[^"\\]|\\.)*)"(?=[,)])'
+)
 
 _PASSTHROUGH_OPERATORS = frozenset(
     {
@@ -144,13 +149,32 @@ def _label_join_columns(nodes: list[dict[str, Any]]) -> None:
 
 def _logical_only_details(logical_lines: list[str]) -> list[str]:
     found = []
+    scan = -1
     for line in logical_lines:
         stripped = line.strip()
         if stripped.startswith("Values:"):
             found.append(stripped)
-        elif filters := _bracketed(stripped, "full_filters"):
-            found.extend(f"full_filters: {expression}" for expression in split_top_level(filters))
+        elif stripped.startswith("TableScan:"):
+            scan += 1
+            if filters := _bracketed(stripped, "full_filters"):
+                found.extend(f"full_filters[{scan}]: {expression}" for expression in split_top_level(filters))
     return found
+
+
+def _clean_lines(lines: list[str], table_paths: list[str]) -> list[str]:
+    cleaned = []
+    for line in lines:
+        for path in table_paths:
+            line = line.replace(f"{path}.", f"{path_tail(path.rstrip('/'))}.").replace(
+                path, path_tail(path.rstrip("/"))
+            )
+        cleaned.append(_TYPED_LITERAL_RE.sub(lambda m: f"{m[1]}'{m[2].replace(chr(39), chr(39) * 2)}'", line))
+    return cleaned
+
+
+def _table_paths(logical_lines: list[str]) -> list[str]:
+    found: set[str] = {match.group(1) for line in logical_lines if (match := _SCANNED_NAME_RE.search(line))}
+    return sorted((name for name in found if "/" in name or "\\" in name), key=len, reverse=True)
 
 
 class DataFusionQueryPlanParser(QueryPlanParser):
@@ -236,7 +260,8 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if plan_lines[0].lstrip().startswith(("Error:", "DataFusion error:", "Failed to get query plan")):
             raise ValueError("DataFusion returned a planning error")
 
-        parsed_nodes = self._parse_lines(plan_lines)
+        table_paths = _table_paths(logical_lines)
+        parsed_nodes = self._parse_lines(_clean_lines(plan_lines, table_paths))
 
         if not parsed_nodes:
             raise ValueError("No operators found in EXPLAIN output")
@@ -244,7 +269,7 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         self._name_file_scans(parsed_nodes, logical_lines)
         _label_join_columns(parsed_nodes)
         root = self._tree_from_last_root(parsed_nodes, "indent", self._convert_to_logical_operator)
-        if physical_lines and (unprinted := _logical_only_details(logical_lines)):
+        if physical_lines and (unprinted := _logical_only_details(_clean_lines(logical_lines, table_paths))):
             root.filter_expressions = (root.filter_expressions or []) + unprinted
 
         estimated_cost = None
@@ -401,7 +426,10 @@ class DataFusionQueryPlanParser(QueryPlanParser):
                 directories.pop()
             if not logical_lines:
                 node["partitions"] = sorted(
-                    {f"partition: {path.rstrip('/')}" for path in _PARTITION_DIRS_RE.findall(node["details"])}
+                    {
+                        "partition: " + re.sub(r"=([^/]*)", lambda m: f"='{m[1]}'", path.rstrip("/"))
+                        for path in _PARTITION_DIRS_RE.findall(node["details"])
+                    }
                 )
             candidates = [filename.split(".")[0], *directories[-1:]]
             if logical_tables:

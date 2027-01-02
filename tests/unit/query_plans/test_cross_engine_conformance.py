@@ -165,6 +165,57 @@ def test_constructed_semi_and_anti_join_side_is_compared():
         assert _fingerprint(engine, plan) != _fingerprint(engine, _edit(plan, left, right)), right
 
 
+def test_constructed_singlestore_user_names_shaped_like_generated_ones_are_compared():
+    plan = _load("singlestore_captured_scan_filter.txt")
+    for old, new in (
+        (
+            "lpv.orders, SORT",
+            "lpv.sales_2023 AS sales_2023, SORT",
+        ),
+        ("orders.o_total > (100", "orders.remote_1 > (100"),
+        ("orders.o_total > (100", "remote_1 > (100"),
+        ("lpv.orders, SORT", "lpv.remote_1, SORT"),
+    ):
+        changed = new.replace("_2023", "_2024").replace("remote_1", "remote_2")
+        assert _fingerprint("singlestore", _edit(plan, old, new)) != _fingerprint(
+            "singlestore", _edit(plan, old, changed)
+        ), new
+    year = _edit(plan, "lpv.orders, SORT", "lpv.sales AS sales_2023, SORT")
+    year = _edit(year, "orders.o_total > (100", "sales_2023.o_total > (100")
+    assert _fingerprint("singlestore", year) != _fingerprint("singlestore", year.replace("sales_2023", "sales_2024"))
+
+
+def test_constructed_databend_typed_frame_bounds_are_literals():
+    window = _databend_shape("window")
+
+    def parse(bound: str):
+        text = _edit(window, "Preceding(None) ~ CurrentRow", f"Preceding(Some({bound})) ~ CurrentRow")
+        return get_parser_for_platform("databend").parse_explain_output("q", text)
+
+    for first, second in (("2_u64", "3_u64"), ("100_i64", "200_i64"), ("1.5_d64(2, 1)", "2.5_d64(2, 1)")):
+        assert parse(first).plan_fingerprint != parse(second).plan_fingerprint, first
+        assert parse(first).normalized_fingerprint == parse(second).normalized_fingerprint, first
+
+
+def test_constructed_names_ending_in_a_rank_are_not_confused_with_ranked_ids():
+    databend = _load("databend_captured_join.txt")
+    ranked, named = (
+        _edit(databend, "filters: []", f"filters: [{text}]")
+        for text in ("o.x (#2) > o.x (#7)", "o.x#1 (#2) > o.x#2 (#7)")
+    )
+    assert _fingerprint("databend", ranked) != _fingerprint("databend", named)
+
+    join = _load("doris_verbose_captured_join.txt")
+    ranked = _edit(join, "(o_cust[#8] = c_id[#3])", "(o_total[#7] = o_total[#9])")
+    named = _edit(join, "(o_cust[#8] = c_id[#3])", "(o_total#1[#30] = o_total#2[#31])")
+    named = _edit(
+        named,
+        "SlotDescriptor{id=0,",
+        "SlotDescriptor{id=30, col=o_total#1, }\n  SlotDescriptor{id=31, col=o_total#2, }\n  SlotDescriptor{id=0,",
+    )
+    assert _fingerprint("doris", ranked) != _fingerprint("doris", named)
+
+
 def test_constructed_doris_null_aware_anti_join_differs_from_anti_join():
     for plan, plain, null_aware in (
         (_load("doris_verbose_captured_anti_join.txt"), "LEFT ANTI JOIN", "NULL AWARE LEFT ANTI JOIN"),
@@ -177,7 +228,7 @@ def test_constructed_doris_join_predicates_set_operands_and_grouping_sets_are_co
     join = _load("doris_verbose_captured_join.txt")
     anchor = "equal join conjunct: (o_cust[#8] = c_id[#3])"
 
-    def with_line(line: str) -> str:
+    def with_line(line: str) -> str | None:
         return _fingerprint("doris", _edit(join, anchor, f"{anchor}\n  |  {line}"))
 
     for label in ("other join predicates", "mark join predicates", "other predicates", "join conjuncts"):

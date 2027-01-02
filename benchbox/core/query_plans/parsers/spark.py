@@ -115,7 +115,15 @@ class SparkQueryPlanParser(QueryPlanParser):
     )
     _ALIAS_REFERENCE_RE = re.compile(r"""'[^']*'|"[^"]*"|(?<![A-Za-z0-9_])#(\d+)""")
 
-    _ID_RE = re.compile(r"(?:\b(?P<name>\w+)|(?<=[)\]]))#(?P<number>\d+)L?")
+    _ID_RE = re.compile(r"(?:\b(?P<name>\w+))?#(?P<number>\d+)L?")
+    _TRAILING_ID_RE = re.compile(r"#(\d+)L?$")
+    _COLUMN_LIST_RE = re.compile(r"(?:output=|keys=|Project )(?=\[)")
+    _CHOSEN_SEED_RE = re.compile(r"'(?:rand|randn|random|uuid)\((-?\d+)L?\)|'shuffle\([^\n]*?, (-?\d+)L?\)")
+    _SEED_RE = re.compile(r"\b(?P<function>rand|randn|random)\((?P<seed>-?\d+)\)|\bSome\((?P<wrapped>-?\d{9,})\)")
+    _CLOCK_RE = re.compile(r"\b(?:current_timestamp|current_date|current_time|localtimestamp|now)\(")
+    _TIME_LITERAL_RE = re.compile(r"\b\d{4}-\d\d-\d\d(?: \d\d:\d\d:\d\d(?:\.\d+)?)?|\b\d\d:\d\d:\d\d(?:\.\d+)?")
+    _EPOCH_LITERAL_RE = re.compile(r"(?<![\w.#])\d{10}(?![\w.])")
+    _CONDITION_RE = re.compile(r"(?m)^[ :+\-]*(?:Filter|Join \w+(?:\([^)]*\))?,) (.+)$")
     _STEP_RE = re.compile(r"^(?:Photon)?(Expand|Sample|Generate|Range)(?:Exec(?:Transformer)?)?$")
     _SEEDED_SAMPLE_RE = re.compile(r"(?m)\bSample [^\n]*, (?:Bernoulli|System)\s*$")
     _DEFINITION_LIST_RE = re.compile(r"(?m)^[ :+\-]*(?:Aggregate|Project) (?:\[.*\], )?\[(.*)\]$")
@@ -138,6 +146,8 @@ class SparkQueryPlanParser(QueryPlanParser):
         root = self._tree_under_first_root(parsed_nodes, "depth", self._convert_to_logical_operator)
         if self._filters_truncated:
             root.properties["spark_filters_truncated"] = True
+        if not self._flavor_is_datafusion and self._clock_conditions:
+            root.filter_expressions = (root.filter_expressions or []) + self._clock_conditions
         if "more field" in physical_text and self._TRUNCATED_FIELDS_RE.search(physical_text):
             root.properties["spark_fields_truncated"] = True
         self._name_file_scans(root, self._logical_table_names(explain_output))
@@ -173,6 +183,52 @@ class SparkQueryPlanParser(QueryPlanParser):
             parsed.append({"depth": depth, "name": name_match.group(1), "details": node_text})
         return parsed
 
+    def _prepare_spark_references(
+        self, parsed_nodes: list[dict[str, Any]], physical_text: str, explain_output: str
+    ) -> None:
+        self._relation_names = self._view_names(explain_output)
+        parsed_plan, analyzed_plan, optimized_plan = self._logical_sections(explain_output)
+        self._definitions = self._output_definitions(optimized_plan)
+        self._chosen_seeds = {first or second for first, second in self._CHOSEN_SEED_RE.findall(parsed_plan)}
+        self._clock_plan = analyzed_plan if self._CLOCK_RE.search(analyzed_plan) else ""
+        self._clock_definitions = {
+            number: item
+            for number, item in self._output_definitions(self._clock_plan).items()
+            if self._CLOCK_RE.search(item)
+        }
+        self._definitions.update(self._clock_definitions)
+        self._sample_seed_is_chosen = bool(self._SEEDED_SAMPLE_RE.search(explain_output))
+        for names in self._ATTRIBUTE_LIST_RE.findall(physical_text):
+            self._attribute_names.update(re.findall(r"(\w+)#\d+", names))
+        for node in parsed_nodes:
+            if self._STEP_RE.match(node["name"]):
+                self._attribute_names.update(re.findall(r"(\w+)#\d+", node["details"]))
+        for text in (physical_text, *self._definitions.values()):
+            self._attribute_names.update(re.findall(r"(?: AS |lambda )(\w+)#\d+", text))
+        self._attribute_names.update(("subquery", "dynamicpruning", "exists", "ScalarSubquery"))
+        self._symbol_names: dict[str, str] = {}
+        lists = [
+            _list_after(physical_text[match.start() :], match.group(0))
+            for match in self._COLUMN_LIST_RE.finditer(physical_text)
+        ]
+        for item in (*(item for listed in lists for item in listed), *self._definitions.values()):
+            if trailing := self._TRAILING_ID_RE.search(item):
+                name = item[: trailing.start()].rsplit(" AS ", 1)[-1]
+                if word := re.search(r"\w+$", name):
+                    self._attribute_names.add(word.group(0))
+                elif not name.endswith((")", "]")):
+                    self._symbol_names[trailing.group(1)] = name
+        self._column_ids: dict[str, dict[str, int]] = {}
+        for match in self._ID_RE.finditer(re.sub(r"\b(?:id=#|plan_id=)\d+", "", physical_text)):
+            if self._is_column_id(match):
+                ids = self._column_ids.setdefault(self._column_key(match), {})
+                ids.setdefault(match["number"], len(ids) + 1)
+        self._clock_conditions = [
+            re.sub(r"#\d+L?", "", condition)
+            for condition in self._CONDITION_RE.findall(self._clock_plan)
+            if self._CLOCK_RE.search(condition)
+        ]
+
     def _prepare_references(self, parsed_nodes: list[dict[str, Any]], physical_text: str, explain_output: str) -> None:
         self._aliases: dict[str, str] = {}
         self._attribute_names: set[str] = set()
@@ -180,21 +236,7 @@ class SparkQueryPlanParser(QueryPlanParser):
             node["name"].endswith("Exec") and node["details"].startswith(node["name"] + ":") for node in parsed_nodes
         )
         if not self._flavor_is_datafusion:
-            self._relation_names = self._view_names(explain_output)
-            self._definitions = self._output_definitions(explain_output)
-            self._sample_seed_is_chosen = bool(self._SEEDED_SAMPLE_RE.search(explain_output))
-            for names in self._ATTRIBUTE_LIST_RE.findall(physical_text):
-                self._attribute_names.update(re.findall(r"(\w+)#\d+", names))
-            for node in parsed_nodes:
-                if self._STEP_RE.match(node["name"]):
-                    self._attribute_names.update(re.findall(r"(\w+)#\d+", node["details"]))
-            for text in (physical_text, *self._definitions.values()):
-                self._attribute_names.update(re.findall(r"(?: AS |lambda )(\w+)#\d+", text))
-            self._attribute_names.update(("subquery", "dynamicpruning", "exists", "ScalarSubquery"))
-            self._column_ids: dict[str, dict[str, int]] = {}
-            for match in self._ID_RE.finditer(re.sub(r"\b(?:id=#|plan_id=)\d+", "", physical_text)):
-                ids = self._column_ids.setdefault(self._column_key(match), {})
-                ids.setdefault(match["number"], len(ids) + 1)
+            self._prepare_spark_references(parsed_nodes, physical_text, explain_output)
             return
         for node in parsed_nodes:
             for value in self._fields(node["details"]).values():
@@ -237,18 +279,23 @@ class SparkQueryPlanParser(QueryPlanParser):
         ids = re.findall(r"#(\d+)", columns.group(1))
         return next((self._relation_names[i] for i in ids if i in self._relation_names), None)
 
-    def _output_definitions(self, explain_output: str) -> dict[str, str]:
-        logical = explain_output.partition("== Optimized Logical Plan ==")[2].partition(self._PHYSICAL_HEADER)[0]
+    def _logical_sections(self, explain_output: str) -> tuple[str, str, str]:
+        logical = explain_output.partition(self._PHYSICAL_HEADER)[0]
+        before_optimized, _, optimized = logical.partition("== Optimized Logical Plan ==")
+        parsed, _, analyzed = before_optimized.partition("== Analyzed Logical Plan ==")
+        return parsed, analyzed, optimized
+
+    def _output_definitions(self, logical: str) -> dict[str, str]:
         definitions: dict[str, str] = {}
         for listed in self._DEFINITION_LIST_RE.findall(logical):
             for item in _items(listed):
-                number = re.search(r"#(\d+)L?$", item)
+                number = self._TRAILING_ID_RE.search(item)
                 if number and " AS " in item:
                     definitions[number.group(1)] = item
         return definitions
 
     def _output_column(self, item: str) -> str:
-        number = re.search(r"#(\d+)L?$", item)
+        number = self._TRAILING_ID_RE.search(item)
         definition = self._definitions.get(number.group(1)) if number else None
         if not definition or not definition.endswith(f" AS {item}"):
             return self._clean(item)
@@ -256,8 +303,16 @@ class SparkQueryPlanParser(QueryPlanParser):
         expression = self._clean(definition[: -len(f" AS {item}")])
         return name if expression == name else f"{expression} AS {name}"
 
-    @staticmethod
-    def _column_key(match: re.Match[str]) -> str:
+    def _is_column_id(self, match: re.Match[str]) -> bool:
+        if match["number"] in self._symbol_names:
+            return True
+        if match["name"]:
+            return match["name"] in self._attribute_names
+        return match.start() > 0 and match.string[match.start() - 1] in ")]"
+
+    def _column_key(self, match: re.Match[str]) -> str:
+        if symbol := self._symbol_names.get(match["number"]):
+            return symbol
         if match["name"]:
             return match["name"]
         text = match.string
@@ -273,17 +328,39 @@ class SparkQueryPlanParser(QueryPlanParser):
         return re.sub(r"#\d+L?", "", text[start : match.start()])
 
     def _numbered(self, match: re.Match[str]) -> str:
-        name = match["name"]
-        if name and name not in self._attribute_names:
+        if not self._is_column_id(match):
             return match.group(0)
         ids = self._column_ids.get(self._column_key(match), {})
         suffix = f"#{ids[match['number']]}" if len(ids) > 1 and match["number"] in ids else ""
-        return (name or "") + suffix
+        return (match["name"] or "") + suffix
+
+    def _unseeded(self, match: re.Match[str]) -> str:
+        if (match["seed"] or match["wrapped"]) in self._chosen_seeds:
+            return match.group(0)
+        return f"{match['function']}()" if match["function"] else "Some()"
+
+    def _without_clock(self, match: re.Match[str]) -> str:
+        literal = match.group(0)
+        if literal.removesuffix(" 00:00:00") in self._clock_plan:
+            return literal
+        return "<now>"
 
     def _clean(self, text: str) -> str:
         if self._flavor_is_datafusion:
             return self._resolve(re.sub(r"@\d+", "", text), frozenset())
-        return self._ID_RE.sub(self._numbered, re.sub(r"\b(?:id=#|plan_id=)\d+", "", text))
+        text = self._ID_RE.sub(self._numbered, re.sub(r"\b(?:id=#|plan_id=)\d+", "", text))
+        text = self._SEED_RE.sub(self._unseeded, text)
+        if self._clock_plan:
+            text = self._TIME_LITERAL_RE.sub(self._without_clock, text)
+            if "unix_timestamp(" in self._clock_plan:
+                text = self._EPOCH_LITERAL_RE.sub(self._without_clock, text)
+        return text
+
+    def _restore_clock_expressions(self, details: str, kwargs: dict[str, Any]) -> None:
+        for index, item in enumerate(_list_after(details, "Project ")):
+            trailing = self._TRAILING_ID_RE.search(item)
+            if trailing and " AS " in item and trailing.group(1) in self._clock_definitions:
+                kwargs["projection_expressions"][index] = self._output_column(item.rsplit(" AS ", 1)[-1])
 
     def _step_arguments(self, step: str, details: str) -> str:
         arguments = self._clean(details).partition(" ")[2]
@@ -337,6 +414,8 @@ class SparkQueryPlanParser(QueryPlanParser):
                 outputs = [self._output_column(item) for item in _list_after(details, "output=")]
                 if outputs:
                     kwargs["projection_expressions"] = outputs
+            elif logical_type == LogicalOperatorType.PROJECT and self._clock_definitions:
+                self._restore_clock_expressions(details, kwargs)
             elif step := self._STEP_RE.match(name):
                 kwargs["projection_expressions"] = [self._step_arguments(step.group(1), details)]
 

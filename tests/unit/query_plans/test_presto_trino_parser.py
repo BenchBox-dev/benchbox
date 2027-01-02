@@ -295,3 +295,40 @@ class TestPrestoTrinoOutputColumns:
         for name in ("Intersect", "Except"):
             assert _fingerprint(step(name, isDistinct="true")) != _fingerprint(step(name, isDistinct=""))
         assert _fingerprint(step("DistinctLimit", limit="5")) != _fingerprint(step("Limit", count="5"))
+
+    def test_constructed_nested_projections_stay_small_and_distinct(self):
+        def plan(leaf: str, prefix: str = "x") -> str:
+            node = _scan("orders", "o_total := o_total:double", "o_tax := o_tax:double")
+            previous = leaf
+            for level in range(24):
+                symbol = f"{prefix}_{level}"
+                node = _plan(node, name="Project", details=[f"{symbol} := ({previous} + {previous})"])
+                previous = symbol
+            outputs = [{"name": previous}]
+            return json.dumps(
+                _plan(node, name="Output", descriptor={"columnNames": "[t]"}, details=[], outputs=outputs)
+            )
+
+        dag = get_parser_for_platform("trino").parse_explain_output("q", plan("o_total"))
+        assert dag is not None
+        assert len(dag.logical_root.projection_expressions[0]) < 1100
+        assert dag.plan_fingerprint != _fingerprint(plan("o_tax"))
+        assert _fingerprint(plan("o_total")) == dag.plan_fingerprint
+
+    def test_constructed_real_columns_with_numeric_suffix_are_not_renumbered(self):
+        handles = [
+            "{}:double",
+            "3:{}:double",
+            "{}:double:REGULAR",
+            "MemoryColumnHandle[{}]",
+            "HiveColumnHandle{{name={}, hiveType=double}}",
+            "DeltaColumnHandle{{id=1, physicalName=col-a, logicalName={}}}",
+        ]
+
+        def plan(handle: str, column: str) -> str:
+            scan = _scan("orders", f"{column} := {handle.format(column)}")
+            outputs = [{"name": column}]
+            return json.dumps(_plan(scan, name="Output", descriptor={"columnNames": "[t]"}, outputs=outputs))
+
+        for handle in handles:
+            assert _fingerprint(plan(handle, "c_2")) != _fingerprint(plan(handle, "c_3")), handle

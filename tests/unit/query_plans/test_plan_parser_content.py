@@ -16,6 +16,7 @@ from benchbox.core.query_plans.parsers.datafusion import DataFusionQueryPlanPars
 from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser, extract_explain_json
 from benchbox.core.query_plans.parsers.postgresql import PostgreSQLQueryPlanParser
 from benchbox.core.query_plans.parsers.presto_trino import PrestoTrinoQueryPlanParser
+from benchbox.core.query_plans.parsers.text import strip_literal_directories
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.query_plan_models import (
     FINGERPRINT_VERSION,
@@ -825,7 +826,104 @@ def test_datafusion_physical_only_partition_paths_keep_the_partition_not_the_dir
 
     assert base.plan_fingerprint == plan("private/env=b/moved", 2020).plan_fingerprint
     assert base.plan_fingerprint != plan("private/a", 2021).plan_fingerprint
-    assert base.logical_root.filter_expressions == ["partition: y=2020"]
+    assert base.logical_root.filter_expressions == ["partition: y='2020'"]
+
+
+def test_datafusion_physical_only_partition_text_is_masked_like_a_literal_constructed():
+    plans = [
+        _parse(
+            DataFusionQueryPlanParser(),
+            f"DataSourceExec: file_groups={{1 group: [[t/region={region}/d.parquet]]}}, projection=[x]",
+        )
+        for region in ("EU", "US")
+    ]
+
+    assert plans[0].plan_fingerprint != plans[1].plan_fingerprint
+    assert plans[0].normalized_fingerprint == plans[1].normalized_fingerprint
+
+
+def test_datafusion_keeps_each_partition_filter_with_its_scan(two_locations):
+    plan = _datafusion_plans(two_locations[0])
+    query = (
+        "SELECT x.x FROM (SELECT * FROM part WHERE y = {}) x LEFT JOIN (SELECT * FROM part WHERE y = {}) z ON x.x = z.x"
+    )
+
+    first = plan(query.format(2020, 2021))
+    assert plan(query.format(2021, 2020)).plan_fingerprint != first.plan_fingerprint
+    assert plan(query.format(2020, 2021)).plan_fingerprint == first.plan_fingerprint
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["SELECT * FROM (VALUES ('{}')) v(a)", "SELECT * FROM part WHERE y = '{}'"],
+)
+def test_datafusion_typed_literals_are_masked(two_locations, query):
+    plan = _datafusion_plans(two_locations[0])
+    first, second = (plan(query.format(value)) for value in ("2020", "2021"))
+
+    assert first.plan_fingerprint != second.plan_fingerprint
+    assert first.normalized_fingerprint == second.normalized_fingerprint
+
+
+def test_datafusion_url_tables_do_not_store_their_directory(two_locations):
+    datafusion = pytest.importorskip("datafusion")
+    query = (
+        "SELECT sum(a.c_id) FROM '{0}/c.parquet' a JOIN '{0}/part/y=2020/data_0.parquet' b "
+        "ON a.c_id = b.x WHERE b.x > 1"
+    )
+    signatures = []
+    for root in two_locations:
+        context = datafusion.SessionContext().enable_url_table()
+        batches = context.sql(f"EXPLAIN {query.format(root)}").collect()
+        text = "\n".join(
+            f"{kind.as_py()}\n{body.as_py()}" for batch in batches for kind, body in zip(batch[0], batch[1])
+        )
+        signatures.append(_parse(DataFusionQueryPlanParser(), text).logical_root.get_structural_signature())
+
+    assert signatures[0] == signatures[1]
+    assert str(two_locations[0].parent.name) not in signatures[0]
+
+
+def test_duckdb_renamed_filename_column_does_not_store_its_directory(two_locations):
+    duckdb = pytest.importorskip("duckdb")
+    queries = [
+        "SELECT x FROM named WHERE src = '{}/part/y=2020/data_0.parquet'",
+        "SELECT x FROM named WHERE src = '{}/part/y=2021/data_0.parquet'",
+        "SELECT x FROM named WHERE src = '{}/part/y=2020/data_0.parquet' OR x > 90",
+    ]
+    signatures = []
+    for root in two_locations:
+        connection = duckdb.connect()
+        connection.execute(
+            f"CREATE VIEW named AS SELECT * FROM read_parquet('{root}/part/*/*.parquet', filename='src')"
+        )
+        plans = [
+            _parse(
+                DuckDBQueryPlanParser(),
+                extract_explain_json(connection.execute(f"EXPLAIN (FORMAT JSON) {q.format(root)}").fetchall()),
+            )
+            for q in queries
+        ]
+        signatures.append([p.logical_root.get_structural_signature() for p in plans])
+
+    assert signatures[0] == signatures[1]
+    assert len(set(signatures[0])) == len(queries)
+    assert str(two_locations[0].parent.name) not in "".join(signatures[0])
+
+
+@pytest.mark.parametrize(
+    "literal",
+    [
+        "C:\\\\secret\\\\y=1\\\\d.parquet",
+        "file:///secret/y=1/d.parquet",
+        "s3://secret/y=1/d.parquet",
+        "gs://secret/y=1/d.parquet",
+        "abfss://c@secret/y=1/d.parquet",
+        "hf://datasets/secret/y=1/d.parquet",
+    ],
+)
+def test_file_filter_paths_keep_only_partitions_and_file_name_constructed(literal):
+    assert strip_literal_directories(f"(src = '{literal}')", any_separator=True) == "(src = 'y=1/d.parquet')"
 
 
 def test_duckdb_partition_filters_and_percentage_limits_are_compared(two_locations):

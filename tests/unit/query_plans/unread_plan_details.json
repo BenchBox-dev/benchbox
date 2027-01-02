@@ -171,7 +171,7 @@
     },
     "SingleStoreQueryPlanParser": {
       "WARNING": "A notice about statistics.",
-      "alias": "The generated name of a gathered input.",
+      "alias": "Partly read: the generated name of a gathered input is numbered by its place in the plan.",
       "partitions": "How many partitions a gather reads from; the plan says all.",
       "table_type": "The storage layout."
     },

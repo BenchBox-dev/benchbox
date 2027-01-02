@@ -10,7 +10,7 @@ from benchbox.core.query_plans.parsers.base import (
     strip_estimate_keys,
     strip_estimates,
 )
-from benchbox.core.query_plans.parsers.text import sort_key
+from benchbox.core.query_plans.parsers.text import sort_key, strip_literal_directories
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -43,12 +43,6 @@ _DECLARED_JOIN_TYPES: dict[str, JoinType] = {
     "MARK": JoinType.MARK,
     "SINGLE": JoinType.SINGLE,
 }
-
-
-def _without_directories(file_filter: str) -> str:
-    if "filename" not in file_filter:
-        return file_filter
-    return re.sub(r"'(?:[^']*?/)?((?:[^'/=]+=[^'/]*/)*[^'/]*)'", r"'\1'", file_filter)
 
 
 def extract_explain_json(rows: Any) -> str | None:
@@ -268,7 +262,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
         if isinstance(raw_extra, dict):
             filters = self._declared_list(raw_extra.get("Filters")) + self._sample_clause(raw_extra)
             filters += [
-                f"File Filters: {_without_directories(entry)}"
+                f"File Filters: {strip_literal_directories(entry, any_separator=True)}"
                 for entry in self._declared_list(raw_extra.get("File Filters"))
             ]
             if filters:
@@ -331,7 +325,9 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             declared = declared.splitlines()
         if not isinstance(declared, list):
             return []
-        return [entry.strip() for entry in declared if isinstance(entry, str) and entry.strip()]
+        return [
+            strip_literal_directories(entry.strip()) for entry in declared if isinstance(entry, str) and entry.strip()
+        ]
 
     @classmethod
     def _declared_expressions(cls, raw_extra: Any, logical_extra: str, *keys: str) -> list[str]:

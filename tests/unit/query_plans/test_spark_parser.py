@@ -327,3 +327,83 @@ def test_constructed_random_sample_seed_without_chosen_seed_marker_is_not_compar
     older = _SAMPLE.replace(", Bernoulli", "")
 
     assert _fingerprint(parser, older) == _fingerprint(parser, older.replace("false, 7", "false, 8"))
+
+
+def _extended(parsed: str, analyzed: str, optimized: str, physical: str) -> str:
+    return (
+        f"== Parsed Logical Plan ==\n{parsed}\n\n== Analyzed Logical Plan ==\n{analyzed}\n\n"
+        f"== Optimized Logical Plan ==\n{optimized}\n\n== Physical Plan ==\n{physical}"
+    )
+
+
+def _volatile_aggregate(written: str, analyzed: str, folded: str) -> str:
+    return _extended(
+        f"'Aggregate ['g], ['g, {written} AS v#3]",
+        f"Aggregate [g#1L], [g#1L, {analyzed} AS v#3]",
+        f"Aggregate [g#1L], [g#1L, {folded} AS v#3]",
+        "HashAggregate(keys=[g#1L], functions=[], output=[g#1L, v#3])\n+- FileScan parquet db.t[g#1L] DataFilters: []",
+    )
+
+
+def _volatile_filter(analyzed: str, folded: str) -> str:
+    return _extended(
+        f"'Filter ('tm < {analyzed})",
+        f"Filter (tm#1 < {analyzed})",
+        f"Filter (tm#1 < {folded})",
+        f"*(1) Filter (tm#1 < {folded})\n+- *(1) FileScan parquet db.t[tm#1] "
+        f"DataFilters: [(tm#1 < {folded})], PushedFilters: [LessThan(tm,{folded})]",
+    )
+
+
+def test_constructed_values_spark_folds_or_seeds_on_each_run_match(parser):
+    repeats = [
+        (
+            _volatile_aggregate("'current_timestamp()", "current_timestamp()", "2027-01-02 09:00:00.1"),
+            _volatile_aggregate("'current_timestamp()", "current_timestamp()", "2027-01-03 10:11:12.2"),
+        ),
+        (
+            _volatile_aggregate("'rand()", "rand(9051725357742271666)", "rand(9051725357742271666)"),
+            _volatile_aggregate("'rand()", "rand(-123456789012)", "rand(-123456789012)"),
+        ),
+        (
+            _volatile_aggregate("'uuid()", "uuid(Some(4568534074306290232))", "uuid(Some(4568534074306290232))"),
+            _volatile_aggregate("'uuid()", "uuid(Some(-998534074306290232))", "uuid(Some(-998534074306290232))"),
+        ),
+        (
+            _volatile_filter("current_timestamp()", "2027-01-02 09:00:00.1"),
+            _volatile_filter("current_timestamp()", "2027-01-03 10:11:12.2"),
+        ),
+    ]
+    for first, second in repeats:
+        assert _fingerprint(parser, first) == _fingerprint(parser, second), first
+
+
+def test_constructed_chosen_seeds_and_written_times_stay_apart(parser):
+    seeded = [_volatile_aggregate(f"'rand({seed})", f"rand({seed})", f"rand({seed})") for seed in (1, 2)]
+    written = _volatile_aggregate("2020-05-05", "2020-05-05 00:00:00", "2020-05-05 00:00:00")
+    clock = _volatile_aggregate("'current_timestamp()", "current_timestamp()", "2027-01-02 09:00:00.1")
+    offsets = [
+        _volatile_filter(f"current_timestamp() - INTERVAL '{days}' DAY", "2027-01-01 09:00:00.1") for days in (1, 2)
+    ]
+    for first, second in (
+        seeded,
+        (written, clock),
+        offsets,
+        (_volatile_filter("2020-05-05", "2020-05-05"), offsets[0]),
+    ):
+        assert _fingerprint(parser, first) != _fingerprint(parser, second), first
+
+
+def test_constructed_ids_after_any_column_name_are_not_compared(parser):
+    text = (
+        "== Physical Plan ==\n"
+        "TakeOrderedAndProject(limit=3, orderBy=[share %#2 ASC NULLS FIRST], output=[share %#2,q?#3])\n"
+        "+- Project [(amount#1 * 2.0) AS share %#2, `a b.c`#4[0] AS q?#3]\n"
+        "   +- HashAggregate(keys=[amount#1], functions=[], output=[amount#1, x AS `a b.c`#4])\n"
+        "      +- FileScan parquet db.t[amount#1] DataFilters: []"
+    )
+    repeat = re.sub(r"#(\d+)", lambda match: f"#{int(match[1]) + 900}", text)
+    signature = parser.parse_explain_output("1", text).logical_root.get_structural_signature()
+
+    assert not re.search(r"#[234]\b", signature)
+    assert _fingerprint(parser, repeat) == _fingerprint(parser, text)

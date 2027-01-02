@@ -232,8 +232,6 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         )
         if node_type == "SetOp":
             operator.operator_type = self._SET_OPERATIONS.get(node.get("Command"), logical_type)
-        elif node_type == "ModifyTable" and node.get("Operation"):
-            operator.operator_type = f"ModifyTable{node['Operation']}"
         physical_only = {
             "index_name": node.get("Index Name"),
             "rows_removed_by_index_recheck": node.get("Rows Removed by Index Recheck"),
@@ -246,7 +244,10 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
     def _input_order_matters(self, node: dict[str, Any], child: dict[str, Any], ordered: bool) -> bool:
         if child.get("Parent Relationship") in ("InitPlan", "SubPlan"):
             return True
-        if any(self._ORDER_SENSITIVE_AGGREGATE_RE.search(item) for item in node.get("Output") or []):
+        if any(
+            self._ORDER_SENSITIVE_AGGREGATE_RE.search(item)
+            for item in [*(node.get("Output") or []), node.get("Filter") or ""]
+        ):
             return True
         match node.get("Node Type"):
             case "Limit" | "WindowAgg" | "Unique":
@@ -256,7 +257,7 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             case "Nested Loop":
                 return ordered and child.get("Parent Relationship") != "Inner"
             case "Aggregate" if node.get("Strategy") == "Plain":
-                return True
+                return not node.get("Output")
             case "Aggregate" | "SetOp" if node.get("Strategy") in ("Hashed", "Mixed"):
                 return False
             case _:
@@ -333,6 +334,11 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             kwargs["projection_expressions"] = output if isinstance(output, list) else [output]
         if node.get("Join Type") in ("Right Semi", "Right Anti"):
             kwargs["projection_expressions"] = ["right side", *kwargs.get("projection_expressions", [])]
+        if node_type == "ModifyTable" and node.get("Operation"):
+            kwargs["projection_expressions"] = [
+                f"operation {node['Operation']}",
+                *kwargs.get("projection_expressions", []),
+            ]
         if node_type in ("Merge Append", "MergeAppend"):
             kwargs.update(self._extract_sort_info(node))
 
