@@ -4,6 +4,11 @@
     "An owned mixed-case schema still loads; keep one listing per load, no per-table probes.",
     "Exercise Hardcharger, GizmoSQL and ClickHouse temporary shadowing where supported; record evidence or confirmed defects separately."
   ],
+  "acceptance_met": [
+    "Prove mixed case, quoted dot and comma, temporary and cross-schema fallback cannot append or mark a user target during create_schema or load_data. Empty and filled rows unchanged.",
+    "An owned mixed-case schema still loads; keep one listing per load, no per-table probes.",
+    "Exercise Hardcharger, GizmoSQL and ClickHouse temporary shadowing where supported; record evidence or confirmed defects separately."
+  ],
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
   "description": "A case variant of an attached catalog looks empty despite an existing table. Quoted separators defeat the search-path parser. Replace spelling checks with engine resolution, including proof scoped to a connection, preserving unrelated attached catalogs. Local draft 2027-01-02-031158-catalog-spelling-and-write-targets.",
   "links": [
@@ -26,6 +31,14 @@
       "generation": "08bb50a3f4634417818fad12f4d8b741",
       "op": "take",
       "op_id": "fe458f7b62b04044a87ec4702245cd74",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T08:05:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fec3f528500c4a3e803679a169bb16a1",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
