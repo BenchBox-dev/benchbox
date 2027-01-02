@@ -4,6 +4,7 @@
     "Every ignored key has a reason.",
     "The test stays within the fast tier budget, or runs in the medium tier."
   ],
+  "context": "Local only: fix/plan-details-not-compared at e73f43272c, using the unreleased v4 guard from #5789. The draft 2027-01-02-152208-plan-mutation-evidence records a test limit, not a confirmed production defect. _json_changes samples one value per key. _sweep counts a parse refusal or incomparable result as read. Probe a repeated output key on two operator types, disabling only the later reader. Report a coverage gap or fail, and distinguish a refused mutation from a successfully compared difference. Keep the comparable positive control and measure the test tier. Do not change runtime comparability for an unseen counter.",
   "description": "## Problem\nParsers have dropped printed details again and again, and each time someone found it by hand.\n\n## Change\nFor every recorded JSON plan, change one value per distinct key and compare. A key that stays identical must be on a reviewed list with a reason. Then do the same for named attributes of the text engines, such as projection=, output= and join op:.\n\n## Evidence\nMeasured 2027-01-02 on the JSON engines: 1,241 changes in 0.44 seconds, and about 125 entries to review once. It would have caught 7 of the 18 gaps found then.\n\n## Limits\n- A test only. Do not make unread details \"not comparable\" at run time: one new engine counter would block every comparison on that engine.\n- Swap true and false, ASC and DESC, LEFT and RIGHT; adding letters hides flags.\n- It cannot find details of steps that no recorded plan contains.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "c4ce69a1466c4c088da28f65eda49c2c",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T15:26:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2eb576d2d8fb4ca3803b60ec18f55744",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
 }
