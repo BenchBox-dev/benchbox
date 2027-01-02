@@ -1107,16 +1107,17 @@ class GizmoSQLAdapter(DuckDBServerMixin, PlatformAdapter):
     def load_data(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        from benchbox.platforms.base.data_loading import resolve_adapter_data_source, run_staged_table_loads
+        from benchbox.platforms.base.data_loading import (
+            foreign_key_load_order,
+            resolve_adapter_data_source,
+            run_staged_table_loads,
+        )
 
         if not self.dry_run_mode:
             self.require_writable("load benchmark data")
         data_source = resolve_adapter_data_source(self, benchmark, data_dir)
-        names = list(data_source.tables)
-        order = (
-            benchmark.get_table_loading_order(names) if hasattr(benchmark, "get_table_loading_order") else sorted(names)
-        )
-        tables = {name: data_source.tables[name] for name in order if name in data_source.tables}
+        order = foreign_key_load_order(self, benchmark, sorted(data_source.tables))
+        tables = {name: data_source.tables[name] for name in order}
 
         if self.dry_run_mode:
             for name in tables:

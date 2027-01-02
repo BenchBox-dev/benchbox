@@ -65,6 +65,7 @@ class RedshiftQueryPlanParser(QueryPlanParser):
     FILTER_PATTERN = re.compile(r"^\s*(?:Filter|Join Filter|Hash Cond|Merge Cond|Index Cond):\s*(.+)$")
     SORT_KEY_PATTERN = re.compile(r"^\s*(?:Sort Key|Merge Key|Order):\s*(.+)$")
     PARTITION_PATTERN = re.compile(r"^\s*Partition:\s*(.+)$")
+    NETWORK_DETAIL_PATTERN = re.compile(r"^\s*(Send to leader|Distribute Round Robin)\s*$")
 
     def __init__(self):
         super().__init__("redshift")
@@ -118,6 +119,10 @@ class RedshiftQueryPlanParser(QueryPlanParser):
             partition_match = self.PARTITION_PATTERN.match(line)
             if partition_match and current_node:
                 current_node["partition"] = split_top_level(partition_match.group(1))
+                continue
+            detail_match = self.NETWORK_DETAIL_PATTERN.match(line)
+            if detail_match and current_node and current_node["operator"] == "Network":
+                current_node["operator"] = f"Network ({detail_match.group(1)})"
                 continue
 
             op_match = self.OPERATOR_PATTERN.match(line)

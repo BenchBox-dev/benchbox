@@ -7,7 +7,7 @@ import pytest
 
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.databricks import DatabricksAdapter
-from tests.unit.platforms.test_databricks_reset_in_place import _connection, adapter
+from tests.unit.platforms.test_databricks_reset_in_place import TYPES_QUERY, _changes, _connection, adapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -26,7 +26,7 @@ def test_a_reset_that_fails_partway_keeps_the_tuning_records(adapter):
         with pytest.raises(RuntimeError, match="permission denied"):
             adapter.reset_database_in_place(catalog="cat", schema="sch")
 
-    assert executed == ["SHOW TABLES IN cat.sch", "TRUNCATE TABLE cat.sch.`orders`"]
+    assert executed == ["SHOW TABLES IN cat.sch", TYPES_QUERY, "TRUNCATE TABLE cat.sch.`orders`"]
 
 
 def test_reset_clears_the_tuning_records_when_no_other_table_remains(adapter):
@@ -50,7 +50,7 @@ def test_only_a_marked_schema_is_reset_and_other_tables_are_kept(adapter, marker
             with pytest.raises(RuntimeError, match="no BenchBox marker"):
                 adapter._remove_database(False, "", catalog="cat", schema="sch")
 
-    emptied = [sql for sql in executed if not sql.startswith("SHOW")]
+    emptied = _changes(executed)
     records = TuningMetadataManager(adapter).forget_tunings_statements(
         "cat.sch.`benchbox_tuning_metadata`", adapter._tables_to_reset(), {"invoices"}
     )

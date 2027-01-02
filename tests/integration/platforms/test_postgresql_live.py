@@ -105,6 +105,21 @@ class TestLivePostgreSQLQueryExecution:
             postgresql_adapter.close_connection(connection)
 
 
+class TestLivePostgreSQLForeignKeys:
+    def test_tuned_load_keeps_foreign_keys_and_loads_every_row(self, user_database, tmp_path):
+        run = _run_tpch(user_database, tmp_path, "--tuning", "tuned", "--phases", "generate,load,power")
+
+        output = (run.stdout + run.stderr)[-6000:]
+        assert run.returncode == 0, output
+        counts = _row_counts(user_database)
+        expected = {"region": 5, "nation": 25, "supplier": 100, "part": 2000}
+        expected |= {"partsupp": 8000, "customer": 1500, "orders": 15000, "lineitem": 60175}
+        assert {name: counts[name] for name in expected} == expected, output
+        with _connect(user_database) as connection:
+            query = "SELECT count(*) FROM pg_constraint WHERE contype = 'f'"
+            assert connection.execute(query).fetchone()[0] == 9
+
+
 class TestLivePostgreSQLQueryPlanCapture:
     def test_get_query_plan_returns_json(self, postgresql_adapter):
         connection = postgresql_adapter.create_connection()
@@ -507,8 +522,8 @@ def _is_clustered(database: str, table: str) -> bool:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(("release", "may_refuse"), [("0.6.0", True), ("0.6.1", False)])
-def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database, tmp_path, release, may_refuse):
+@pytest.mark.parametrize("release", RELEASES)
+def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database, tmp_path, release):
     tuning = str(_RELEASED_TUNINGS / "clustered.yaml")
     _load_with_release(release, user_database, tmp_path, tuning, stop="before-last-tuning-step")
     loaded = _row_counts(user_database)
@@ -518,10 +533,10 @@ def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database,
     (tmp_path / "current").mkdir()
     run = _run_tpch(user_database, tmp_path / "current", "--tuning", tuning)
 
-    output = (run.stdout + run.stderr)[-6000:]
-    if may_refuse and run.returncode != 0:
-        return
-    assert run.returncode == 0, output
-    if may_refuse and not _is_clustered(user_database, "lineitem"):
-        pytest.xfail("clustered-060-load-reused-unclustered-20270102: 0.6.0 records look complete before CLUSTER")
-    assert _is_clustered(user_database, "lineitem"), output
+    output = " ".join((run.stdout + run.stderr).split())
+    if release == "0.6.0":
+        assert run.returncode != 0 and "nothing shows that the requested table sorting" in output, output[-6000:]
+        assert _row_counts(user_database) == loaded
+    else:
+        assert run.returncode == 0, output[-6000:]
+        assert _is_clustered(user_database, "lineitem"), output[-6000:]

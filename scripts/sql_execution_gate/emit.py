@@ -54,13 +54,19 @@ class PlatformGroup(NamedTuple):
 
 def _platform_groups() -> dict[str, PlatformGroup]:
     from benchbox.core.platform_registry import PlatformRegistry
+    from benchbox.core.tpcds.queries import tpcds_query_target
 
     keyed: dict[tuple, PlatformGroup] = {}
     for platform in sorted(PlatformRegistry.get_sql_platforms()):
         adapter_class = PlatformRegistry.get_adapter_class(platform)
         adapter = object.__new__(adapter_class)
         dialect = adapter.get_target_dialect()
-        key = (dialect, adapter_class._get_dialect_queries, adapter_class.get_tpc_base_dialect)
+        key = (
+            dialect,
+            tpcds_query_target(adapter),
+            adapter_class._get_dialect_queries,
+            adapter_class.get_tpc_base_dialect,
+        )
         keyed.setdefault(key, PlatformGroup(dialect, adapter, [])).platforms.append(platform)
     return {",".join(group.platforms): group for group in sorted(keyed.values(), key=lambda g: g.platforms)}
 
