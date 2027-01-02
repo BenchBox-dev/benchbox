@@ -54410,6 +54410,13 @@
       "status": "done",
       "title": "Advanced pg_mooncake and pg_duckdb Benchmarking Features"
     },
+    "pg-mooncake-create-table-backend-error-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "pg_mooncake: mooncake.create_table fails with backend error after earlier databases are dropped"
+    },
     "pg-mooncake-migration-benchmark": {
       "claim": null,
       "needs": [],

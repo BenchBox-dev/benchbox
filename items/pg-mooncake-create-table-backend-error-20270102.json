@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "The cause is reproduced and named",
+    "A load on a server that hosted earlier dropped databases succeeds, or fails with an actionable message"
+  ],
+  "description": "Released benchbox 0.6.1 against mooncakelabs/pg_mooncake:latest: a TPC-H SF0.01 load-only run without --tuning exited 1 with \"mooncake.create_table failed: backend error\". It was the fifth database used on one server; the four earlier databases were dropped after their runs. The same settings passed earlier on that server, so server-side Moonlink state is the suspect, not the tuning options. Evidence: https://github.com/BenchBox-dev/BenchBox/actions/runs/53244316471 (pg-mooncake tpch job).",
+  "sessions": [
+    {
+      "actor": "ForeignKeyLoad-20270101",
+      "at": "2027-01-02T04:30:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0e02b7adb9b84f338399a47199e91993",
+      "session_id": "c9c6917555a9405596ecd9665bb908f3"
+    }
+  ]
+}
