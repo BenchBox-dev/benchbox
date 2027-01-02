@@ -37,6 +37,7 @@ def test_hold_check_reevaluates_on_label_changes_and_new_heads() -> None:
     triggers = workflow.get("on", workflow.get(True))
     types = set(triggers["pull_request"]["types"])
     assert {"labeled", "unlabeled", "synchronize", "opened", "reopened"} <= types
+    assert {"auto_merge_enabled", "auto_merge_disabled"} <= types
     assert "branches" not in triggers["pull_request"], "a branch filter would leave some PRs without a hold result"
 
 
