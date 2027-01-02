@@ -6,6 +6,17 @@
     "Windows never records a zero load average that was not measured",
     "The result schema, its validation and its documentation describe the new fields, and older results still load"
   ],
+  "decisions": [
+    {
+      "actor": "results-policy-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T14:00:24Z",
+      "session": "9c54e3c2eade40ae8110191f932c6856",
+      "source": "Owner's answers to the question form in the results policy session, 2027-01-02: close both gaps and publish both blocks in one PR; then build all load tracking steps, warning end users and never blocking them.",
+      "text": "Build all load tracking steps in order. End users are warned and never blocked; only the project's own results are refused."
+    }
+  ],
   "description": "Load is read once before loading and once after the queries, and load average cannot be attributed. Record the CPU time the whole system used and the CPU time BenchBox and its child processes used across the run, so the difference is the work of other programs. Where the engine runs outside BenchBox's process tree (a container, a VM, a service or a remote machine), record that the share of other programs is unknown instead of a number. On Windows psutil returns zeros for the first load average readings; record null there. Runs that only load data, fail or time out should keep their starting sample.",
   "links": [
     "benchbox/platforms/base/result_capture.py",
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b10feeb279394c7590a1dd1ba505734b",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T14:00:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e6207a0cc77f41c98fe88c9c17304e91",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
