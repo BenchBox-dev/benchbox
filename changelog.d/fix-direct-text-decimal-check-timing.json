@@ -4,12 +4,22 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Polars, DataFusion and PySpark DataFrame runs that read CSV or TBL files directly now check decimal values once, while loading, instead of in every query. Their query times no longer include that check, so do not compare them with direct-text timings from earlier releases."
+      "text": "Polars, DataFusion, PySpark and LakeSail DataFrame runs that read CSV or TBL files directly now check decimal values once, while loading, instead of in every query. Their query times no longer include that check, so do not compare them with direct-text timings from earlier releases."
     },
     {
       "category": "fixed",
       "breaking": false,
-      "text": "DataFusion DataFrame runs now apply the configured memory limit and spill directory. Both were previously ignored, so a run with a small memory limit can now fail where it used to succeed."
+      "text": "DataFusion DataFrame runs now apply the configured memory limit and spill directory, which were previously ignored. The memory limit applies only when one is set, and a run with a small limit can now fail where it used to succeed."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "A DataFusion DataFrame run now stops when the memory limit is invalid or the spill folder cannot be used, instead of continuing with default settings. Missing parent folders of the spill folder are created."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFusion DataFrame text columns that are empty throughout the sampled rows now keep their declared type instead of loading as strings."
     }
   ]
 }

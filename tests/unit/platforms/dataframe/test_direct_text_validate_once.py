@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import bz2
+import gzip
+import lzma
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
+import zstandard
 
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
+from benchbox.core.exceptions import ConfigurationError
 from tests.utilities.optional_engines import pyspark_usable
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -180,3 +185,90 @@ def test_datafusion_checks_amounts_within_the_adapter_limits(tmp_path: Path, mon
     assert sessions[0] is not None
     assert partitions == [3]
     assert limits == [256 * 1024 * 1024, [str(spill)]]
+
+
+@pytest.mark.parametrize(
+    ("suffix", "compress"),
+    [("gz", gzip.compress), ("bz2", bz2.compress), ("xz", lzma.compress), ("zst", zstandard.compress)],
+)
+def test_datafusion_loads_compressed_text_opening_it_once(
+    suffix: str, compress: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _adapter("datafusion")
+    path = tmp_path / f"sales.tbl.{suffix}"
+    path.write_bytes(compress(b"1|2.50|\n2||\n"))
+    session = adapter.session_ctx
+    opened: list[Any] = []
+    read_csv = session.read_csv
+
+    def record(*args: Any, **kwargs: Any) -> Any:
+        opened.append(args[0])
+        return read_csv(*args, **kwargs)
+
+    monkeypatch.setattr(session, "read_csv", record)
+
+    table, row_count = _load(adapter, [path])
+
+    assert row_count == 2
+    assert sorted(materialize_rows(table.select("id", "amount"))) == [(1, Decimal("2.50")), (2, None)]
+    assert len(opened) == 1
+
+
+class _Notes:
+    name = "notes"
+
+    def get_schema(self) -> dict[str, Any]:
+        types = {"id": "BIGINT", "note": "VARCHAR(40)", "amount": "DECIMAL(16,2)"}
+        columns = [{"name": name, "type": kind} for name, kind in types.items()]
+        return {"notes": {"name": "notes", "columns": columns}}
+
+
+def test_datafusion_loads_a_first_record_with_a_quoted_line_break(tmp_path: Path) -> None:
+    adapter = _adapter("datafusion")
+    path = tmp_path / "notes.tbl"
+    path.write_text('1|"hello\nworld"|3.5\n2|plain|4\n', encoding="utf-8")
+    ctx = adapter.create_context()
+
+    adapter.load_table(ctx, "notes", [path], column_names=["id", "note", "amount"], delimiter="|", benchmark=_Notes())
+
+    rows = materialize_rows(ctx.get_table("notes").select("id", "note", "amount"))
+    assert sorted(rows) == [(1, "hello\nworld", Decimal("3.50")), (2, "plain", Decimal("4.00"))]
+
+
+def test_datafusion_creates_a_missing_spill_folder_and_keeps_its_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    datafusion = pytest.importorskip("datafusion")
+    from benchbox.platforms.dataframe import datafusion_df
+
+    spill = tmp_path / "missing" / "parents" / "spill"
+    adapter = _adapter("datafusion", target_partitions=3, memory_limit="64MB", temp_dir=spill)
+    runtimes: list[Any] = []
+
+    class RecordingSession(datafusion.SessionContext):
+        def __init__(self, config: Any = None, runtime: Any = None) -> None:
+            super().__init__(config, runtime)
+            runtimes.append(runtime)
+
+    monkeypatch.setattr(datafusion_df, "SessionContext", RecordingSession)
+
+    assert adapter.session_ctx is not None
+
+    assert spill.is_dir()
+    assert len(runtimes) == 1
+    assert runtimes[0] is not None
+
+
+def test_datafusion_refuses_an_unusable_spill_folder(tmp_path: Path) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("", encoding="utf-8")
+    adapter = _adapter("datafusion", temp_dir=blocker / "spill")
+
+    with pytest.raises(ConfigurationError, match="temp_dir"):
+        _load(adapter, _shards(tmp_path, "datafusion"))
+
+
+@pytest.mark.parametrize("limit", ["1MiB", "16GiB", "lots", "-1GB", "0"])
+def test_datafusion_refuses_a_memory_limit_it_cannot_apply(limit: str) -> None:
+    with pytest.raises(ConfigurationError, match=r"memory_limit.*16GB"):
+        _adapter("datafusion", memory_limit=limit)

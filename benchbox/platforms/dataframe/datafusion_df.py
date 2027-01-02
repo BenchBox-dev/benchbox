@@ -12,16 +12,10 @@ from typing import TYPE_CHECKING, Any
 
 try:
     import datafusion
-    from datafusion import SessionContext, WindowFrame, functions as f, lit
+    import pyarrow as pa
+    from datafusion import RuntimeEnvBuilder, SessionConfig, SessionContext, WindowFrame, functions as f, lit
     from datafusion.common import NullTreatment
     from datafusion.expr import Window
-
-    try:
-        from datafusion import SessionConfig
-    except ImportError:
-        SessionConfig = None
-
-    import pyarrow as pa
 
     DATAFUSION_DF_AVAILABLE = True
 except ImportError:
@@ -29,6 +23,7 @@ except ImportError:
     SessionContext = None
     WindowFrame = None
     NullTreatment = None
+    RuntimeEnvBuilder = None
     SessionConfig = None
     Window = None
     lit = None
@@ -38,6 +33,7 @@ except ImportError:
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as col, datafusion_identifier
 from benchbox.platforms.dataframe.expression_family import (
@@ -107,6 +103,8 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         self._memory_limit = memory_limit
         self._temp_dir = str(temp_dir) if temp_dir else None
         self.allow_third_party_extensions = bool(allow_third_party_extensions)
+        if memory_limit:
+            self._parse_memory_limit(memory_limit)
 
         self._session_ctx: SessionContext | None = None
 
@@ -143,49 +141,19 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
 
     def _create_session_context(self) -> SessionContext:
         runtime = self._configure_runtime_environment()
+        config = SessionConfig().with_target_partitions(self._target_partitions)
+        if self._repartition_joins:
+            config = config.with_repartition_joins(True)
+        if self._parquet_pushdown:
+            config = config.with_parquet_pruning(True)
+        config = config.with_repartition_aggregations(True).with_repartition_windows(True)
+        ctx = SessionContext(config.with_batch_size(self._batch_size), runtime)
 
-        configured_context = False
-        if SessionConfig is not None:
-            try:
-                config = SessionConfig()
-
-                config = config.with_target_partitions(self._target_partitions)
-
-                if self._repartition_joins:
-                    config = config.with_repartition_joins(True)
-
-                if self._parquet_pushdown:
-                    config = config.with_parquet_pruning(True)
-
-                try:
-                    config = config.with_repartition_aggregations(True)
-                    config = config.with_repartition_windows(True)
-                except AttributeError:
-                    pass
-
-                config = config.with_batch_size(self._batch_size)
-
-                if runtime is not None:
-                    try:
-                        ctx = SessionContext(config, runtime)
-                    except TypeError:
-                        ctx = SessionContext(config)
-                else:
-                    ctx = SessionContext(config)
-                configured_context = True
-
-            except Exception as e:
-                self._log_verbose(f"SessionConfig failed, using defaults: {e}")
-                ctx = SessionContext()
-        else:
-            ctx = SessionContext()
-
-        if configured_context:
-            config = self._tuning_config
-            if config.parallelism.thread_count is not None:
-                self._record_runtime_tuning(f"target_partitions={self._target_partitions}")
-            if config.memory.chunk_size is not None:
-                self._record_runtime_tuning(f"batch_size={self._batch_size}")
+        tuning = self._tuning_config
+        if tuning.parallelism.thread_count is not None:
+            self._record_runtime_tuning(f"target_partitions={self._target_partitions}")
+        if tuning.memory.chunk_size is not None:
+            self._record_runtime_tuning(f"batch_size={self._batch_size}")
 
         config_parts = [
             f"partitions={self._target_partitions}",
@@ -203,59 +171,38 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return ctx
 
     def _configure_runtime_environment(self) -> Any:
-        try:
-            try:
-                from datafusion import RuntimeEnvBuilder
+        builder = RuntimeEnvBuilder()
 
-                has_builder = True
-            except ImportError:
-                try:
-                    from datafusion import RuntimeEnv as RuntimeEnvBuilder
+        if self._memory_limit:
+            memory_bytes = self._parse_memory_limit(self._memory_limit)
+            builder = builder.with_fair_spill_pool(memory_bytes)
+            self._log_verbose(f"Configured fair spill pool: {self._memory_limit} ({memory_bytes:,} bytes)")
 
-                    has_builder = hasattr(RuntimeEnvBuilder, "build")
-                except ImportError:
-                    return None
-        except Exception:
-            return None
-
-        if not has_builder:
-            return None
+        if not self._temp_dir:
+            self._log_verbose("Enabled disk spilling (using system temp dir)")
+            return builder.with_disk_manager_os()
 
         try:
-            builder = RuntimeEnvBuilder()
-
-            if self._memory_limit:
-                memory_bytes = self._parse_memory_limit(self._memory_limit)
-                builder = builder.with_fair_spill_pool(memory_bytes)
-                self._log_verbose(f"Configured fair spill pool: {self._memory_limit} ({memory_bytes:,} bytes)")
-
-            if self._temp_dir:
-                builder = builder.with_disk_manager_specified(str(self._temp_dir))
-                self._log_verbose(f"Enabled disk spilling (temp dir: {self._temp_dir})")
-            else:
-                builder = builder.with_disk_manager_os()
-                self._log_verbose("Enabled disk spilling (using system temp dir)")
-
-            return builder.build() if hasattr(builder, "build") else builder
-
-        except Exception as e:
-            self._log_verbose(f"Could not configure RuntimeEnv: {e}, using defaults")
-            return None
+            Path(self._temp_dir).mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise ConfigurationError(f"DataFusion temp_dir {self._temp_dir!r} cannot be used: {error}") from error
+        self._log_verbose(f"Enabled disk spilling (temp dir: {self._temp_dir})")
+        return builder.with_disk_manager_specified(self._temp_dir)
 
     def _parse_memory_limit(self, memory_limit: str) -> int:
-        memory_str = memory_limit.upper().strip()
+        number = memory_limit.upper().strip().removesuffix("B")
+        scale = {"K": 1024, "M": 1024**2, "G": 1024**3}.get(number[-1:])
 
-        if memory_str.endswith("B"):
-            memory_str = memory_str[:-1]
-
-        if memory_str.endswith("G"):
-            return int(float(memory_str[:-1]) * 1024 * 1024 * 1024)
-        elif memory_str.endswith("M"):
-            return int(float(memory_str[:-1]) * 1024 * 1024)
-        elif memory_str.endswith("K"):
-            return int(float(memory_str[:-1]) * 1024)
-        else:
-            return int(memory_str)
+        try:
+            size = int(float(number[:-1]) * scale) if scale else int(number)
+        except (ValueError, OverflowError):
+            size = 0
+        if size <= 0:
+            raise ConfigurationError(
+                f"Invalid DataFusion memory_limit {memory_limit!r}: "
+                "use a positive size such as '16GB', '512MB' or '64KB', or a number of bytes"
+            )
+        return size
 
     def col(self, name: str) -> DataFusionExpr:
         return col(name)
@@ -320,22 +267,23 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         declared_names = list(column_names or [])
         strings = set(string_columns or [])
         declared_types = column_types or {}
-        width = delimited_width(path, delimiter) if declared_names else 0
-        typed_names = declared_names[:width]
+        width = delimited_width(path, delimiter) if declared_names else None
+        typed_names = declared_names[: width or 0]
         if width and all(name in declared_types or name in strings for name in typed_names):
             extra_names = [f"{TRAILING_DUMMY_COLUMN}{i}" for i in range(width - len(typed_names))]
             names = typed_names + extra_names
-            targets = [pa.string() if name in strings else declared_types.get(name, pa.string()) for name in names]
+            inferred_types = [pa.string()] * len(names)
         else:
             sampled = self.session_ctx.read_csv(uri, **options)
             inferred = sampled.schema()
             if not len(inferred):
                 return sampled
             names = declared_names[: len(inferred)] + inferred.names[len(declared_names) :]
-            targets = [
-                pa.string() if name in strings or pa.types.is_null(field.type) else declared_types.get(name, field.type)
-                for name, field in zip(names, inferred)
-            ]
+            inferred_types = [pa.string() if pa.types.is_null(field.type) else field.type for field in inferred]
+        targets = [
+            pa.string() if name in strings else declared_types.get(name, inferred_type)
+            for name, inferred_type in zip(names, inferred_types)
+        ]
         read_as_text = [bool(null_marker) or pa.types.is_decimal(target) for target in targets]
         schema = pa.schema(
             [(name, pa.string() if text else target) for name, target, text in zip(names, targets, read_as_text)]

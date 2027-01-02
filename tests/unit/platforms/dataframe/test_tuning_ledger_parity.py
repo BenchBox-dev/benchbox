@@ -520,14 +520,15 @@ class TestRunBenchmarkCarriesLedger:
         assert adapter._derive_applied_tuning_status() == NOOP
 
     @pytest.mark.skipif(not DATAFUSION_DF_AVAILABLE, reason="DataFusion not installed")
-    def test_datafusion_context_fallback_does_not_record_tuning(self, monkeypatch):
+    def test_datafusion_context_failure_stops_without_recording_tuning(self, monkeypatch):
         class BrokenSessionConfig:
             def __init__(self):
                 raise RuntimeError("configuration unavailable")
 
         monkeypatch.setattr("benchbox.platforms.dataframe.datafusion_df.SessionConfig", BrokenSessionConfig)
         adapter = DataFusionDataFrameAdapter(tuning_config=_datafusion_thread_config())
-        _ = adapter.session_ctx
+        with pytest.raises(RuntimeError, match="configuration unavailable"):
+            _ = adapter.session_ctx
         assert adapter._applied_tuning_ledger.is_empty()
         assert adapter._derive_applied_tuning_status() == NOOP
 
