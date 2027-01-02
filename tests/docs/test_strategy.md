@@ -58,19 +58,6 @@ This document outlines the comprehensive testing strategy for the BenchBox libra
 - Resource utilization
 - Realistic data volumes (scaled-down)
 
-### Performance Testing
-
-**Scope**: Performance characteristics of critical operations
-**Focus**: Execution time, memory usage, scalability
-**Tools**: pytest-benchmark, memory-profiler
-**Coverage**: Data generation, query execution, SQL translation
-
-#### Performance Testing Areas:
-- Data generation speed with various scale factors
-- Query execution time across database systems
-- Memory consumption for large datasets
-- Scaling characteristics
-
 ## Testing Approaches
 
 ### Test-Driven Development (TDD)
@@ -114,7 +101,6 @@ This document outlines the comprehensive testing strategy for the BenchBox libra
 - Automated test execution on every pull request
 - Matrix testing across Python versions (3.11, 3.12, 3.13, 3.14)
 - Coverage reporting and enforcement
-- Performance regression detection
 
 ## Test Data Management
 
@@ -179,7 +165,6 @@ tests/
 ## Response to Test Results
 
 - Failed tests block merging of pull requests
-- Performance regressions trigger alerts
 - Coverage decreases require justification
 - Test flakiness triggers investigation
 

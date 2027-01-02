@@ -7,7 +7,7 @@ The unified test runner consolidates functionality from the individual test runn
 ## Features
 
 - **Benchmark Support**: All BenchBox benchmarks (TPCH, TPCDS, TPCDI, SSB, AmpLab, ClickBench, H2ODB, Merge, Primitives, TPCHavoc)
-- **Test Modes**: Unit, Integration, Performance, Specialized tests
+- **Test Modes**: Unit, Integration, Specialized tests
 - **Database Support**: DuckDB and SQLite testing
 - **Coverage Integration**: Built-in coverage reporting
 - **Parallel Execution**: Multi-worker test execution

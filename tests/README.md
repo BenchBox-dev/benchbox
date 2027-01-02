@@ -317,7 +317,6 @@ Tests are organized using pytest markers for selective execution:
 - `e2e_local`: Local platform E2E tests
 - `e2e_cloud`: Cloud platform E2E tests (dry-run)
 - `e2e_dataframe`: DataFrame platform E2E tests
-- `performance`: Performance tests
 
 ### Database Support
 - `sqlite`: Tests requiring SQLite
@@ -700,7 +699,7 @@ Global test configuration including:
 2. **Keep tests focused**: Each test should verify one specific behavior
 3. **Use fixtures**: Leverage shared fixtures for database connections and test data
 4. **Handle resources**: Ensure proper cleanup of temporary files and connections
-5. **Performance awareness**: Use performance markers for resource-intensive tests
+5. **Execution cost**: Mark expensive tests `slow` or `resource_heavy`
 
 ### Assertion Usefulness Rule
 
