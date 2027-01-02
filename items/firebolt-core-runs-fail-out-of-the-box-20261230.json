@@ -5,6 +5,12 @@
     "A run whose queries fail still saves a result or a failed-run record, without the row_count_validation error.",
     "A hosted check runs TPC-H on Firebolt Core and reads query outcomes from the result file, not from log text."
   ],
+  "acceptance_met": [
+    "A first benchbox run with --platform firebolt:core on an empty server creates its database and loads TPC-H.",
+    "TPC-H queries run on Firebolt Core. Find why COMMIT is sent outside a transaction, and handle the queries that fail on Firebolt types through named rewrites or declared exclusions.",
+    "A run whose queries fail still saves a result or a failed-run record, without the row_count_validation error.",
+    "A hosted check runs TPC-H on Firebolt Core and reads query outcomes from the result file, not from log text."
+  ],
   "context": "Evidence, engine image from docker/firebolt/docker-compose.yml:\n- Missing database: develop run 52863390677; v0.6.0 run 52864534911.\n- Database created by hand: develop run 52863692026; v0.6.0 run 52865554791. Twenty queries fail with \"cannot COMMIT transaction: no transaction is in progress\"; two fail on operand types. Saving then stops with \"row_count_validation.actual (1) must match rows_returned (0)\".\n- A load-only run succeeds (run 52864211559), and lineitem stores money as NUMERIC(15, 2).\nThe existing Firebolt live tests cover native loading, not a full benchbox run.",
   "description": "On Firebolt Core, a first TPC-H run at scale 0.01 stops because the database does not exist. With the database created by hand, data loads but all 22 queries fail, and then the result cannot be saved. The same happens on v0.6.0, so these faults are not new in 0.6.1.",
   "sessions": [
@@ -23,6 +29,14 @@
       "generation": "68620ad83e4b4046a94c0324a9daef68",
       "op": "take",
       "op_id": "24e2b8c53e344d7a8b44095341e4ffa4",
+      "session_id": "043950825d9241eaad1a30dfb7fc3572"
+    },
+    {
+      "actor": "fbcore",
+      "at": "2027-01-02T03:02:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1e14c7b86bab44258789d7d3524257ae",
       "session_id": "043950825d9241eaad1a30dfb7fc3572"
     }
   ]
