@@ -4,6 +4,7 @@
     "Repeated plans with other expression ids stay identical (test).",
     "The recorded LakeSail plans still parse, and repeats match."
   ],
+  "context": "Local only: fix/plan-details-not-compared at e73f43272c, using the unreleased v4 guard from #5789. Review covered explicit versus generated seeds, repeated expression IDs, punctuation and PIVOT. Test two independent Spark sessions for a pair of count(DISTINCT ...) aggregates: group numbering varied once but the mismatch did not repeat. Also compare a clock filter mixed with a changed user-supplied date, and a folded year(current_date()) across a date boundary. Require repeats to match and a changed predicate to differ. Spark evidence is not a live Databricks or LakeSail run.",
   "decisions": [
     {
       "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7e1c72935bc44acfbed382e0ac0e0115",
+      "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T15:26:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0b85ada3e4304d6d8cc25b4fe8b1e59b",
       "session_id": "1514939d5bf2421699b250dd8b6f0d6a"
     }
   ]
