@@ -358,7 +358,7 @@ class PgDuckDBAdapter(PostgreSQLAdapter):
         platform_info["configuration"]["deployment_mode"] = self.deployment_mode
         engine = self.finalize_query_engine_observation(asdict(self._engine_receipt), connection)
         if self._tpcdi_hooks is not None:
-            engine = self._tpcdi_hooks.observed_engine(engine)
+            engine = self._tpcdi_hooks.observed_engine(engine, connection)
         platform_info["execution_engine"] = engine
 
         if connection:

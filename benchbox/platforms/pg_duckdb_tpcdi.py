@@ -5,10 +5,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from benchbox.core.execution_engine import MIXED
-from benchbox.core.tpcdi.database_hooks import HookSession
+from benchbox.core.tpcdi.database_hooks import HookSession, unwrap
 from benchbox.platforms.pg_duckdb import classify_explain_plan
 from benchbox.platforms.postgresql_tpcdi import PostgreSQLTPCDIHooks
-from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _PLANNED_STATEMENT = re.compile(
     r"\A(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:INSERT|UPDATE|DELETE|WITH|SELECT|CREATE\s+(?:TEMP\w*\s+)?TABLE\s+\S+\s+AS)\b",
@@ -26,10 +25,10 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
 
     def _reset(self) -> None:
         self._reader_connection: Any = None
-        self._observe_seconds = dict.fromkeys(_PHASES, 0.0)
         self._phase: str | None = "etl"
         self._statements = dict.fromkeys(_PHASES, 0)
         self._duckdb_statements = dict.fromkeys(_PHASES, 0)
+        self._audit_statements: list[tuple[str, Mapping[str, Any] | None]] = []
 
     def prepare_session(self, connection: Any) -> None:
         super().prepare_session(connection)
@@ -45,25 +44,30 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
 
     def audit_finished(self, connection: Any) -> None:
         self._phase = None
-        print(
-            f"OBSERVE seconds={self._observe_seconds} statements={self._statements}",
-            flush=True,
-        )
 
     def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
         if self._phase and raw is not self._reader_connection and _PLANNED_STATEMENT.match(sql):
-            self._observe(raw, sql, parameters)
+            if self._phase == "audit":
+                self._audit_statements.append((sql, parameters))
+            else:
+                self._observe(raw, self._phase, sql, parameters)
         return super().run(raw, sql, parameters)
 
-    def _observe(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None) -> None:
-        started = mono_time()
+    def _observe(self, raw: Any, phase: str, sql: str, parameters: Mapping[str, Any] | None) -> None:
         rows = super().run(raw, f"EXPLAIN {sql}", parameters).fetchall()
-        self._observe_seconds[self._phase] += elapsed_seconds(started)
         engine = classify_explain_plan("\n".join(str(row[0]) for row in rows))
-        self._statements[self._phase] += 1
-        self._duckdb_statements[self._phase] += engine in ("duckdb", MIXED)
+        self._statements[phase] += 1
+        self._duckdb_statements[phase] += engine in ("duckdb", MIXED)
 
-    def observed_engine(self, engine: Mapping[str, Any]) -> dict[str, Any]:
+    def observed_engine(self, engine: Mapping[str, Any], connection: Any) -> dict[str, Any]:
+        if connection is not None and self._phase is None:
+            deferred, self._audit_statements = self._audit_statements, []
+            try:
+                for sql, parameters in deferred:
+                    self._observe(unwrap(connection), "audit", sql, parameters)
+            except Exception as error:
+                self._statements["audit"] = 0
+                return {**engine, "observed_reason": f"EXPLAIN of the audit failed: {error}"}
         if not all(self._statements.values()):
             return dict(engine)
         shares: dict[str, Any] = {}
