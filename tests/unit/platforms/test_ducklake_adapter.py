@@ -792,6 +792,38 @@ class TestDuckLakePostgresCatalogReuse:
         assert adapter.database_was_reused is True
         assert not any(sql.startswith("DROP TABLE") for sql in conn.executed)
 
+    @pytest.mark.parametrize("rows", [15_000, 15_001])
+    def test_postgres_reuse_checks_orders_after_identity_match(self, tmp_path, rows):
+        import duckdb
+
+        from benchbox import TPCH
+        from benchbox.platforms.ducklake import _DuckLakeCursorConnection
+
+        adapter = self._adapter(tmp_path, benchmark="tpch", scale_factor=0.01)
+        adapter.benchmark_instance = TPCH(scale_factor=0.01, output_dir=tmp_path)
+        lake = tmp_path / "tables.duckdb"
+        connection = duckdb.connect()
+        try:
+            connection.execute(f"ATTACH '{lake}' AS lake")
+            connection.execute("USE lake")
+            connection.execute(f"CREATE TABLE orders AS SELECT * FROM range({rows})")
+            adapter._write_run_identity(connection, adapter.benchmark_instance)
+            tables = adapter._resolve_postgres_catalog_reuse(connection)
+            cursor = _DuckLakeCursorConnection(connection)
+            if rows == 15_001:
+                with pytest.raises(RuntimeError, match=r"orders \(15,001 rows, at most 15,000 expected"):
+                    adapter._validate_reused_lake(connection, cursor, True, tables)
+                assert not adapter.database_was_reused
+            else:
+                adapter._validate_reused_lake(connection, cursor, True, tables)
+                assert adapter.database_was_reused
+                connection.execute("INSERT INTO orders VALUES (15000)")
+                adapter._validate_reused_lake(connection, cursor, False, None)
+        finally:
+            connection.close()
+        with duckdb.connect(str(lake), read_only=True) as retained:
+            assert retained.execute("SELECT COUNT(*) FROM orders").fetchone() == (15_001,)
+
     def test_populated_catalog_with_force_is_dropped_server_side(self, tmp_path):
         adapter = self._adapter(tmp_path, force_recreate=True, drop_unrelated_tables=True)
         conn = self._StubConn(["lineitem", "orders"])

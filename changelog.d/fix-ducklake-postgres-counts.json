@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "text": "DuckLake now checks stored row counts before reusing a PostgreSQL-backed catalog, even if the benchmark, scale and tuning settings match. Use a fresh catalog to keep extra rows intact."
+    }
+  ]
+}
