@@ -91,6 +91,23 @@ def test_platform_time_above_client_time_is_marked_suspect_not_deleted():
     assert platform_timing_problems(timing) == []
 
 
+@pytest.mark.parametrize(
+    ("client_ms", "status", "reason"),
+    [
+        (100.0, "valid", "no scan rows"),
+        (1.0, "suspect", "platform_ms exceeds the client-measured query time; no scan rows"),
+    ],
+)
+def test_missing_scan_figures_are_explained_without_changing_the_timing_status(client_ms, status, reason):
+    statements = [
+        StatementTiming(str(number), platform_ms=5.0, scan_unavailable_reason="no scan rows") for number in range(2)
+    ]
+    timing = build_platform_timing("src", statements, client_ms=client_ms)
+    assert (timing["status"], timing["reason"]) == (status, reason)
+    assert [request["id"] for request in timing["requests"]] == ["0", "1"]
+    assert platform_timing_problems(timing) == []
+
+
 def test_missing_statement_id_or_timing_is_unavailable_with_a_reason():
     no_id = build_platform_timing("src", [StatementTiming(None)], client_ms=1.0)
     assert no_id["status"] == "unavailable" and "id missing" in no_id["reason"]

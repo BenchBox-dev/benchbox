@@ -659,6 +659,7 @@ class TestRedshiftTimingContract:
         assert fields["external_scan_bytes"] == scanned_bytes
         assert fields["external_scan_rows"] == rows
         assert fields["external_scan_files"] == files
+        assert ("external scan figures" in timing.get("reason", "")) is (None in (scanned_bytes, rows, files))
         assert (fields["returned_rows"], fields["returned_bytes"]) == (2, 100)
         assert platform_timing_problems(timing) == []
 
@@ -715,7 +716,7 @@ class TestRedshiftTimingContract:
         redshift_adapter.table_mode = "external"
         session = _RedshiftSession()
         session.scans = {507: [("S3", 4096, 10, 2, 3, 1)]}
-        scans = redshift_adapter._external_scans(session, [{"query_id": 507, "result_cache_hit": None}])
+        scans, _ = redshift_adapter._external_scans(session, [{"query_id": 507, "result_cache_hit": None}])
         assert scans[507]["external_scan_bytes"] == 4096
 
     def test_cached_and_native_queries_report_no_scan(self, redshift_adapter, caplog):
