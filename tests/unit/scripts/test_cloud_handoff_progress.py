@@ -125,9 +125,34 @@ def test_success_disarms_stale_checkout_watchdog(monkeypatch):
         return len(waits) == 2
 
     monkeypatch.setattr(monitor.stopped, "wait", wait)
-    monkeypatch.setattr(handoff, "_poll_report", lambda *args: ("oid", "success: PR #421 opened"))
+    monkeypatch.setattr(handoff, "_poll_report", lambda *args: ("oid", state.message("success: PR #421 opened")))
     monitor.watch(None)
     assert waits[1] > 1700
+    assert not monitor.expiry
+
+
+def test_worker_that_missed_session_push_keeps_live_thread(monkeypatch):
+    initial = handoff._initial("codex", SHA, "fix/example")
+    monitor = handoff._CodexWatch(initial, 1800)
+    monitor.state = initial.advance("workspace", "Codex live")
+    worker = initial.advance("workspace").on_worker().advance("bootstrap")
+    reports = iter([initial.message(), worker.message(), worker.message("success: PR #421 opened")])
+    monkeypatch.setattr(handoff, "_poll_report", lambda *args: ("oid", next(reports)))
+    monkeypatch.setattr(monitor.stopped, "wait", lambda seconds: seconds > 15)
+    monitor.watch(None)
+    assert monitor.state.phase == "bootstrap"
+    assert monitor.state.session == "Codex live"
+    assert not monitor.expiry
+
+
+def test_recovery_has_bounded_time_after_workspace_heartbeat_expires(monkeypatch):
+    state = handoff._initial("codex", SHA, "fix/example").advance("workspace", "Codex live")
+    monkeypatch.setattr(handoff.progress, "timestamp", lambda: state.started + handoff.progress.OVERALL - 7)
+    monitor = handoff._CodexWatch(state, handoff.progress.IDLE)
+    waits = []
+    monkeypatch.setattr(monitor.stopped, "wait", lambda seconds: waits.append(seconds) is None)
+    monitor.watch(None)
+    assert waits == [7]
     assert not monitor.expiry
 
 
