@@ -44349,9 +44349,9 @@
     },
     "external-rule-ownership-and-column-order-20270102": {
       "claim": {
-        "expires_at": "2027-01-03T03:01:02Z",
-        "generation": "e709194cfc4f48b2ac09fe7ba23b8ce5",
-        "renewals": 0,
+        "expires_at": "2027-01-03T14:58:54Z",
+        "generation": "f09533c347944bc9b0548d1c78c2ecff",
+        "renewals": 1,
         "worker": "external-tables-replacement"
       },
       "needs": [],

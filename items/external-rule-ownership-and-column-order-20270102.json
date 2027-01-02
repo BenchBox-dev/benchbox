@@ -29,6 +29,15 @@
       "op": "take",
       "op_id": "af650ccff47c43d58c8613c63f3455c4",
       "session_id": "0595801b979e4b6186a7011a25fa0fa8"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2027-01-02T14:58:55Z",
+      "client": "omp-coding-agent",
+      "generation": "f09533c347944bc9b0548d1c78c2ecff",
+      "op": "take",
+      "op_id": "b74cf253f020429c8f023d731fb8b238",
+      "session_id": "0595801b979e4b6186a7011a25fa0fa8"
     }
   ]
 }
