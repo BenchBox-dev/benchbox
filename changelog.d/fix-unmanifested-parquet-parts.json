@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "text": "BenchBox now finds Parquet tables written in numbered parts, such as `table.1.parquet`, in a data directory that has no manifest."
+    }
+  ]
+}
