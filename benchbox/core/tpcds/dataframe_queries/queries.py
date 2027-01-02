@@ -549,7 +549,7 @@ def _three_channel_item_sales_pandas(
     month = params.get("month", month_default)
     filter_value = params.get(filter_param, filter_default)
     item = ctx.get_table("item")
-    item_ids = _item_filter_pandas(item, filter_column, filter_value)["i_item_id"].unique()
+    item_ids = _to_list(_item_filter_pandas(item, filter_column, filter_value)["i_item_id"].unique())
     date_filter = ctx.get_table("date_dim")
     date_filter = date_filter[(date_filter["d_year"] == year) & (date_filter["d_moy"] == month)]
     addr_filter = ctx.get_table("customer_address")
@@ -5093,7 +5093,7 @@ def q33_pandas_impl(ctx: DataFrameContext) -> Any:
 
     date_dim, customer_address, item = _tables(ctx, "date_dim", "customer_address", "item")
 
-    mfg_ids = item[item["i_category"] == category]["i_manufact_id"].dropna().unique()
+    mfg_ids = _to_list(item[item["i_category"] == category]["i_manufact_id"].dropna().unique())
     date_filter = date_dim[(date_dim["d_year"] == year) & (date_dim["d_moy"] == month)]
     addr_filter = customer_address[customer_address["ca_gmt_offset"] == gmt_offset]
 
@@ -9259,7 +9259,7 @@ def _q14_cross_items_pandas(
     avg_sales_val = mean(all_sales["sales"])
     if hasattr(avg_sales_val, "compute"):
         avg_sales_val = avg_sales_val.compute()
-    return cross_item_sks, avg_sales_val
+    return _to_list(cross_item_sks), avg_sales_val
 
 
 def q14_expression_impl(ctx: DataFrameContext) -> Any:
@@ -9436,7 +9436,7 @@ def q14b_pandas_impl(ctx: DataFrameContext) -> Any:
 
     def store_week(week_year: int, side: str) -> Any:
         week = date_dim[(date_dim["d_year"] == week_year) & (date_dim["d_moy"] == 12) & (date_dim["d_dom"] == day)]
-        week_dates = date_dim[date_dim["d_week_seq"].isin(week["d_week_seq"].dropna())][["d_date_sk"]]
+        week_dates = date_dim[date_dim["d_week_seq"].isin(_to_list(week["d_week_seq"].dropna()))][["d_date_sk"]]
         df = store_sales.merge(week_dates, left_on="ss_sold_date_sk", right_on="d_date_sk")
         df = df[df["ss_item_sk"].isin(cross_item_sks)]
         df = df.merge(item[["i_item_sk", *keys]], left_on="ss_item_sk", right_on="i_item_sk")
@@ -9970,14 +9970,8 @@ def q21_pandas_impl(ctx: DataFrameContext) -> Any:
     inv_data = inv_data.merge(warehouse, left_on="inv_warehouse_sk", right_on="w_warehouse_sk")
     inv_data = inv_data.merge(date_filtered, left_on="inv_date_sk", right_on="d_date_sk")
 
-    inv_data["inv_before"] = inv_data.apply(
-        lambda r: r["inv_quantity_on_hand"] if r["d_date"] < sales_date else 0,
-        axis=1,
-    )
-    inv_data["inv_after"] = inv_data.apply(
-        lambda r: r["inv_quantity_on_hand"] if r["d_date"] >= sales_date else 0,
-        axis=1,
-    )
+    inv_data["inv_before"] = inv_data["inv_quantity_on_hand"].where(inv_data["d_date"] < sales_date, 0)
+    inv_data["inv_after"] = inv_data["inv_quantity_on_hand"].where(inv_data["d_date"] >= sales_date, 0)
 
     grouped = inv_data.groupby(["w_warehouse_name", "i_item_id"], as_index=False, dropna=False).agg(
         inv_before=("inv_before", "sum"),

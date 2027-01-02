@@ -14,7 +14,7 @@ def _check(monkeypatch, family, query_id, params, spec, sql):
     from benchbox.core.tpcds.dataframe_queries import queries
 
     monkeypatch.setattr(queries, "get_parameters", lambda _query_id: params)
-    pl = None
+    pl = dd = None
     if family == "expression":
         pl = pytest.importorskip("polars")
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
@@ -24,9 +24,17 @@ def _check(monkeypatch, family, query_id, params, spec, sql):
         import pandas as pd
 
         from benchbox.core.dataframe.pandas_ops import decimals_to_float
-        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
-        ctx = PandasDataFrameAdapter().create_context()
+        if family == "dask":
+            dd = pytest.importorskip("dask.dataframe")
+            from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+            ctx = DaskDataFrameAdapter(execution_engine="threaded").create_context()
+            family = "pandas"
+        else:
+            from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+            ctx = PandasDataFrameAdapter().create_context()
     with duckdb.connect() as connection:
         for name, (columns, rows) in spec.items():
             connection.execute(f"CREATE TABLE {name} ({columns})")
@@ -39,6 +47,8 @@ def _check(monkeypatch, family, query_id, params, spec, sql):
                 frame = pl.from_arrow(arrow).lazy()
             else:
                 frame = decimals_to_float(arrow.to_pandas(types_mapper=pd.ArrowDtype))
+                if dd is not None:
+                    frame = dd.from_pandas(frame, npartitions=3)
             ctx.register_table(name, frame)
         expected = connection.execute(sql).fetchall()
         actual = materialize_rows(getattr(queries, f"q{query_id}_{family}_impl")(ctx))
@@ -492,7 +502,7 @@ def test_q75_union_uses_decimal_amount_equality(monkeypatch, family, previous, c
     assert _check(monkeypatch, family, 75, {}, spec, sql) == [(2000, 2001, 1, 1, 1, 1, 10, 5, -5, expected_difference)]
 
 
-@pytest.mark.parametrize("family", ["expression", "pandas"])
+@pytest.mark.parametrize("family", ["expression", "pandas", "dask"])
 def test_q8_counts_a_sale_once_for_each_matching_zip(monkeypatch, family):
     zips = ["12345"] * 11 + ["12399"] * 12 + ["12777"] * 3 + ["98765"] * 11
     spec = {
