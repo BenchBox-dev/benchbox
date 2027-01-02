@@ -4,7 +4,7 @@
     "When the listing fails for another reason, held heads are told to use /review, or the sweep retries them by other evidence (test).",
     "The guidance in docs/agent/merge-authority.md matches the behaviour."
   ],
-  "context": "Seen on 2027-01-02 at 02:42 UTC in run 53235245899, for #5645 at 5b22f7610e. The sweep code may belong to the shared review package, not this repository. Related: oracle-sweep-runs-listing-resilience-20261027 (done) added the fallback that skips these retries.",
+  "context": "Seen on 2027-01-02 at 02:42 UTC in run 53235245899, for #5645 at 5b22f7610e. The sweep code may belong to the shared review package, not this repository. Related: oracle-sweep-runs-listing-resilience-20261027 (done) added the fallback that skips these retries.\n\n2027-01-02: fixed in Theseus (joeharris76/theseus#222, merge 0f594d60) and released as v0.3.18. BenchBox pin commit c314b3f3 is pushed on chore/theseus-0.3.18 (lock, both caller pins, merge-authority.md); no PR yet. Local pr-preflight was refused for host memory pressure. The cloud hand-off (https://claude.ai/code/session_01XSrqkERDtKvPzZ66cmvgKm) passed preflight, but pr-open was refused because that environment cannot read joeharris76/theseus. Next: from a machine with that access run make pr-preflight, make pr-open, make pr-arm; then record one successful real sweep with more than 1,000 runs in its window and close.",
   "decisions": [
     {
       "actor": "release-session-061",
@@ -46,6 +46,14 @@
       "generation": "aa7bdf50b01c40669930dbfb4e96ef97",
       "op": "take",
       "op_id": "736a45f8ec0b47c3bbce015079ddb829",
+      "session_id": "4004e3b1fc57406ebcf47b21364bde14"
+    },
+    {
+      "actor": "review-sweep-agent",
+      "at": "2027-01-02T17:36:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e85a3dac05b341119ce3bfb3d976f04a",
       "session_id": "4004e3b1fc57406ebcf47b21364bde14"
     }
   ]
