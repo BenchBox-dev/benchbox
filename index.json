@@ -78179,17 +78179,12 @@
       "title": "Worktree lifecycle tooling has no way to remove a worktree whose branch never had a pull request"
     },
     "worktree-generated-check-output-20270101": {
-      "claim": {
-        "expires_at": "2027-01-03T02:53:07Z",
-        "generation": "520277c4a34f444cab162cf3f3d809e4",
-        "renewals": 0,
-        "worker": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16"
-      },
+      "claim": null,
       "needs": [
         "worktree-and-primary-clone-guard-residual-gaps-20261118"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Keep routine checks from leaving ambiguous worktree contents"
     },
     "worktree-idle-retirement-20270101": {
