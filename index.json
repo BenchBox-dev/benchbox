@@ -45351,9 +45351,9 @@
     },
     "firebolt-node-family-pricing": {
       "claim": {
-        "expires_at": "2027-01-02T22:19:56Z",
-        "generation": "9b9654f7b9314ee2beffcfcc3826f7ca",
-        "renewals": 1,
+        "expires_at": "2027-01-03T17:15:03Z",
+        "generation": "af07ee9e1d114f52b792bccfaa25705e",
+        "renewals": 2,
         "worker": "pricing-firebolt-20261231"
       },
       "needs": [
