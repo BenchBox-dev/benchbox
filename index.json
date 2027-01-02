@@ -66262,6 +66262,13 @@
       "status": "done",
       "title": "Capture actual Spark session config at preflight and flag discrepancies"
     },
+    "spark-exact-average-schema-fallback-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Check whether Spark exact averages can reuse column names without private attributes"
+    },
     "spark-family-session-config-velox-lakesail": {
       "claim": null,
       "needs": [

@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Compare the current approach with retaining the original column name on named, aliased and computed columns. Check classic Spark, Connect and LakeSail where available; separate real results from stand-ins.",
+    "Require identical rows and decimal types, no more remote schema requests on supported paths, and correct fallback without private fields (including Spark 3.5).",
+    "Record measurements and a retain-or-simplify recommendation. If no simpler option passes, document why and keep existing behavior."
+  ],
+  "context": "Follow-up to dataframe-schema-lookup-cache-20261229 (merged cc203f3a36).",
+  "description": "#5727 reduced LakeSail Q1 schema calls from three to one. benchbox/platforms/dataframe/unified_frame.py now inspects private Spark expression fields. A version change can silently lose the saving; no wrong answer was observed. Investigate only whether carrying the name from ctx.col is sufficient, keeping the existing fallback for unsupported expressions. Do not assume a speedup or remove compatibility on speculation.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T15:16:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "99f5ce5a710043ea9fa6c15f95745bf0",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
