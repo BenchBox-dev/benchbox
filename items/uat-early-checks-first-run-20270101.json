@@ -5,9 +5,10 @@
     "The first trunk UAT run after the merge records how much time the image job adds."
   ],
   "acceptance_met": [
-    "#5695 is merged with required CI and hosted review."
+    "#5695 is merged with required CI and hosted review.",
+    "One dispatch of uat-early-checks.yml on a develop commit that contains #5695 has finished; its run ID, duration and the result of each cell are recorded here. Any failing cell has a cause and a tracked owner."
   ],
-  "context": "2027-01-02: #5695 merged as 4ef42c9e5d. First early-checks run: 53220060423 on 96cb863164, queued at 00:01 UTC.",
+  "context": "2027-01-02: #5695 merged as 4ef42c9e5d. First early-checks run: 53220060423 on 96cb863164, queued at 00:01 UTC.\n\n2027-01-02, first early-checks run: https://github.com/BenchBox-dev/BenchBox/actions/runs/53220060423 (workflow head 96cb863164, source_sha e62ed18d25, both contain #5695). All jobs green. Dispatched 00:01:46 UTC, finished 01:25:10 UTC (83 min wall, including runner queueing).\nJob durations: admit 1m20s; UAT images / build 3m34s; DataFrame check pandas-df 30m58s; DataFrame check dask-df 55m38s.\nCells, all passed. Time against the 1200 s cell limit, peak RSS against the 13 GiB memory budget (benchmark scale: seconds, GiB).\npandas-df: tpcds 0.01: 19, 0.42; 0.1: 51, 1.26; 1: 592, 10.41. tpchavoc 0.01: 15, 0.62; 0.1: 55, 1.06; 1: 795, 5.79. read_primitives 0.01: 11, 0.33; 0.1: 52, 0.81. tpcds_obt 0.01: 4, 0.53; 0.1: 8, 0.72; 1: 43, 1.91.\ndask-df: tpcds 0.01: 663, 0.99; 0.1: 737, 1.58. tpchavoc 0.01: 392, 1.05; 0.1: 709, 1.54. read_primitives 0.01: 101, 0.80; 0.1: 326, 1.56. tpcds_obt 0.01: 39, 0.64; 0.1: 45, 0.87; 1: 137, 1.49.\nClosest to a limit: pandas tpcds SF1 memory (10.41 of 13 GiB) and pandas tpchavoc SF1 time (795 of 1200 s).\nStill open: the image job's added time in a full trunk UAT run needs the next scheduled run, Monday 17:00 UTC (the 3m34s above is from the early-checks run, not a full run).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -48,6 +49,14 @@
       "op": "update",
       "op_id": "f419bfa0938b61577c1a94ef0fdfc761",
       "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T01:27:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "689fb02dea7e495792281608c266e84b",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
