@@ -75378,7 +75378,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Store tuning state in its own clear table, and keep reading 0.6.x records"
     },
     "tuning-stop-false-console-and-explorer-claims-20261001": {
