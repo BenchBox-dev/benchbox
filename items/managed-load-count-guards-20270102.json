@@ -3,6 +3,10 @@
     "Exercise excess with complete and incomplete targets, count errors and healthy object handling. No destructive SQL, overwrite or silent reuse on excess.",
     "A normal destructive reload warns before removal. Honor existing mandatory refusals for unsupported force operations, permissions and unrelated objects."
   ],
+  "acceptance_met": [
+    "Exercise excess with complete and incomplete targets, count errors and healthy object handling. No destructive SQL, overwrite or silent reuse on excess.",
+    "A normal destructive reload warns before removal. Honor existing mandatory refusals for unsupported force operations, permissions and unrelated objects."
+  ],
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
   "description": "Use the common excess decision on QuestDB, Fabric Warehouse, Snowpark Connect, TigerData, InfluxDB and DuckLake without changing the platform ownership and force rules. Depends logically on the public row count change in the same feature.",
   "links": [
@@ -25,6 +29,14 @@
       "generation": "6e1f0d3ada84423eac89b3c2dab355ba",
       "op": "take",
       "op_id": "8eac1d9cb8c04c9591907e345e330b7a",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T08:05:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ba900de9a6e247f7a43d26c0ccc68b88",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
