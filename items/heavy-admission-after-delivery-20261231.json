@@ -3,8 +3,9 @@
     "Use matched dates, completed record counts and task mix. Separate queue wait, admission duration, refused lock time, reasons including mixed and unavailable, throughput and successful latency. Exclude missing fields from denominators explicitly. Do not sum overlapping waits as human time saved.",
     "Compare refused occupancy per attempt, failure rate and successful latency to the baseline. Explain regressions, incomplete data and memory versus disk pressure. Keep existing cloud handoff. No second lane, hardware change or volume experiment without evidence and a separate decision."
   ],
-  "context": "Baseline from the development Mac's heavy-run log, admission_finished events, 2026-12-19 to 2027-01-01: 4,342 refused and 1,032 admitted; median refused check about 30 s. Counts include retries, so they are not distinct jobs, and no reason was recorded. After #5717 merged (2027-01-02 01:46Z), the first 11 refusals with a recorded reason were all memory, each with over 290 GiB of disk free. Runs from branches without #5717 still record none.",
+  "context": "Baseline from the development Mac's heavy-run log, admission_finished events, 2026-12-19 to 2027-01-01: 4,342 refused and 1,032 admitted; median refused check about 30 s. Counts include retries, so they are not distinct jobs, and no reason was recorded. After #5717 merged (2027-01-02 01:46Z), the first 11 refusals with a recorded reason were all memory, each with over 290 GiB of disk free. Runs from branches without #5717 still record none.\n\nComparison starts 2027-01-02 03:17Z, when #5632 merged as 647ab348a4 after #5717 (4f236999d8). Count runs only from worktrees that contain 647ab348a4: older ones still take the lock before the check, so their refusals follow the old pattern.",
   "description": "At deployment set not_before to 14 days after the later of pre-lock and preflight changes taking effect. The next BenchBox maintenance session compares existing structured records. No scheduler, weakened thresholds or policy changes. If the pre-lock change is not delivered, record the gap rather than attributing its benefits.",
+  "not_before": "2027-01-16T03:17:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -20,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e3a113c42209475dbaa25444c3a1a266",
+      "session_id": "1732ce599341435aa2fd4f335e4928ba"
+    },
+    {
+      "actor": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16",
+      "at": "2027-01-02T03:18:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "770740503bbe4f918186f0d2f8d1ccd3",
       "session_id": "1732ce599341435aa2fd4f335e4928ba"
     }
   ]
