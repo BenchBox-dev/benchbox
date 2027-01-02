@@ -5,6 +5,7 @@ import os
 import sys
 import time
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -30,9 +31,23 @@ def _codex_stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> P
     calls = tmp_path / "codex-args"
     monkeypatch.setenv(handoff.CODEX_ENV, ENVIRONMENT)
     monkeypatch.setenv("RESUME_FLAGS", "--cloud --json")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("CODEX_API_KEY", raising=False)
+    monkeypatch.setenv("ACCOUNT_KIND", "chatgpt")
+    monkeypatch.setenv("INCLUDED_CREDITS", "false")
+    reset = int(datetime.now(UTC).timestamp()) + 3600
     stub = bin_dir / "codex"
     stub.write_text(
         '#!/bin/sh\nif [ "$1" = login ]; then echo "Logged in using ChatGPT" >&2; exit 0; fi\n'
+        'if [ "$1" = app-server ]; then\n'
+        '  read -r init; echo \'{"id":1,"result":{}}\'\n'
+        "  read -r ready; read -r login\n"
+        '  printf \'{"id":2,"result":{"account":{"type":"%s"}}}\\n\' "$ACCOUNT_KIND"\n'
+        "  read -r limits || exit 1\n"
+        '  printf \'{"id":3,"result":{"ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex",'
+        '"credits":{"hasCredits":%s,"unlimited":false},"primary":{"windowDurationMins":10080,'
+        '"usedPercent":10,"resetsAt":%s}}}}\\n\' "$INCLUDED_CREDITS" '
+        f"{reset}\n  exit 0\nfi\n"
         'if [ "$2" = --help ]; then echo "--cloud --json --env"; exit 0; fi\n'
         'if [ "$2" = resume ] && [ "$3" = --help ]; then echo "$RESUME_FLAGS"; exit 0; fi\n'
         f'printf "%s\\n" "$@" > "{calls}"\n{body}\n',
@@ -63,7 +78,7 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert not _git(repo, "ls-remote", "origin")
     assert not calls.exists()
 
-    monkeypatch.setattr(handoff, "_usage_reset", lambda: pytest.fail("Codex must not check Claude usage"))
+    monkeypatch.setattr(handoff, "_usage_json", lambda *args: pytest.fail("Codex must not probe Claude"))
     assert handoff.main(["start", "--provider", "codex", "--model", "gpt-x"]) == 2
     args = calls.read_text(encoding="utf-8").splitlines()
     assert args[:7] == ["exec", "--cloud", "--json", "--env", ENVIRONMENT, "--model", "gpt-x"]
@@ -375,6 +390,42 @@ def test_completion_after_lost_workspace_push(tmp_path, monkeypatch, outcome):
     else:
         with pytest.raises(handoff.HandoffError, match="unconfirmed success"):
             handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+
+
+@pytest.mark.parametrize("override", ["ACCOUNT_KIND", "OPENAI_API_KEY", "CODEX_API_KEY", "INCLUDED_CREDITS"])
+def test_codex_refuses_paid_or_unverified_usage_before_push(tmp_path, monkeypatch, capsys, override):
+    repo, _ = _codex_repo(tmp_path, monkeypatch)
+    calls = _codex_stub(tmp_path, monkeypatch, "exit 1")
+    monkeypatch.setenv(override, "true" if override == "INCLUDED_CREDITS" else "private-override")
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    assert not _git(repo, "ls-remote", "origin")
+    assert not calls.exists()
+    assert "private-override" not in capsys.readouterr().err
+
+
+def test_auto_selects_codex_once_and_preserves_uncertain_outcome(tmp_path, monkeypatch, capsys):
+    repo, sha = _codex_repo(tmp_path, monkeypatch)
+    calls = _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{FAILED}")
+    monkeypatch.setattr(handoff, "_usage_json", lambda *args: {"loggedIn": True, "authMethod": "claude.ai"})
+    monkeypatch.setattr(handoff, "create_session", lambda *args: pytest.fail("unexpected Claude launch"))
+    assert handoff.main(["start", "--provider", "auto", "--dry-run"]) == 0
+    assert not calls.exists() and not _git(repo, "ls-remote", "origin")
+    assert "selected codex" in capsys.readouterr().err
+    assert handoff.main(["start", "--provider", "auto"]) == 2
+    assert calls.read_text(encoding="utf-8").splitlines()[:2] == ["exec", "--cloud"]
+    pending = handoff.read_report(sha)
+    assert THREAD in pending[1]
+    calls.unlink()
+    assert handoff.main(["start", "--provider", "auto"]) == 2
+    assert not calls.exists() and handoff.read_report(sha) == pending
+
+
+def test_credit_change_blocks_recovery_without_clearing_progress(interrupted, monkeypatch):
+    _, calls, state, oid, _, _ = interrupted
+    monkeypatch.setenv("INCLUDED_CREDITS", "true")
+    assert handoff.main(["recover", "--sha", state.sha]) == 2
+    assert not calls.exists()
+    assert handoff.read_report(state.sha)[0] == oid
 
 
 def test_codex_rejects_api_login_before_push(tmp_path, monkeypatch, capsys):

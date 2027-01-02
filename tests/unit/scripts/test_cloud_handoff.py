@@ -39,6 +39,8 @@ handoff = _load()
 
 @pytest.fixture(autouse=True)
 def isolated_usage(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
     monkeypatch.setattr(handoff, "_usage_json", lambda *args: {"loggedIn": True, "authMethod": "claude.ai"})
 
 
@@ -102,6 +104,60 @@ def test_unknown_or_irrelevant_usage_never_blocks(case, quota, monkeypatch):
     else:
         monkeypatch.setattr(handoff, "_usage_json", lambda *args: (_ for _ in ()).throw(TimeoutError()))
     assert handoff._usage_reset() is None
+
+
+@pytest.mark.parametrize("row", [None, {"id": "anthropic:extra"}, {"window": {}}, {"window": {"resetsAt": 1}}])
+@pytest.mark.parametrize("first", [False, True])
+def test_independent_weekly_reset_survives_unusable_sibling(quota, row, first):
+    _, report, window = quota
+    other = {"id": "anthropic:5h", "scope": {"shared": True}, **row} if row else None
+    report["limits"] = [other, window] if first else [window, other]
+    assert handoff._usage_reset() is not None
+    with pytest.raises(handoff.HandoffError, match="shared usage exhausted"):
+        handoff._route("claude", handoff.monotonic() + 5)
+
+
+@pytest.mark.parametrize("option", [["--effort", "high"], ["--model", "sonnet"]])
+def test_automatic_routing_refuses_provider_specific_options(option, capsys):
+    assert handoff.main(["start", "--provider", "auto", *option]) == 2
+    assert "pin PROVIDER" in capsys.readouterr().err
+
+
+def test_auto_refuses_before_push_when_codex_missing_and_claude_exhausted(tmp_path, monkeypatch, quota, capsys):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo_slug: [])
+    monkeypatch.delenv(handoff.CODEX_ENV, raising=False)
+    assert handoff.main(["start", "--provider", "auto"]) == 2
+    assert "no eligible subscription capacity" in capsys.readouterr().err
+    assert not _git(repo, "ls-remote", "origin")
+
+
+def test_automatic_unknown_claude_fallback_requires_subscription(monkeypatch, quota):
+    _, report, _ = quota
+    report["metadata"]["orgId"] = "other"
+    monkeypatch.delenv(handoff.CODEX_ENV, raising=False)
+    assert handoff._route("auto", handoff.monotonic() + 5) == "claude"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "private-override")
+    with pytest.raises(handoff.HandoffError, match="no eligible"):
+        handoff._route("auto", handoff.monotonic() + 5)
+
+
+@pytest.mark.parametrize("sample", ["complete", "partial", "stale"])
+def test_explicit_claude_below_reserve_never_switches(monkeypatch, quota, sample):
+    _, report, window = quota
+    if sample == "complete":
+        report["metadata"]["inactiveSharedGates"] = ["5h"]
+    elif sample == "stale":
+        report["fetchedAt"] -= 1000000
+    window["amount"]["remainingFraction"] = 0.1
+    window["status"] = "ok"
+    monkeypatch.setattr(handoff.usage, "codex_usage", lambda *args: pytest.fail("unexpected Codex probe"))
+    assert handoff._route("claude", handoff.monotonic() + 5) == "claude"
+    report["limits"].append({"id": "anthropic:extra"})
+    with pytest.raises(handoff.HandoffError, match="extra usage"):
+        handoff._route("claude", handoff.monotonic() + 5)
 
 
 def test_pending_usage_stop_keeps_receipt_and_session_link(tmp_path, monkeypatch, capsys, quota, wait_clock):
