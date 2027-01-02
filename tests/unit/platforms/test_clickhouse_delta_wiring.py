@@ -100,6 +100,8 @@ class RecordingConnection(StubConnection):
         if "system.table_functions" in sql or "system.table_engines" in sql:
             return super().execute(sql)
         self.statements.append(sql)
+        if sql == "SELECT currentDatabase()":
+            return [("bench",)]
         if sql.strip().upper().startswith("SELECT COUNT(*)"):
             return [(self._counts.pop(0),)] if self._counts else [(0,)]
         return []
@@ -154,6 +156,28 @@ class TestClickHouseDeltaHandlerLoad:
         inserts = [s for s in connection.statements if s.strip().upper().startswith("INSERT INTO")]
         assert len(inserts) == 1
         assert "deltaLakeLocal(" in inserts[0]
+
+    def test_native_bulk_load_writes_and_counts_the_permanent_table(
+        self, mixin: ClickHouseWorkloadMixin, tmp_path
+    ) -> None:
+        import logging
+
+        from benchbox.platforms.clickhouse.workload import ClickHouseDeltaHandler
+
+        delta_dir = tmp_path / "orders"
+        _write_delta_dir(delta_dir)
+        connection = RecordingConnection(["deltaLake", "deltaLakeLocal"], ["DeltaLake"], counts=[2, 5])
+        handler = ClickHouseDeltaHandler(mixin, None)
+
+        loaded = handler.load_table_bulk("orders", [delta_dir], connection, None, logging.getLogger())
+
+        assert loaded == 3
+        targeted = [s for s in connection.statements if "orders" in s]
+        assert [s.split(" SELECT * FROM ")[0] for s in targeted] == [
+            "SELECT COUNT(*) FROM `bench`.orders",
+            "INSERT INTO `bench`.orders",
+            "SELECT COUNT(*) FROM `bench`.orders",
+        ]
 
     def test_snapshot_load_exports_then_loads_parquet(self, mixin: ClickHouseWorkloadMixin, tmp_path) -> None:
         import logging

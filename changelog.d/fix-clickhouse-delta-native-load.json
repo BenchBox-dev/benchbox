@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse loads a local Delta table directory with its native reader instead of failing with a bulk-load error. The rows go to the table in the current database, even when the session has a temporary table of the same name."
+    }
+  ]
+}
