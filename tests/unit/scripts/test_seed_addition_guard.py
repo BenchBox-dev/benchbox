@@ -702,30 +702,30 @@ def test_a_known_defect_covers_no_other_change_to_a_ci_manifest(
     assert _claims_after(tmp_path, manifest, deleted=deleted, edited=edited) == [SIBLING]
 
 
-STAMPED = {"bundle_file": f"{Path(BUNDLE).name}.json", "bundle_hash": "a" * 64, "submitted_by": "maintainer"}
-DEFECT = {"known_defects": ["superseded-measurement-method"], "known_defect_reason": "Measured with an old reader."}
+IDENTITY = {"bundle_file": f"{Path(BUNDLE).name}.json", "bundle_hash": "a" * 64, "manifest_version": "1.0"}
+UNRANKING = {**IDENTITY, "known_defects": ["superseded-measurement-method"]}
+OUTCOMES = {"results-data/compliance-classes.json": '{"results": {"changed": 1}}\n'}
 
 
 @pytest.mark.parametrize(
-    ("manifest", "bundle", "expected"),
+    ("manifest", "others", "expected"),
     [
-        pytest.param({**STAMPED, **DEFECT}, None, 0, id="only-unranks"),
-        pytest.param({**STAMPED, **DEFECT, "producer": "manual"}, None, 0, id="manual-producer"),
-        pytest.param(STAMPED, None, 1, id="names-no-defect"),
-        pytest.param({**STAMPED, **DEFECT, "funding": "personal"}, None, 1, id="claims-funding"),
-        pytest.param({**STAMPED, **DEFECT, "result_source": "vendor"}, None, 1, id="claims-vendor"),
-        pytest.param({**STAMPED, **DEFECT, "producer": "ci"}, None, 1, id="claims-ci"),
-        pytest.param({**STAMPED, **DEFECT}, '{"changed": 1}\n', 1, id="bundle-changed"),
+        pytest.param(UNRANKING, OUTCOMES, 0, id="only-unranks"),
+        pytest.param(UNRANKING, {}, 1, id="reviewed-outcomes-unchanged"),
+        pytest.param(IDENTITY, OUTCOMES, 1, id="names-no-defect"),
+        pytest.param({**UNRANKING, "known_defect_reason": "Free text."}, OUTCOMES, 1, id="free-text"),
+        pytest.param({**UNRANKING, "producer": "manual"}, OUTCOMES, 1, id="claims-manual"),
+        pytest.param({**UNRANKING, "producer": "ci"}, OUTCOMES, 1, id="claims-ci"),
+        pytest.param({**UNRANKING, "result_source": "community"}, OUTCOMES, 1, id="claims-source"),
+        pytest.param({**UNRANKING, "funding": "personal"}, OUTCOMES, 1, id="claims-funding"),
+        pytest.param(UNRANKING, {**OUTCOMES, f"{BUNDLE}.json": '{"changed": 1}\n'}, 1, id="bundle-changed"),
     ],
 )
 def test_a_manifest_added_beside_a_published_bundle_may_only_unrank_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest: dict, bundle: str | None, expected: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest: dict, others: dict[str, str], expected: int
 ) -> None:
-    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": "{}\n"})
-    files = {SIBLING: json.dumps(manifest) + "\n"}
-    if bundle is not None:
-        files[f"{BUNDLE}.json"] = bundle
-    head = _seed(repo, files)
+    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": "{}\n", "results-data/compliance-classes.json": "{}\n"})
+    head = _seed(repo, {SIBLING: json.dumps(manifest) + "\n", **others})
     monkeypatch.chdir(repo)
     monkeypatch.setattr(guard, "await_verifier", lambda *_: False)
     argv = _main_argv(repo, base, head)

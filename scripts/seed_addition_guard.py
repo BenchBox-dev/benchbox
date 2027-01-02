@@ -58,6 +58,10 @@ STAMPED_MANIFEST_KEYS = frozenset(
     }
 )
 UNRANKING_KEYS = frozenset({"known_defects", "known_defect_reason"})
+NEW_UNRANKING_MANIFEST_KEYS = frozenset(
+    {"bundle_file", "bundle_hash", "companion_hashes", "manifest_version", "known_defects"}
+)
+REVIEWED_OUTCOMES = "results-data/compliance-classes.json"
 ZERO_BLOB = "0" * 40
 BLOB_BATCH = 25
 REGULAR_MODES = ("100644", "100755")
@@ -235,9 +239,9 @@ def only_unranks_its_bundle(
     defects = after.get("known_defects")
     if not isinstance(defects, list) or not defects:
         return False
-    other_fields = {key: value for key, value in after.items() if key not in UNRANKING_KEYS}
     if change.status == "A":
-        return recorded_field(after, "producer") != CI_PRODUCER and stamped_only(other_fields)
+        return set(after) <= NEW_UNRANKING_MANIFEST_KEYS and statuses.get(REVIEWED_OUTCOMES) == "M"
+    other_fields = {key: value for key, value in after.items() if key not in UNRANKING_KEYS}
     return json.dumps(other_fields, sort_keys=True) == json.dumps(records[change.old_blob], sort_keys=True)
 
 
