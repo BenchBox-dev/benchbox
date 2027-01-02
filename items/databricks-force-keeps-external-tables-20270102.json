@@ -8,6 +8,17 @@
     "A changelog fragment tells users what 0.6.1 did and what changed."
   ],
   "context": "Prior art: #5740 stops before deleting rows a user added; #5674 added the shared external replacement rule in benchbox/platforms/base/external_objects.py. Extend these, do not add another rule.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T02:58:59Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2027-01-01, BenchBox agent session",
+      "text": "Do not publish a warning about 0.6.1's Databricks --force on the live site. Put it only in the next release's notes and docs."
+    }
+  ],
   "description": "## Problem\nOn Databricks, a forced rebuild runs TRUNCATE TABLE on every table in the target schema that has a benchmark table's name (`reset_database_in_place` in benchbox/platforms/databricks/adapter.py). It never checks whether the table is external. Databricks documents that truncating an external Delta table deletes its data, so a user's own external `orders` table would lose its rows. The run then uses CREATE OR REPLACE for the same names, so skipping the truncate alone would still take over the table. Release 0.6.1 has this defect, in native and external mode. Found by reading the code and vendor documentation; not tried on a live workspace.\n\n## Change\nBefore the first TRUNCATE or other write, find out which target tables are external or foreign.\n- Native mode: if any is external, stop, name the tables, and change nothing.\n- External mode: never truncate an external table. Leave it to the shared replacement rule (#5674), which keeps, replaces or refuses it.\n- If the table type cannot be read, stop rather than assume that the table is managed.\n\n## Scope\nCheck the other TRUNCATE paths (Snowflake, Snowpark Connect, QuestDB, Databend) for the same exposure and report the result. No live runs.",
   "links": [
     "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-truncate-table",
@@ -20,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "6b09488e082c4554be214e557afabcc5",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T02:58:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8fb5fc18075c463e8b4f2c0cd5df5b43",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
