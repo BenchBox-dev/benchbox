@@ -11,6 +11,7 @@
     "TPC-DS power tests preserve result_digest produced by adapters through metadata propagation and result assembly without altering the digest-version policy owned by result-digest-decimal-identity-20261228.",
     "All SQL adapters pass explicit execution context to timing_fields_for so server-timing behavior is consistent whether invoked inside or outside a throughput ContextVar, and pending deferred timing records remain attached to their mutable handle and resolve before connection closure or export."
   ],
+  "closing_note": "Delivered by #5691 (merged 2027-01-02 as 48c99896a4). timing_fields_for and capture_platform_timing require is_throughput and no longer accept stream_id; all 28 adapter calls pass the active throughput context, so a positive generation stream ID no longer suppresses digests or server timing. DuckDB and the shared SQL path use the same context for result digests, and query metadata propagation carries result_digest into the bundle. power_stream_policy.py, seeds, query order and the digest format are unchanged. test_execution_context_instrumentation.py contrasts TPC-DS power runs on positive generation streams with real throughput streams and follows digests into the bundle; the lifecycle tests cover deferred timing resolving into the export. Warmup runs are treated like measured runs, as TPC-H already did. Hosted and independent reviews approved 0fed685ad9. Adapters were tested with scripted clients, not live services.",
   "context": "Parent umbrella: execution-architecture-20261228. Related item: result-digest-decimal-identity-20261228. Verified at origin/develop e03d26d4c9e8: stream_id is overloaded across generation identity (power_stream_policy.py:12-22, tpcds/platform_power.py:76-119), physical concurrency, and instrumentation eligibility (timing_contract.py:68-103, duckdb.py:1041). On default TPC-DS runs, measurement iterations use positive stream IDs, suppressing result_digest and skipping server platform_timing; additionally plan_capture_phase.py:136-145 drops result_digest on TPC-DS power runs. 32 SQL adapter keys omit stream_id in timing_fields_for calls.",
   "description": "Separate query-generation stream identity from physical concurrency and instrumentation eligibility so TPC-DS power runs preserve generation policy while retaining server platform_timing and result digests.",
   "links": [
@@ -66,6 +67,15 @@
       "generation": "6f90d3b92d214ca48afbdeb48082f2b3",
       "op": "take",
       "op_id": "d1927a2b8ad24b1ea3e4ef886aa5f5f7",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T04:20:20Z",
+      "client": "omp-coding-agent",
+      "generation": "6f90d3b92d214ca48afbdeb48082f2b3",
+      "op": "finish",
+      "op_id": "4f3bc8ad3eaa428b88a1459346881408",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
