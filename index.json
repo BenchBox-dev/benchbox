@@ -54752,15 +54752,10 @@
       "title": "Fail CI when plan fingerprints change without a new fingerprint version"
     },
     "plan-fixes-share-unreleased-fingerprint-version-20270101": {
-      "claim": {
-        "expires_at": "2027-01-03T14:49:27Z",
-        "generation": "dd5ec753284c4775b72472e674381a79",
-        "renewals": 1,
-        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-parsers"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Let several plan fixes share one unreleased fingerprint version"
     },
     "plan-guide-nested-engines-outdated-20261230": {
