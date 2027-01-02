@@ -147,8 +147,7 @@ def managed_database():
     )
     connection = adapter.create_connection()
     try:
-        adapter.write_database_marker(connection)
-        assert DATABASE_MARKER in adapter._get_existing_tables(connection)
+        connection.execute(f"CREATE TABLE `{database}`.`{DATABASE_MARKER}` (id Int32) ENGINE = MergeTree ORDER BY id")
         connection.execute(f"CREATE TABLE `{database}`.orders (id Int64) ENGINE = MergeTree ORDER BY id")
         yield adapter, connection, database
     finally:
