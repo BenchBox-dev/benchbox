@@ -192,9 +192,13 @@ def loaded_storage(data_paths: Mapping[str, Any]) -> dict[str, str]:
                 if path.is_dir() and (path / "_delta_log").is_dir():
                     formats.add("delta")
                     continue
+                iceberg = path.is_dir() and any(path.glob("metadata/*.metadata.json"))
+                if iceberg:
+                    formats.add("iceberg")
                 for file in sorted(path.rglob("*.parquet")) if path.is_dir() else [path]:
                     data_format = detect_data_format(file)
-                    formats.add(data_format)
+                    if not iceberg:
+                        formats.add(data_format)
                     if codec := _file_codec(file, data_format):
                         codecs.add(codec)
     except (OSError, ValueError) as error:
