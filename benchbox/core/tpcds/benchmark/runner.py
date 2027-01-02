@@ -30,6 +30,7 @@ from benchbox.utils.dialect_utils import UnknownSqlDialectError, apply_rewrites,
 from benchbox.utils.file_format import get_delimiter_for_file
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.printing import emit
+from benchbox.utils.tpcds_row_counts import TPCDS_ROW_COUNTS, tpcds_expected_row_range
 
 from ..c_tools import TPCDSCTools
 from ..compliance import validate_tpcds_scale
@@ -96,6 +97,21 @@ class _BorrowedConnection(_DatabaseConnection):
 
     def close(self) -> None:
         return None
+
+
+def _require_data_of_scale(connection: _BorrowedConnection, scale_factor: float) -> None:
+    problems = []
+    for table in TPCDS_ROW_COUNTS:
+        rows = int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchall()[0][0])
+        low, high = tpcds_expected_row_range(table, scale_factor) or (1, float("inf"))
+        if not low <= rows <= high:
+            problems.append(f"{table} has {rows:,} rows")
+    if problems:
+        raise RuntimeError(f"The database does not hold TPC-DS data of scale factor {scale_factor}: {problems}")
+
+
+def _queries_not_run(rows: list[dict[str, Any]]) -> list[int]:
+    return sorted(set(range(1, 100)) - {int(row["query_id"].rstrip("ab")) for row in rows})
 
 
 def _power_query_summary(row: dict[str, Any]) -> dict[str, Any]:
@@ -936,17 +952,26 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         outcome = None
         errors: list[str] = []
         try:
-            if warm_up:
-                with unmeasured_statements():
+            with unmeasured_statements():
+                _require_data_of_scale(_BorrowedConnection(connection, dialect), self.scale_factor)
+                if warm_up:
                     run_stream(0)
             outcome = run_stream(int(warm_up))
             errors.extend(outcome.errors)
+            missing = _queries_not_run(outcome.query_results)
+            if missing and not outcome.stopped_at_time_limit:
+                errors.append(f"Power Test did not run queries {missing}")
         except Exception as e:
             errors.append(f"Power Test failed: {e}")
 
         rows = outcome.query_results if outcome is not None else []
         timed = [row for row in rows if "start_monotonic" in row]
-        success = outcome is not None and outcome.success and all(row["success"] for row in rows)
+        success = (
+            outcome is not None
+            and outcome.success
+            and all(row["success"] for row in rows)
+            and not _queries_not_run(rows)
+        )
         return {
             "scale_factor": self.scale_factor,
             "total_time": (

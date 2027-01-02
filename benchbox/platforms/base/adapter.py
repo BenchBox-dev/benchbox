@@ -194,6 +194,7 @@ class PlatformAdapter(
     stream_connection_capability = _ManifestStreamCapability()
     default_service_port: int | None = None
     supports_external_tables: bool = False
+    _uses_caller_connection: bool = False
     previews_external_views: bool = False
     supports_refresh_functions: bool = False
     supports_refresh_transactions: bool = True
@@ -905,7 +906,7 @@ class PlatformAdapter(
             self.log_very_verbose(f"database_was_reused flag BEFORE connection: {self.database_was_reused}")
             self.benchmark = self.benchmark_instance = benchmark
             self._drift_validation_result = None
-            connection = self._open_run_connection(caller_connection, run_config.get("connection") or {})
+            connection = self._open_run_connection(caller_connection, benchmark, run_config)
             self.log_very_verbose(f"database_was_reused flag AFTER connection: {self.database_was_reused}")
 
             self._start_applied_tuning_ledger()
@@ -1150,15 +1151,35 @@ class PlatformAdapter(
         self._collect_client_link_metadata(connection, run_config)
         return elapsed_seconds(probe_start)
 
-    def _open_run_connection(self, caller_connection: Any, connection_config: Mapping[str, Any]) -> Any:
+    def _open_run_connection(self, caller_connection: Any, benchmark: Any, run_config: Mapping[str, Any]) -> Any:
         if caller_connection is None:
-            connection = self.create_connection(**connection_config)
+            connection = self.create_connection(**(run_config.get("connection") or {}))
             self._adopt_run_connection(connection)
             return connection
+        self._require_single_session_run(caller_connection, benchmark, run_config)
+        self._uses_caller_connection = True
         self._adopt_run_connection(caller_connection)
         self._require_matching_database(caller_connection)
         self.database_was_reused = True
         return caller_connection
+
+    def _require_single_session_run(self, connection: Any, benchmark: Any, run_config: Mapping[str, Any]) -> None:
+        execution_type = run_config.get("test_execution_type", "standard")
+        if execution_type not in ("power", "standard"):
+            raise ValueError(f"A {execution_type} run opens its own connections; leave out the connection argument")
+        if run_config.get("tpch_refresh_functions", getattr(benchmark, "tpch_refresh_functions", False)) is True:
+            raise ValueError("TPC-H refresh functions open their own connection; leave out the connection argument")
+        if self._has_open_transaction(connection):
+            raise RuntimeError("The connection passed in has an open transaction; commit it or roll it back first")
+
+    def _has_open_transaction(self, connection: Any) -> bool:
+        driver_state = getattr(connection, "in_transaction", None)
+        if isinstance(driver_state, bool):
+            return driver_state
+        status = getattr(getattr(connection, "info", None), "transaction_status", None)
+        if isinstance(status, int):
+            return status != 0
+        return self._connection_has_active_transaction(connection)
 
     def _require_matching_database(self, connection: Any) -> None:
         from benchbox.platforms.base.validation import DatabaseValidator
@@ -1173,6 +1194,7 @@ class PlatformAdapter(
     def _close_run_connection(self, caller_connection: Any = None, previous_connection: Any = None) -> None:
         if caller_connection is not None:
             self.connection = previous_connection
+            self._uses_caller_connection = False
             return
         connection = self.connection
         if not connection:

@@ -1092,3 +1092,15 @@ class TestConfigureForBenchmark:
     def test_generic_type_accepted(self):
         adapter = _make_core_adapter()
         adapter.configure_for_benchmark(Mock(), "custom_benchmark")
+
+
+class TestRecordedResultCacheState:
+    @pytest.mark.parametrize("failure", [None, Exception("not supported")])
+    def test_the_recorded_state_follows_the_outcome(self, failure):
+        adapter = _make_cloud_adapter(strict_validation=False, disable_result_cache=True)
+        connection = Mock()
+        connection.cursor.return_value.execute.side_effect = failure
+
+        adapter.configure_for_benchmark(connection, "tpcds")
+
+        assert adapter.get_platform_info()["configuration"]["result_cache_enabled"] is (failure is not None)

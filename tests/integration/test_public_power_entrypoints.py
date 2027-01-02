@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,8 @@ from benchbox.core.tpcds import power_test as tpcds_power
 from benchbox.core.tpcds.benchmark import TPCDSBenchmark
 from benchbox.core.tpch import power_test as tpch_power
 from benchbox.core.tuning.metadata import TuningMetadataManager
+from benchbox.core.validation.query_validation import get_validation_mode_context
+from benchbox.platforms.base import client_region
 from benchbox.platforms.duckdb import DuckDBAdapter
 
 pytestmark = [
@@ -77,9 +80,15 @@ class Caller:
         assert self.adapter.connection is self.previous
 
 
-@pytest.fixture(scope="module", params=sorted(WORKLOADS))
-def loaded(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Loaded:
-    workload = WORKLOADS[request.param]
+@pytest.fixture(autouse=True)
+def _no_cloud_metadata_probes(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unreachable(*_args: Any, **_kwargs: Any) -> None:
+        raise OSError("cloud metadata service is not reachable from tests")
+
+    monkeypatch.setattr(client_region, "_imds_open", unreachable)
+
+
+def _load(workload: Workload, tmp_path_factory: pytest.TempPathFactory) -> Loaded:
     directory = tmp_path_factory.mktemp(f"{workload.name}_public_power")
     loaded = Loaded(workload, directory, directory / "bench.duckdb")
     benchmark = loaded.benchmark()
@@ -90,6 +99,11 @@ def loaded(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFact
     adapter.load_data(benchmark, connection, directory)
     connection.close()
     return loaded
+
+
+@pytest.fixture(scope="module", params=sorted(WORKLOADS))
+def loaded(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Loaded:
+    return _load(WORKLOADS[request.param], tmp_path_factory)
 
 
 @pytest.fixture
@@ -231,6 +245,57 @@ class TestDatabaseThatDoesNotFitTheRun:
             caller.connection.execute("DROP TABLE benchbox_tuning_metadata")
 
 
+class TestRunsThatNeedMoreThanTheCallerSession:
+    def test_an_open_transaction_is_refused_and_stays_open(self, loaded: Loaded, caller: Caller) -> None:
+        caller.connection.execute("BEGIN")
+        caller.connection.execute(f"DELETE FROM {caller.table}")
+
+        with pytest.raises(RuntimeError, match="open transaction"):
+            caller.adapter.run_power_test(loaded.benchmark(), connection=caller.connection)
+
+        assert caller._count() == 0
+        caller.connection.rollback()
+        caller.assert_session_intact()
+
+    @pytest.mark.parametrize("requested_on", ["option", "benchmark"])
+    def test_refresh_functions_are_refused(self, loaded: Loaded, caller: Caller, requested_on: str) -> None:
+        benchmark = loaded.benchmark()
+        options = {"tpch_refresh_functions": True} if requested_on == "option" else {}
+        if requested_on == "benchmark":
+            benchmark.tpch_refresh_functions = True
+
+        with pytest.raises(ValueError, match="refresh functions"):
+            caller.adapter.run_power_test(benchmark, connection=caller.connection, **options)
+        caller.assert_session_intact()
+
+    @pytest.mark.parametrize("execution_type", ["throughput", "maintenance", "combined"])
+    def test_runs_with_connections_of_their_own_are_refused(
+        self, loaded: Loaded, caller: Caller, execution_type: str
+    ) -> None:
+        with pytest.raises(ValueError, match=f"{execution_type} run opens its own connections"):
+            caller.adapter.run_benchmark(
+                loaded.benchmark(), connection=caller.connection, test_execution_type=execution_type
+            )
+        caller.assert_session_intact()
+
+
+class TestRecordedSettings:
+    def test_the_result_records_the_settings_of_the_caller(self, loaded: Loaded, caller: Caller) -> None:
+        caller.connection.execute("SET memory_limit = '2GB'")
+        caller.connection.execute("SET threads TO 3")
+        caller.adapter.thread_limit = 7
+        memory_limit = caller.connection.execute("SELECT current_setting('memory_limit')").fetchone()[0]
+
+        result = caller.adapter.run_power_test(
+            loaded.benchmark(), connection=caller.connection, iterations=1, warm_up=False
+        )
+
+        configuration = result["platform_raw_config"]
+        assert configuration["thread_limit"] == 3
+        assert configuration["memory_limit"] == memory_limit
+        assert caller.adapter.get_platform_info()["configuration"]["thread_limit"] == 7
+
+
 class TestSameRunAsTheCommandLine:
     def test_scale_queries_timing_and_metric_match_a_power_phase_run(
         self, loaded: Loaded, caller: Caller, monkeypatch: pytest.MonkeyPatch
@@ -300,7 +365,8 @@ class TestFixedClock:
 
 class TestOptions:
     @pytest.mark.parametrize(
-        "option", [{"scale_factor": 10.0}, {"dialect": "sqlite"}, {"test_execution_type": "standard"}]
+        "option",
+        [{"scale_factor": 10.0}, {"dialect": "sqlite"}, {"test_execution_type": "standard"}, {"official": True}],
     )
     def test_an_option_that_contradicts_the_run_is_refused(
         self, loaded: Loaded, caller: Caller, option: dict[str, Any]
@@ -320,6 +386,7 @@ class TestOptions:
 
         assert len(result["query_results"]) == loaded.workload.statements
         assert {row["run_type"] for row in result["query_results"]} == {"measurement"}
+        assert get_validation_mode_context() is None
 
 
 class _ChargedConnection:
@@ -328,7 +395,7 @@ class _ChargedConnection:
         self._clock = clock
 
     def execute(self, sql: str) -> Any:
-        if self._clock is not None:
+        if self._clock is not None and not re.fullmatch(r"SELECT COUNT\(\*\) FROM \w+", sql):
             self._clock.execute()
         return self._connection.execute(sql)
 
@@ -341,20 +408,16 @@ class _ChargedConnection:
 
 @pytest.fixture(scope="module")
 def tpcds_database(tmp_path_factory: pytest.TempPathFactory):
-    directory = tmp_path_factory.mktemp("tpcds_direct_power")
-    benchmark = TPCDS(scale_factor=SCALE_FACTOR, output_dir=directory)
-    connection = duckdb.connect()
-    DuckDBAdapter().create_schema(benchmark, connection)
-    yield connection, directory
+    loaded = _load(WORKLOADS["tpcds"], tmp_path_factory)
+    connection = duckdb.connect(str(loaded.path))
+    yield connection, loaded.directory
     connection.close()
 
 
 class TestTPCDSBenchmarkPowerMethod:
-    def test_fixed_clock_metric_at_scale_ten_excludes_generation(
-        self, tpcds_database, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_fixed_clock_metric_excludes_generation(self, tpcds_database, monkeypatch: pytest.MonkeyPatch) -> None:
         connection, directory = tpcds_database
-        benchmark = TPCDSBenchmark(scale_factor=10.0, output_dir=directory)
+        benchmark = TPCDSBenchmark(scale_factor=SCALE_FACTOR, output_dir=directory)
         clock = FixedClock(monkeypatch, tpcds_power)
         clock.charge_generation(monkeypatch, benchmark)
 
@@ -362,14 +425,54 @@ class TestTPCDSBenchmarkPowerMethod:
 
         assert result["success"] is True, result["errors"]
         assert len(clock.durations) == len(result["query_results"]) == 103
-        assert result["scale_factor"] == 10.0
+        assert result["scale_factor"] == SCALE_FACTOR
         assert result["total_time"] == pytest.approx(sum(clock.durations))
-        assert result["power_at_size"] == pytest.approx(3600 * 10.0 / _geometric_mean(clock.durations), rel=0.01)
+        assert result["power_at_size"] == pytest.approx(
+            3600 * SCALE_FACTOR / _geometric_mean(clock.durations), rel=0.01
+        )
         assert connection.execute("SELECT 1").fetchall() == [(1,)]
+
+    def test_data_of_another_scale_factor_is_refused(self, tpcds_database) -> None:
+        connection, directory = tpcds_database
+
+        result = TPCDSBenchmark(scale_factor=10.0, output_dir=directory).run_power_test(connection, dialect="duckdb")
+
+        assert result["success"] is False
+        assert result["power_at_size"] == 0.0
+        assert result["query_results"] == {}
+        assert "store_sales has" in result["errors"][0]
+
+    def test_empty_tables_are_refused(self, tmp_path: Path) -> None:
+        connection = duckdb.connect()
+        DuckDBAdapter().create_schema(TPCDS(scale_factor=SCALE_FACTOR, output_dir=tmp_path), connection)
+
+        result = TPCDSBenchmark(scale_factor=SCALE_FACTOR, output_dir=tmp_path).run_power_test(
+            connection, dialect="duckdb"
+        )
+
+        assert result["success"] is False
+        assert result["power_at_size"] == 0.0
+        assert "item has 0 rows" in result["errors"][0]
+
+    def test_a_query_left_out_of_the_stream_withholds_the_metric(
+        self, tpcds_database, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        connection, directory = tpcds_database
+        benchmark = TPCDSBenchmark(scale_factor=SCALE_FACTOR, output_dir=directory)
+        queries = benchmark.get_queries()
+        del queries["6"]
+        monkeypatch.setattr(benchmark, "get_queries", lambda: queries)
+
+        result = benchmark.run_power_test(connection, dialect="duckdb", warm_up=False)
+
+        assert all(row["status"] == "success" for row in result["query_results"].values())
+        assert result["success"] is False
+        assert result["power_at_size"] == 0.0
+        assert "did not run queries [6]" in result["errors"][0]
 
     def test_the_official_run_reports_the_same_metric(self, tpcds_database, monkeypatch: pytest.MonkeyPatch) -> None:
         connection, directory = tpcds_database
-        benchmark = TPCDSBenchmark(scale_factor=10.0, output_dir=directory)
+        benchmark = TPCDSBenchmark(scale_factor=SCALE_FACTOR, output_dir=directory)
         clock = FixedClock(monkeypatch, tpcds_power)
 
         result = benchmark.run_official_benchmark(
@@ -378,14 +481,14 @@ class TestTPCDSBenchmarkPowerMethod:
 
         measured = clock.durations[-103:]
         assert len(clock.durations) == 2 * 103
-        assert result["power_at_size"] == pytest.approx(3600 * 10.0 / _geometric_mean(measured), rel=0.01)
+        assert result["power_at_size"] == pytest.approx(3600 * SCALE_FACTOR / _geometric_mean(measured), rel=0.01)
 
     def test_the_open_transaction_of_the_caller_stays_open(self, tpcds_database) -> None:
         connection, directory = tpcds_database
         connection.execute("BEGIN")
         connection.execute("CREATE TABLE uncommitted (value INTEGER)")
 
-        result = TPCDSBenchmark(scale_factor=1.0, output_dir=directory).run_power_test(
+        result = TPCDSBenchmark(scale_factor=SCALE_FACTOR, output_dir=directory).run_power_test(
             connection, dialect="duckdb", warm_up=False
         )
         connection.rollback()
@@ -398,7 +501,7 @@ class TestTPCDSBenchmarkPowerMethod:
         self, tpcds_database, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         connection, directory = tpcds_database
-        benchmark = TPCDSBenchmark(scale_factor=1.0, output_dir=directory)
+        benchmark = TPCDSBenchmark(scale_factor=SCALE_FACTOR, output_dir=directory)
         with monkeypatch.context() as patched:
             _break_query(patched, tpcds_power, "6")
             failed = benchmark.run_power_test(_ChargedConnection(connection), dialect="duckdb", warm_up=False)

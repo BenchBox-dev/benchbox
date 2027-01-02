@@ -39,6 +39,7 @@ from benchbox.core.throughput.entrypoints import (
 )
 from benchbox.core.throughput.result import throughput_round_stream_ids, timed_out_query_rows
 from benchbox.core.tpch.platform_power import _power_query_result, _power_test_error_result
+from benchbox.core.validation.query_validation import get_validation_mode_context, set_validation_mode_context
 from benchbox.platforms.base.connection_wrappers import (
     PlatformAdapterConnection,
     _make_stream_cursor,
@@ -155,6 +156,8 @@ def _public_power_run_config(benchmark_id: str, fixed: dict[str, Any], options: 
     for name, value in fixed.items():
         if run_config.get(name, value) != value:
             raise ValueError(f"run_power_test uses {name}={value!r}; got {run_config[name]!r}")
+    if run_config.get("official"):
+        raise ValueError("run_power_test does not make official runs; use `benchbox run --official`")
     if run_config.pop("warm_up", True) is False:
         run_config.setdefault("warm_up_iterations", 0)
     if run_config.pop("validation", True) is False:
@@ -1682,8 +1685,12 @@ class TestDriversMixin:
                 raise ValueError("run_power_test got connection=None; pass an open connection or leave it out")
             fixed = {"scale_factor": benchmark.scale_factor, "dialect": self._query_target(benchmark_id)}
             kwargs = _public_power_run_config(benchmark_id, fixed, kwargs)
-        result = self.run_benchmark(benchmark, **kwargs).__dict__
-        if policy := current_power_stream_policy(benchmark_id, official=bool(kwargs.get("official"))):
+        previous_validation_mode = get_validation_mode_context()
+        try:
+            result = self.run_benchmark(benchmark, **kwargs).__dict__
+        finally:
+            set_validation_mode_context(previous_validation_mode)
+        if policy := current_power_stream_policy(benchmark_id):
             result["power_stream_policy"] = policy
         return result
 

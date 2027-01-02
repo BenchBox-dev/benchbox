@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "`PlatformAdapter.run_power_test()` runs TPC-H and TPC-DS on a connection that the caller opened, leaves that connection open, refuses a database whose tables or row counts do not fit the scale factor, and returns the same timing and Power@Size as `benchbox run --phases power`. `TPCDSBenchmark.run_power_test()` no longer counts query generation as query time and uses the geometric-mean Power@Size."
+      "text": "`PlatformAdapter.run_power_test()` runs TPC-H and TPC-DS on a connection that the caller opened, leaves that connection open, refuses an open transaction and a database whose tables or row counts do not fit the scale factor, and returns the same timing and Power@Size as `benchbox run --phases power`. `TPCDSBenchmark.run_power_test()` no longer counts query generation as query time uses the geometric-mean Power@Size, and reports none when the data does not fit the scale factor or a query is missing."
     },
     {
       "category": "fixed",

@@ -594,6 +594,25 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
 
         return cls(**adapter_config)
 
+    @staticmethod
+    def _caller_connection_info(connection: Any) -> dict[str, Any]:
+        memory_limit, threads, max_temp_directory_size, progress_bar, database_path = connection.execute(
+            "SELECT current_setting('memory_limit'), current_setting('threads'), "
+            "current_setting('max_temp_directory_size'), current_setting('enable_progress_bar'), "
+            "(SELECT path FROM duckdb_databases() WHERE database_name = current_database())"
+        ).fetchone()
+        return {
+            "connection_mode": "file" if database_path else "memory",
+            "configuration": {
+                "database_path": database_path or ":memory:",
+                "memory_limit": memory_limit,
+                "thread_limit": threads,
+                "max_temp_directory_size": max_temp_directory_size,
+                "enable_progress_bar": progress_bar,
+                "result_cache_enabled": False,
+            },
+        }
+
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info = {
             "platform_type": "duckdb",
@@ -608,9 +627,11 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
                 "result_cache_enabled": False,
             },
         }
+        if self._uses_caller_connection:
+            platform_info.update(self._caller_connection_info(connection or self.connection))
         if self.allow_third_party_extensions:
             platform_info["configuration"]["allow_third_party_extensions"] = True
-        if self.temp_directory:
+        if self.temp_directory and not self._uses_caller_connection:
             platform_info["configuration"]["temp_directory"] = self.temp_directory
 
         module_version = None

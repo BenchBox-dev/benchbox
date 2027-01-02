@@ -956,6 +956,7 @@ class TestAfterTheFactChecksAreGone:
         benchmark.scale_factor = 1.0
         benchmark.verbose = False
         benchmark.get_query = lambda query_id, **_options: "SELECT 1"
+        monkeypatch.setattr(tpcds_runner, "_require_data_of_scale", lambda *_args: None)
         connection = SimpleNamespace(execute=lambda sql: None, fetchall=lambda: [(1,)])
         monkeypatch.setattr(tpcds_power, "elapsed_seconds", lambda start: 100000.0)
 
@@ -1159,13 +1160,14 @@ class TestAPowerTestStoppedAtTheLimitReportsNoPowerAtSize:
         assert result.stopped_at_time_limit is False
         assert result.success is True
 
-    def test_the_legacy_tpcds_power_run_cut_off_by_the_deadline_is_not_a_success(self, clock) -> None:
+    def test_the_legacy_tpcds_power_run_cut_off_by_the_deadline_is_not_a_success(self, clock, monkeypatch) -> None:
         from benchbox.core.tpcds.benchmark import runner as tpcds_runner
 
         benchmark = tpcds_runner.TPCDSBenchmark.__new__(tpcds_runner.TPCDSBenchmark)
         benchmark.scale_factor = 1.0
         benchmark.verbose = False
         benchmark.get_query = lambda query_id, **_options: "SELECT 1"
+        monkeypatch.setattr(tpcds_runner, "_require_data_of_scale", lambda *_args: None)
 
         with active_run_deadline(_deadline(10)):
             result = benchmark.run_power_test(_FetchingConnection(clock), warm_up=False)
@@ -1175,13 +1177,14 @@ class TestAPowerTestStoppedAtTheLimitReportsNoPowerAtSize:
         assert result["success"] is False
         assert any("run time limit" in error for error in result["errors"])
 
-    def test_the_legacy_tpcds_power_run_that_finishes_keeps_its_power_at_size(self, clock) -> None:
+    def test_the_legacy_tpcds_power_run_that_finishes_keeps_its_power_at_size(self, clock, monkeypatch) -> None:
         from benchbox.core.tpcds.benchmark import runner as tpcds_runner
 
         benchmark = tpcds_runner.TPCDSBenchmark.__new__(tpcds_runner.TPCDSBenchmark)
         benchmark.scale_factor = 1.0
         benchmark.verbose = False
         benchmark.get_query = lambda query_id, **_options: "SELECT 1"
+        monkeypatch.setattr(tpcds_runner, "_require_data_of_scale", lambda *_args: None)
 
         with active_run_deadline(_deadline(600)):
             result = benchmark.run_power_test(_FetchingConnection(clock), warm_up=False)

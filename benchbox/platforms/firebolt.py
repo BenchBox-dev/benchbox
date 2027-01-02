@@ -210,6 +210,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 self.s3_staging_url += "/"
 
         self.disable_result_cache = self._coerce_bool(config.get("disable_result_cache"), True)
+        self._result_cache_disable_failed = False
         self.core_native_load = self._coerce_bool(config.get("core_native_load"), True)
         self.strict_validation = self._coerce_bool(config.get("strict_validation"), False)
 
@@ -336,7 +337,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             "configuration": {
                 "database": self.database,
                 "deployment_mode": self.deployment_mode,
-                "result_cache_enabled": not self.disable_result_cache,
+                "result_cache_enabled": not self.disable_result_cache or self._result_cache_disable_failed,
                 "s3_staging_url": self.s3_staging_url,
                 "s3_region": self.s3_region,
             },
@@ -1488,12 +1489,14 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         cursor = connection.cursor()
         try:
             cursor.execute("SET enable_result_cache = false")
+            self._result_cache_disable_failed = False
             self.log_verbose("Disabled Firebolt result cache for accurate benchmarking")
 
             if self.strict_validation:
                 self.validate_session_cache_control(connection)
 
         except Exception as e:
+            self._result_cache_disable_failed = True
             msg = f"Failed to disable Firebolt result cache: {e}"
             if self.strict_validation:
                 raise ConfigurationError(msg) from e
@@ -1513,6 +1516,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             if result:
                 cache_enabled = str(result[0]).lower() in ("true", "1", "on")
                 if cache_enabled:
+                    self._result_cache_disable_failed = True
                     msg = "Result cache is still enabled - benchmark results may be cached"
                     if self.strict_validation:
                         raise ConfigurationError(msg)
