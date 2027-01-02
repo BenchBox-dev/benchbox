@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_hardcharger_sql_20270101_163105_32bdcef2.json",
+  "bundle_hash": "5fa4c484098ced75c8eee68172921aa9e8e4cdd9ef757377f84aee604953acd3",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

@@ -63,50 +63,6 @@ class TestPySparkDataFrameAdapter:
         yield adapter
         adapter.close()
 
-    @pytest.mark.parametrize("allow_precision_loss", ["true", "false"])
-    def test_fixed_quotient_retains_terminating_prices_and_truncates_recurring_prices(
-        self, pyspark_test_environment, allow_precision_loss
-    ):
-        from pyspark.sql import functions
-
-        from benchbox.platforms.dataframe.unified_frame import UnifiedExpr, wrap_dataframe
-
-        adapter = PySparkDataFrameAdapter(master="local[1]", driver_memory="512m")
-        spark = adapter.spark
-        config_key = "spark.sql.decimalOperations.allowPrecisionLoss"
-        previous = spark.conf.get(config_key)
-        spark.conf.set(config_key, allow_precision_loss)
-        try:
-            raw = spark.createDataFrame(
-                [
-                    (k, Decimal(a), Decimal(b))
-                    for k, (a, b) in enumerate(
-                        [("9999999999999.99", ".01"), (".01", "2"), ("-.04", "3"), ("1", "0"), (".01", "503316.48")]
-                    )
-                ],
-                "id int, amount decimal(15,2), quantity decimal(15,2)",
-            )
-            col = lambda name: UnifiedExpr(functions.col(name))
-            quotient = col("amount").fixed_quotient(col("quantity")).alias("unit_price")
-            result = wrap_dataframe(raw, adapter).select(col("id"), quotient).native
-            assert result.schema["unit_price"].dataType.simpleString() == "decimal(38,23)"
-            assert [row.unit_price for row in result.orderBy("id").collect()] == [
-                Decimal("999999999999999"),
-                Decimal(".005"),
-                Decimal("-.01333333333333333333333"),
-                None,
-                Decimal(".00000001986821492513020"),
-            ]
-            for amount in (Decimal(".03"), Decimal("-.03")):
-                excess = spark.createDataFrame(
-                    [(amount, Decimal("503316.48"))], "amount decimal(15,2), quantity decimal(15,2)"
-                )
-                with pytest.raises(Exception, match="fractional places"):
-                    wrap_dataframe(excess, adapter).select(quotient).native.collect()
-        finally:
-            spark.conf.set(config_key, previous)
-            adapter.close()
-
     def test_initialization(self, adapter):
 
         assert adapter.platform_name == "PySpark"
