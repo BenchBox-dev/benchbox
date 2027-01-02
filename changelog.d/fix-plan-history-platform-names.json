@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "`benchbox plan-history --platform` and `benchbox report trends --platform` now accept the platform id used on the command line, in any letter case, as well as the display name. SQL and DataFrame runs and different deployments stay separate in plan history, and `plan-history` lists the available platforms when nothing matches."
+      "text": "`benchbox plan-history --platform`, `benchbox report trends --platform` and `benchbox report list --platform` now accept the platform id used on the command line, in any letter case, as well as the display name. SQL and DataFrame runs are kept apart in plan history and trends, plan history keeps deployments apart, and `plan-history` lists the available platforms when nothing matches. Older history files and stored results that do not record the deployment or mode are reported as such."
     }
   ]
 }

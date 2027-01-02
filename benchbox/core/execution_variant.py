@@ -172,9 +172,25 @@ def _named_platform(token: str) -> tuple[Any, str | None]:
     return _adapter_class_entry(slug), None
 
 
-def selectable_platform_id(name: str, execution_mode: str | None = None) -> str:
+def execution_modes_of(name: str) -> tuple[str, ...]:
+    entry, named_mode = _named_platform(name.strip().lower())
+    if named_mode:
+        return (named_mode,)
+    if entry is None:
+        return ()
+    if entry.key.endswith(_MODE_SUFFIXES["dataframe"]):
+        return ("dataframe",)
+    return tuple(mode for mode in _MODE_SUFFIXES if entry.capabilities.get(f"supports_{mode}"))
+
+
+def deployment_choices_of(name: str) -> tuple[str, ...]:
+    entry, _ = _named_platform(name.strip().lower())
+    return tuple(entry.capabilities.get("deployment_modes") or ()) if entry is not None else ()
+
+
+def selectable_platform_id(name: str, execution_mode: str | None = None, deployment: str | None = None) -> str:
     token = name.strip().lower()
-    deployment = None
+    recorded_deployment, deployment = deployment, None
     entry, named_mode = _named_platform(token)
     if entry is None and (match := _PLATFORM_QUALIFIER.fullmatch(token)):
         qualifier = match["label"] or match["selector"]
@@ -185,6 +201,8 @@ def selectable_platform_id(name: str, execution_mode: str | None = None) -> str:
         entry, named_mode = _named_platform(match["name"])
     if entry is None:
         return token
+    if deployment is None and recorded_deployment in (entry.capabilities.get("deployment_modes") or ()):
+        deployment = recorded_deployment
     default_deployment = manifest_default_deployment(entry.key)
     dedicated = get_platform_manifest_entry(f"{entry.key}-{deployment or default_deployment}")
     if dedicated is not None:

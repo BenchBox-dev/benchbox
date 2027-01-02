@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -17,7 +17,13 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.cost.models import cost_status_of, published_total_cost
-from benchbox.core.execution_variant import EXACT_MONEY, NATIVE_TABLE_MODE, table_mode_label, table_mode_tag
+from benchbox.core.execution_variant import (
+    EXACT_MONEY,
+    NATIVE_TABLE_MODE,
+    selectable_platform_id,
+    table_mode_label,
+    table_mode_tag,
+)
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.comparison_identity import comparison_identity
 from benchbox.core.results.comparison_modes import (
@@ -237,6 +243,15 @@ def _result_variant(result: BenchmarkResults) -> ExecutionVariant:
     if isinstance(run_config, Mapping):
         bundle["config"] = dict(run_config)
     return replace(read_execution_variant(bundle), money_arithmetic=results_money_arithmetic(result))
+
+
+def _recorded_execution_mode(metadata: Mapping[str, Any]) -> str | None:
+    raw_info = metadata.get("platform_info")
+    info = raw_info if isinstance(raw_info, Mapping) else {}
+    mode = metadata.get("execution_mode") or info.get("execution_mode")
+    if not mode and (info.get("family") or re.match(r"[^~+@!^=]*-df\b", str(info.get("variant") or ""))):
+        mode = "dataframe"
+    return str(mode) if mode in ("sql", "dataframe") else None
 
 
 def _stored_variant(
@@ -509,6 +524,8 @@ class ResultDatabase:
             "tunings_applied": result.tunings_applied,
             "test_execution_type": result.test_execution_type,
             "execution_variant": asdict(_result_variant(result)),
+            "execution_mode": (result.platform_info or {}).get("execution_mode")
+            or (result.execution_metadata or {}).get("mode"),
             "fetch_mode": results_fetch_mode(result),
             "timing_method": int(results_timing_method(result)),
             "power_sequence": results_power_sequence(result),
@@ -672,8 +689,9 @@ class ResultDatabase:
         params: list[Any] = []
 
         if platform:
-            conditions.append("platform = ?")
-            params.append(platform)
+            condition, names = self._platform_condition(platform)
+            conditions.append(condition)
+            params.extend(names)
         if benchmark:
             conditions.append("benchmark = ?")
             params.append(benchmark)
@@ -715,8 +733,9 @@ class ResultDatabase:
         params: list[Any] = []
 
         if platform:
-            conditions.append("platform = ?")
-            params.append(platform)
+            condition, names = self._platform_condition(platform)
+            conditions.append(condition)
+            params.extend(names)
         if benchmark:
             conditions.append("benchmark = ?")
             params.append(benchmark)
@@ -730,6 +749,11 @@ class ResultDatabase:
                 params,
             )
             return cursor.fetchone()[0]
+
+    def _platform_condition(self, platform: str) -> tuple[str, list[str]]:
+        wanted = selectable_platform_id(platform)
+        names = [name for name in self.get_platforms() if selectable_platform_id(name) == wanted]
+        return f"platform IN ({','.join('?' * len(names))})", names
 
     def get_platforms(self) -> list[str]:
         with self._connection() as conn:
@@ -1012,8 +1036,21 @@ class ResultDatabase:
             return "down", change_pct
         return "stable", change_pct
 
+    def get_execution_modes(self, platform: str, benchmark: str, scale_factor: float) -> set[str | None]:
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT metadata_json FROM results WHERE platform = ? AND benchmark = ? AND scale_factor = ?",
+                (platform, benchmark, scale_factor),
+            )
+            return {_recorded_execution_mode(json.loads(row[0] or "{}")) for row in cursor.fetchall()}
+
     def _variant_rows(
-        self, platform: str, benchmark: str, scale_factor: float
+        self,
+        platform: str,
+        benchmark: str,
+        scale_factor: float,
+        execution_modes: Collection[str | None] | None = None,
     ) -> list[tuple[str, float, ExecutionVariant]]:
         with self._connection() as conn:
             cursor = conn.cursor()
@@ -1037,6 +1074,8 @@ class ResultDatabase:
             ]
         newest: dict[str | None, tuple[Any, ...]] = {}
         rows = []
+        if execution_modes is not None:
+            parsed = [row for row in parsed if _recorded_execution_mode(row[2]) in execution_modes]
         for timestamp, value, metadata, name in parsed:
             variant = _stored_variant({"platform": platform, "timestamp": timestamp}, metadata, name)
             measured = _measurement_key(
@@ -1062,8 +1101,9 @@ class ResultDatabase:
         periods: int = 6,
         period_days: int = 30,
         variant: ExecutionVariant | None = None,
+        execution_modes: Collection[str | None] | None = None,
     ) -> list[PerformanceTrend]:
-        rows = self._variant_rows(platform, benchmark, scale_factor)
+        rows = self._variant_rows(platform, benchmark, scale_factor, execution_modes)
         if variant is None and rows:
             variant = rows[0][2]
         return self._period_trends(platform, benchmark, scale_factor, rows, variant, periods, period_days)

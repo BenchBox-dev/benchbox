@@ -271,6 +271,41 @@ class TestReportTrends:
             assert result.exit_code == 0, result.output
             assert "Performance Trends: DuckDB" in result.output
 
+    def test_trends_keeps_sql_and_dataframe_runs_apart(self, tmp_path):
+        db_path = tmp_path / "test.db"
+        db = ResultDatabase(db_path)
+        for run_id, mode, geometric_mean_ms in (("s", "sql", 100.0), ("d", "dataframe", 900.0), ("u", None, 500.0)):
+            result = create_test_result(
+                execution_id=run_id,
+                platform="DataFusion",
+                timestamp=datetime.now(timezone.utc),
+                geometric_mean_ms=geometric_mean_ms,
+            )
+            if mode:
+                result.platform_info = {**result.platform_info, "execution_mode": mode}
+            db.store_result(result)
+        args = ["report", "trends", "--benchmark", "TPC-H", "--scale-factor", "1", "--db-path", str(db_path)]
+
+        for selector, shown, hidden in (
+            ("datafusion-df", ("900.0", "left out"), ("100.0", "500.0")),
+            ("datafusion-sql", ("100.0", "left out"), ("900.0", "500.0")),
+            ("datafusion", ("100.0", "500.0", "mode not recorded"), ("900.0",)),
+        ):
+            output = CliRunner().invoke(cli, [*args, "--platform", selector]).output
+            assert all(text in output for text in shown), (selector, output)
+            assert not any(text in output for text in hidden), (selector, output)
+
+    def test_list_and_count_accept_platform_id(self, tmp_path):
+        db_path = tmp_path / "test.db"
+        db = ResultDatabase(db_path)
+        db.store_result(create_test_result(execution_id="r1", platform="pg_duckdb"))
+        db.store_result(create_test_result(execution_id="r2", platform="DuckDB"))
+
+        for selector in ("pg-duckdb", "PG_DUCKDB"):
+            assert db.count_results(platform=selector) == 1, selector
+            assert [r.platform for r in db.query_results(platform=selector)] == ["pg_duckdb"], selector
+        assert db.count_results(platform="nothing") == 0
+
 
 class TestReportRegressions:
     def test_regressions_no_data(self, tmp_path):

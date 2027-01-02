@@ -11,7 +11,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from benchbox.cli.shared import console
-from benchbox.core.execution_variant import selectable_platform_id
+from benchbox.core.execution_variant import execution_modes_of, selectable_platform_id
 from benchbox.core.results.comparison_modes import IncomparableModesError
 from benchbox.core.results.database import (
     PerformanceTrend,
@@ -234,14 +234,39 @@ def trends(
 ) -> None:
     db = ResultDatabase(db_path)
     wanted = selectable_platform_id(platform)
+    names_mode = platform.strip().lower().endswith(("-df", "-sql", " (dataframe)", " (sql)"))
     found = False
     for stored_name in db.get_platforms():
-        if selectable_platform_id(stored_name) != wanted:
-            continue
-        trends_list = db.get_performance_trends(stored_name, benchmark, scale_factor, periods, period_days)
-        if trends_list:
+        supported = execution_modes_of(stored_name)
+        recorded_modes: dict[str | None, set[str | None]] = {}
+        for recorded in db.get_execution_modes(stored_name, benchmark, scale_factor):
+            mode = recorded or (supported[0] if len(supported) == 1 else None)
+            recorded_modes.setdefault(mode, set()).add(recorded)
+        for mode, recorded_as in sorted(recorded_modes.items(), key=str):
+            mode_unknown = mode is None and len(supported) > 1
+            candidates = supported if mode_unknown else (mode,)
+            if wanted not in {selectable_platform_id(stored_name, candidate) for candidate in candidates}:
+                continue
+            if mode_unknown and names_mode:
+                console.print(
+                    f"Some stored {stored_name} results do not record SQL or DataFrame mode, so '{platform}' "
+                    "cannot select them and they are left out.",
+                    markup=False,
+                    soft_wrap=True,
+                )
+                continue
+            trends_list = db.get_performance_trends(
+                stored_name, benchmark, scale_factor, periods, period_days, execution_modes=recorded_as
+            )
+            if not trends_list:
+                continue
             found = True
-            _print_trends(trends_list, stored_name, benchmark, scale_factor)
+            label = stored_name
+            if mode_unknown:
+                label = f"{stored_name} (SQL or DataFrame mode not recorded)"
+            elif len(supported) > 1:
+                label = f"{stored_name} ({mode})"
+            _print_trends(trends_list, label, benchmark, scale_factor)
 
     if not found:
         console.print(f"[yellow]No trend data found for {platform}/{benchmark} SF={scale_factor}[/yellow]")

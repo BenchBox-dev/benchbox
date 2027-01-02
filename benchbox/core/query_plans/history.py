@@ -8,8 +8,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.execution_variant import selectable_platform_id
+from benchbox.core.execution_variant import deployment_choices_of, execution_modes_of, selectable_platform_id
 from benchbox.core.query_plans.comparison import incomplete_plan_reason, is_synapse_summary
+from benchbox.core.results.execution_variant import platform_info_bundle, read_requested_variant
 from benchbox.core.results.loader import iter_query_results
 from benchbox.core.results.query_plan_models import LEGACY_FINGERPRINT_VERSION
 
@@ -38,10 +39,20 @@ class PlanHistoryEntry:
     platform: str
     fingerprint_version: int = LEGACY_FINGERPRINT_VERSION
     execution_mode: str | None = None
+    deployment: str | None = None
 
     @property
     def platform_id(self) -> str:
-        return selectable_platform_id(self.platform, self.execution_mode)
+        return selectable_platform_id(self.platform, self.execution_mode, self.deployment)
+
+    @property
+    def unrecorded(self) -> tuple[str, ...]:
+        missing = []
+        if self.deployment is None and len(deployment_choices_of(self.platform)) > 1:
+            missing.append("deployment")
+        if self.execution_mode is None and len(execution_modes_of(self.platform)) > 1:
+            missing.append("SQL or DataFrame mode")
+        return tuple(missing)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -53,6 +64,7 @@ class PlanHistoryEntry:
             "platform": self.platform,
             "fingerprint_version": self.fingerprint_version,
             "execution_mode": self.execution_mode,
+            "deployment": self.deployment,
         }
 
     @classmethod
@@ -66,6 +78,7 @@ class PlanHistoryEntry:
             platform=data["platform"],
             fingerprint_version=data.get("fingerprint_version", LEGACY_FINGERPRINT_VERSION),
             execution_mode=data.get("execution_mode"),
+            deployment=data.get("deployment"),
         )
 
 
@@ -99,6 +112,11 @@ class PlanHistory:
             "execution_mode": platform_info.get("execution_mode") if isinstance(platform_info, Mapping) else None,
             "plan_fingerprints": {},
         }
+        deployment, _, _ = read_requested_variant(
+            platform_info_bundle(platform, platform_info, deployment=getattr(results, "platform_deployment", None))
+        )
+        if deployment:
+            history_entry["deployment"] = deployment
 
         for execution in iter_query_results(results):
             plan = execution.get("query_plan")
@@ -136,8 +154,9 @@ class PlanHistory:
 
                 run_platform = entry.get("platform", "unknown")
                 execution_mode = entry.get("execution_mode")
+                deployment = entry.get("deployment")
                 if is_synapse_summary(run_platform) or (
-                    wanted is not None and selectable_platform_id(run_platform, execution_mode) != wanted
+                    wanted is not None and selectable_platform_id(run_platform, execution_mode, deployment) != wanted
                 ):
                     continue
                 if query_id in entry.get("plan_fingerprints", {}):
@@ -152,6 +171,7 @@ class PlanHistory:
                             platform=run_platform,
                             fingerprint_version=plan_data.get("fingerprint_version", LEGACY_FINGERPRINT_VERSION),
                             execution_mode=execution_mode,
+                            deployment=deployment,
                         )
                     )
             except (json.JSONDecodeError, KeyError) as e:
@@ -172,9 +192,9 @@ class PlanHistory:
         if not history:
             return False
 
-        by_platform: dict[str, list[PlanHistoryEntry]] = {}
+        by_platform: dict[tuple[str, tuple[str, ...]], list[PlanHistoryEntry]] = {}
         for entry in history:
-            by_platform.setdefault(entry.platform_id, []).append(entry)
+            by_platform.setdefault((entry.platform_id, entry.unrecorded), []).append(entry)
 
         return any(
             self._series_is_flapping(entries[-window_size:], transition_threshold) for entries in by_platform.values()

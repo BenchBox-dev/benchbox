@@ -121,6 +121,27 @@ def test_platform_filter_selects_one_platform_in_every_history_method(tmp_path: 
         assert entry.run_id in {e.run_id for e in selected}, entry.platform_id
 
 
+def test_add_run_records_deployment_and_old_files_show_the_limit(tmp_path: Path) -> None:
+    history = PlanHistory(tmp_path)
+    for run_id, selected in (("a", "self-hosted"), ("b", "motherduck"), ("c", None)):
+        history.add_run(
+            make_benchmark_results(
+                execution_id=run_id,
+                platform="pg_duckdb",
+                platform_info={"execution_mode": "sql"},
+                platform_deployment={"selected": selected} if selected else None,
+                query_results=[_qr("q1", query_plan=_create_plan_with_fingerprint("q1", run_id * 64))],
+            )
+        )
+    runner = CliRunner()
+    args = ["--query-id", "q1", "--history-dir", str(tmp_path), "--platform"]
+
+    for selector, expected in (("pg-duckdb", {"a", "c"}), ("pg-duckdb:motherduck", {"b"})):
+        assert {e.run_id for e in history.query_plan_history("q1", platform=selector)} == expected, selector
+    assert "1 run(s) do not record the deployment" in runner.invoke(plan_history, [*args, "pg-duckdb"]).output
+    assert "do not record" not in runner.invoke(plan_history, [*args, "pg-duckdb:motherduck"]).output
+
+
 def test_cli_platform_filter_accepts_id_and_lists_platforms_when_nothing_matches(tmp_path: Path) -> None:
     history = PlanHistory(tmp_path)
     for run_id, platform, mode in (("a", "DuckDB", "sql"), ("b", "DataFusion", "dataframe")):
