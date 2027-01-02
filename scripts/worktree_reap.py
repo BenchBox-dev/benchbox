@@ -27,18 +27,17 @@ from scripts.worktree_finish import (
     FinishPreviewResult,
     PrLookup,
     TargetRefresher,
-    _operation_in_progress,
     apply_finish_actions,
     evaluate_finish_preview,
     refresh_target_ref,
 )
-from scripts.worktree_ignored_files import unrecognised_ignored_file
 from scripts.worktree_lifecycle_metadata import (
     MetadataError,
     _get_worktree_config,
-    _worktree_lock,
-    owner_blocks_removal,
+    live_session,
     read_metadata,
+    removal_hold,
+    remove_linked_worktree,
 )
 
 REMOVE = "remove"
@@ -267,33 +266,19 @@ def _hides_changes(path: Path) -> bool:
     return code != 0 or any(line[:1].islower() or line.startswith("S ") for line in listing.splitlines())
 
 
-def _would_orphan_commits(path: Path, branch: str) -> bool:
-    visited_code, visited, _ = _run_git(["rev-list", "-g", "HEAD"], path)
-    kept_code, kept, _ = _run_git(["rev-list", "-g", f"refs/heads/{branch}"], path)
-    if visited_code != 0 or kept_code != 0:
-        return True
-    code, orphans, _ = _run_git(
-        ["rev-list", "--max-count=1", *visited.split(), "--not", *kept.split(), "--branches", "--remotes", "--tags"],
-        path,
-    )
-    return code != 0 or bool(orphans)
-
-
 def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_worktree: Optional[Path]) -> Optional[str]:
     path = Path(entry["worktree"]).resolve()
     if path == primary_clone:
         return "primary clone is never removed"
     if path == current_worktree:
         return "current worktree is never removed"
-    if entry.get("locked"):
-        return "worktree is locked"
     if entry.get("detached") or not entry.get("branch"):
         return "detached HEAD; no branch would keep its commits"
     if not path.is_dir():
         return "worktree folder is missing"
     if _get_worktree_config("owner", path) is None:
         return "no owning session is recorded, so it cannot be shown to have ended"
-    if owner_blocks_removal(path):
+    if live_session(path, include_own=True):
         return "owning session is still running or its record is unreadable"
     metadata = read_metadata(path)
     if metadata.controller_id or metadata.controller_kind not in (None, "none", "manual"):
@@ -303,23 +288,16 @@ def idle_hold(entry: Dict[str, Any], primary_clone: Optional[Path], current_work
     batch_code, _, _ = _run_git(["config", "--worktree", "--get-regexp", r"^benchbox\.batch\."], path)
     if batch_code != 1:
         return "belongs to a batch or its batch record is unreadable; the batch leader retires it"
-    if _operation_in_progress(path):
-        return "a Git operation is in progress"
     code, changes, _ = _run_git(["status", "--porcelain", "--untracked-files=all"], path)
     if code != 0 or changes:
         return "uncommitted changes or untracked files"
     if _hides_changes(path):
         return "some tracked files are hidden from git status"
-    if _would_orphan_commits(path, entry["branch"]):
-        return "its HEAD history holds commits that no branch or tag keeps"
     try:
         if any(folder.is_relative_to(path) for folder in _process_folders()):
             return "a running process is working in it"
-        unrecognised = unrecognised_ignored_file(path)
-    except Exception as err:
-        return f"cannot verify that it is unused and regenerable: {err}"
-    if unrecognised:
-        return f"ignored file not known to be regenerable: {ascii(unrecognised)}"
+    except OSError as err:
+        return f"cannot verify that it is unused: {err}"
     return None
 
 
@@ -327,6 +305,9 @@ def classify_idle_worktree(
     entry: Dict[str, Any], primary_clone: Optional[Path], current_worktree: Optional[Path]
 ) -> ReapVerdict:
     hold = idle_hold(entry, primary_clone, current_worktree)
+    if hold is None:
+        unsafe = removal_hold(Path(entry["worktree"]))
+        hold = unsafe[1] if unsafe else None
     return ReapVerdict(
         verdict=KEEP if hold else REMOVE,
         path=str(Path(entry["worktree"]).resolve()),
@@ -340,28 +321,18 @@ def remove_idle_worktree(candidate: ReapVerdict, repo_root: Path, current_worktr
     def outcome(status: str, detail: str) -> RemovalOutcome:
         return RemovalOutcome(status=status, path=candidate.path, branch=candidate.branch, detail=detail)
 
-    primary_clone = get_primary_clone_path(repo_root)
-    fresh = [e for e in list_worktree_entries(repo_root) if str(Path(e["worktree"]).resolve()) == candidate.path]
-    if not fresh:
-        return outcome("failed", "no longer registered")
-    if (fresh[0].get("branch"), fresh[0].get("HEAD")) != (candidate.branch, candidate.head):
-        return outcome("failed", "branch or HEAD changed since the preview")
+    def recheck() -> Optional[str]:
+        fresh = [e for e in list_worktree_entries(repo_root) if str(Path(e["worktree"]).resolve()) == candidate.path]
+        if not fresh:
+            return "no longer registered"
+        if (fresh[0].get("branch"), fresh[0].get("HEAD")) != (candidate.branch, candidate.head):
+            return "branch or HEAD changed since the preview"
+        return idle_hold(fresh[0], get_primary_clone_path(repo_root), current_worktree)
+
     try:
-        with _worktree_lock(Path(candidate.path)):
-            hold = idle_hold(fresh[0], primary_clone, current_worktree)
-            if hold:
-                return outcome("failed", f"re-evaluation held: {hold}")
-            proc = subprocess.run(
-                [str(REPO_ROOT / "scripts" / "worktree_lifecycle.sh"), "remove"],
-                cwd=repo_root,
-                env={**os.environ, "WORKTREE_PATH": candidate.path},
-                capture_output=True,
-                text=True,
-            )
-    except (MetadataError, OSError) as err:
-        return outcome("failed", f"could not lock the worktree: {err}")
-    if proc.returncode != 0:
-        return outcome("failed", proc.stderr.strip() or "worktree-remove failed")
+        remove_linked_worktree(repo_root, Path(candidate.path), recheck=recheck)
+    except (MetadataError, ReapError, OSError) as err:
+        return outcome("failed", str(err))
     return outcome("removed", f"worktree removed; branch kept at {(candidate.head or 'unknown')[:12]}")
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import importlib.util
 import json
@@ -91,6 +92,7 @@ ARTIFACT_RE = re.compile(r"seed-(bundle|status)--[A-Za-z0-9][A-Za-z0-9._-]*")
 ELIGIBLE = "eligible"
 LEDGER_FREE_FIELDS = ("generated_at", "source_resolved_at")
 LEDGER_MAIN_SOURCE = "working-tree"
+PLAN_MODELS_PATH = "benchbox/core/results/query_plan_models.py"
 SEED_WORKFLOW = ".github/workflows/seed-corpus.yml"
 CAPTURE_POLICY_KEYS = ("benchmark", "platform", "scale_factor", "official", "plan_capture", "capture_plans")
 BASE_TABLES = {
@@ -226,6 +228,23 @@ class Git:
             meta = fields[index].decode().lstrip(":").split(" ")
             changes.append((meta[4], meta[0], meta[1], fields[index + 1].decode("utf-8")))
         return changes
+
+
+def producer_fingerprint_version(git: Git, source: str) -> int:
+    label = f"cannot read the producer fingerprint version from {source}:{PLAN_MODELS_PATH}"
+    try:
+        module = ast.parse(git.blob(source, PLAN_MODELS_PATH))
+    except (Refusal, SyntaxError, ValueError, RecursionError) as exc:
+        raise Refusal(f"{label}: {exc}") from exc
+    values = [
+        statement.value
+        for statement in module.body
+        if isinstance(statement, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "FINGERPRINT_VERSION" for target in statement.targets)
+    ]
+    if len(values) != 1 or not isinstance(values[0], ast.Constant) or type(values[0].value) is not int:
+        raise Refusal(f"{label}: expected one integer literal assignment to FINGERPRINT_VERSION")
+    return values[0].value
 
 
 def json_object(data: bytes, label: str) -> dict[str, Any]:
@@ -394,7 +413,9 @@ def _check_capture_metadata(key: str, entry: dict[str, Any]) -> None:
         raise Refusal(f"plan entry {key!r} must identify stream and test type in its key, not entry fields")
 
 
-def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
+def check_plans(
+    primary: dict[str, Any], payload: dict[str, Any], *, producer_version: int = FINGERPRINT_VERSION
+) -> None:
     if payload.get("run_id") != primary["run"]["id"]:
         raise Refusal("run_id does not match primary run")
     version = payload.get("version")
@@ -453,9 +474,14 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
             or normalize_query_id(plan["query_id"]) != normalize_query_id(query_id)
         ):
             raise Refusal(f"plan entry {key!r} has no matching logical plan")
-        _check_serialized_dag(key, entry, plan)
+        _check_serialized_dag(key, entry, plan, producer_version)
 
-    check_plan_attachments(primary["queries"], payload, power_only=_power_only_capture(primary, queries))
+    check_plan_attachments(
+        primary["queries"],
+        payload,
+        power_only=_power_only_capture(primary, queries),
+        producer_version=producer_version,
+    )
     _check_scanned_tables(primary["benchmark"]["id"], expected_platform, payload)
 
 
@@ -498,11 +524,15 @@ def _plan_identifier(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def _check_serialized_dag(key: str, entry: dict[str, Any], plan: dict[str, Any]) -> None:
+def _check_serialized_dag(
+    key: str, entry: dict[str, Any], plan: dict[str, Any], producer_version: int = FINGERPRINT_VERSION
+) -> None:
     version = plan.get("fingerprint_version")
     outer = entry.get("fingerprint_version", version)
-    if type(version) is not int or version != FINGERPRINT_VERSION or type(outer) is not int or outer != version:
-        raise Refusal(f"plan entry {key!r} has a mismatching fingerprint version")
+    if type(version) is not int or version != producer_version or type(outer) is not int or outer != version:
+        raise Refusal(
+            f"plan entry {key!r} has a mismatching fingerprint version (the producer commit uses {producer_version})"
+        )
     for container, field in ((plan, "plan_fingerprint"), (entry, "fingerprint"), (entry, "fingerprint_normalized")):
         if field == "fingerprint_normalized" and field not in container:
             continue
@@ -633,7 +663,14 @@ def _diagnostic_coverage(
     return observed
 
 
-def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], *, power_only: bool = False) -> None:
+def check_plan_attachments(
+    rows: list[dict[str, Any]],
+    payload: dict[str, Any],
+    *,
+    power_only: bool = False,
+    producer_version: int = FINGERPRINT_VERSION,
+) -> None:
+    recomputable = producer_version == FINGERPRINT_VERSION
     indexed = _index_plan_entries(payload)
     pending = {id(entry): key for key, entry in payload["queries"].items()}
     uncaptured: dict[str, list[tuple[_CoverageKey, dict[str, Any]]]] = {}
@@ -673,12 +710,14 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
             del pending[id(entry)]
         elif (decoded := result.get("query_plan")) is not None:
             key = pending.pop(id(entry))
-            if (
-                decoded.fingerprint_integrity != FingerprintIntegrity.VERIFIED
-                or entry.get("fingerprint") != decoded.plan_fingerprint
-                or (
-                    "fingerprint_normalized" in entry
-                    and entry["fingerprint_normalized"] != decoded.normalized_fingerprint
+            if entry.get("fingerprint") != decoded.plan_fingerprint or (
+                recomputable
+                and (
+                    decoded.fingerprint_integrity != FingerprintIntegrity.VERIFIED
+                    or (
+                        "fingerprint_normalized" in entry
+                        and entry["fingerprint_normalized"] != decoded.normalized_fingerprint
+                    )
                 )
             ):
                 raise Refusal(f"plan entry {key!r} has a mismatching fingerprint")
@@ -745,7 +784,9 @@ def check_cell_manifests(cell: Cell, primaries: dict[str, dict[str, Any]], error
             errors.append(f"{cell.prefix + manifest_name}: {exc}")
 
 
-def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: str) -> dict[str, bytes]:
+def collect_new_files(
+    cells: list[Cell], errors: list[str], git: Git, source: str, producer_version: int
+) -> dict[str, bytes]:
     corpus = load_repo_module("results-data/validate_corpus.py")
     new_files: dict[str, bytes] = {}
     uncaptured: set[tuple[str, str, str]] | None = None
@@ -802,7 +843,7 @@ def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: st
             try:
                 if owner not in primaries:
                     raise Refusal(f"companion has no primary {owner} in the same cell")
-                check_plans(primaries[owner], json_object(data, cell.prefix + name))
+                check_plans(primaries[owner], json_object(data, cell.prefix + name), producer_version=producer_version)
             except (Refusal, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
                 errors.append(f"{cell.prefix + name}: {exc}")
     return new_files
@@ -971,7 +1012,7 @@ def verify(args: argparse.Namespace, report: dict[str, Any], errors: list[str]) 
     report["accepted"] = {"ref": args.accepted_ref, "sha": accepted_sha}
 
     cells = scan_cells(Path(args.artifacts), archives=args.archives)
-    new_files = collect_new_files(cells, errors, git, args.base)
+    new_files = collect_new_files(cells, errors, git, args.base, producer_fingerprint_version(git, args.base))
     if not new_files:
         errors.append("no new seed files: refusing a vacuous pass")
     report["cells"] = {cell.label: cell.reason for cell in sorted(cells, key=lambda item: item.label)}

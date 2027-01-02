@@ -8861,17 +8861,15 @@ def q8_expression_impl(ctx: DataFrameContext) -> Any:
         col("ca_zip").cast_string().str.slice(0, 5).alias("zip5")
     )
 
-    valid_zips = target_zips.join(preferred_zips, on="zip5", how="semi")
+    matching_zips = target_zips.join(preferred_zips, on="zip5", how="semi").unique()
+    zip_prefixes = matching_zips.select(col("zip5").str.slice(0, 2).alias("zip2"))
 
     result = (
         store_sales.join(date_filtered, left_on="ss_sold_date_sk", right_on="d_date_sk")
         .join(store, left_on="ss_store_sk", right_on="s_store_sk")
         .with_columns(col("s_zip").cast_string().str.slice(0, 2).alias("store_zip2"))
+        .join(zip_prefixes, left_on="store_zip2", right_on="zip2")
     )
-
-    valid_zips_2char = valid_zips.with_columns(col("zip5").str.slice(0, 2).alias("zip2")).select("zip2").unique()
-
-    result = result.join(valid_zips_2char, left_on="store_zip2", right_on="zip2")
 
     return _sort_null_largest_expression(
         ctx, result.group_by("s_store_name").agg(ctx.sum("ss_net_profit").alias("sum_net_profit")), ["s_store_name"]
@@ -8898,18 +8896,13 @@ def q8_pandas_impl(ctx: DataFrameContext) -> Any:
     )
     ca_pref["zip5"] = ca_pref["ca_zip"].str[:5]
     zip_counts = ctx.groupby_size(ca_pref, "zip5", name="cnt")
-    preferred_zips = set(zip_counts[zip_counts["cnt"] > 10]["zip5"])
-
-    target_zips = {z[:5] for z in zip_codes}
-
-    valid_zips = target_zips & preferred_zips
-    valid_zips_2char = {z[:2] for z in valid_zips}
+    target_zips = {code[:5] for code in zip_codes}
+    matching_zips = zip_counts[(zip_counts["cnt"] > 10) & zip_counts["zip5"].isin(target_zips)]
+    zip_prefixes = matching_zips.assign(store_zip2=matching_zips["zip5"].str[:2])[["store_zip2"]]
+    store = store.assign(store_zip2=store["s_zip"].str[:2]).merge(zip_prefixes, on="store_zip2")
 
     result = store_sales.merge(date_filtered[["d_date_sk"]], left_on="ss_sold_date_sk", right_on="d_date_sk")
     result = result.merge(store, left_on="ss_store_sk", right_on="s_store_sk")
-    result["store_zip2"] = result["s_zip"].str[:2]
-
-    result = result[result["store_zip2"].isin(valid_zips_2char)]
 
     grouped = _grouped_pandas_aggregates(
         result, "s_store_name", {"sum_net_profit": ("ss_net_profit", "sum")}, dropna=False

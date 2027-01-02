@@ -9,6 +9,8 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
+import benchbox.core.comparison as comparison
+
 mod = importlib.import_module("benchbox.cli.commands.compare")
 
 pytestmark = [
@@ -227,12 +229,9 @@ def test_file_selectors(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     assert direct == (r1, r2)
 
 
-def test_run_platform_comparison_formats(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    class _PT:
-        SQL = SimpleNamespace(value="sql")
-        DATAFRAME = SimpleNamespace(value="dataframe")
-        AUTO = SimpleNamespace(value="auto")
-
+def test_run_platform_comparison_formats(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     class _Config:
         def __init__(self, **kwargs):
             self.__dict__.update(kwargs)
@@ -281,66 +280,42 @@ def test_run_platform_comparison_formats(monkeypatch: pytest.MonkeyPatch, tmp_pa
             output_dir.mkdir(parents=True, exist_ok=True)
             return ["speedup"]
 
-    monkeypatch.setitem(
-        sys.modules,
-        "benchbox.core.comparison",
-        SimpleNamespace(
-            PlatformType=_PT,
-            UnifiedBenchmarkConfig=_Config,
-            UnifiedBenchmarkSuite=_Suite,
-            UnifiedComparisonPlotter=_Plotter,
-        ),
-    )
+    monkeypatch.setattr(comparison, "UnifiedBenchmarkConfig", _Config)
+    monkeypatch.setattr(comparison, "UnifiedBenchmarkSuite", _Suite)
+    monkeypatch.setattr(comparison, "UnifiedComparisonPlotter", _Plotter)
 
-    mod._run_platform_comparison(
-        platforms=["duckdb", "sqlite"],
-        platform_type="auto",
-        benchmark="tpch",
-        scale=0.01,
-        queries="Q1,Q2",
-        warmup=1,
-        iterations=2,
-        data_dir=None,
-        output_format="text",
-        output_file=None,
-        generate_charts=False,
-        theme="light",
-    )
+    def run(output_format: str, output_file: Path | None, **overrides: object) -> None:
+        arguments: dict = {
+            "platforms": ["duckdb", "sqlite"],
+            "platform_type": "sql",
+            "benchmark": "tpch",
+            "scale": 0.01,
+            "queries": None,
+            "warmup": 1,
+            "iterations": 1,
+            "data_dir": None,
+            "output_format": output_format,
+            "output_file": str(output_file) if output_file else None,
+            "generate_charts": False,
+            "theme": "light",
+        }
+        mod._run_platform_comparison(**(arguments | overrides))
+
+    run("text", None, platform_type="auto", queries="Q1,Q2", iterations=2)
+    assert "TEXT" in capsys.readouterr().out
 
     out = tmp_path / "cmp"
-    mod._run_platform_comparison(
-        platforms=["duckdb", "sqlite"],
-        platform_type="sql",
-        benchmark="tpch",
-        scale=0.01,
-        queries=None,
-        warmup=1,
-        iterations=1,
-        data_dir=None,
-        output_format="json",
-        output_file=str(out),
-        generate_charts=True,
-        theme="dark",
-    )
-    assert (out / "comparison.json").exists()
+    run("json", out, generate_charts=True, theme="dark")
+    assert (out / "comparison.json").read_text(encoding="utf-8") == "{}"
     assert (out / "charts").exists()
 
+    markdown = tmp_path / "r.md"
+    run("markdown", markdown)
+    assert markdown.read_text(encoding="utf-8") == "# MD"
+
     html = tmp_path / "r.html"
-    mod._run_platform_comparison(
-        platforms=["duckdb", "sqlite"],
-        platform_type="sql",
-        benchmark="tpch",
-        scale=0.01,
-        queries=None,
-        warmup=1,
-        iterations=1,
-        data_dir=None,
-        output_format="html",
-        output_file=str(html),
-        generate_charts=False,
-        theme="light",
-    )
-    assert html.exists()
+    run("html", html)
+    assert html.read_text(encoding="utf-8") == "<pre>TEXT</pre>"
 
 
 def test_run_platform_comparison_html_escapes_platform_labels(tmp_path: Path) -> None:

@@ -236,6 +236,7 @@ def test_typed_secret_never_appears_on_a_real_terminal(tmp_path):
     answers = tmp_path / "answers.json"
     typed = [f"typed-secret-{index}-4b1d" for index in range(len(SECRET_OPTIONS))]
     screen = bytearray()
+    deadline = mono_time() + 30
     keyboard, terminal = pty.openpty()
     process = subprocess.Popen(
         [sys.executable, "-c", ASK_SECRETS, json.dumps(SECRET_OPTIONS), str(answers)],
@@ -246,7 +247,6 @@ def test_typed_secret_never_appears_on_a_real_terminal(tmp_path):
     )
 
     def read_screen_until(condition, expectation):
-        deadline = mono_time() + 60
         while not condition():
             assert mono_time() < deadline, f"{expectation}; screen: {screen.decode(errors='replace')[-400:]}"
             if select.select([keyboard], [], [], 0.02)[0]:
