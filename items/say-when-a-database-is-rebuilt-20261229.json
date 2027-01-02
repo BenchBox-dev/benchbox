@@ -15,6 +15,7 @@
     "docs/operations/run-safety.md and the changelog fragment state the rule and what the row-count ranges cannot see.",
     "Pull request merged with required CI and hosted review."
   ],
+  "closing_note": "PR #5740 merged as 4920583a27 with required CI passed and hosted review approved, no open findings. tests/unit/platforms/test_added_rows_stop_a_rebuild.py covers file databases, server databases and reset in place, missing rows, --force, refreshed databases, and no message for a new or complete database; 8 of its 10 tests fail on the code before the change. benchbox run on DuckDB, TPC-H SF 0.01, stopped and kept the added row. Limits, stated in docs/operations/run-safety.md: row counts are known for only some benchmarks, with tolerances. The stop was not exercised on a live server; live run 53207845758 (14 engines, at 2760fa5be7, before the last two develop merges) adds no rows and matched develop.",
   "context": "Whether 0.6.0 also loses the added row is not tested: the run was refused because the disk was nearly full. On 0.6.0 a normal run did replace an unmarked user DuckDB file at the generated path (3 of 3 runs that got that far); develop c23d58decd refused all 16 such runs.\n\n2027-01-01: the worker load-safety-20261229 has agreed to do this next and will claim it when share-duckdb-dialect-ownership-checks-20261231 closes. Build it on clickhouse-server-repeat-write-primitives-refused-20261230, which is changing RowCountValidator in platforms/base/validation.py. Since #5651 (4e522f7dbf) a database that cannot be inspected stops the run, so this notice is only for a marked database that was inspected and did not match.\n\n2027-01-01, 22:45 UTC: implemented on fix/stop-before-deleting-added-rows at 2760fa5be7, with false-unmarked-database-warning-20261230 in the same pull request because both change platforms/base/connection_lifecycle.py. Checked with benchbox run on DuckDB, TPC-H SF 0.01: an added row stops the run and stays, also when another table is missing; --force datagen rebuilds; missing rows are still repaired after a warning. Rows are now counted when a table is missing, which develop skipped. Generated TPC-H, TPC-DS and SSB data at SF 0.01, 0.1 and 1 all fall inside the expected ranges, so a healthy database is not stopped. Fabric Warehouse reloads a marked schema on every run, as documented, and is not changed.\n\n2027-01-01: PR #5740 is open at 2760fa5be7. Live two-run check, run 53207845758: 65 of 66 pass on 14 engines, same outcomes and reuse as develop; the one failure (second Write Primitives run on ClickHouse Server) also fails on develop. That check adds no rows, so it does not show the new stop on a live server.",
   "decisions": [
     {
@@ -155,6 +156,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a3c4073b27204ad992f3ceda1aeca64c",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T02:07:03Z",
+      "client": "omp-coding-agent",
+      "generation": "89ee95a09c334c33a566ad1ac295570d",
+      "op": "finish",
+      "op_id": "8a436a9f1a574910b507132a287e0e10",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
