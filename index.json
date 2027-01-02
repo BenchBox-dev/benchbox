@@ -54750,10 +54750,15 @@
       "title": "Accept benchbox plan-history --platform duckdb as its help text shows"
     },
     "plan-ignored-details-not-reported-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T03:26:12Z",
+        "generation": "c5029b95550c484c9c715609e2478b6c",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-audit"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Find printed plan details that parsers skip without saying so"
     },
     "plan-legacy-polars-public-export-20261228": {
