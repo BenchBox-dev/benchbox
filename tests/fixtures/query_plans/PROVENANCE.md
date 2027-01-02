@@ -81,7 +81,10 @@ changed one printed value at a time in the recorded plans, and found details
 that the parsers did not compare. They are compared now:
 
 - Trino, Presto and Athena: the names, order and source of output columns, and
-  `Unnest` inputs (constructed plans only).
+  `Unnest` inputs, `WITH TIES` and distinct set operations (all three
+  constructed).
+- CedarDB: output names, and collations, grouping modes, sort types and the
+  upper half of wide constants (all four constructed).
 - Spark: output calculations, grouping sets, null-aware joins, and the
   arguments of `Sample`, `Generate` and `Range`. LakeSail: join output columns.
 - DataFusion: join output columns, recursive unions, series bounds and
@@ -99,6 +102,11 @@ that the parsers did not compare. They are compared now:
 DuckDB, DataFusion, Spark, chDB and SQLite were checked with real queries. The
 others rest on recorded plans with one value changed, or on constructed plans
 where the text says so, until they are run again.
+
+`tests/unit/query_plans/test_unread_plan_details.py` repeats that review on
+every test run. A printed detail that a parser ignores must be listed there
+with a reason. It changes JSON keys and named text attributes that a recorded
+plan contains, so it cannot find details of steps that no plan shows.
 
 The following details are missing from what the engine prints. They are not
 parser gaps:

@@ -305,6 +305,24 @@ def test_constructed_same_named_columns_are_numbered_only_when_they_collide(pars
     assert top.projection_expressions == ["o_id", "o_total"]
 
 
+def test_constructed_lakesail_projections_are_read_and_keep_same_named_columns_apart(parser):
+    text = (
+        "== Physical Plan ==\n"
+        "FilterExec: #1@1 = EU, projection=[#1@1]\n"
+        "  HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(#0@0, #2@0)], projection=[#0@0, #1@1, #3@3]\n"
+        "    ProjectionExec: expr=[c_id@0 as #0, c_name@1 as #1]\n"
+        "      DataSourceExec: projection=[c_id, c_name]\n"
+        "    ProjectionExec: expr=[c_id@0 as #2, c_name@1 as #3]\n"
+        "      DataSourceExec: projection=[c_id, c_name]"
+    )
+    root = parser.parse_explain_output("1", text).logical_root
+
+    assert root.projection_expressions == ["c_name#1"]
+    assert _fingerprint(parser, text) != _fingerprint(parser, text.replace("projection=[#1@1]", "projection=[#3@3]"))
+    repeat = re.sub(r"#(\d+)", lambda match: f"#{int(match[1]) * 7 + 900}", re.sub(r"@\d+", "@9", text))
+    assert _fingerprint(parser, repeat) == _fingerprint(parser, text)
+
+
 def test_constructed_random_sample_seed_without_chosen_seed_marker_is_not_compared(parser):
     older = _SAMPLE.replace(", Bernoulli", "")
 

@@ -172,15 +172,16 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             kwargs = self._window_fields(node)
         elif name.lower() == "sample":
             kwargs["filter_expressions"] = [f"Sample: {self._node_details(node)}"]
-        if not output_columns and (columns := self._printed_columns(node, logical_type)):
+        columns = [] if output_columns else self._printed_columns(node, logical_type)
+        if columns:
             kwargs["projection_expressions"] = columns
-        if "unnest" in name.lower():
-            kwargs["filter_expressions"] = [*kwargs.get("filter_expressions", []), self._unnest_arguments(node)]
 
         if name.lower().startswith(_RANKING_NAMES):
             kwargs = self._ranking_fields(node)
         elif logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
             kwargs.update(self._extract_ordering(node, name, logical_type))
+        if flags := self._result_flags(node, name):
+            kwargs["filter_expressions"] = [*kwargs.get("filter_expressions", []), *flags]
 
         physical_op = self._create_physical_operator(
             name or "Unknown",
@@ -288,6 +289,16 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             lambda match: self._resolve_symbol(match[1], seen) if match[1] else match[0],
             self._expressions[symbol],
         )
+
+    def _result_flags(self, node: dict[str, Any], name: str) -> list[str]:
+        flags = []
+        if self._extract_descriptor_field(node, ("withTies",)):
+            flags.append("WithTies")
+        if self._extract_descriptor_field(node, ("isDistinct",)) or name.lower().startswith("distinctlimit"):
+            flags.append("Distinct")
+        if "unnest" in name.lower():
+            flags.append(self._unnest_arguments(node))
+        return flags
 
     def _unnest_arguments(self, node: dict[str, Any]) -> str:
         printed = self._extract_descriptor_field(node, ("unnest",))

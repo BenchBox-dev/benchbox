@@ -246,7 +246,7 @@ class DorisQueryPlanParser(QueryPlanParser):
                     kwargs.setdefault("join_conditions", []).append("NullAware: true")
             elif line.startswith("equal join conjunct:"):
                 kwargs.setdefault("join_conditions", []).append(line.removeprefix("equal join conjunct:").strip())
-            elif line.startswith(self._RESIDUAL_JOIN_LABELS):
+            elif line == "isMarkJoin: true" or line.startswith(self._RESIDUAL_JOIN_LABELS):
                 kwargs.setdefault("join_conditions", []).append(line)
         return kwargs, side
 

@@ -98,7 +98,7 @@ class TestCrossEngineConformanceCorpus:
         )
 
 
-def _fingerprint(engine: str, text: str) -> str:
+def _fingerprint(engine: str, text: str) -> str | None:
     return get_parser_for_platform(engine).parse_explain_output("q", text).plan_fingerprint
 
 
@@ -196,6 +196,28 @@ def test_constructed_doris_join_predicates_set_operands_and_grouping_sets_are_co
         for sets in ("[[3, 4], [3]]", "[[3, 4], [4]]")
     )
     assert first != second
+
+
+def test_constructed_databend_step_output_columns_are_compared_without_their_order():
+    join = _load("databend_captured_join.txt")
+    printed = "[o.o_total (#2), c.c_name (#4)]"
+    assert _fingerprint("databend", join) != _fingerprint("databend", _edit(join, printed, printed[:-1] + ", x (#9)]"))
+    assert _fingerprint("databend", join) != _fingerprint(
+        "databend", _edit(join, printed, "[o.o_total (#2), o.o_cust (#1)]")
+    )
+    assert _fingerprint("databend", join) == _fingerprint(
+        "databend", _edit(join, printed, "[c.c_name (#4), o.o_total (#2)]")
+    )
+    union = _load("databend_captured_union.txt")
+    assert _fingerprint("databend", union) != _fingerprint("databend", _edit(union, "[o_id (#6)]", "[c_id (#6)]"))
+    top = _databend_shape("base")
+    changed = _edit(top, "o.o_orderpriority (#5)]", "o.o_orderdate (#4)]")
+    assert _fingerprint("databend", top) != _fingerprint("databend", changed)
+
+
+def test_constructed_doris_mark_join_differs_from_filtering_join():
+    plan = _load("doris_verbose_captured_anti_join.txt")
+    assert _fingerprint("doris", plan) != _fingerprint("doris", _edit(plan, "isMarkJoin: false", "isMarkJoin: true"))
 
 
 def test_constructed_databend_columns_differing_only_by_id_stay_distinct():

@@ -15,6 +15,7 @@ from benchbox.core.results.query_plan_models import (
 )
 
 _UINT64 = 0xFFFFFFFFFFFFFFFF
+_PLAIN_SORT_TYPES = frozenset({"sort", "simplelimit", "simpletopk", "sortdistinct"})
 _ESTIMATE_KEYS = frozenset({"cardinality", "operatorId", "analyzePlanId", "analyzePlanCardinality", "ius"})
 
 
@@ -235,7 +236,8 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         if kind == "const":
             return self._render_constant(value["value"])
         if kind == "compare":
-            return f"{self._render(value['left'])} {value['direction']} {self._render(value['right'])}"
+            comparison = f"{self._render(value['left'])} {value['direction']} {self._render(value['right'])}"
+            return comparison + self._collation(value)
         if kind in ("and", "or"):
             return "(" + f" {kind} ".join(self._render(item) for item in value["input"]) + ")"
         body = ", ".join(
@@ -246,6 +248,10 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         return f"{kind}({body})" if kind else "{" + body + "}"
 
     @staticmethod
+    def _collation(item: dict[str, Any]) -> str:
+        return f" COLLATE {item['collate']}" if item.get("collate") else ""
+
+    @staticmethod
     def _render_constant(constant: dict[str, Any]) -> str:
         data_type = constant.get("type", {})
         type_name = data_type.get("type", "?")
@@ -253,6 +259,8 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         if sizes:
             type_name += f"({','.join(sizes)})"
         value = constant.get("value")
+        if "value2" in constant:
+            value = (constant["value2"] << 64) + (value & _UINT64)
         if constant.get("null"):
             value = None
         elif data_type.get("type") == "float64" and isinstance(value, int):
@@ -274,13 +282,20 @@ class CedarDBQueryPlanParser(QueryPlanParser):
             parts = [column, restriction["mode"]]
             if "op" not in restriction:
                 parts += [self._render(restriction[key]) for key in ("value", "upper") if key in restriction]
-            filters.append(" ".join(parts))
+            filters.append(" ".join(parts) + self._collation(restriction))
         for residual in node.get("residuals", []):
             filters += self._conjuncts(residual)
         return filters
 
     def _extract_planroot(self, node: dict[str, Any]) -> dict[str, Any]:
-        return {"projection_expressions": [self._render(column["value"]) for column in node.get("output", [])]}
+        return {"projection_expressions": [self._output_column(column) for column in node.get("output", [])]}
+
+    def _output_column(self, column: dict[str, Any]) -> str:
+        source = self._render(column["value"])
+        label = column.get("name")
+        if label is None or source == label or source.endswith(f".{label}"):
+            return source
+        return f"{source} AS {label}"
 
     def _extract_map(self, node: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -331,9 +346,11 @@ class CedarDBQueryPlanParser(QueryPlanParser):
     def _extract_groupby(self, node: dict[str, Any]) -> dict[str, Any]:
         values = node.get("values", [])
         fields: dict[str, Any] = {}
-        keys = [self._render(values[key["arg"]]) for key in node.get("key", [])]
+        keys = [self._render(values[key["arg"]]) + self._collation(key) for key in node.get("key", [])]
         if node.get("groupingsets"):
             keys.append(f"grouping sets {self._render(node['groupingsets'])}")
+        if node.get("groupingmode", "regular") != "regular":
+            keys.append(f"grouping mode {node['groupingmode']}")
         if keys:
             fields["group_by_keys"] = keys
         aggregates = self._aggregates(node.get("aggregates", []), values)
@@ -345,7 +362,10 @@ class CedarDBQueryPlanParser(QueryPlanParser):
 
     def _extract_groupjoin(self, node: dict[str, Any]) -> dict[str, Any]:
         sides = ("Left", "Right")
-        keys = {side: [self._render(node[f"values{side}"][key["arg"]]) for key in node[f"key{side}"]] for side in sides}
+        keys = {
+            side: [self._render(node[f"values{side}"][key["arg"]]) + self._collation(key) for key in node[f"key{side}"]]
+            for side in sides
+        }
         aggregates = [
             text for side in sides for text in self._aggregates(node[f"aggregates{side}"], node[f"values{side}"])
         ]
@@ -365,8 +385,7 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         for item in node.get("order", []):
             descending = bool(item.get("descending"))
             expr = self._render(item["value"])
-            if item.get("collate"):
-                expr += f" COLLATE {item['collate']}"
+            expr += self._collation(item)
             if item.get("nullsAreInfimum"):
                 expr += " NULLS LAST" if descending else " NULLS FIRST"
             keys.append({"expr": expr, "direction": "DESC" if descending else "ASC"})
@@ -379,8 +398,11 @@ class CedarDBQueryPlanParser(QueryPlanParser):
             if node[bound].get("expression") != "const" or not isinstance(value, int):
                 raise ValueError(f"CedarDB {bound} is not an integer constant")
             fields[field] = value
-        if node.get("distinct"):
-            fields["projection_expressions"] = [f"distinct {node['distinct']}"]
+        details = [f"distinct {node['distinct']}"] if node.get("distinct") else []
+        if node.get("type", "sort") not in _PLAIN_SORT_TYPES:
+            details.append(f"type {node['type']}")
+        if details:
+            fields["projection_expressions"] = details
         return fields
 
     def _extract_window(self, node: dict[str, Any]) -> dict[str, Any]:
@@ -388,7 +410,8 @@ class CedarDBQueryPlanParser(QueryPlanParser):
 
         def column(item: dict[str, Any]) -> str:
             extras = {key: value for key, value in item.items() if key not in ("value", "collate")}
-            return self._render(values[item["value"]]) + (f" {self._render(extras)}" if extras else "")
+            rendered = self._render(values[item["value"]]) + self._collation(item)
+            return rendered + (f" {self._render(extras)}" if extras else "")
 
         functions = []
         for partition in node.get("partitions", []):
@@ -406,7 +429,13 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         return {}
 
     def _extract_setoperation(self, node: dict[str, Any]) -> dict[str, Any]:
-        return {"projection_expressions": [self._render(argument["columns"]) for argument in node["arguments"]]}
+        sides = [self._render(argument["columns"]) for argument in node["arguments"]]
+        collated = [
+            self._columns.get(column["iu"], column["iu"]) + self._collation(column)
+            for column in node["columns"]
+            if column.get("collate")
+        ]
+        return {"projection_expressions": sides + collated}
 
     def _extract_earlyprobe(self, node: dict[str, Any]) -> dict[str, Any]:
         return {}

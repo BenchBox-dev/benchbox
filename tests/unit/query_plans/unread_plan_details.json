@@ -1,0 +1,202 @@
+{
+  "shared": {
+    "cost": {
+      "keys": "cost|.*Cost",
+      "reason": "The planner's cost estimate; it does not choose which rows come back."
+    },
+    "estimates": {
+      "keys": "Estimated Cardinality|cardinality|estimatedSelectivity|Plan Rows|Plan Width|rows|width|estimated rows|est_rows|est_filtered|est_table_rows|avgRowSize|tableSize|confident|inputRowCount|outputRowCount|inputBytes|outputBytes|outputSizeInBytes|totalSize|joinBuildKeyCount|joinProbeKeyCount|nullJoinBuildKeyCount|nullJoinProbeKeyCount",
+      "reason": "A size the planner predicts from statistics."
+    },
+    "counters": {
+      "keys": "Actual .*|Rows Removed by .*|.* Blocks|Heap Fetches|recordsRead|recordsWritten|read rows|read size|partitions total|partitions scanned|bytesAssigned|partitionsAssigned|partitionsTotal|Granules|Parts|Subplans Removed",
+      "reason": "A count of rows, blocks or partitions touched, which follows the stored data."
+    },
+    "timings": {
+      "keys": "Planning Time|Execution Time|pruning stats|segments|blocks|bloom pruning|topn pruning",
+      "reason": "Elapsed time and pruning statistics of one run."
+    },
+    "parallelism": {
+      "keys": "Async Capable|Parallel Aware|workers|.* workers|parallelism_level|numNodes|taskCountIfScaledWriter|partitioning|input_partitions|preserve_partitioning|partition_sizes|distribution|PARTITION|HASH_PARTITIONED|distribute expr lists",
+      "reason": "How rows are spread over threads and nodes; every spread returns the same rows."
+    },
+    "memory": {
+      "keys": "considerspooling|hasminspoolinglimit|Planned Partitions",
+      "reason": "Whether and how a step may spill to disk."
+    },
+    "generated ids": {
+      "keys": "id|operatorId|plan_id|scan id|Filter id|tuple ids|output tuple id|vec output tuple id|vIntermediate tuple ids|final project output tuple id|hash output slot ids",
+      "reason": "A number the engine assigns to a step, tuple or slot."
+    }
+  },
+  "json": {
+    "BigQueryQueryPlanParser": {
+      "name": "The stage label; the stage's steps and links are read.",
+      "status": "The state of one run."
+    },
+    "CedarDBQueryPlanParser": {
+      "column": "The position of a column in the table catalog; the column is identified by its name.",
+      "duplicateFree": "An optimizer property of the sort input, not an instruction to remove duplicates.",
+      "expression": "Partly read: ignored only inside runtime join filter placeholders.",
+      "filter": "Whether a join builds a runtime filter; the join type and condition are compared.",
+      "grantMask": "Catalog permissions.",
+      "hasParameters": "Whether the statement has bind parameters; the expressions that use them are read.",
+      "iu": "The first in each plan is a scan catalog entry; the references that use a column are read.",
+      "name": "Partly read: names of catalog columns that no step uses are ignored.",
+      "nullable": "The declared nullability of a column type.",
+      "op": "Partly read: ignored only in runtime join filter placeholders.",
+      "outerNull": "A nullability flag on a column's type entry; the join type that produces the nulls is compared.",
+      "physicalOperator": "The algorithm chosen for a logical operator.",
+      "precision": "Partly read: ignored in the column type catalog; constants keep their precision.",
+      "query": "A flag on the whole plan that it is a query.",
+      "queryOptimized": "A flag that the optimizer ran.",
+      "role": "Catalog permissions.",
+      "rowstate": "A generated handle for a hidden scan column.",
+      "scale": "Partly read: ignored in the column type catalog; constants keep their scale.",
+      "source": "The operator a runtime join filter probe belongs to.",
+      "sourceColumn": "The catalog position of a result column; the value is compared through its expression.",
+      "tableoid": "A generated handle for a hidden scan column.",
+      "tid": "A generated handle for a hidden scan column.",
+      "type": "Partly read: column and relation types in the catalog are ignored.",
+      "value": "Partly read: ignored in catalog permissions and runtime join filter placeholders."
+    },
+    "DuckDBQueryPlanParser": {
+      "Type": "The scan access path, which does not change the rows."
+    },
+    "PostgreSQLQueryPlanParser": {
+      "Alias": "A range table label; columns are compared as the expressions print them, with the relation name.",
+      "Index Name": "The access path; the index condition and filter are read.",
+      "Inner Unique": "An optimizer proof that the inner side has no duplicate matches, not an instruction to remove any.",
+      "Parent Relationship": "The child's role, which child order already carries.",
+      "Partial Mode": "The phase of a split aggregate.",
+      "Schema": "Left out so that the same query at another scale schema matches.",
+      "Strategy": "The aggregation or set algorithm; keys and expressions are read.",
+      "Subplan Name": "A generated subplan label; child order carries the same link."
+    },
+    "PrestoTrinoQueryPlanParser": {
+      "arguments": "The partitioning arguments of a local exchange.",
+      "details": "Partly read: ignored lines are distribution notes, layouts and order restated on exchanges.",
+      "dynamicFilters": "A runtime filter derived from a join condition that is read.",
+      "hash": "The hash column used to spread rows.",
+      "inputPreSortedBy": "Order the input already has, which only changes the algorithm.",
+      "isReplicateNullsAndAny": "How an exchange sends null keys to workers.",
+      "symbol": "The output symbol of a node; the printed result columns are read.",
+      "table": "Partly read: the catalog, schema and scale are left out so that scales match.",
+      "type": "The declared type of an output column, or the phase of a split aggregate."
+    }
+  },
+  "text": {
+    "ClickHouseQueryPlanParser": {
+      "AND column": "A runtime join filter condition derived from the join.",
+      "Actions": "The ignored line is an INPUT line, which passes a column through.",
+      "Algorithm": "The join algorithm.",
+      "Allow not exact filter": "A runtime filter setting.",
+      "Arguments": "The argument list of an aggregate whose function is read with its arguments.",
+      "Columns": "The input columns of a distinct step, fixed by the expression step below it.",
+      "Function": "The type signature of an aggregate that is read by name.",
+      "Lazily read columns": "Which columns are fetched late.",
+      "Need filter": "Whether prewhere drops rows while reading; the condition itself is read.",
+      "Prefix sort description": "The part of the sort the table order supplies; the full sort description is read.",
+      "ReadType": "The access path.",
+      "Skip merging": "An aggregation merge setting.",
+      "Window": "Repeats the window definition that is read from Functions.",
+      "columns": "A Top-K read hint; the sort and limit are read from their own steps.",
+      "directions": "A Top-K read hint; the sort and limit are read from their own steps.",
+      "limit": "A Top-K read hint; the sort and limit are read from their own steps."
+    },
+    "DataFusionQueryPlanParser": {
+      "AggregateExec": "The ignored text is the phase of a split aggregate.",
+      "DataSourceExec": "The data file path; the table and filters are read from other fields.",
+      "DynamicFilter": "A runtime filter derived from a join or limit that is read.",
+      "HashJoinExec": "The ignored text is how the join is distributed.",
+      "RepartitionExec": "How rows are spread over threads.",
+      "dynamic_rg_pruning": "Whether row groups may be pruned at run time.",
+      "file_groups": "The data file paths; the table and filters are read from other fields.",
+      "file_type": "The storage format.",
+      "group": "The data file paths inside file_groups.",
+      "mode": "The phase of a split aggregate, or how a join is distributed.",
+      "partitions": "The number of in-memory partitions.",
+      "predicate": "Partly read: ignored when it is a runtime filter.",
+      "pruning_predicate": "Derived from the scan filter that is read.",
+      "reverse_row_groups": "A read order hint; the sort step still orders the rows.",
+      "sort_order_for_reorder": "A read order hint; the sort step still orders the rows.",
+      "subqueries": "A count of the subquery children, which are compared."
+    },
+    "DatabendQueryPlanParser": {
+      "aggregate function": "Repeats the OVER clause that is read from the window's output columns.",
+      "apply join filters": "Runtime filter ids.",
+      "hash keys": "Repeats PARTITION BY from the OVER clause that is read.",
+      "key": "The build key of a runtime filter, repeating the join keys.",
+      "order by": "Repeats ORDER BY from the OVER clause that is read.",
+      "partition by": "Repeats PARTITION BY from the OVER clause that is read.",
+      "targets": "Where a runtime filter is applied.",
+      "type": "The kind of runtime filter."
+    },
+    "DorisQueryPlanParser": {
+      "HAS_COLO_PLAN_NODE": "Whether fragments are co-located.",
+      "IS_MERGE": "Whether an exchange merges sorted input.",
+      "PREAGGREGATION": "Whether storage pre-aggregates while reading.",
+      "PhysicalDistribute": "How an exchange spreads rows.",
+      "PhysicalHashAggregate": "The phase of a split aggregate.",
+      "PhysicalQuickSort": "The phase of a split sort.",
+      "TABLE": "The ignored text is the index or rollup chosen for the scan.",
+      "algorithm": "The top-N algorithm.",
+      "column_descs_lists": "Types of columns fetched late; the final projections name them.",
+      "hashAgg": "The phase of a split aggregate.",
+      "hashJoin": "The ignored text is how the join is distributed.",
+      "isTopMaterializeNode": "Marks the step that fetches columns late.",
+      "locations": "Where late-fetched columns come from, by position.",
+      "partitions": "Partitions kept after pruning by the filter that is read.",
+      "projectList": "Repeats the final projections that are read.",
+      "pushAggOp": "Whether storage computes part of an aggregate.",
+      "row_ids": "Generated row id columns used to fetch columns late.",
+      "runtime filters": "Filters derived at run time from join conditions that are read.",
+      "sortByGroupKey": "Whether the aggregate sorts by its keys internally; result order comes from sort steps.",
+      "table_idxs": "Positions used to fetch columns late.",
+      "tabletList": "Storage tablets read.",
+      "tablets": "Storage tablets read."
+    },
+    "FabricWarehouseQueryPlanParser": {
+      "AS": "An object alias.",
+      "ON": "Text of the SQL statement line; the plan operators are compared."
+    },
+    "PolarsQueryPlanParser": {
+      "SCAN": "The ignored text is the file extension."
+    },
+    "QuestDBQueryPlanParser": {
+      "GroupBy vectorized": "Whether the aggregate uses vector instructions.",
+      "skip-rows": "Computed from the limit value, which is read, when the cursor opens.",
+      "take-rows": "Computed from the limit value, which is read, when the cursor opens.",
+      "vectorized": "Whether a step uses vector instructions."
+    },
+    "SingleStoreQueryPlanParser": {
+      "WARNING": "A notice about statistics.",
+      "alias": "The generated name of a gathered input.",
+      "partitions": "How many partitions a gather reads from; the plan says all.",
+      "table_type": "The storage layout."
+    },
+    "SparkQueryPlanParser": {
+      "AggregateExec": "The ignored text is the phase of a split aggregate.",
+      "DataSourceExec": "The data file path; the table and filters are read from other fields.",
+      "DynamicFilter": "A runtime filter derived from a join or limit that is read.",
+      "Format": "The storage format.",
+      "HashJoinExec": "The ignored text is how the join is distributed.",
+      "Location": "The data file paths; the table and partition filters are read from other fields.",
+      "ReadSchema": "Column types of the scanned columns, which are read by name.",
+      "RepartitionExec": "How rows are spread over threads.",
+      "dynamic_rg_pruning": "Whether row groups may be pruned at run time.",
+      "file_groups": "The data file paths; the table and filters are read from other fields.",
+      "file_type": "The storage format.",
+      "frame": "Repeats the frame in the window definition that is read.",
+      "group": "The data file paths inside file_groups.",
+      "input": "The type of a broadcast key; the join keys are read.",
+      "isFinalPlan": "Whether adaptive execution has finished.",
+      "mode": "The phase of a split aggregate, or how a join is distributed.",
+      "predicate": "Partly read: ignored when it is a runtime filter.",
+      "pruning_predicate": "Derived from the scan filter that is read.",
+      "required_guarantees": "Derived from the scan filter that is read.",
+      "reverse_row_groups": "A read order hint; the sort step still orders the rows.",
+      "sort_order_for_reorder": "A read order hint; the sort step still orders the rows."
+    }
+  }
+}

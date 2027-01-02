@@ -282,3 +282,16 @@ class TestPrestoTrinoOutputColumns:
 
         for build in (trino, presto):
             assert _fingerprint(build("tags")) != _fingerprint(build("codes"))
+
+    def test_constructed_flags_that_change_the_result_are_compared(self):
+        sample = _load("trino_explain_sample.json")
+        ties = sample.replace('"withTies": ""', '"withTies": "+ties"')
+        assert ties != sample
+        assert _fingerprint(ties) != _fingerprint(sample)
+
+        def step(name: str, **descriptor: str) -> str:
+            return json.dumps(_plan(_scan("orders"), name=name, descriptor=descriptor))
+
+        for name in ("Intersect", "Except"):
+            assert _fingerprint(step(name, isDistinct="true")) != _fingerprint(step(name, isDistinct=""))
+        assert _fingerprint(step("DistinctLimit", limit="5")) != _fingerprint(step("Limit", count="5"))

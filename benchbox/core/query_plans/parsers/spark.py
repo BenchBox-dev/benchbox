@@ -207,6 +207,14 @@ class SparkQueryPlanParser(QueryPlanParser):
             for item in _items(projection):
                 if column := re.fullmatch(r"\w+\.(\w+) AS #(\d+)", item):
                     self._aliases.setdefault(column.group(2), column.group(1))
+        referenced = set(re.findall(r"#(\d+)", physical_text))
+        columns: dict[str, list[str]] = {}
+        for number, name in self._aliases.items():
+            if number in referenced and name.isidentifier():
+                columns.setdefault(name, []).append(number)
+        for name, numbers in columns.items():
+            if len(numbers) > 1:
+                self._aliases.update({number: f"{name}#{index}" for index, number in enumerate(numbers, 1)})
 
     @staticmethod
     def _view_names(explain_output: str) -> dict[str, str]:
@@ -234,7 +242,8 @@ class SparkQueryPlanParser(QueryPlanParser):
         definitions: dict[str, str] = {}
         for listed in self._DEFINITION_LIST_RE.findall(logical):
             for item in _items(listed):
-                if " AS " in item and (number := re.search(r"#(\d+)L?$", item)):
+                number = re.search(r"#(\d+)L?$", item)
+                if number and " AS " in item:
                     definitions[number.group(1)] = item
         return definitions
 
@@ -315,8 +324,12 @@ class SparkQueryPlanParser(QueryPlanParser):
             table = self._extract_table(details) or self._view_name(details)
             if table:
                 kwargs["table_name"] = table
-        kwargs.update(self._extract_fields(logical_type, name, self._clean(details)))
-        if not self._flavor_is_datafusion:
+        cleaned = self._clean(details)
+        kwargs.update(self._extract_fields(logical_type, name, cleaned))
+        if self._flavor_is_datafusion:
+            if logical_type != LogicalOperatorType.SCAN and "projection" in self._fields(cleaned):
+                kwargs["projection_expressions"] = _list_after(cleaned, "projection=") or None
+        else:
             final_aggregate = logical_type == LogicalOperatorType.AGGREGATE and not re.search(
                 r"functions=\[(?:partial_|merge_)", details
             )
@@ -419,7 +432,6 @@ class SparkQueryPlanParser(QueryPlanParser):
     def _extract_join(name: str, rest: str, fields: dict[str, str]) -> dict[str, Any]:
         join_type: str | None = None
         conditions: list[str] = []
-        projection: list[str] = []
         if name.endswith("Exec"):
             join_type = fields.get("join_type")
             for pair in _items(fields.get("on", "").removeprefix("[").removesuffix("]")):
@@ -428,7 +440,6 @@ class SparkQueryPlanParser(QueryPlanParser):
                 conditions.append(fields["filter"])
             if NULLS_EQUAL in rest:
                 conditions.append(NULLS_EQUAL)
-            projection = _list_after(rest, "projection=")
         else:
             keys: list[list[str]] = []
             for part in _items(rest):
@@ -450,8 +461,6 @@ class SparkQueryPlanParser(QueryPlanParser):
             kwargs["join_type"] = JoinType.CROSS
         if conditions:
             kwargs["join_conditions"] = conditions
-        if projection:
-            kwargs["projection_expressions"] = projection
         return kwargs
 
     @classmethod

@@ -170,8 +170,6 @@ class DatabendQueryPlanParser(QueryPlanParser):
         elif logical_type == LogicalOperatorType.PROJECT:
             kwargs["projection_expressions"] = self._split_list(details.get("expressions", "")) or None
         else:
-            if logical_type == LogicalOperatorType.AGGREGATE:
-                kwargs["projection_expressions"] = self._split_list(details.get("output columns", "")) or None
             filters = self._split_list(details.get("filters", ""))
             if filters:
                 kwargs["filter_expressions"] = filters
@@ -195,6 +193,10 @@ class DatabendQueryPlanParser(QueryPlanParser):
             kwargs["limit_count"] = int(limit)
         if details.get("offset", "").isdigit():
             kwargs["offset_count"] = int(details["offset"])
+
+        if logical_type != LogicalOperatorType.SCAN:
+            if outputs := sorted(self._split_list(details.get("output columns", ""))):
+                kwargs["projection_expressions"] = [*(kwargs.get("projection_expressions") or []), *outputs]
 
         physical_op = self._create_physical_operator(
             name,
