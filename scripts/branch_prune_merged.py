@@ -489,11 +489,20 @@ def delete_local_branch(repo_root: Path, branch: str, expected: str) -> None:
         raise PruneError(f"Cannot verify reflog of {branch}: {history.stderr.strip()}")
     tips = {expected, *history.stdout.split()}
     stable = _run(
-        ["git", "for-each-ref", "--format=%(objectname)", *(f"refs/heads/{b}" for b in PROTECTED_BRANCHES)],
+        [
+            "git",
+            "for-each-ref",
+            "--format=%(refname:lstrip=2) %(objectname)",
+            *(f"refs/heads/{b}" for b in PROTECTED_BRANCHES),
+        ],
         repo_root,
         check=True,
     )
-    revisions = [*tips, *(f"^{oid}" for oid in stable.stdout.split())]
+    revisions = list(tips)
+    for line in stable.stdout.splitlines():
+        name, oid = line.split()
+        if name in PROTECTED_BRANCHES:
+            revisions.append(f"^{oid}")
     unique = _run(
         ["git", "rev-list", "--not", "--tags", "--glob=refs/benchbox/recovery/*", "--not", "--stdin"],
         repo_root,

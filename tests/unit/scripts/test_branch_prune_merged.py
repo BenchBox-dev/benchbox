@@ -315,6 +315,18 @@ def test_deletion_retains_only_history_not_in_the_base(repo: Path) -> None:
     assert set(recovery.splitlines()) == {draft, replacement}
 
 
+def test_release_children_do_not_count_as_permanent_refs(repo: Path) -> None:
+    _git(repo, "checkout", "-b", "release/0.6.x")
+    _git(repo, "commit", "--allow-empty", "-m", "unpublished release work")
+    tip = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "release/another", tip)
+    _git(repo, "checkout", "develop")
+    mod.delete_local_branch(repo, "release/0.6.x", tip)
+    assert _git(repo, "rev-parse", f"refs/benchbox/recovery/{tip}") == tip
+    mod.delete_local_branch(repo, "release/another", tip)
+    assert _git(repo, "for-each-ref", "--format=%(objectname)", "refs/benchbox/recovery") == tip
+
+
 def test_failed_recovery_ref_creation_keeps_the_branch(repo: Path) -> None:
     _git(repo, "checkout", "-b", "fix/unique")
     _git(repo, "commit", "--allow-empty", "-m", "only copy")
