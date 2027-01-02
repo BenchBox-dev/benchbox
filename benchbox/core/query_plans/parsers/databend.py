@@ -181,6 +181,7 @@ class DatabendQueryPlanParser(QueryPlanParser):
                 kwargs["filter_expressions"] = filters
 
         group_by = self._split_list(details.get("group by", ""))
+        group_by.extend(self._split_list(details.get("grouping sets", "")))
         if group_by:
             kwargs["group_by_keys"] = group_by
         aggregates = self._split_list(details.get("aggregate functions") or details.get("aggregate function", ""))

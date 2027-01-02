@@ -454,6 +454,8 @@ def test_doris_verbose_projection_order_survives_public_export_and_comparison(tm
     changed = text.replace(
         f"final projections: {', '.join(printed)}", f"final projections: {', '.join(reversed(printed))}"
     )
+    outputs = text.split("OUTPUT EXPRS:\n", 1)[1].splitlines()[:2]
+    changed = changed.replace("\n".join(outputs), "\n".join(reversed(outputs)))
     rows = []
     for query_id, output in enumerate((text, text, changed), 1):
         plan, _ = adapter._parse_captured_plan(str(query_id), output, 0.0)

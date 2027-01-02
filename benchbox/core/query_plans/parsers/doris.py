@@ -151,7 +151,16 @@ class DorisQueryPlanParser(QueryPlanParser):
     ) -> tuple[LogicalOperator | None, list[tuple[int, LogicalOperator]], int | None]:
         sink = self._SINK_EXCHANGE_RE.search(text)
         entries: list[dict[str, Any]] = []
+        outputs: list[str] = []
+        in_outputs = False
         for line in text.splitlines():
+            if line.strip() == "OUTPUT EXPRS:":
+                in_outputs = True
+                continue
+            if in_outputs and line.startswith("    ") and line.strip():
+                outputs.append(line.strip())
+                continue
+            in_outputs = False
             match = self._FRAGMENT_NODE_RE.match(line)
             if match:
                 entries.append(
@@ -178,8 +187,20 @@ class DorisQueryPlanParser(QueryPlanParser):
                 stack[-1][1].children.append(operator)
             elif root is None:
                 root = operator
+                if outputs:
+                    root.projection_expressions = self._output_expressions(root.projection_expressions or [], outputs)
             stack.append((entry["col"], operator))
         return root, exchange_nodes, int(sink.group(1)) if sink else None
+
+    def _output_expressions(self, projections: list[str], outputs: list[str]) -> list[str]:
+        if not projections:
+            return outputs
+        if len(projections) != len(outputs):
+            return [*projections, *(f"output: {expr}" for expr in outputs)]
+        return [
+            expr if self._RANKED_NAME_RE.sub("", expr) == self._RANKED_NAME_RE.sub("", name) else f"{expr} AS {name}"
+            for expr, name in zip(projections, outputs, strict=True)
+        ]
 
     def _selected_index(self, lines: list[str]) -> dict[str, Any]:
         for line in lines:
@@ -328,6 +349,27 @@ class DorisQueryPlanParser(QueryPlanParser):
 
         return root
 
+    @staticmethod
+    def _shape_join_conditions(content: str) -> list[str]:
+        tail = content.partition("]")[2].strip()
+        conditions = []
+        if not tail.startswith("("):
+            for label in ("hashCondition=", "otherCondition="):
+                start = content.find(label)
+                if start >= 0:
+                    condition = bracket_content(content, start)
+                    if condition:
+                        conditions.append(condition)
+            return conditions
+        while tail.startswith("("):
+            predicate = bracket_content(tail)
+            if predicate is None:
+                break
+            if predicate.strip():
+                conditions.append(predicate.strip())
+            tail = tail[len(predicate) + 2 :].lstrip()
+        return conditions
+
     def _convert_to_logical_operator(self, content: str) -> LogicalOperator:
         name_match = re.match(r"([A-Za-z][\w]*)", content)
         name = name_match.group(1) if name_match else content
@@ -346,11 +388,7 @@ class DorisQueryPlanParser(QueryPlanParser):
                 kwargs["join_type"] = join_type
             if qualifier and self._RIGHT_SIDE_RE.search(qualifier):
                 kwargs["projection_expressions"] = ["right side"]
-            conditions = [
-                condition
-                for label in ("hashCondition=", "otherCondition=")
-                if (start := content.find(label)) >= 0 and (condition := bracket_content(content, start))
-            ]
+            conditions = self._shape_join_conditions(content)
             if qualifier and self._NULL_AWARE_RE.search(qualifier):
                 conditions.append("NullAware: true")
             if conditions:

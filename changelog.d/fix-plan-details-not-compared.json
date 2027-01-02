@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Query plan comparison no longer reports these changes as identical: output columns on Trino, Presto, Athena and SingleStore; output calculations, `ROLLUP` against `CUBE`, and `NOT IN` against `NOT EXISTS` on Spark; join output columns on DataFusion and LakeSail; partition filters on DataFusion and DuckDB; `LIMIT` percentages on DuckDB; `WITH TIES`, and `INTERSECT` or `EXCEPT` with and without `ALL`, on Trino; window steps on Doris; null-safe join keys on Databend; output names, collations and grouping modes on CedarDB; `ASOF` join inequalities and output order on ClickHouse; and which side a semi or anti join keeps on several engines."
+      "text": "Query plan comparison now detects changes to output columns on Trino, Presto, Athena and SingleStore; calculations, grouping sets and anti joins on Spark; join outputs on DataFusion and LakeSail; partition filters on DataFusion and DuckDB; `LIMIT` percentages on DuckDB; `WITH TIES` and set-operation flags on Trino; windows, nested-loop conditions and verbose output names on Doris; grouping sets and null-safe join keys on Databend; output names, collations and grouping modes on CedarDB; `ASOF` inequalities and output order on ClickHouse; and which side a semi or anti join keeps on several engines."
     },
     {
       "category": "changed",

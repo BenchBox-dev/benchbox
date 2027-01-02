@@ -224,6 +224,25 @@ def test_constructed_doris_null_aware_anti_join_differs_from_anti_join():
         assert _fingerprint("doris", plan) != _fingerprint("doris", _edit(plan, plain, null_aware)), null_aware
 
 
+def test_doris_nested_loop_predicates_and_verbose_output_names_are_compared():
+    join = "NestedLoopJoin[INNER_JOIN](a.o_total > c.c_id)((cast(o_total as BIGINT) + cast(c_id as BIGINT)) > 5)"
+    original = _fingerprint("doris", join)
+    assert original != _fingerprint("doris", join.replace("> 5", "< 5"))
+    assert original != _fingerprint("doris", join.replace("> c.c_id", "< c.c_id"))
+    verbose = _load("doris_verbose_captured_anti_join.txt")
+    assert _fingerprint("doris", verbose) != _fingerprint(
+        "doris", _edit(verbose, "OUTPUT EXPRS:\n    o_id[#11]", "OUTPUT EXPRS:\n    alias_id[#11]")
+    )
+
+
+def test_databend_grouping_sets_preserve_each_tuple_and_the_empty_set():
+    sets = "AggregateExpand\n├── grouping sets: [(o_cust, o_total), (o_cust), ()]"
+    root = get_parser_for_platform("databend").parse_explain_output("q", sets).logical_root
+    assert root.group_by_keys == ["(o_cust, o_total)", "(o_cust)", "()"]
+    cube = "AggregateExpand\n├── grouping sets: [(), (o_cust), (o_total), (o_cust, o_total)]"
+    assert _fingerprint("databend", sets) != _fingerprint("databend", cube)
+
+
 def test_constructed_doris_join_predicates_set_operands_and_grouping_sets_are_compared():
     join = _load("doris_verbose_captured_join.txt")
     anchor = "equal join conjunct: (o_cust[#8] = c_id[#3])"

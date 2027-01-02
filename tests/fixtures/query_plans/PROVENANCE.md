@@ -99,14 +99,20 @@ that the parsers did not compare. They are compared now:
 - PostgreSQL, QuestDB and Fabric Warehouse: a backward scan, when the plan has
   no sort step and relies on the scan for its order.
 
-DuckDB, DataFusion, Spark, chDB and SQLite were checked with real queries. The
-others rest on recorded plans with one value changed, or on constructed plans
-where the text says so, until they are run again.
+DuckDB, DataFusion, Spark, chDB and SQLite were checked with real queries.
+The repeat and change checks also ran on Trino 484, Presto 0.297-6c8e90a,
+CedarDB v2026-12-02, PostgreSQL 18.7, QuestDB 10.4.0, Databend
+v1.2.925-patch-16 (HTTP) and Doris 4.0.3-rc03. Databend grouping sets,
+Doris nested-loop predicates and Doris verbose output names were checked
+by replaying the corresponding live captures. SingleStore and Athena
+coverage comes from recorded or constructed plans, not these runs.
 
-`tests/unit/query_plans/test_unread_plan_details.py` repeats that review on
-every test run. A printed detail that a parser ignores must be listed there
-with a reason. It changes JSON keys and named text attributes that a recorded
-plan contains, so it cannot find details of steps that no plan shows.
+`tests/unit/query_plans/test_unread_plan_details.py` samples recorded plans.
+It changes a value per JSON key and recognized operator type, or a value per
+named text attribute per plan. It requires a reason for changes that compare
+identical. Refused or incomparable mutations do not prove that a field is
+read. This check can miss later occurrences of the same field, unnamed
+details and steps absent from the recordings.
 
 The following details are missing from what the engine prints. They are not
 parser gaps:
@@ -119,6 +125,12 @@ parser gaps:
 - DataFusion 55.0.0: the step of a generated series.
 - Polars DataFrame: the columns of `unique()`, and null-safe joins.
 - QuestDB 10.4.0: output columns, including inside joins and set operations.
+- PostgreSQL 18.7: an output alias and the exact limit in the cases checked.
+  Estimated row counts are not the limit.
+- Databend v1.2.925-patch-16: output order and aliases in the scans checked.
+- Doris 4.0.3-rc03: the default shape plan omits many output expressions,
+  grouping keys, window details, sort directions and limits. A verbose
+  plan can show them, but automatic capture uses the shape plan.
 
 Some limits come from values that an engine makes up for each run:
 

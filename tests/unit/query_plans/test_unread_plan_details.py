@@ -77,22 +77,28 @@ def _changed_value(value: Any) -> Any:
     return _changed_text(value) if value else "zq"
 
 
-def _leaves(node: Any, key: str = "") -> Iterator[tuple[str, Any, Any, Any]]:
+def _leaves(node: Any, key: str = "", operator: str = "") -> Iterator[tuple[str, str, Any, Any, Any]]:
+    if isinstance(node, dict):
+        for field in ("Node Type", "operator_name", "operator", "nodeType", "step_type"):
+            if isinstance(node.get(field), str):
+                operator = node[field]
+                break
     children = node.items() if isinstance(node, dict) else enumerate(node)
     for index, child in children:
         name = str(index) if isinstance(node, dict) else key
         if isinstance(child, (dict, list)):
-            yield from _leaves(child, name)
+            yield from _leaves(child, name, operator)
         else:
-            yield name, node, index, child
+            yield operator, name, node, index, child
 
 
 def _json_changes(document: Any) -> Iterator[tuple[str, str]]:
-    first: dict[str, tuple[Any, Any, Any]] = {}
-    for key, node, index, value in _leaves(document):
-        if key not in first or first[key][2] in ("", None):
-            first[key] = node, index, value
-    for key, (node, index, value) in first.items():
+    first: dict[tuple[str, str], tuple[Any, Any, Any]] = {}
+    for operator, key, node, index, value in _leaves(document):
+        field = operator, key
+        if field not in first or first[field][2] in ("", None):
+            first[field] = node, index, value
+    for (_, key), (node, index, value) in first.items():
         node[index] = _changed_value(value)
         yield key, json.dumps(document)
         node[index] = value
@@ -141,14 +147,14 @@ def _is_json(text: str) -> bool:
     return True
 
 
-def _identical(platform: str, original: str, changed: str) -> bool:
+def _identical(platform: str, original: str, changed: str) -> bool | None:
     parser = get_parser_for_platform(platform)
     left = parser.parse_explain_output("q", original)
     right = parser.parse_explain_output("q", changed)
-    if right is None:
-        return False
+    if left is None or right is None:
+        return None
     result = compare_query_plans(left, right)
-    return result.comparable and result.plans_identical
+    return result.plans_identical if result.comparable else None
 
 
 @cache
@@ -162,7 +168,10 @@ def _sweep() -> tuple[dict[str, dict[str, dict[str, str]]], set[tuple[str, str, 
         kind = "json" if _is_json(text) else "text"
         changes = _json_changes(json.loads(text)) if kind == "json" else _text_changes(text)
         for key, changed in changes:
-            if not _identical(platform, text, changed):
+            identical = _identical(platform, text, changed)
+            if identical is None:
+                continue
+            if not identical:
                 read.add((kind, parser, key))
             elif key not in ignored[kind].get(parser, {}):
                 ignored[kind].setdefault(parser, {})[key] = f"{name}: {_difference(text, changed)}"
@@ -237,4 +246,14 @@ def test_scan_direction_is_compared_when_the_plan_relies_on_the_scan_order() -> 
         )
         for direction in ("Forward", "Backward")
     ]
-    assert not _identical("postgresql", *plans), "PostgreSQL must read 'Scan Direction' when a limit relies on it"
+    assert _identical("postgresql", *plans) is False, "PostgreSQL must read 'Scan Direction' when a limit relies on it"
+
+
+def test_repeated_output_keys_on_different_steps_are_probed_independently() -> None:
+    scan = {"Node Type": "Seq Scan", "Relation Name": "t", "Output": ["t.id"]}
+    plan = [{"Plan": {"Node Type": "Sort", "Output": ["t.id"], "Sort Key": ["t.id"], "Plans": [scan]}}]
+    original = json.dumps(plan)
+    outputs = [changed for key, changed in _json_changes(plan) if key == "Output"]
+    assert len(set(outputs)) == 2
+    assert all(_identical("postgresql", original, changed) is False for changed in outputs)
+    assert _identical("postgresql", original, "[]") is None
