@@ -66471,10 +66471,15 @@
       "title": "Read tuning metadata on Spark and LakeSail so a rerun can reuse its data"
     },
     "spark-verify-removal-set-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T15:31:09Z",
+        "generation": "7c9860abb73e47c6af83cdeefb2a6688",
+        "renewals": 0,
+        "worker": "stored-safety-delivery-20270102"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Validate the whole Spark removal set and require committed Iceberg evidence"
     },
     "spellcheck-node-modules-skip-never-landed": {

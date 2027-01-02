@@ -36,6 +36,15 @@
       "op": "decide",
       "op_id": "20a498ad60904de5b536795b9b595d02",
       "session_id": "69a62e1faeba4481967414a7019a4f23"
+    },
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:31:09Z",
+      "client": "omp-coding-agent",
+      "generation": "7c9860abb73e47c6af83cdeefb2a6688",
+      "op": "take",
+      "op_id": "d410beff55d54d568ada41dc6b784f12",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
     }
   ]
 }
