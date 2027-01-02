@@ -34925,6 +34925,13 @@
       "status": "blocked",
       "title": "Return exit 4 for different scale factors with benchbox compare --fail-on-regression"
     },
+    "compare-html-prints-report-twice-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Print the HTML comparison report once when no output file is given"
+    },
     "compare-interactive-file-selection": {
       "claim": null,
       "needs": [],

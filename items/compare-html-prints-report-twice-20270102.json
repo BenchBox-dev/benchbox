@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A test shows that html without an output file prints the report once (fails on the current code).",
+    "html with an output file still writes the escaped report to the file."
+  ],
+  "context": "Source: found on 2027-01-02 while fixing the compare format test; confirmed by reading the code on develop, not by a run.",
+  "description": "## Problem\n_output_comparison_results() in benchbox/cli/commands/compare.py prints the report twice for the html format when no output file is given. _write_or_print() already prints the content in that case, and the html branch then prints it again.\n\n## Outcome\nThe report is printed once.\n\n## Approach\nRemove the second print. The branch also chooses the plain or the HTML content twice; keep one choice.",
+  "sessions": [
+    {
+      "actor": "reconcile-20270102",
+      "at": "2027-01-02T03:40:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8409f9688b29f23028baa6cc84e4b77f",
+      "session_id": "d2e291c92f6048669e7699420551935b"
+    }
+  ]
+}
