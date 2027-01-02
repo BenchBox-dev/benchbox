@@ -938,12 +938,12 @@ class TestParquetStreamingAndBenchmarkCompatibility:
                 name="tpch", display_name="TPC-H", scale_factor=1.0, options={"table_format": "parquet"}
             ),
         )
-        spark_implicit_pq_result = _attach_datagen_version(
+        spark_implicit_result = _attach_datagen_version(
             make_benchmark_results(benchmark_id="tpch", benchmark_name="tpch", platform="Spark", scale_factor=1.0),
             _TpchBench(),
             config=BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={}),
         )
-        external_implicit_pq_result = _attach_datagen_version(
+        external_implicit_result = _attach_datagen_version(
             make_benchmark_results(benchmark_id="tpch", benchmark_name="tpch", platform="DuckDB", scale_factor=1.0),
             _TpchBench(),
             config=BenchmarkConfig(
@@ -958,8 +958,8 @@ class TestParquetStreamingAndBenchmarkCompatibility:
         )
         assert tbl_result.data_generation_hash == compute_base_constants_hash("tpch")
         assert pq_result.data_generation_hash == expected_pq_hash
-        assert spark_implicit_pq_result.data_generation_hash == expected_pq_hash
-        assert external_implicit_pq_result.data_generation_hash == expected_pq_hash
+        assert spark_implicit_result.data_generation_hash == compute_base_constants_hash("tpch")
+        assert external_implicit_result.data_generation_hash == compute_base_constants_hash("tpch")
         assert pq_result.data_generation_hash != tbl_result.data_generation_hash
 
         from benchbox.core.runner.runner import _validate_manifest_if_present
@@ -998,23 +998,14 @@ class TestParquetStreamingAndBenchmarkCompatibility:
         cfg_ext = BenchmarkConfig(
             name="tpch", display_name="TPC-H", scale_factor=1.0, options={"table_mode": "external"}
         )
-        assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="duckdb")[
-            ::2
-        ] == (False, "present")
-        assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="lakesail")[
-            ::2
-        ] == (False, "present")
-        assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_ext, quiet=True, platform_name="duckdb")[::2] == (
-            False,
-            "present",
+        cfg_parquet = BenchmarkConfig(
+            name="tpch", display_name="TPC-H", scale_factor=1.0, options={"table_format": "parquet"}
         )
-
-        manifest_file = legacy_pq_dir / "_datagen_manifest.json"
-        tbl_first = json.loads(manifest_file.read_text(encoding="utf-8")) | {"format_preference": ["tbl", "parquet"]}
-        manifest_file.write_text(json.dumps(tbl_first), encoding="utf-8")
-        assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="duckdb")[
-            ::2
-        ] == (True, "present")
+        for config, platform_name in ((cfg_no_fmt, "duckdb"), (cfg_no_fmt, "lakesail"), (cfg_ext, "duckdb")):
+            result = _validate_manifest_if_present(_LegacyMixedBench(), config, quiet=True, platform_name=platform_name)
+            assert result[::2] == (True, "present")
+        result = _validate_manifest_if_present(_LegacyMixedBench(), cfg_parquet, quiet=True, platform_name="duckdb")
+        assert result[::2] == (False, "present")
 
     def test_pre_streaming_parquet_manifest_is_stale_for_parquet_runs(self, tmp_path):
         from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator

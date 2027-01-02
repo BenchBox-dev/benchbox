@@ -264,7 +264,7 @@ def test_manifest_reuse_populates_tables_and_logs(
     assert manifest["created_at"] in out
 
 
-def test_manifest_reuse_preserves_directory_format_preference(tmp_path: Path, benchmark_config: BenchmarkConfig):
+def test_manifest_reuse_without_a_format_loads_the_delimited_files(tmp_path: Path, benchmark_config: BenchmarkConfig):
     delta_dir = tmp_path / "lineitem"
     (delta_dir / "_delta_log").mkdir(parents=True)
     (delta_dir / "_delta_log" / "00000000000000000000.json").write_text("{}")
@@ -321,7 +321,7 @@ def test_manifest_reuse_preserves_directory_format_preference(tmp_path: Path, be
 
     assert result == (False, True), "Expected reuse (not fresh) with manifest validated"
     dummy.generate_data.assert_not_called()
-    assert dummy.tables == {"lineitem": delta_dir}
+    assert dummy.tables == {"lineitem": tbl_path}
 
 
 def test_manifest_reuse_prints_when_no_logger(
@@ -896,7 +896,7 @@ def test_reuse_rejects_unstamped_parquet_that_the_run_would_load(tmp_path):
 
     _write_tbl_and_alternate_manifest(tmp_path, "parquet")
     benchmark = SimpleNamespace(output_dir=tmp_path, tables=None)
-    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={"table_format": "parquet"})
 
     assert not _validate_manifest_if_present(benchmark, config, quiet=True, platform_name="duckdb")[0]
 

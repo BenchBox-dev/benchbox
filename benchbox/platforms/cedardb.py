@@ -9,6 +9,7 @@ import time
 from collections.abc import Sequence
 from typing import Any
 
+from benchbox.core.results.timer_scope import outside_query_timer
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 from .base.config_utils import (
@@ -139,9 +140,11 @@ class CedarDBAdapter(PostgreSQLAdapter):
         validate_row_count: bool = True,
         stream_id: int | None = None,
     ) -> dict[str, Any]:
+        with outside_query_timer():
+            query = self.prepare_sql_for_execution(query)
         return super().execute_query(
             connection,
-            self.prepare_sql_for_execution(query),
+            query,
             query_id,
             benchmark_type=benchmark_type,
             scale_factor=scale_factor,

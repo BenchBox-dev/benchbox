@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse Cloud: loading Parquet data through S3 or GCS staging now reads it as Parquet and matches columns by name. It was previously read as CSV. A table that mixes Parquet and text files, or whose Parquet shards have different columns, is now refused before anything is uploaded."
+    }
+  ]
+}

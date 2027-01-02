@@ -274,7 +274,12 @@ remove_worktree() {
     exit 1
   fi
 
-  git -C "$primary_clone" worktree remove "$target"
+  set -- "$script_dir/worktree_lifecycle_metadata.py" remove --primary "$primary_clone" --worktree-path "$target"
+  if command -v uv >/dev/null 2>&1; then
+    uv run --no-project -- python "$@"
+  else
+    python3 "$@"
+  fi
   echo "Removed worktree: $target"
 }
 

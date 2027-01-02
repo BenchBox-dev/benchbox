@@ -115,6 +115,8 @@ class TestTPCHCompliance:
     def test_tpch_throughput_stream_permutations_keep_stream_zero_validation_context(self):
         from benchbox.core.tpch.streams import TPCHStreams
         from benchbox.core.tpch.throughput_test import TPCHThroughputTest
+        from benchbox.core.validation.query_validation import QueryValidator
+        from benchbox.core.validation.stream_checks import query_generation_context
 
         mock_benchmark = MagicMock()
         mock_benchmark.get_query.return_value = "SELECT 1"
@@ -155,8 +157,19 @@ class TestTPCHCompliance:
         assert stream_1_queries == expected_stream_1
         assert stream_0_queries != stream_1_queries
         assert len(mock_connection.set_query_context.call_args_list) == 44
-        assert all(set(call.kwargs) == {"generation"} for call in mock_connection.set_query_context.call_args_list)
-        assert all(len(call.args) == 1 for call in mock_connection.set_query_context.call_args_list)
+        contexts = mock_connection.set_query_context.call_args_list
+        assert all(set(call.kwargs) == {"stream_id", "generation"} for call in contexts)
+        assert [call.kwargs["stream_id"] for call in contexts] == [0] * 22 + [1] * 22
+        assert all(len(call.args) == 1 for call in contexts)
+
+        validator = QueryValidator()
+        for call in contexts:
+            with query_generation_context(call.kwargs["generation"]):
+                verdicts = [
+                    validator.validate_query_result("tpch", call.args[0], 1, scale_factor=1.0, stream_id=stream_id)
+                    for stream_id in (None, call.kwargs["stream_id"])
+                ]
+            assert verdicts[0] == verdicts[1]
 
 
 class TestTPCDSCompliance:

@@ -15,6 +15,7 @@ from uuid import uuid4
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.source_files import read_json_object
 
 
 def part_stamp_paths(output_dir: Path) -> list[Path]:
@@ -22,13 +23,8 @@ def part_stamp_paths(output_dir: Path) -> list[Path]:
 
 
 def part_manifest(path: Path) -> dict[str, Any] | None:
-    if not path.is_file() or path.is_symlink():
-        return None
-    try:
-        manifest = json.loads(path.read_bytes())
-    except (ValueError, OSError):
-        return None
-    return manifest if isinstance(manifest, dict) and "part_set" in manifest else None
+    manifest = read_json_object(path)
+    return manifest if "part_set" in manifest else None
 
 
 def is_part_set(output_dir: Path) -> bool:

@@ -423,6 +423,46 @@ def test_worktree_remove_refuses_untracked_files_including_benchbox_state(tmp_pa
     assert linked.exists()
 
 
+@pytest.mark.parametrize("risk", ["owner", "ignored", "symlink"])
+def test_worktree_remove_refuses_hidden_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, risk: str) -> None:
+    from scripts.worktree_lifecycle_metadata import _write_owner, process_start
+
+    repo, linked = init_feature_repo(tmp_path / "BenchBox")
+    monkeypatch.delenv("BENCHBOX_WORKTREE_TAKEOVER", raising=False)
+    monkeypatch.delenv("BENCHBOX_HARNESS_PID", raising=False)
+    if risk == "owner":
+        run(["git", "config", "extensions.worktreeConfig", "true"], repo)
+        _write_owner(linked, {"session": "foreign", "pid": os.getpid(), "start": process_start(os.getpid()) or ""})
+    else:
+        (repo / ".git/info/exclude").write_text("__pycache__/\n", encoding="utf-8")
+        (linked / "__pycache__").mkdir()
+        if risk == "symlink":
+            (linked / "__pycache__/x.pyc").symlink_to(repo / "README.md")
+        else:
+            (linked / "__pycache__/private\nnote").touch()
+    result = remove_worktree(repo, linked)
+    assert result.returncode != 0
+    assert ("live session" if risk == "owner" else "ignored data") in result.stderr
+    if risk == "ignored":
+        assert r"__pycache__/private\nnote" in result.stderr
+        assert "git ls-files" in result.stderr
+    assert linked.is_dir()
+
+
+def test_worktree_remove_keeps_commits_made_off_the_branch(tmp_path: Path) -> None:
+    repo, linked = init_feature_repo(tmp_path / "BenchBox")
+    branch = run(["git", "symbolic-ref", "--short", "HEAD"], linked).stdout.strip()
+    run(["git", "checkout", "-q", "--detach"], linked)
+    run(["git", "commit", "-q", "--allow-empty", "-m", "off-branch work"], linked)
+    run(["git", "checkout", "-q", branch], linked)
+
+    result = remove_worktree(repo, linked)
+
+    assert result.returncode != 0
+    assert "no branch or tag keeps" in result.stderr
+    assert linked.is_dir()
+
+
 def test_worktree_remove_refuses_locked_worktree(tmp_path: Path) -> None:
     repo, linked = init_feature_repo(tmp_path / "BenchBox")
     run(["git", "worktree", "lock", "--reason", "test guard", str(linked)], repo)

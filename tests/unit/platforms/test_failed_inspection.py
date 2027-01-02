@@ -473,6 +473,20 @@ def test_a_schema_qualified_records_table_is_found_by_its_bare_name_in_the_listi
         manager.has_tuned_run_marker()
 
 
+@pytest.mark.parametrize("partial", [True, False])
+def test_tigerdata_does_not_reuse_excess_orders(monkeypatch, tmp_path, partial):
+    from benchbox import TPCH
+
+    tables = {"orders": [1] * 15_001}
+    if not partial:
+        tables["customer"] = [1] * 1_500
+    adapter = _timescale_cloud(monkeypatch, _CloudTables(tables))
+    adapter.benchmark_instance = TPCH(scale_factor=0.01, output_dir=tmp_path)
+    with pytest.raises(RuntimeError, match=r"orders \(15,001 rows, at most 15,000 expected"):
+        adapter.check_benchmark_tables_exist()
+    assert len(tables["orders"]) == 15_001
+
+
 class _CloudTables:
     def __init__(self, tables: dict[str, list[int]], error: Exception | None = None):
         self.tables, self.error, self.row = tables, error, None

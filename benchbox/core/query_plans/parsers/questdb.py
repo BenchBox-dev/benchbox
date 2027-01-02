@@ -143,9 +143,16 @@ class QuestDBQueryPlanParser(QueryPlanParser):
         kwargs: dict[str, Any] = {}
 
         details = raw["details"]
+        properties: dict[str, Any] = {}
 
         if self._is_frame_scan(raw):
             children: list[LogicalOperator] = []
+            if indexed := [
+                match.group(1)
+                for c in raw["children"]
+                if (match := re.match(r"(?:async )?index .*?\bon:\s*(\w+)", c["content"], re.IGNORECASE))
+            ]:
+                properties["index_name"] = ", ".join(sorted(indexed))
             table = next((t for t in (self._extract_table(c["content"]) for c in raw["children"]) if t), None)
             details = details + [detail for child in raw["children"] for detail in child["details"]]
         else:
@@ -157,7 +164,7 @@ class QuestDBQueryPlanParser(QueryPlanParser):
 
         physical_op = self._create_physical_operator(
             content.split()[0] if content.split() else content,
-            properties={},
+            properties=properties,
             platform_metadata={"details": "; ".join(details) or None},
         )
         operator = self._create_logical_operator(

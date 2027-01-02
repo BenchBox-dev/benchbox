@@ -11,6 +11,7 @@ import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
@@ -46,6 +47,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.NOT_FEASIBLE
 
     marks_server_database = True
+    checks_rows_before_replacement = True
 
     SUPPORTED_ITEM_TYPE = "Warehouse"
     UNSUPPORTED_ITEM_TYPES = ["Lakehouse", "KQL Database", "Mirrored Database"]
@@ -520,7 +522,13 @@ class FabricWarehouseAdapter(PlatformAdapter):
                 first_row=rows[0] if rows else None,
                 validation_result=validation_result,
                 materialized_rows=rows,
-                timing_fields=self.timing_fields_for(connection, ledger, rows=rows, elapsed_seconds=execution_time),
+                timing_fields=self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=rows,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                ),
             )
             result_dict["stream_id"] = stream_id
             result_dict["iteration"] = iteration
