@@ -33213,9 +33213,9 @@
     },
     "cloud-handoff-codex-dispatch-20261214": {
       "claim": {
-        "expires_at": "2027-01-02T22:47:53Z",
-        "generation": "720470fd6004449c90c43507143bc1b6",
-        "renewals": 0,
+        "expires_at": "2027-01-03T03:39:03Z",
+        "generation": "029376a442c244f0ae94d2ff97b82c81",
+        "renewals": 1,
         "worker": "cloud-handoff-reliability-20261231"
       },
       "needs": [
