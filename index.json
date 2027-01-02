@@ -55902,10 +55902,15 @@
       "title": "make pr-preflight does not show which test files it selected, so a required test cannot be confirmed from its output"
     },
     "pr-preflight-honours-heavy-admit-wait-20261124": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T03:18:18Z",
+        "generation": "51fc5699282b4de8ac6e36d3d4d405a6",
+        "renewals": 0,
+        "worker": "omp:workspace-delivery:01a28a9b9331753e9540a2b4770c3f16"
+      },
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Let make pr-preflight wait for heavy-work admission like make heavy-run"
     },
     "pr-preflight-landing-quickstarts-check-20261014": {
