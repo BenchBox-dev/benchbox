@@ -6,7 +6,13 @@
     "No command, and no button on the pull request page, can auto-merge a change to the results policy",
     "The policy states the exemptions and no longer lists either rule as not enforced"
   ],
-  "context": "PR #5794 is in review. Check the complexity gate on the quiet-start check and use pr-arm only when all checks have finished.",
+  "acceptance_met": [
+    "Staging and the results-data check refuse a new local result whose 1-minute or 5-minute starting load is above the CPU count",
+    "Both refuse a new local result with no load reading, and the message says the load was not recorded",
+    "Every stored result still validates and no rank or score changes",
+    "The policy states the exemptions and no longer lists either rule as not enforced"
+  ],
+  "context": "PR #5794 is in review. Check the complexity gate on the quiet-start check and use pr-arm only when all checks have finished.\n\nMerged #5794 (2c002ffd8f9e) directly after all checks passed. Staging and results-data enforce both starting windows and reject missing readings for new team-local results. Checked all 723 stored results without changing ranks or scores. Landing tools do not arm policy PRs. GitHub hold checks the UI setting asynchronously, so the absolute button guarantee is still open.",
   "decisions": [
     {
       "actor": "results-policy-delivery",
@@ -83,6 +89,14 @@
       "generation": "28002dcc8e014693bc3c4c440a134c49",
       "op": "take",
       "op_id": "011da18223ea42ba93568e611ba409d6",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T16:46:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "73aa118ccb6f4cafa6acba24cfb7ee7b",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
