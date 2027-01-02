@@ -328,7 +328,7 @@ def read_money_type(bundle: Mapping[str, Any]) -> str | None:
         or platform.endswith("-df")
         or platform in _DATAFRAME_ONLY_PLATFORMS
     )
-    if benchmark == "nyctaxi" or dataframe or platform in _FLOAT_MONEY_SQL_PLATFORMS:
+    if benchmark in ("datavault", "nyctaxi") or dataframe or platform in _FLOAT_MONEY_SQL_PLATFORMS:
         return FLOAT_MONEY
     if platform == "datafusion" and _datafusion_loaded_decimals_as_float(bundle):
         return FLOAT_MONEY

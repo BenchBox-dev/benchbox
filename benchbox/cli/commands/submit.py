@@ -954,7 +954,7 @@ def submit(
         vendor_notice_date=vendor_notice_date,
         vendor_notice_ref=vendor_notice_ref,
         self_run=self_run,
-        released_build=released_build,
+        released_build=released_build and bundle_benchbox_build(raw) is None,
     )
     _enforce_vendor_conditions(ctx, result, raw, vendor_conditions, funding)
 

@@ -747,17 +747,32 @@ def test_submit_accepts_complete_mandatory_vendor_fields(
     assert manifest["plan_tier"] == "paid"
 
 
+_OLDER_RAW = {"result_schema_version": "2.14"}
+_RELEASE_RAW = {"result_schema_version": "2.17", "execution": {"benchbox_build": "release"}}
+
+
 @pytest.mark.parametrize(
-    ("options", "accepted"), [(["--released-build"], True), ([], False)], ids=["declared", "undeclared"]
+    ("raw", "options", "accepted", "declared"),
+    [
+        (_OLDER_RAW, ["--released-build"], True, True),
+        (_OLDER_RAW, [], False, None),
+        (_RELEASE_RAW, ["--released-build"], True, None),
+    ],
+    ids=["declared", "undeclared", "already-recorded"],
 )
-def test_submit_older_result_needs_a_released_build_declaration(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: list[str], accepted: bool
+def test_submit_released_build_declaration_is_only_for_results_that_could_not_record_it(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    raw: dict,
+    options: list[str],
+    accepted: bool,
+    declared: bool | None,
 ) -> None:
     src = tmp_path / "tpch_duckdb.json"
     _write_valid_submission_bundle(src)
     fake = _fake_result()
     fake.platform = "bigquery"
-    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, {"result_schema_version": "2.14"}))
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, raw))
     out_dir = tmp_path / "submission"
     result = CliRunner().invoke(
         sub.submit, [str(src), "--output", str(out_dir), "--plan-tier", "paid", "--self-run", *options]
@@ -765,7 +780,7 @@ def test_submit_older_result_needs_a_released_build_declaration(
     assert (result.exit_code == 0) == accepted, result.output
     if accepted:
         manifest = json.loads((out_dir / "tpch_duckdb.manifest.json").read_text(encoding="utf-8"))
-        assert manifest["released_build"] is True
+        assert manifest.get("released_build") is declared
     else:
         assert "--released-build" in result.output.replace("\n", "")
 

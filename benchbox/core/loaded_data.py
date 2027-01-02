@@ -11,28 +11,21 @@ from benchbox.core.execution_variant import FLOAT_MONEY, MONEY_TYPE_KEY, NO_MONE
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.execution_variant import MONEY_BENCHMARKS
 from benchbox.core.tuning.metadata import is_spark_session
-from benchbox.utils.file_format import detect_compression, detect_data_format
+from benchbox.utils.file_format import (
+    DATA_FORMAT_EXTENSIONS,
+    detect_compression,
+    detect_data_format,
+    strip_compression_suffix,
+)
 
 logger = logging.getLogger(__name__)
 
 _DECLARED_DECIMAL = re.compile(r"(?:DECIMAL|NUMERIC|MONEY)\b", re.I)
 _UNDECLARED_MONEY_COLUMNS = {
-    "nyctaxi": {
-        "trips": (
-            "fare_amount",
-            "extra",
-            "mta_tax",
-            "tip_amount",
-            "tolls_amount",
-            "improvement_surcharge",
-            "congestion_surcharge",
-            "airport_fee",
-            "total_amount",
-        )
-    },
     "ssb": {"lineorder": ("lo_extendedprice", "lo_ordtotalprice", "lo_revenue", "lo_supplycost")},
 }
 _MIXED_STORAGE = "mixed"
+_DATA_SUFFIXES = DATA_FORMAT_EXTENSIONS | {".txt", ".tsv", ".psv"}
 
 
 def money_columns(benchmark: Any, benchmark_id: str) -> dict[str, list[str]]:
@@ -125,6 +118,13 @@ def catalog_column_types(connection: Any, table: str) -> Iterable[tuple[str, str
     return ()
 
 
+def _in_transaction(connection: Any) -> bool:
+    status = getattr(connection, "get_transaction_status", None)
+    if callable(status):
+        return status() != 0
+    return getattr(connection, "in_transaction", True)
+
+
 @contextmanager
 def _confined_read(connection: Any) -> Iterator[None]:
     transaction = getattr(connection, "transaction", None)
@@ -132,7 +132,13 @@ def _confined_read(connection: Any) -> Iterator[None]:
         with transaction():
             yield
     elif getattr(connection, "autocommit", None) is False:
-        raise RuntimeError("The catalogue cannot be read without joining the caller's transaction")
+        if _in_transaction(connection):
+            raise RuntimeError("The catalogue cannot be read without joining the caller's transaction")
+        try:
+            yield
+        finally:
+            if _in_transaction(connection):
+                connection.rollback()
     else:
         yield
 
@@ -182,25 +188,53 @@ def _file_codec(path: Path, data_format: str) -> str | None:
     return "none" if codec == "uncompressed" else codec
 
 
+def _is_data_file(path: Path) -> bool:
+    if path.name.startswith((".", "_")) or not path.is_file():
+        return False
+    name = strip_compression_suffix(path)
+    if name.suffix[1:].isdecimal():
+        name = strip_compression_suffix(name.with_suffix(""))
+    return name.suffix.lower() in _DATA_SUFFIXES
+
+
+def _data_files(path: Path) -> list[Path]:
+    if not path.is_dir():
+        return [path]
+    return sorted(file for file in path.rglob("*") if _is_data_file(file))
+
+
+def _is_iceberg_table(path: Path) -> bool:
+    return path.is_dir() and any(path.glob("metadata/*.metadata.json"))
+
+
+def _add_table_storage(sources: Iterable[Any], formats: set[str], codecs: set[str]) -> None:
+    sampled = False
+    for source in sources:
+        path = Path(source)
+        if path.is_dir() and (path / "_delta_log").is_dir():
+            formats.add("delta")
+            continue
+        iceberg = _is_iceberg_table(path)
+        if iceberg:
+            formats.add("iceberg")
+        for file in _data_files(path):
+            data_format = detect_data_format(file)
+            if not iceberg:
+                formats.add(data_format)
+            has_footer = data_format == "parquet"
+            if has_footer and (sampled or len(codecs) > 1):
+                continue
+            if codec := _file_codec(file, data_format):
+                codecs.add(codec)
+                sampled = sampled or has_footer
+
+
 def loaded_storage(data_paths: Mapping[str, Any]) -> dict[str, str]:
     formats: set[str] = set()
     codecs: set[str] = set()
     try:
         for entry in data_paths.values():
-            for source in entry if isinstance(entry, list) else [entry]:
-                path = Path(source)
-                if path.is_dir() and (path / "_delta_log").is_dir():
-                    formats.add("delta")
-                    continue
-                iceberg = path.is_dir() and any(path.glob("metadata/*.metadata.json"))
-                if iceberg:
-                    formats.add("iceberg")
-                for file in sorted(path.rglob("*.parquet")) if path.is_dir() else [path]:
-                    data_format = detect_data_format(file)
-                    if not iceberg:
-                        formats.add(data_format)
-                    if codec := _file_codec(file, data_format):
-                        codecs.add(codec)
+            _add_table_storage(entry if isinstance(entry, list) else [entry], formats, codecs)
     except (OSError, ValueError) as error:
         logger.warning("Could not read the format of the loaded data: %s", error)
         return {}
@@ -257,13 +291,15 @@ def queried_file_layout(data_paths: Mapping[str, Any]) -> dict[str, dict[str, An
     try:
         for table, entry in data_paths.items():
             files: list[Path] = []
+            iceberg = False
             for source in entry if isinstance(entry, list) else [entry]:
                 path = Path(source)
                 if path.is_dir() and (path / "_delta_log").is_dir():
                     break
-                files.extend(sorted(path.rglob("*.parquet")) if path.is_dir() else [path])
+                iceberg = iceberg or _is_iceberg_table(path)
+                files.extend(_data_files(path))
             else:
-                layouts[table.lower()] = file_layout(files)
+                layouts[table.lower()] = file_layout(files) | ({"format": "iceberg"} if iceberg else {})
     except (OSError, ValueError) as error:
         logger.warning("Could not read the layout of the queried files: %s", error)
         return {}

@@ -74,6 +74,32 @@ def test_a_polars_run_on_delimited_data_records_the_cache_it_read(tmp_path: Path
     assert run_config["money_type"] == "decimal"
 
 
+def test_a_later_run_that_skips_loading_forgets_the_earlier_data(tmp_path: Path) -> None:
+    pytest.importorskip("polars")
+    from benchbox.platforms.dataframe.benchmark_mixin import DataFramePhases, DataFrameRunOptions
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    source = tmp_path / "supplier.tbl"
+    source.write_text(_TBL_ROW, encoding="utf-8")
+    benchmark = TPCHBenchmark(scale_factor=0.01, output_dir=tmp_path / "data")
+    benchmark.tables = {"supplier": source}
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
+    options = DataFrameRunOptions(cache_dir=tmp_path / "cache", ignore_memory_warnings=True)
+    adapter = PolarsDataFrameAdapter()
+
+    first, second = (
+        adapter.run_benchmark(
+            benchmark, benchmark_config=config, phases=DataFramePhases(load=load, execute=False), options=options
+        )
+        for load in (True, False)
+    )
+
+    assert first.execution_metadata["run_config"]["table_format"] == "parquet"
+    assert "table_format" not in second.execution_metadata["run_config"]
+    assert "queried_file_layout" not in second.execution_metadata["run_config"]
+    assert (dict(adapter._loaded_storage), dict(adapter._loaded_paths)) == ({}, {})
+
+
 def test_a_sql_run_records_exact_money(tmp_path: Path) -> None:
     pytest.importorskip("duckdb")
     from benchbox.platforms.duckdb import DuckDBAdapter
