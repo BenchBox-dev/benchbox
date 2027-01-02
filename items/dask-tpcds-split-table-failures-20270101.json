@@ -44,6 +44,15 @@
       "op": "update",
       "op_id": "6a33c4d0dc6229c226ad4c773a8cc8d5",
       "session_id": "ec858eb4a223491981ea02fafd437de3"
+    },
+    {
+      "actor": "dask-split-tables-20270101",
+      "at": "2027-01-02T15:22:54Z",
+      "client": "omp-coding-agent",
+      "generation": "f139b424840d43298dc876e74a556908",
+      "op": "take",
+      "op_id": "8bdcd72d5fbc49a7bca7b9f7ab3858a7",
+      "session_id": "24d1b3bd785443299b68dd35edff545b"
     }
   ]
 }

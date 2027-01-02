@@ -37032,9 +37032,9 @@
     },
     "dask-tpcds-split-table-failures-20270101": {
       "claim": {
-        "expires_at": "2027-01-02T21:55:57Z",
-        "generation": "c208d956d26a413d9d2d9d4afd3f6c59",
-        "renewals": 0,
+        "expires_at": "2027-01-03T15:22:54Z",
+        "generation": "f139b424840d43298dc876e74a556908",
+        "renewals": 1,
         "worker": "dask-split-tables-20270101"
       },
       "needs": [],
