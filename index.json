@@ -32980,17 +32980,12 @@
       "title": "ClickHouse tuning-ledger soundness follow-ups from #1275 (partition-key corroboration + applied_ledger_hash DDL ordering)"
     },
     "clickhouse-upstream-140281-followup-20261212": {
-      "claim": {
-        "expires_at": "2027-01-03T13:51:53Z",
-        "generation": "07e70cbf6e2f4bdb99a27bae9d5b563d",
-        "renewals": 1,
-        "worker": "chq5-20270102"
-      },
+      "claim": null,
       "needs": [
         "clickhouse-measurement-only-image-mirror-20261217"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Follow ClickHouse issue 140281 and re-measure Data Vault Q5 when a fix ships"
     },
     "clickhouse-upstream-q5-join-order-report-20261211": {

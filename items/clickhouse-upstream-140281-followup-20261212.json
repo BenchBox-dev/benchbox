@@ -7,6 +7,7 @@
   "acceptance_met": [
     "Record triggering request or released fix and affected version. No speculative image bump."
   ],
+  "closing_note": "The fix is ClickHouse PR 110582, first released in 26.10. Merged evidence: #5673 mirrored the 26.10.30.10 image for measurement, #5756 added it to the comparison, and #5774 published the result. Run 53246807474 measured Data Vault Q5 at SF1 on one host with the same data, settings and limits (nine rounds, median): 5.51 s on 25.8.33.6, 74.13 s on 26.8.46.6, 0.82 s on 26.10.30.10, with the same answer. The gain comes from the join order that 26.10 picks by default. The owner decided on 2 January 2027 not to post the reply to ClickHouse issue 140281; it stays a local draft. The production image is unchanged; moving it is a separate item.",
   "context": "Trigger met 2026-12-14: https://github.com/ClickHouse/ClickHouse/issues/140281#issuecomment-7693215587 closed as fixed for 26.10 and later; no 26.8 backport planned. Compare a released fixed build and 26.8 with unchanged limits. The upstream measurements are not BenchBox evidence and do not answer the separate 25.8 question.\n\nExact upstream-tested stable build https://github.com/ClickHouse/ClickHouse/releases/tag/v26.10.30.10-stable, ecd6d585e6aaa67b744bf654b18c628217309e07. Official docker.io/clickhouse/clickhouse-server index sha256:0423b6d76626fe2868e8bfbeda848131464d65507978264fbed2bebca3649005, linux/amd64 manifest sha256:9e6fc470006fa244217172494883c58312995c0918fc9059f67022d2549531a1. Not mirrored in GHCR. Use this immutable measurement-only pin with 26.8.46.6, separate from 25.8 pair. No production pin change and no BenchBox timing claim yet.\n\n2026-12-16: matched run 49794950218 (develop 542023334d) verified: DV SF1 Q5 median 5.95 s on 25.8.33.6 vs 86.51 s on 26.8.46.6 (limit 10 read back), same data manifest and result checksum; 26.8 sweep limit 0 = 6.0 s, 16 = 0.6 s. Evidence PR #5082. Local draft updated with these numbers; not posted. 26.10.30.10 still needs a GHCR mirror (package writer) before measuring.\n\n2026-12-17: Blocker corrected. The mirror is reachable (docker-integration.yml dispatch calls mirror-ci-images.yml with packages: write) but only copies the image in docker/clickhouse/docker-compose.yml; the 25.8 and 26.8 Q5 pins reached GHCR as earlier production pins. Mirroring 26.10 without changing production is now clickhouse-measurement-only-image-mirror-20261217. After it: add 26.10.30.10=<ghcr digest> to CLICKHOUSE_Q5_PINS in measurement.yml and Q5_PINS in scripts/tuning_evidence/verdict.py in one PR, then dispatch clickhouse-q5-versions with versions 26.8.46.6 and 26.10.30.10, seed 42, unchanged limits; require verdict ok, matching data manifest and result checksum. Local reply draft (not posted, acceptance [2]): /Users/joe/.omp/agent/sessions/-Developer-tractable/2026-12-11T15-59-46-165Z_01a265d4-f9f5-74ae-9782-b1dcd83f8500/local/clickhouse-140281-clarification.md.\n\n2027-01-02: #5756 adds the 26.10.30.10 pin. This replaces the 2026-12-17 instruction to dispatch two versions: the cell takes no version input, so one run now measures 25.8.33.6, 26.8.46.6 and 26.10.30.10 and the verdict requires all three. After the merge, dispatch clickhouse-q5-versions from develop with seed 42 and unchanged limits.\n\n2027-01-02: #5756 merged as 14648fda80. Run 53246807474 of measurement.yml (cell clickhouse-q5-versions, seed 42, unchanged limits) started from develop at 14648fda80 and measures 25.8.33.6, 26.8.46.6 and 26.10.30.10. Next: check the verdict, record the medians here and in _project/analysis/clickhouse-tuning-evidence-sf1/cells, and update the local reply draft.\n\n2027-01-02: run 53246807474 verified with no problems. Medians at defaults on one host (nine rounds): 5.51 s on 25.8.33.6, 74.13 s on 26.8.46.6, 0.82 s on 26.10.30.10. Same data manifest and result checksum. Limit 0 takes 5.1 s and 5.2 s on 26.8 and 26.10, so the gain comes from the join order chosen at the default limit. Evidence is on docs/clickhouse-q5-26-10-evidence. The local reply draft has the new numbers and is not posted. Close this item when the evidence pull request merges.",
   "decisions": [
     {
@@ -146,6 +147,15 @@
       "op": "take",
       "op_id": "6789f4da64a64490b825642eef5e8f1f",
       "session_id": "627d5efea32a4998b746143d7fb6efda"
+    },
+    {
+      "actor": "chq5-20270102",
+      "at": "2027-01-02T13:52:00Z",
+      "client": "omp-coding-agent",
+      "generation": "07e70cbf6e2f4bdb99a27bae9d5b563d",
+      "op": "finish",
+      "op_id": "d5d80c1976a646bda9af3e6a597e6992",
+      "session_id": "a0af366ef6d042f790353e8a62639e98"
     }
   ]
 }
