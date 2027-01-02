@@ -43126,10 +43126,15 @@
       "title": "Fix public run_power_test entrypoints, caller-owned connections, and Read Primitives direct dialect translation"
     },
     "execution-query-identity-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T14:12:25Z",
+        "generation": "30abed07904740b0b414f25d9c2003a6",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Preserve qualification submitted-SQL hashes, query identity, emit grouping, and multipart results"
     },
     "execution-ready-delivery-20261231": {
