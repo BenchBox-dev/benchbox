@@ -6,6 +6,7 @@
     "Explorer DuckDB snapshots built for read model v26 and v27 are byte/row-identical before and after the refactor (verified by snapshot comparison test).",
     "Pull request merged with required CI and hosted review."
   ],
+  "closing_note": "Merged as 0c88181e00 (#5679) on 2027-01-02. One CohortKey NamedTuple is used by the builder, medians, pipeline and compliance snapshot, which now share cohort_key_text. The repeated column lists come from version-driven helpers, and a call-count test checks that each cohort is ranked once. Read model 26 and 27 output was byte-identical before and after the refactor, compared with real ranks present.",
   "context": "Source: 24-hour adversarial review of #5605 (79a5b91770) and #5501 (1f13878688) on 2026-12-30 (findings P7, P8, S2).\n\n2026-12-31: PR #5679 open. The v26, v27 and compliance output is byte-identical with real ranks (29 per version).\n\n2027-01-01: PR #5679 is no longer held for #5645. It was refreshed (410347879c) and waits for CI. If #5645 merges first, merge develop again, because both change test_table_mode_cohorts.py.",
   "description": "## Problem\nRead-model bumps from v25 -> v26 (`#5501`) -> v27 (`#5605`) compounded three DRY and performance issues in `_project/scripts/explorer_pipeline/` and `scripts/corpus_compliance_snapshot.py`:\n1. Raw positional 8-tuple `_SummaryKey`/`CohortKey` is duplicated across `duckdb_builder.py`, `medians.py`, `pipeline.py`, and `corpus_compliance_snapshot.py` with fragile positional indexing (`key[4]`, `key[5]`, `key[7]`), forcing tuple literal edits across 6+ test files on every read-model version bump.\n2. `cohort_key_text` (`medians.py`) and `cohort_label` (`corpus_compliance_snapshot.py`) are verbatim duplicates.\n3. `duckdb_builder.py` duplicates 7 nearly identical `_*_ddl`/`_*_view_columns`/`_*_values` method families, and `rank_platforms(summary)` executes 3 times per cohort (`_build_meta_leaderboard`, `_populate_benchmark_rankings`, and `_ranking_context_by_result`).\n\n## Outcome\nExplorer cohort keys live in one `NamedTuple` definition, label formatting is defined once, read-model versioned DDL/view definitions are data-driven via shared helpers, and `rank_platforms` computes rankings once per cohort with identical v26 and v27 snapshot outputs.\n\n## Prior art\nRefactors `_project/scripts/explorer_pipeline/duckdb_builder.py`, `medians.py`, `pipeline.py`, `contract.py`/`models.py`, and `scripts/corpus_compliance_snapshot.py`.\n\n## Decision gates\n- Do not bump `READ_MODEL_VERSION` or alter the v26/v27 DuckDB schema, column names, or ranking values; this is a pure internal DRY/performance refactor.\n- Coordinate with `explorer-external-result-check-20261225` if a default read-model flip PR is active at the same time.\n\n## Verification rubric\n- Pass: All Explorer pipeline, corpus compliance, and read-model v26/v27 snapshot tests pass with identical output tables/digests; call-count test confirms `rank_platforms` runs once per cohort; net LOC decreases (`make duplicate-check-delta` clean).\n- Fail: Any v26 or v27 schema column, view, ranking value, or cohort label changes.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Do not alter published corpus bundles or read-model default version; follow the comment policy (`make comment-policy-check`).\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
   "links": [
@@ -55,6 +56,15 @@
       "op": "renew",
       "op_id": "b8b19c1fa95643e384c64356e4460fd0",
       "session_id": "7e904953fab340a5b6cf4ceada5c5743"
+    },
+    {
+      "actor": "review-explorer-keys-20261231",
+      "at": "2027-01-02T00:06:11Z",
+      "client": "omp-coding-agent",
+      "generation": "8152a47869164ada92be985e0c268f21",
+      "op": "finish",
+      "op_id": "79f7e932fb5042d4833fee0026218e16",
+      "session_id": "d3febe3c1fac4921934a3d18efb9dd85"
     }
   ]
 }
