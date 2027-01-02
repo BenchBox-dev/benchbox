@@ -445,12 +445,16 @@ def test_a_host_that_fails_after_the_first_check_is_still_refused_under_the_lock
         held_when_sampled.append(hl.lock_is_held(lock_file))
         return healthy(pressure_level=2 if held_when_sampled[-1] else 1)
 
+    monkeypatch.delenv(hl.RUNS_FILE_ENV, raising=False)
     monkeypatch.setattr(rl, "read_host_pressure", pressure)
     with pytest.raises(hl.AdmissionRefused):
         hl.acquire(lock_file, phase="test", admit=True)
     assert held_when_sampled[0] is False
     assert all(held_when_sampled[1:]) and len(held_when_sampled) > 1
     assert not hl.lock_is_held(lock_file)
+    lines = (lock_file.parent / hl.RUNS_FILE_NAME).read_text(encoding="utf-8").splitlines()
+    finished = [event for event in map(json.loads, lines) if event["event"] == "admission_finished"]
+    assert [event["details"]["reasons"] for event in finished] == ["memory"]
 
 
 @pytest.mark.parametrize(

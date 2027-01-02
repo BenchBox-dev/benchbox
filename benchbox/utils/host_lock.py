@@ -941,7 +941,13 @@ def _refuse_unready_host(path: Path, run: _Run | None, *, need_gib: float | None
     except AdmissionRefused as exc:
         if lock_is_held(path):
             return
-        _emit(run, "admission_finished", duration=_now() - started, outcome=_failure_outcome(exc))
+        _emit(
+            run,
+            "admission_finished",
+            duration=_now() - started,
+            outcome=_failure_outcome(exc),
+            **exc.measurements,
+        )
         from benchbox.utils import heavy_status
 
         for line in heavy_status.active_spin_lines(environ):
