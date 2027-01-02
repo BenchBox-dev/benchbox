@@ -4,6 +4,7 @@
     "The change is in both main and next of benchbox-site.",
     "remove-061-only-guide-warnings-20270101 lists this warning."
   ],
+  "closing_note": "Published. benchbox-site #647 (9f6ab200e5b996c2d728365c862f728523289bb5, main) added the approved sentence as a warning in docs/reference/cli/tuning.md with a primary-keys-on, foreign-keys-off snippet, and a pointer in docs/platforms/postgresql.md. #649 (607badee4f6fc768fcf30c540a06c2ae8646e29e) merged main into next. Deploy run 53315367522 passed; the text was read back at https://benchbox.dev/docs/reference/cli/tuning.html and https://benchbox.dev/docs/platforms/postgresql.html. remove-061-only-guide-warnings-20270101 records both locations.",
   "decisions": [
     {
       "actor": "release-session-061",
@@ -40,6 +41,15 @@
       "generation": "66cdba8dbf384dd494f8ef26f725e735",
       "op": "take",
       "op_id": "91f783e96b734b47a145646356a10900",
+      "session_id": "f5351e9983e445f4a82a8e92f7c8419c"
+    },
+    {
+      "actor": "tuned-postgres-note",
+      "at": "2027-01-02T15:25:26Z",
+      "client": "omp-coding-agent",
+      "generation": "66cdba8dbf384dd494f8ef26f725e735",
+      "op": "finish",
+      "op_id": "75b21468c0284282bf7f63d25734662a",
       "session_id": "f5351e9983e445f4a82a8e92f7c8419c"
     }
   ]
