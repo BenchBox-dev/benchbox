@@ -10,6 +10,10 @@
 connection. A terminal session is not prompted. The acknowledgement and its source are recorded in the result bundle.
 The flag is a statement of intent, not an access control.
 
+A local deployment that you name explicitly needs no acknowledgement. This applies to `firebolt:core`, which runs
+against a Firebolt Core server that you host. Plain `firebolt` and `firebolt:cloud` still need it, and so does a
+comparison that also includes another billable platform.
+
 Paths outside the guard, by decision:
 
 | Path | Why it is not guarded |

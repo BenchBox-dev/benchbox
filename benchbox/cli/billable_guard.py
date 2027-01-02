@@ -16,7 +16,8 @@ from benchbox.utils.session import is_non_interactive_session
 
 ACKNOWLEDGEMENT_FLAG_HELP = (
     "Acknowledge that running a billable platform (registry category 'cloud' or a managed deployment) may "
-    "incur cost. A non-interactive run of such a platform is refused with exit 6, before any adapter, credential "
+    "incur cost. Naming a local deployment, such as firebolt:core, needs no acknowledgement. "
+    "A non-interactive run of a billable platform is refused with exit 6, before any adapter, credential "
     "or connection is used, unless this flag or BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM=1 is set; the "
     "acknowledgement and its source are recorded in the result bundle. Limits: any caller can set the flag or "
     "variable itself, so it is a statement of intent, not an access control; platform credentials saved in "

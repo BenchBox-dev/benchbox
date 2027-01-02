@@ -342,7 +342,8 @@ def _apply_platform_policy(
 ) -> tuple[dict[str, Any] | None, dict[str, object] | None]:
     if mode == "data_only":
         return None, None
-    denied = policy.refusal(selection.platform, selection.deployment)
+    named_deployment = selection.deployment if selection.selector_deployment else None
+    denied = policy.refusal(selection.platform, named_deployment)
     if denied is not None:
         response = make_error(
             ErrorCode.RESOURCE_ACCESS_DENIED,
@@ -355,7 +356,7 @@ def _apply_platform_policy(
         )
         response["status"] = "failed"
         return response, None
-    return None, policy.acknowledgement_record(selection.platform, selection.deployment)
+    return None, policy.acknowledgement_record(selection.platform, named_deployment)
 
 
 _RUN_ERROR_STATUSES = frozenset({"incomplete", "no_results", "timed_out"})

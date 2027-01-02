@@ -852,7 +852,6 @@ jobs:
 
       - name: Run TPC-H on the empty Firebolt Core server
         env:
-          BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM: "1"
           BENCHBOX_RESULTS_DIR: /tmp/firebolt_results
         run: |
           status=0
