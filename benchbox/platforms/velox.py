@@ -295,6 +295,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             "platform_type": "velox",
             "platform_name": "Apache Gluten + Velox",
             "deployment": self.deployment,
+            "connection_mode": self.deployment,
             "gluten_version": self.gluten_version,
             "offheap_size": self.offheap_size,
             "configuration": {

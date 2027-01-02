@@ -6,7 +6,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.results.environment import HOST_LOAD_SAMPLE_FIELD_TYPES
+from benchbox.core.results.environment import (
+    ENGINE_OUTSIDE_BENCHBOX,
+    HOST_LOAD_SAMPLE_FIELD_TYPES,
+    QUERY_PHASE_TOO_SHORT,
+)
 from benchbox.core.results.provenance import PLAN_TIERS, VENDOR_PROVENANCE_FIELDS
 from benchbox.core.results.query_execution import (
     ROW_COUNT_VALIDATION_BOUND_MAX_CHARS,
@@ -332,7 +336,21 @@ def _environment_schema() -> dict[str, Any]:
             "platform_timing": _nullable(_platform_timing_schema()),
         },
     )
-    return _object((), {"host_load": host_load, "client_link": client_link})
+    query_phase_cpu = {
+        "duration_seconds": _NON_NEGATIVE_NUMBER,
+        "machine_cpu_seconds": _NON_NEGATIVE_NUMBER,
+        "benchbox_cpu_seconds": _NON_NEGATIVE_NUMBER,
+        "other_programs_cores": _nullable(_NON_NEGATIVE_NUMBER),
+        "unknown_reason": {"enum": [None, ENGINE_OUTSIDE_BENCHBOX, QUERY_PHASE_TOO_SHORT]},
+    }
+    return _object(
+        (),
+        {
+            "host_load": host_load,
+            "client_link": client_link,
+            "query_phase_cpu": _object(tuple(query_phase_cpu), query_phase_cpu, closed=True),
+        },
+    )
 
 
 def _execution_schema() -> dict[str, Any]:

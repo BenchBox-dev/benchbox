@@ -496,3 +496,26 @@ def host_load_sample(snapshot: Mapping[str, Any] | None) -> dict[str, Any]:
 
 def build_host_load_block(start: Mapping[str, Any] | None, end: Mapping[str, Any] | None) -> dict[str, Any]:
     return {"start": host_load_sample(start), "end": host_load_sample(end)}
+
+
+ENGINE_IN_PROCESS_TREE_RUNTIME_TYPES = frozenset({"local_process", "dataframe_process"})
+SHORTEST_MEASURABLE_QUERY_PHASE_SECONDS = 1.0
+ENGINE_OUTSIDE_BENCHBOX = "engine_outside_benchbox"
+QUERY_PHASE_TOO_SHORT = "query_phase_too_short"
+
+
+def build_query_phase_cpu_block(use: Mapping[str, Any], runtime_type: Any) -> dict[str, Any]:
+    duration = use["duration_seconds"]
+    unknown_reason = None
+    if not use["engine_in_process_tree"] or runtime_type not in ENGINE_IN_PROCESS_TREE_RUNTIME_TYPES:
+        unknown_reason = ENGINE_OUTSIDE_BENCHBOX
+    elif duration < SHORTEST_MEASURABLE_QUERY_PHASE_SECONDS:
+        unknown_reason = QUERY_PHASE_TOO_SHORT
+    others = max(use["machine_cpu_seconds"] - use["benchbox_cpu_seconds"], 0.0)
+    return {
+        "duration_seconds": round(duration, 3),
+        "machine_cpu_seconds": round(use["machine_cpu_seconds"], 2),
+        "benchbox_cpu_seconds": round(use["benchbox_cpu_seconds"], 2),
+        "other_programs_cores": None if unknown_reason else round(others / duration, 2),
+        "unknown_reason": unknown_reason,
+    }

@@ -156,6 +156,10 @@ class ExecutionEngineHook:
     OBSERVATION_AT_RUN_END: bool = False
     RUN_END_OBSERVATION_USES_CONNECTION: bool = False
 
+    @property
+    def engine_in_process_tree(self) -> bool:
+        return True
+
     def reset_query_engine_observation(self) -> None:
         self._engine_targets = []
         self._engine_observations = []

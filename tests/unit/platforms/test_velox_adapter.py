@@ -147,7 +147,7 @@ class TestVeloxAdapterInit:
         earlier.close.assert_called_once_with()
 
     def test_supported_deployments_still_select_their_own_endpoints(self, mock_pyspark):
-
+        from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata
         from benchbox.platforms.velox import VeloxAdapter
 
         local = VeloxAdapter(_deployment_selector="local")
@@ -158,6 +158,10 @@ class TestVeloxAdapterInit:
         assert remote.deployment == "remote"
         assert remote.endpoint == "sc://remote:50051"
         assert remote._df_caching_supported is False
+
+        for adapter, runtime in ((local, "local_process"), (remote, "remote_server")):
+            metadata = build_default_normalized_result_metadata(adapter)
+            assert metadata["execution_environment"]["platform_runtime"]["runtime_type"] == runtime
 
     def test_get_target_dialect(self, mock_pyspark):
         from benchbox.platforms.velox import VeloxAdapter

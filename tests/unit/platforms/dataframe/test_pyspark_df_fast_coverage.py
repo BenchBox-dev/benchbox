@@ -351,3 +351,4 @@ def test_lakesail_stages_arrow_on_disk_only_for_a_server_on_this_host(endpoint, 
     adapter._endpoint = endpoint
 
     assert adapter._runs_in_local_mode() is stages
+    assert not adapter.engine_in_process_tree

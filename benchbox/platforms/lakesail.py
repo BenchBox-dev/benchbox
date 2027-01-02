@@ -71,6 +71,10 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
     _requires_csv_extension: bool = True
 
+    @property
+    def engine_in_process_tree(self) -> bool:
+        return False
+
     _df_caching_supported: bool = False
 
     _catalog_clear_cache_supported: bool = False
