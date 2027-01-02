@@ -62,9 +62,10 @@ class LockOwnershipError(LockUnavailable):
 
 
 class AdmissionRefused(RuntimeError):
-    def __init__(self, report: str) -> None:
+    def __init__(self, report: str, **measurements: object) -> None:
         super().__init__(report)
         self.report = report
+        self.measurements = measurements or {"reasons": "unknown"}
 
 
 IS_WINDOWS = sys.platform == "win32"
@@ -907,11 +908,20 @@ def check_admission(
         if echo:
             _log(report)
     if not result.admitted:
-        if any(refusal.startswith("free disk on") for refusal in result.refusals):
+        if "disk" in result.reasons:
             snapshot_line = snapshots.describe_local_snapshots()
             if snapshot_line:
                 report = f"{report}\n  {snapshot_line}"
-        raise AdmissionRefused(report)
+        pressure = result.pressure
+        raise AdmissionRefused(
+            report,
+            reasons=",".join(result.reasons) or "unknown",
+            free_disk_gib=min((d.free_gib for d in pressure.disks if d.free_gib is not None), default=None),
+            available_gib=pressure.available_gib,
+            pressure_level=pressure.pressure_level,
+            memorystatus_level=pressure.memorystatus_level,
+            load_average_5m=pressure.load_average_5m,
+        )
     return report
 
 
@@ -935,7 +945,8 @@ def admit_and_guard(
                 if run is not None:
                     elapsed = _now() - started
                     run.admission_seconds += elapsed
-                    _emit(run, "admission_finished", duration=elapsed, outcome=_failure_outcome(exc))
+                    measurements = exc.measurements if isinstance(exc, AdmissionRefused) else {}
+                    _emit(run, "admission_finished", duration=elapsed, outcome=_failure_outcome(exc), **measurements)
                 raise
             if run is not None:
                 elapsed = _now() - started
@@ -1245,6 +1256,15 @@ def _precondition_exit(command: Sequence[str], admit: bool) -> int | None:
     return None
 
 
+def _wait_for_admission_retry(pause: float, gate: str | None) -> None:
+    started = _now()
+    try:
+        _sleep(pause)
+    finally:
+        if gate in HANDOFF_GATES:
+            _log(f"admission retry wait: {_now() - started:.6f}s")
+
+
 def run_command(
     command: Sequence[str],
     *,
@@ -1292,7 +1312,7 @@ def run_command(
                 f"checking again in {pause:.0f}s (up to {remaining:.0f}s more)\n{exc.report}"
             )
             try:
-                _sleep(pause)
+                _wait_for_admission_retry(pause, gate)
             except KeyboardInterrupt:
                 return 128 + signal.SIGINT
         except KeyboardInterrupt:

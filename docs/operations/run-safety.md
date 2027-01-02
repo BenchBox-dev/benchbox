@@ -109,6 +109,16 @@ starts loading a database that holds no other tables. A table named `benchbox_tu
 does not count as the marker. Without the marker the run stops, names the database and changes nothing. This matters when
 the database holds your own tables under names the benchmark also uses, such as `orders`.
 
+BenchBox also stops, and changes nothing, if a table holds more rows than the run loads, even if the database holds the
+marker. The extra rows may be yours, or the database may come from a run at a larger scale. Use another database, or
+`--force datagen` to delete and rebuild this one. A database with too few rows, for example after an interrupted load, is
+still rebuilt without `--force`. BenchBox says so before it deletes anything, because rows you changed or added are lost.
+
+This check cannot see every added row. It knows the row counts of TPC-H, Join Order and some TPC-DS and SSB tables. It
+allows a difference of 0.5% for TPC-H `lineitem` and 20% for TPC-DS and SSB, so a few added rows there go unnoticed. For
+other tables and benchmarks it only checks that a table is not empty. A database that refresh functions or data
+maintenance changed follows its own rule: BenchBox rebuilds it only if it is a file in the BenchBox output directory.
+
 A complete database without a marker is still reused. On Snowflake and Databricks, a tuned one that an earlier version
 loaded into a schema shared with other tables needs `--force datagen` once. Athena is the exception for tuned and external runs, because
 BenchBox cannot store there how a database was tuned: a tuned run needs `--force datagen` each time, and an untuned run
@@ -125,8 +135,9 @@ Databricks and Snowflake keep the database or schema and reset only this benchma
 If it holds other tables but none with this benchmark's names, the run loads into it and leaves the other tables alone.
 It is not marked then, so replacing that load needs `--force datagen`.
 
-Do not keep your own tables in a database or schema that holds the marker. BenchBox treats a marked database as its own,
-so a table you add later under a name a benchmark uses can be replaced or dropped without `--force`.
+Do not keep your own tables or rows in a database or schema that holds the marker. BenchBox treats a marked database as
+its own, so a table you add later under a name a benchmark uses can be replaced or dropped without `--force`, and so can
+added rows that the check above does not notice.
 
 If the server rejects the table listing, the run stops and changes nothing. A successful listing can still omit
 tables hidden by access rules. A BenchBox marker does not prove that the listing is complete.
