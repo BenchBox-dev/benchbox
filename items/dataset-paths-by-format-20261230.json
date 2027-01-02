@@ -155,6 +155,15 @@
       "op": "decide",
       "op_id": "5c22b9140b8244aa9adb76955a7b8e31",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2027-01-02T13:47:07Z",
+      "client": "omp-coding-agent",
+      "generation": "b0375eba5e7f403ab663c64e8fc14785",
+      "op": "take",
+      "op_id": "14dd438233ef44efa20213ad57a3e90b",
+      "session_id": "e406709404324ae499b714eb63957d33"
     }
   ]
 }

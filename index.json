@@ -39048,10 +39048,15 @@
       "title": "GCP Dataproc Serverless Platform"
     },
     "dataset-paths-by-format-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T13:47:07Z",
+        "generation": "b0375eba5e7f403ab663c64e8fc14785",
+        "renewals": 0,
+        "worker": "omp-parquet-inputs-delivery-20261230"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Give text and Parquet datasets separate paths"
     },
     "datavault-benchmark-implementation": {
