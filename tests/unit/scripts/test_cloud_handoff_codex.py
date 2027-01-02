@@ -320,8 +320,12 @@ def test_resume_never_republishes_or_clears_uncertain_outcome(interrupted, failu
     assert ENVIRONMENT not in capsys.readouterr().err
 
 
-def test_recovery_verifies_existing_pr_then_consumes_the_matching_report(interrupted):
+@pytest.mark.parametrize("lost_session", [False, True])
+def test_recovery_verifies_existing_pr_then_consumes_the_matching_report(interrupted, lost_session):
     repo, calls, state, oid, gh, pull = interrupted
+    if lost_session:
+        state = replace(state, session="", phase="publication", done=True)
+        oid = handoff.push_report(state.sha, state.message(), oid)
     codex = gh.with_name("codex")
     final = replace(state, phase="publication", done=True).message("success: PR #123 opened")
     commit = _git(repo, "commit-tree", _git(repo, "rev-parse", "HEAD^{tree}"), "-m", final)

@@ -322,15 +322,6 @@ class _CodexWatch:
         self.stopped = threading.Event()
         self.expiry = ""
         self.recovering = bool(state.session)
-        self.session_published = self.recovering
-
-    def correlated(self, report: progress.Progress | None, *, pending: bool = False) -> progress.Progress | None:
-        if not report:
-            return None
-        reservation = pending and report.phase == "launch" and not self.recovering
-        if not report.session and (reservation or not self.session_published):
-            report = replace(report, session=self.state.session)
-        return report if _matches(report, self.state) else None
 
     def watch(self, proc: subprocess.Popen[str]) -> None:
         from benchbox.utils.process_group import kill_process_group
@@ -358,8 +349,8 @@ class _CodexWatch:
                 if report is None:
                     continue
                 kind, _ = parse_report(report[1])
-                update = self.correlated(progress.parse(report[1], self.state.sha), pending=kind == "pending")
-                if not update:
+                update = progress.parse(report[1], self.state.sha)
+                if not update or not _matches(update, self.state):
                     self.expiry = "Codex report no longer matches the original session"
                     break
                 if kind == "success":
@@ -370,6 +361,8 @@ class _CodexWatch:
                 if kind in ("failure", "error"):
                     self.expiry = "cloud session reported a failure"
                     break
+                if not update.session:
+                    update = replace(update, session=self.state.session)
                 if update.worker_start and update != self.state:
                     self.state = update
                     self.observed = monotonic()
@@ -443,7 +436,7 @@ def _consume_stream(
             print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={state.sha}", flush=True)
             if state.branch:
                 _save_binding(state)
-            monitor.session_published = _publish_stage(state.sha, state, reservation) != reservation
+            _publish_stage(state.sha, state, reservation)
         elif kind == "turn.completed":
             if not thread:
                 return False
@@ -487,7 +480,7 @@ def run_codex(
             report = _poll_report(sha, monotonic() + REPORT_READ_SECONDS)
             kind = parse_report(report[1])[0] if report else "missing"
             current = progress.parse(report[1], sha) if report else None
-            if kind == "success" and monitor.correlated(current):
+            if kind == "success" and current and _matches(current, monitor.state):
                 return
             reason = "unconfirmed success" if kind == "success" else kind
             progress.failure(f"Codex turn ended with a {reason} report", 0, current or state)
@@ -744,7 +737,7 @@ def _matches(report: progress.Progress, initial: progress.Progress) -> bool:
         report.provider == initial.provider == "codex"
         and report.branch == initial.branch
         and report.sha == initial.sha
-        and report.session == initial.session
+        and (not report.session or report.session == initial.session)
         and report.attempt == initial.attempt
         and report.started == initial.started
     )
@@ -771,6 +764,8 @@ def _resume_target(sha: str) -> tuple[str, progress.Progress]:
         binding = json.loads(_binding_path(sha).read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
         raise HandoffError("no valid local Codex recovery binding; do not redispatch") from exc
+    if state and not state.session and isinstance(binding, dict) and isinstance(binding.get("session"), str):
+        state = replace(state, session=binding["session"])
     if not state or state.provider != "codex" or state.branch != branch or binding != _binding(state):
         raise HandoffError("pending report differs from the original Codex handoff")
     if not CODEX_THREAD.fullmatch(state.session.removeprefix("Codex ")):
