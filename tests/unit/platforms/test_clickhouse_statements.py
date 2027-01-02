@@ -4,9 +4,11 @@ import re
 
 import pytest
 
+from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.platforms.clickhouse.client import ClickHouseServerConnection
 from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
 from benchbox.utils.dialect_utils import apply_rewrites_or_original
+from tests.utilities.optional_engines import require_chdb
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -347,3 +349,43 @@ def test_series_text_inside_a_comment_is_untouched() -> None:
     assert prepare_clickhouse_statements(
         "SELECT /* arrayJoin(GENERATE_SERIES(1, 3)) */ arrayJoin(GENERATE_SERIES(1, 3))"
     ) == ["/* arrayJoin(GENERATE_SERIES(1, 3)) */ SELECT arrayJoin(range(1, 4))"]
+
+
+class _ScriptConnection:
+    def __init__(self):
+        self.executed = []
+
+    def execute(self, sql, **_options):
+        self.executed.append(sql)
+        if "FROM v" in sql:
+            return [] if "WHERE" in sql else [(42,)]
+        return [(0, "summary")]
+
+    def execute_arrow(self, sql):
+        pa = pytest.importorskip("pyarrow")
+        return pa.table({"a": [row[0] for row in self.execute(sql)]})
+
+
+@pytest.mark.parametrize("fetch_mode", [FETCH_MODE_ROWS, FETCH_MODE_ARROW])
+@pytest.mark.parametrize(
+    ("script", "statements", "first_row"),
+    [
+        ("CREATE VIEW v AS SELECT 42 AS a; SELECT a FROM v; DROP VIEW v", 3, (42,)),
+        ("CREATE VIEW v AS SELECT 42 AS a; /* q */ (/* r */ SELECT a FROM v); DROP VIEW v", 3, (42,)),
+        ("CREATE VIEW v AS SELECT 42 AS a; SELECT a FROM v WHERE a = 1; DROP VIEW v", 3, None),
+        ("CREATE VIEW v AS SELECT 42 AS a; DROP VIEW v", 2, None),
+    ],
+)
+def test_clickhouse_script_returns_the_rows_of_its_query(fetch_mode, script, statements, first_row):
+    require_chdb()
+    from benchbox.platforms.clickhouse_local import ClickHouseLocalAdapter
+
+    adapter = ClickHouseLocalAdapter()
+    adapter.fetch_mode = fetch_mode
+    connection = _ScriptConnection()
+
+    result = adapter.execute_query(connection, script, "q15")
+
+    assert (result["status"], result["fetch_mode"]) == ("SUCCESS", fetch_mode)
+    assert len(connection.executed) == statements
+    assert (result["rows_returned"], result["first_row"]) == (int(first_row is not None), first_row)

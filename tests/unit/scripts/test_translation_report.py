@@ -114,3 +114,12 @@ def test_emission_environment_drops_credentials_and_points_at_the_checkout(
     assert "GH_TOKEN" not in environment and "GITHUB_TOKEN" not in environment
     assert "SOME_API_KEY" not in environment
     assert environment["HARMLESS"] == "kept" and environment["PYTHONPATH"] == str(tmp_path)
+
+
+def test_platform_with_its_own_tpcds_query_target_is_emitted_apart_from_its_dialect_peers() -> None:
+    groups = emit._platform_groups()
+
+    assert groups["cedardb"].platforms == ["cedardb"]
+    assert groups["cedardb"].dialect == "postgres"
+    (peers,) = [group for group in groups.values() if "postgresql" in group.platforms]
+    assert type(peers.adapter).__name__ != "CedarDBAdapter"

@@ -81,3 +81,58 @@ def test_receipt_follows_the_backend_of_the_qualified_run(backend):
         assert receipt["generator"]["backend"] == "legacy"
         assert len(receipt["generator"]["qgen"]) == 64
         assert receipt["parameters"]["source"] == "qgen -d"
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "clickhouse"])
+@pytest.mark.parametrize("fails", [False, True])
+def test_receipt_hashes_the_specification_and_the_text_the_engine_received(monkeypatch, dialect, fails):
+    from benchbox.core.qualification.execution import submit_unchanged
+    from benchbox.core.qualification.receipt import sha256_text
+    from benchbox.core.tpch import qualification
+    from benchbox.core.tpch.benchmark import TPCHBenchmark
+    from benchbox.platforms.clickhouse.workload import ClickHouseWorkloadMixin
+
+    monkeypatch.setattr(qualification, "STATEMENTS", ("3", "6"))
+    received = []
+
+    def execute(sql):
+        received.append(sql)
+        if fails:
+            raise RuntimeError("no engine")
+        return [], []
+
+    prepares = {
+        "duckdb": submit_unchanged,
+        "clickhouse": lambda sql: ClickHouseWorkloadMixin.prepare_sql_for_execution(object(), sql),
+    }
+    statements = qualification.qualify_tpch(
+        execute, dialect, {"name": "q"}, {}, backend="native", prepare=prepares[dialect]
+    ).to_dict()["statements"]
+    benchmark = TPCHBenchmark(scale_factor=1.0)
+    specification = [benchmark.get_query(number, scale_factor=1.0, dialect=dialect) for number in (3, 6)]
+
+    assert [entry["verdict"] for entry in statements] == ["error" if fails else "mismatch"] * 2
+    assert [entry["sql_sha256"] for entry in statements] == [sha256_text(sql) for sql in specification]
+    assert [entry["submitted_sql_sha256"] for entry in statements] == [sha256_text(sql) for sql in received]
+    assert [a != b for a, b in zip(specification, received, strict=True)] == [dialect == "clickhouse"] * 2
+
+
+def test_statement_time_excludes_generation_and_preparation(monkeypatch):
+    from benchbox.core.tpch import qualification
+
+    clock = [0.0]
+    monkeypatch.setattr(qualification, "STATEMENTS", ("6",))
+    monkeypatch.setattr(qualification, "mono_time", lambda: clock[0])
+    monkeypatch.setattr(qualification, "elapsed_seconds", lambda start: clock[0] - start)
+
+    def prepare(sql):
+        clock[0] += 50.0
+        return sql
+
+    def execute(_sql):
+        clock[0] += 2.0
+        return [], []
+
+    receipt = qualification.qualify_tpch(execute, "duckdb", {"name": "q"}, {}, backend="native", prepare=prepare)
+
+    assert receipt.statements[0].seconds == 2.0

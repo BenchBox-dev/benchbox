@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.expected_results.loader import _find_tpch_answers_dir, parse_tpch_answer_values
-from benchbox.core.qualification.execution import Executor
+from benchbox.core.qualification.execution import Executor, Prepare, prepared_submission, submit_unchanged
 from benchbox.core.qualification.receipt import (
     MATCH,
     MISMATCH,
@@ -119,6 +119,7 @@ def qualify_tpch(
     answers_dir: Path | None = None,
     backend: str | None = None,
     backend_version: str | None = None,
+    prepare: Prepare | None = submit_unchanged,
 ) -> QualificationReceipt:
     from benchbox.core.tpch.benchmark import TPCHBenchmark
     from benchbox.core.tpch.queries import QGenBinary
@@ -154,17 +155,27 @@ def qualify_tpch(
     results = []
     for statement in STATEMENTS:
         number = int(statement)
-        started = mono_time()
         sql = benchmark.get_query(number, scale_factor=1.0, dialect=dialect)
         sql_hash = sha256_text(sql)
+        submitted_hash = None
         answer = answers[f"q{number}.out"]
+        started = mono_time()
         try:
-            _, rows = execute(sql)
+            submitted, submitted_hash = prepared_submission(sql, prepare)
+            started = mono_time()
+            _, rows = execute(submitted)
             comparison = compare_answer(number, rows, answer.rows)
         except Exception as exc:
             results.append(
                 StatementResult(
-                    statement, sql_hash, None, len(answer.rows), "error", elapsed_seconds(started), str(exc)
+                    statement,
+                    sql_hash,
+                    None,
+                    len(answer.rows),
+                    "error",
+                    elapsed_seconds(started),
+                    str(exc),
+                    submitted_sql_sha256=submitted_hash,
                 )
             )
             continue
@@ -178,6 +189,7 @@ def qualify_tpch(
                 statement_verdict("mismatch", {"state": "strict"}, failures),
                 elapsed_seconds(started),
                 comparison.get("detail"),
+                submitted_sql_sha256=submitted_hash,
             )
         )
     return QualificationReceipt(

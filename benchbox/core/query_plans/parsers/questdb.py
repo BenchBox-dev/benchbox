@@ -146,8 +146,15 @@ class QuestDBQueryPlanParser(QueryPlanParser):
         details = raw["details"]
         scan_lines = [content]
         frame_scan = self._is_frame_scan(raw)
+        properties: dict[str, Any] = {}
 
         if frame_scan:
+            if indexed := [
+                match.group(1)
+                for c in raw["children"]
+                if (match := re.match(r"(?:async )?index .*?\bon:\s*(\w+)", c["content"], re.IGNORECASE))
+            ]:
+                properties["index_name"] = ", ".join(sorted(indexed))
             table = next((t for t in (self._extract_table(c["content"]) for c in raw["children"]) if t), None)
             details = details + [detail for child in raw["children"] for detail in child["details"]]
             scan_lines += [child["content"] for child in raw["children"]]
@@ -168,7 +175,7 @@ class QuestDBQueryPlanParser(QueryPlanParser):
 
         physical_op = self._create_physical_operator(
             content.split()[0] if content.split() else content,
-            properties={},
+            properties=properties,
             platform_metadata={"details": "; ".join(details) or None},
         )
         operator = self._create_logical_operator(

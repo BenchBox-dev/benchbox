@@ -234,6 +234,13 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             operator.operator_type = self._SET_OPERATIONS.get(node.get("Command"), logical_type)
         elif node_type == "ModifyTable" and node.get("Operation"):
             operator.operator_type = f"ModifyTable{node['Operation']}"
+        physical_only = {
+            "index_name": node.get("Index Name"),
+            "rows_removed_by_index_recheck": node.get("Rows Removed by Index Recheck"),
+        }
+        physical_op.properties = physical_op.properties | {
+            key: value for key, value in physical_only.items() if value is not None
+        }
         return operator
 
     def _input_order_matters(self, node: dict[str, Any], child: dict[str, Any], ordered: bool) -> bool:

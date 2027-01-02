@@ -135,7 +135,7 @@ class SQLiteQueryPlanParser(QueryPlanParser):
         if match:
             details["table_name"] = match.group(1) or match.group(2)
 
-        match = re.search(r"USING INDEX (\w+)", line, re.IGNORECASE)
+        match = re.search(r"USING (?:COVERING )?INDEX (\w+)", line, re.IGNORECASE)
         if match:
             details["index_name"] = match.group(1)
 
