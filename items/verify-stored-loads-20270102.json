@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "The four safety paths and Cloud guidance have their member evidence, including an unchanged valid control and refusal before mutation.",
-    "Run-safety guidance and upgrade notes match supported recovery options and explain detection limits."
+    "Run-safety guidance and upgrade notes match supported recovery options and explain detection limits.",
+    "The feature PR passes required checks and review and merges on develop."
   ],
   "context": "Member order on the feature branch: resolve-duckdb-load-target-20270102, public-row-count-inputs-20270102, managed-load-count-guards-20270102, protect-refresh-and-spark-files-20270102, cloud-reset-recovery-hint-20270102\n\nImplementation on feat/verify-stored-loads. Focused verification is queued under the shared heavy-work lock. Same session is also handling the separate Q49 test PR.\n\nLocal scoped tests passed: 432 checks for managed adapters, validation, partial reuse, cloud reset and Spark folders; 271 for direct loads, Python TPC-H, schemas and Spark (some overlap). Lint, formatting, complexity, duplicate, comment, docs and changelog checks passed; ty reported warnings only. Feature head cb770ddd7c. Hosted live checks: https://github.com/BenchBox-dev/benchbox/actions/runs/53246333685. Confirmed ClickHouse wrong-target handler write tracked separately in clickhouse-native-delta-temporary-shadow-20270102.\n\nHosted Linux https://github.com/BenchBox-dev/benchbox/actions/runs/53246333685 passed with no skips: all eight rerun cases on each of Spark 3.5.7 and 4.2.0, plus Hardcharger and GizmoSQL target spelling and DuckLake reopen. Scoped DuckDB and GizmoSQL caller tests: 359 passed after adapting the old catalog doubles.\n\n3155edd553: corrected generic non-emptiness fallback and engine test fixtures. Local scoped groups of 544 and 1,030 tests passed; local guarded PySpark 3.5.7 control (2 passed). https://github.com/BenchBox-dev/benchbox/actions/runs/53248605842: 8 restart tests passed on each of PySpark 3.5.7 and 4.2.0; 5 more checks passed for Hardcharger, GizmoSQL, local DuckLake, Spark and Velox Parquet reads.\n\nPublication review required support for Delta snapshots and interrupted Spark writes. e605521981 implements native Delta/Iceberg counts and ignores _temporary, 34 local warehouse tests passed. Hosted validation: https://github.com/BenchBox-dev/benchbox/actions/runs/53251207959.\n\nPR #5775, 38a53d4bd0: addressed both additional findings. No stale refresh refusal when all requested tables are gone. For Iceberg without a Hadoop version hint use the catalog metadata file. 520 tests passed locally; https://github.com/BenchBox-dev/benchbox/actions/runs/53253607571 passed all 19 live cases: eight fresh-process rerun tests each on 3.5.7 and 4.2.0, plus Delta, Hadoop Iceberg and catalog Iceberg on Spark 4.1.4.\n\nFinal test-only corrections for the shared-server row counter and DuckDB inventory simulation: 114 scoped checks and 494 destructive-operation checks passed, plus lint, type, duplication and comment policy. PR #5775 head c334491d7e SHIP in hosted review run 53262408858. The shared GitHub allowance caused Theseus 403 before tests; retried the failed jobs of 53262410553 after trunk turned green.",
   "decisions": [
@@ -141,6 +142,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "18ed99f321cb4f9eb4e761237c9ab798",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T08:04:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e2b285afb3a64db7ac5962cac040a3f9",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
