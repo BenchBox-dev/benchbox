@@ -37234,9 +37234,9 @@
     },
     "databricks-force-keeps-external-tables-20270102": {
       "claim": {
-        "expires_at": "2027-01-03T03:00:58Z",
-        "generation": "c795aaa1d8004f24b3f870745a263606",
-        "renewals": 0,
+        "expires_at": "2027-01-03T14:28:20Z",
+        "generation": "b5631f5f8d494c0eb1bb5affc8e79fdf",
+        "renewals": 1,
         "worker": "external-tables-databricks"
       },
       "needs": [],
