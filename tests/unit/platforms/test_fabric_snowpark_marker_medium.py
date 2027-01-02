@@ -35,6 +35,8 @@ class _FabricCursor:
             self.rows = [("wh",)]
         elif "SELECT TABLE_NAME" in sql:
             self.rows = [(name,) for schema, name in tables if schema == params[0]]
+        elif match := re.match(r"SELECT COUNT\(\*\) FROM \[(\w+)\]\.\[(\w+)\]", sql):
+            self.rows = [(len(tables[match.groups()]),)]
         elif "EXEC('CREATE TABLE" in sql:
             schema, name = re.search(r"CREATE TABLE (\w+)\.(\w+)", sql).groups()
             tables.setdefault((schema, name), [])
@@ -85,8 +87,8 @@ class _SnowparkSession:
             self.tables.pop(match[1], None)
         elif match := re.match(r"COPY INTO (\w+)", statement):
             self.tables[match[1]] = [1]
-        elif "COUNT(*)" in statement:
-            return _SnowparkQuery([(1,)])
+        elif match := re.match(r'SELECT COUNT\(\*\) FROM "?(\w+)', statement):
+            return _SnowparkQuery([(len(self.tables[match[1].lower()]),)])
         return _SnowparkQuery([])
 
 
@@ -172,6 +174,23 @@ def test_fabric_keeps_a_users_unmarked_tables(tmp_path: Path, schema: str) -> No
         adapter._setup_fresh_database_phases(adapter.benchmark_instance, database, None)
 
     assert database.tables == {(schema, "orders"): [7], (schema, "customer"): [8]}
+
+
+@pytest.mark.parametrize("complete", [False, True])
+@pytest.mark.parametrize("engine", ["fabric", "snowpark"])
+def test_marked_schema_keeps_added_rows_before_any_table_is_replaced(tmp_path: Path, engine: str, complete: bool):
+    adapter = _fabric(tmp_path, "bench") if engine == "fabric" else _snowpark(tmp_path)
+    tables = {key: [1] for key in adapter.benchmark_instance.get_schema()} if complete else {}
+    tables.update({"orders": [5] * 15_001, "benchbox_database_marker": []})
+    if engine == "fabric":
+        connection = _FabricDatabase({("bench", k): v for k, v in tables.items()})
+    else:
+        connection = _SnowparkSession(tables)
+    before = dict(connection.tables)
+    with pytest.raises(RuntimeError, match=r"orders \(15,001 rows, at most 15,000 expected"):
+        adapter._setup_fresh_database_phases(adapter.benchmark_instance, connection, None)
+    assert connection.tables == before
+    assert not any(sql.startswith(("DROP", "TRUNCATE", "COPY", "PUT")) for sql in connection.statements)
 
 
 def test_snowpark_keeps_a_users_unmarked_tables(tmp_path: Path) -> None:

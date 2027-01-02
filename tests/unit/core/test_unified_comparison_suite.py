@@ -409,6 +409,9 @@ class TestRunDataframeComparison:
         [
             (["ssb_sf001__backend_native"], "ssb_sf001__backend_native"),
             (["ssb_sf001", "ssb_sf001__backend_native"], "ssb_sf001"),
+            (["ssb_sf001__format_parquet"], "ssb_sf001__format_parquet"),
+            (["ssb_sf001", "ssb_sf001__format_parquet"], "ssb_sf001__format_parquet"),
+            (["ssb_sf001", "ssb_sf001__backend_native__format_parquet"], "ssb_sf001__backend_native__format_parquet"),
             ([], "ssb_sf001"),
         ],
     )

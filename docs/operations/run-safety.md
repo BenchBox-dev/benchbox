@@ -153,6 +153,20 @@ with the benchmark's names stops the run, even if the data is complete. Both ref
 with an earlier version use an empty schema. A marked schema is reloaded on each run. A schema that holds other tables
 is not marked, so a second run there stops too.
 
+Ownership and row counts are separate checks. A marker does not allow a normal run to discard a table that
+exceeds its expected row count, even when another table is missing. Use a new target if you need to keep the
+data. On services that refuse `--force datagen`, use an empty schema or database instead.
+
+If a ClickHouse Cloud reset stops after deleting the database, check the endpoint and database name. Ask
+your administrator to recreate the missing database before you retry. A new run does not create a missing
+database automatically.
+
+Local Spark can lose the catalog when the process stops while keeping the table folders. Before clearing
+those folders, BenchBox checks the row counts where a range is known. It reads Parquet and ORC file metadata
+or the current Delta or Iceberg snapshot. It ignores unfinished Spark task output in `_temporary`.
+If the files cannot be checked, use a different warehouse, or back up the data and use `--force datagen` to rebuild.
+BenchBox does not remove a table through a symbolic link.
+
 QuestDB applies the same rule to its one database before it drops or creates a table. A complete load from an earlier
 version is reused only if every money column already has the expected `DECIMAL` type. Versions before 0.6.1 stored money
 as `DOUBLE`, so those loads must be replaced: use `--force datagen` once, which replaces only this benchmark's tables.
@@ -174,6 +188,10 @@ such as one an earlier version loaded, is reused only by a run that names no lay
 reload. Athena, DataFusion, Polars, InfluxDB and QuestDB cannot store the record. On those platforms, BenchBox refuses
 reuse when you specify a layout and cannot detect a layout change you do not specify. For databases that BenchBox does
 not drop, including managed ones, follow the error message to remove or reset the database yourself.
+
+benchbox 0.6.0 recorded its tuning before it loaded data, so a database from it cannot show that the load finished. When
+a run requests table sorting, clustering, partitioning or distribution, BenchBox leaves such a database unchanged and
+stops. Reload it as the error message says. A run without these table tunings decides as it does for other databases.
 
 ## Generation time estimate
 

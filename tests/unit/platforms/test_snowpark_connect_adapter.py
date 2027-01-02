@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -496,6 +497,27 @@ class TestSnowparkConnectAdapterSchema:
         assert "lineitem" in per_table
         assert per_table["lineitem"]["total_ms"] >= 0
         mock_session.read.parquet.assert_called_once_with("@~/lineitem/")
+
+    def test_load_data_reads_the_listed_text_and_ignores_unlisted_parquet(self, mock_snowpark, tmp_path):
+        from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
+
+        adapter = SnowparkConnectAdapter(account="xy12345.us-east-1", user="test_user", password="test_password")
+        (tmp_path / "lineitem.tbl").write_bytes(b"1|one|\n")
+        (tmp_path / "lineitem.parquet").write_bytes(b"left over")
+        entry = {"path": "lineitem.tbl", "size_bytes": 7, "row_count": 1}
+        manifest = {"version": 2, "tables": {"lineitem": {"formats": {"tbl": [entry]}}}}
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        benchmark = MagicMock()
+        benchmark.get_table_loading_order.return_value = ["lineitem"]
+        mock_session = _load_session()
+
+        table_stats, _, _ = adapter.load_data(benchmark, mock_session, Path(tmp_path))
+
+        assert table_stats == {"lineitem": 3}
+        mock_session.read.parquet.assert_not_called()
+        statements = " ".join(str(call) for call in mock_session.mock_calls)
+        assert "COPY INTO lineitem" in statements
+        assert "lineitem.parquet" not in statements
 
 
 class TestSnowparkConnectAdapterCLI:

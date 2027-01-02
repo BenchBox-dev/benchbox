@@ -1,10 +1,21 @@
 from __future__ import annotations
 
 import pytest
+from packaging.version import Version
 
-from benchbox.core.results.release_history import resolve_benchbox_version
+import benchbox
+from benchbox.core.results.release_history import RELEASE_DATES, resolve_benchbox_version
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def test_final_benchbox_version_has_a_release_date() -> None:
+    version = Version(benchbox.__version__)
+    recorded = {Version(released) for _, released in RELEASE_DATES}
+
+    assert version.is_prerelease or version.is_postrelease or version in recorded, (
+        f"RELEASE_DATES has no row for {version}; `make release-prep VERSION={version}` adds it"
+    )
 
 
 def test_recorded_version_wins() -> None:

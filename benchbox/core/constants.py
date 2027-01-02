@@ -51,3 +51,5 @@ MCP_RESULT_FORMATS = ("list", "details", *EXPORT_FORMATS, "text", "markdown")
 MCP_MODE_CHOICES = (*RUN_MODES, "data_only")
 
 MCP_DATA_ONLY_ALIASES = ("datagen", "generate")
+
+SQL_ONLY_PLATFORM_OPTIONS = {"pyspark": frozenset({"table_format"})}

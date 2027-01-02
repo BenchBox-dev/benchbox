@@ -340,6 +340,13 @@ class TestDriversMixin:
 
         return execute_tpcdi_power_test(self, benchmark, connection, run_config, console=quiet_console)
 
+    def _throughput_start_boundary(self, run_config: dict) -> tuple[float, str] | None:
+        if run_config.get("_phase_round", 1) != 2 or not self._last_maintenance_test_result:
+            return None
+        operations = self._last_maintenance_test_result["operations"]
+        last = max(operations, key=lambda operation: operation.end_time, default=None)
+        return (last.end_time, last.ended_at) if last and last.end_time else None
+
     def _execute_tpcds_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         from benchbox.core.expected_results.tpcds_results import parse_validation_mode, set_config_validation_mode
         from benchbox.core.tpcds.throughput_test import TPCDSThroughputTest, TPCDSThroughputTestConfig
@@ -360,10 +367,9 @@ class TestDriversMixin:
             )
 
             require_throughput_stream_capability(self, platform_name=self.platform_name, connection=connection)
-            benchmark_type = run_config.get("benchmark_type", "olap")
 
             def connection_factory():
-                stream_connection = open_stream_connection(self, connection, benchmark_type)
+                stream_connection = open_stream_connection(self, connection, run_config.get("benchmark_type", "olap"))
                 conn_wrapper = PlatformAdapterConnection(
                     stream_connection,
                     self,
@@ -386,6 +392,7 @@ class TestDriversMixin:
                 scale_factor=scale_factor,
                 num_streams=num_streams,
                 first_stream_id=throughput_round_stream_ids(num_streams, run_config.get("_phase_round", 1)).start,
+                start_boundary=self._throughput_start_boundary(run_config),
                 data_refreshed=bool(run_config.get("_data_refreshed")),
                 official=bool(run_config.get("official")),
                 **_throughput_config_options(run_config),
