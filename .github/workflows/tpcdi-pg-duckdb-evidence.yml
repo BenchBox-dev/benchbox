@@ -79,7 +79,7 @@ jobs:
             compared+=("$RUNNER_TEMP/di-exports/$platform")
           done <<< "$cells"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${compared[@]}"
-          grep -rh -A40 '"execution_engine": {' "$RUNNER_TEMP/di-out-$ENGINE" | head -40 || true
+          jq -c '.platform.execution_engine' "$RUNNER_TEMP/di-out-$ENGINE/results"/*.json
       - name: Server log
         if: failure()
         run: docker compose -f docker/postgres-extensions/docker-compose.pg-duckdb.yaml logs --no-color --tail 300 || true
