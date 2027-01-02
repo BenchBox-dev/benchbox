@@ -9,6 +9,7 @@
     "A failing query in each of the four TPC drivers leaves no active ConversionClock bound in _ACTIVE_CONVERSION_CLOCK.",
     "Normal successful TPC query timing and exclusion accounting remain unchanged."
   ],
+  "closing_note": "Closed by https://github.com/BenchBox-dev/BenchBox/pull/5689, merged as c29aa11d5357a5a441d0aa21198fac1d5e811b36. All four TPC power and throughput drivers stop ConversionClock in a finally block. test_failed_query_leaves_no_active_conversion_clock and test_interrupted_query_leaves_no_active_conversion_clock run every driver; test_tpch_throughput_generation_error_leaves_no_active_conversion_clock covers an error before the query. test_query_interval_keeps_receipt_and_commit_and_drops_preparation shows that successful timing is unchanged. CI, hosted review and independent review passed on the merged head.",
   "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: benchbox/core/results/fetch_mode.py:84-96, tpch/power_test.py:411-467, tpcds/power_test.py:290-346, tpch/throughput_test.py:648-710, and tpcds/throughput_test.py:294-339 call conversion_clock.finish() outside finally, leaking _ACTIVE_CONVERSION_CLOCK on exceptions.",
   "description": "Make ConversionClock scope management exception-safe in all four TPC power and throughput drivers so failed queries cannot leak an active conversion timer into later executions.",
   "links": [
@@ -54,6 +55,15 @@
       "generation": "fdd54bea141d49c9a0b3651094affb8e",
       "op": "take",
       "op_id": "d1631ff112934aca86f9bb5bf9020365",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T09:21:40Z",
+      "client": "omp-coding-agent",
+      "generation": "fdd54bea141d49c9a0b3651094affb8e",
+      "op": "finish",
+      "op_id": "19856a72c6d145ca85754359ed71a635",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
