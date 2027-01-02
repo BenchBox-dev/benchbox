@@ -19,7 +19,7 @@ from benchbox.core.plan_capture_phase import (
 from benchbox.core.result_receipt import cursor_result_count
 from benchbox.core.results.fetch_mode import ConversionClock
 from benchbox.core.results.platform_timing import deferred_platform_timing
-from benchbox.core.tpcds.streams import MULTI_PART_QUERY_IDS, TPCDSStreamManager
+from benchbox.core.tpcds.streams import MULTI_PART_QUERY_IDS
 from benchbox.core.validation.stream_checks import QueryGeneration
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.run_deadline import TIMED_OUT_QUERY_STATUS, failed_query_status, stop_requested_before_query
@@ -41,14 +41,6 @@ def _parse_tpcds_query_id(qid: object) -> tuple[int, Optional[str]]:
     if variant and query_id not in MULTI_PART_QUERY_IDS:
         raise ValueError(f"Invalid TPC-DS query id: {qid!r} (query {query_id} has a single statement)")
     return query_id, variant
-
-
-def _subset_statements(query_subset: list[str]) -> list[tuple[int, Optional[str]]]:
-    return [
-        (query_id, statement)
-        for query_id, variant in map(_parse_tpcds_query_id, query_subset)
-        for statement in ([variant] if variant else TPCDSStreamManager._get_query_variants(query_id))
-    ]
 
 
 @dataclass
@@ -229,7 +221,7 @@ class TPCDSPowerTest:
 
     def _build_queries_to_execute(self, available_query_ids: list[int]) -> list[tuple]:
         if self.config.query_subset:
-            queries = _subset_statements(self.config.query_subset)
+            queries = [_parse_tpcds_query_id(qid) for qid in self.config.query_subset]
             if self.config.verbose:
                 self.logger.info(f"Using user-specified query subset: {[self._query_display_id(q) for q in queries]}")
             self.logger.warning(

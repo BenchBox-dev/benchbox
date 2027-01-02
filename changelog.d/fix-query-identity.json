@@ -14,7 +14,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "TPC-DS power runs accept single statements of split queries, such as `--queries 14a`, and run both statements of `14`, `23`, `24` and `39` separately."
+      "text": "TPC-DS power runs accept single statements of split queries, such as `--queries 14a`. A bare `14` still runs as one query."
     },
     {
       "category": "fixed",

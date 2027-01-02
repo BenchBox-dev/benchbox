@@ -62,7 +62,7 @@ class _Connection:
 
 @pytest.mark.parametrize(
     ("subset", "expected"),
-    [(["14b"], ["14b"]), (["Q14"], ["14a", "14b"]), (["39B", "7", "23a"], ["39b", "7", "23a"])],
+    [(["14b"], ["14b"]), (["Q14", "14a"], ["14", "14a"]), (["39B", "7", "23a"], ["39b", "7", "23a"])],
 )
 def test_power_run_submits_each_selected_statement_under_its_own_id(subset, expected):
     class Benchmark:

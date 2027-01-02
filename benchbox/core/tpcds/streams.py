@@ -157,8 +157,7 @@ class TPCDSStreamManager:
 
         return stream_queries
 
-    @staticmethod
-    def _get_query_variants(query_id: int) -> list[Optional[str]]:
+    def _get_query_variants(self, query_id: int) -> list[Optional[str]]:
         if query_id in MULTI_PART_QUERY_IDS:
             return ["a", "b"]
         else:
