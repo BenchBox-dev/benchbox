@@ -718,6 +718,16 @@ def manifest_parquet_files(platform: str, data_dir: Path) -> dict[str, list[Path
     return files
 
 
+def _manifest_delimited_files(data_dir: Path, table: str) -> list[Path]:
+    listed = json.loads((data_dir / MANIFEST_FILENAME).read_bytes())["tables"][table]
+    if isinstance(listed, list):
+        entries = listed
+    else:
+        formats = listed.get("formats") or {}
+        entries = next((files for name, files in formats.items() if files and name in DELIMITED_FORMATS), [])
+    return [data_dir / entry["path"] for entry in entries]
+
+
 def _parquet_loader_key(platform: Any) -> str | None:
     if not isinstance(platform, str):
         return None
@@ -734,7 +744,7 @@ def parquet_loader_files(platform: str, data_dir: Path, tables: Iterable[str]) -
         return recorded if recorded is not None else {path.stem: [path] for path in sorted(data_dir.glob("*.parquet"))}
     listed = recorded or {}
     return {
-        table: listed[table]
+        table: listed[table] or _manifest_delimited_files(data_dir, table)
         if table in listed
         else [*data_dir.glob(f"{table}.*"), *data_dir.glob(f"{table}/*.parquet")]
         for table in tables
