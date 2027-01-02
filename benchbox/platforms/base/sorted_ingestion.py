@@ -140,7 +140,11 @@ class SortedIngestionMixin:
             atomic=constraint_preserving,
         )
         if applied:
-            getattr(self, "_queried_files", {}).pop(table_name.lower(), None)
+            self._queried_files = {
+                table: files
+                for table, files in getattr(self, "_queried_files", {}).items()
+                if table != table_name.lower()
+            }
         return applied
 
     @property

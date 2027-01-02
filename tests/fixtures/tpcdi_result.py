@@ -261,6 +261,9 @@ def build_complete_payload(
         def get_target_dialect(self) -> str:
             return "duckdb"
 
+        def record_queried_files(self, tables: Any) -> None:
+            pass
+
         def tpcdi_hooks(self) -> Any:
             return DuckDBTPCDIHooks(self)
 

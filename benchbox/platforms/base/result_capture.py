@@ -14,6 +14,7 @@ from contextvars import ContextVar
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from benchbox.core.errors import PlanCaptureError, SerializationError
@@ -525,7 +526,7 @@ def _timed_out_streams(
 
 class ResultCaptureMixin:
     logger: logging.Logger
-    _queried_files: dict[str, Any]
+    _queried_files: Mapping[str, Any] = MappingProxyType({})
 
     def collect_queried_file_layout(self) -> dict[str, dict[str, Any]]:
         return queried_file_layout(self._queried_files)
