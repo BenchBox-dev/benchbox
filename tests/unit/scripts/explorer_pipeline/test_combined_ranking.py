@@ -21,6 +21,7 @@ from tests.unit.scripts.explorer_pipeline.conftest import combined_bundle, score
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 QPH_COLUMNS = [name for name, _ in QPH_RESULT_COLUMNS]
+QPHDS_BY_PLATFORM = {"old_a": 300.0, "old_b": 200.0, "new_a": 250.0, "new_b": 150.0}
 
 
 def _write(directory: Path, name: str, payload: dict) -> Path:
@@ -247,6 +248,25 @@ def test_a_dirty_combined_bundle_leaves_the_combined_cohort_for_the_lanes_the_ru
         ("alpha", "combined", 1, True, None),
         ("beta", "power", 1, True, None),
         ("beta", "throughput", None, False, "missing_primary_metric"),
+    ]
+
+
+def test_a_corrected_throughput_test_2_start_ranks_apart_from_earlier_results(tmp_path: Path) -> None:
+    bundles = {name: _bundle(name, benchmark="tpcds", qph=qph) for name, qph in QPHDS_BY_PLATFORM.items()}
+    for name in ("new_a", "new_b"):
+        bundles[name]["summary"]["tpc_metrics"]["throughput_test_2_start"] = "maintenance_test_end"
+    db = _build(tmp_path, bundles)
+
+    with duckdb.connect(str(db), read_only=True) as con:
+        rows = con.execute(
+            "SELECT platform, workload_revision, rank, cohort_ranked_count FROM benchmark_rankings ORDER BY platform"
+        ).fetchall()
+
+    assert rows == [
+        ("new_a", "throughput-2-from-maintenance-end", 1, 2),
+        ("new_b", "throughput-2-from-maintenance-end", 2, 2),
+        ("old_a", None, 1, 2),
+        ("old_b", None, 2, 2),
     ]
 
 
