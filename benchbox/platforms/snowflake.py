@@ -1937,12 +1937,9 @@ class SnowflakeAdapter(PlatformAdapter):
         ledger = RequestLedger()
 
         own_cursor = hasattr(connection, "cursor")
-        if own_cursor:
-            cursor = connection.cursor()
-            stats_connection = connection
-        else:
-            cursor = connection
-            stats_connection = getattr(connection, "connection", connection)
+        with outside_query_timer():
+            cursor = connection.cursor() if own_cursor else connection
+        stats_connection = connection if own_cursor else getattr(connection, "connection", connection)
 
         try:
             with outside_query_timer():

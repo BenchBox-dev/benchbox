@@ -16,7 +16,29 @@ from benchbox.core.manifest import (
 )
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+from benchbox.utils.datagen_manifest import layout_requested
 from benchbox.utils.format_converters import ConversionOptions
+from benchbox.utils.path_utils import DATASET_LAYOUT_SUFFIX, dataset_format_path
+
+RUN_TABLE_FORMATS = frozenset({"parquet", "vortex", "delta", "iceberg"})
+
+
+def _stored_format(manifest: ManifestV2, target_key: str, partition_cols: tuple[str, ...]) -> str:
+    if partition_cols or layout_requested(getattr(manifest, "extra_fields", {}).get("data_organization")):
+        return f"{target_key}{DATASET_LAYOUT_SUFFIX}"
+    return target_key
+
+
+def _report_export(manifest: ManifestV2, folder: Path, target_key: str, stored_format: str) -> None:
+    console.print(f"  Dataset folder: {folder}", soft_wrap=True)
+    if stored_format == target_key and target_key in RUN_TABLE_FORMATS:
+        console.print(f"  Load it with: benchbox run --table-format {target_key}")
+    if manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME:
+        console.print(
+            f"  Benchmarks with native generation write {target_key} themselves: "
+            "that run may regenerate and replace these converted files."
+        )
 
 
 def _get_schemas_from_manifest(manifest: ManifestV2, benchmark_name: str | None) -> dict[str, dict[str, Any]]:
@@ -123,7 +145,7 @@ def _get_schemas_from_manifest(manifest: ManifestV2, benchmark_name: str | None)
     "--output",
     "output_dir",
     type=click.Path(file_okay=False, dir_okay=True, path_type=Path),
-    help="Output directory (default: same as input)",
+    help="Output directory (default: the dataset folder of the target format beside the input)",
 )
 @click.option(
     "--compression",
@@ -196,8 +218,11 @@ def convert(
     except Exception as e:
         raise click.ClickException(f"Failed to get schemas: {e}") from e
 
-    effective_output_dir = output_dir or input_dir
-    if output_dir:
+    target_key = target_format.lower()
+    stored_format = _stored_format(manifest, target_key, partition_cols)
+    effective_output_dir = output_dir or dataset_format_path(input_dir.resolve(), stored_format)
+    exports = output_dir is None and effective_output_dir.resolve() != input_dir.resolve()
+    if exports or output_dir:
         console.print(f"Output: {effective_output_dir}")
 
     options = ConversionOptions(
@@ -221,9 +246,10 @@ def convert(
         results = orchestrator.convert_benchmark_tables(
             manifest_path=manifest_path,
             output_dir=input_dir,
-            target_format=target_format.lower(),
+            target_format=target_key,
             schemas=schemas,
             options=options,
+            export=exports,
         )
     except Exception as e:
         raise click.ClickException(f"Conversion failed: {e}") from e
@@ -257,5 +283,7 @@ def convert(
         console.print(f"  Output size: {output_mb:.1f} MB")
         console.print(f"  Overall compression: {overall_ratio:.2f}x")
 
-    if effective_output_dir.resolve() == input_dir.resolve():
+    if exports:
+        _report_export(manifest, effective_output_dir, target_key, stored_format)
+    elif effective_output_dir.resolve() == input_dir.resolve():
         console.print(f"  Manifest updated: {manifest_path}")

@@ -38,6 +38,7 @@ from benchbox.utils.datagen_manifest import (
     layout_requested,
     load_manifest,
     manifest_entry_path,
+    read_source_manifest,
     recorded_sha256,
     require_manifest_files,
     resolve_compression_metadata,
@@ -61,6 +62,8 @@ from benchbox.utils.organized_publication import (
     staged_output,
 )
 from benchbox.utils.part_publication import require_writable_dataset
+from benchbox.utils.path_utils import dataset_path_format
+from benchbox.utils.printing import emit
 from benchbox.utils.source_files import read_json_object
 
 if TYPE_CHECKING:
@@ -959,6 +962,26 @@ def _write_plain_organization(
     return generation, {table: file.part_paths for table, file in generation.files.items()}
 
 
+def release_parquet_dataset(benchmark: Any, output_dir: Any) -> None:
+    if not isinstance(output_dir, Path) or dataset_path_format(output_dir):
+        return
+    if resolve_bound_backend(benchmark).writes_parquet:
+        return
+    manifest = read_source_manifest(output_dir)
+    if not manifest or "parquet_compression" not in manifest:
+        return
+    tables = manifest.get("tables") or {}
+    if any(DELIMITED_FORMATS.intersection(data.get("formats") or {}) for data in tables.values()):
+        return
+    if folders := sorted(table for table in tables if (output_dir / table).is_dir()):
+        raise DatagenBackendError(
+            f"{output_dir} holds Parquet data in table folders ({', '.join(folders)}) that a delimited run cannot "
+            "keep. Choose another output folder with --output, or with --data-dir for compare."
+        )
+    (output_dir / MANIFEST_FILENAME).unlink()
+    emit(f"Keeping the Parquet files in {output_dir}; its manifest will list only the new delimited files")
+
+
 def write_native_organized_tables(
     request: NativeLibraryRequest,
     output_dir: Path,
@@ -1741,6 +1764,24 @@ def requested_open_table_format(benchmark: Any) -> str | None:
         for component in _organization_components(target):
             formats.append(getattr(_instance_component(component, "_data_organization_config"), "output_format", None))
     return next((name for name in formats if name in OPEN_TABLE_FORMATS), None)
+
+
+def requested_layouts(benchmark: Any) -> Iterator[Any]:
+    for target in (benchmark, _instance_component(benchmark, "_impl")):
+        yield from native_organization_configs(target)
+    environment = os.getenv(DATA_ORGANIZATION_ENV)
+    yield json.loads(environment) if environment else None
+
+
+def bind_requested_output(benchmark: Any, name: str, options: Mapping[str, Any], scale_factor: float) -> None:
+    bound = resolve_bound_backend(benchmark)
+    if bound.name is None:
+        return
+    request = native_output_request(name, options, scale_factor=scale_factor, include_synthetic_fallback=True)
+    if request is not None:
+        bind_native_output(benchmark, *request)
+    elif bound.table_format is not None:
+        bind_datagen_backend(benchmark, bound.name, bound.version)
 
 
 def validate_generation_layout(benchmark: Any) -> None:

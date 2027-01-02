@@ -61,6 +61,7 @@ from benchbox.utils.native_datagen import (
     PARQUET_ROW_GROUP_ROWS,
     data_organization_in_effect,
     manifest_matches_plain_output,
+    release_parquet_dataset,
 )
 from benchbox.utils.open_table_files import live_table_files
 from benchbox.utils.organized_publication import (
@@ -282,6 +283,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             record_replaceable_files(self.output_dir, owned)
 
         self.tpch_generator.output_dir = self.source_dir
+        release_parquet_dataset(self.tpch_generator, self.source_dir)
         tpch_tables = self.tpch_generator.generate()
         self.log_verbose(f"TPC-H base data available: {len(tpch_tables)} tables")
 

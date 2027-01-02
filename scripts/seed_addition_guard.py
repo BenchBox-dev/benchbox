@@ -57,6 +57,15 @@ STAMPED_MANIFEST_KEYS = frozenset(
         "submitted_by",
     }
 )
+UNRANKING_KEYS = frozenset({"known_defects", "known_defect_reason"})
+NEW_UNRANKING_MANIFEST_KEYS = UNRANKING_KEYS | {
+    "bundle_file",
+    "bundle_hash",
+    "companion_hashes",
+    "manifest_version",
+    "result_source",
+}
+REVIEWED_OUTCOMES = "results-data/compliance-classes.json"
 CHECKED_DECLARATION_VALUES = {"plan_tier": "paid", "self_run": True}
 CHECKED_DECLARATION_KEYS = frozenset({*CHECKED_DECLARATION_VALUES, "repeatable_with_benchbox_version"})
 ZERO_BLOB = "0" * 40
@@ -177,6 +186,7 @@ class Findings:
     irregular: list[str]
     fresh: list[str]
     moved: list[str]
+    unranking: list[str]
     records: dict[str, dict[str, Any]]
 
 
@@ -230,6 +240,31 @@ def withdraws_only_its_plans(
     kept = {name: digest for name, digest in hashes.items() if name != _name(plans)}
     expected = {**before, "companion_hashes": kept}
     return json.dumps(records[change.new_blob], sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
+def only_unranks_its_bundle(
+    present: set[str],
+    change: Change,
+    statuses: Mapping[str, str],
+    records: Mapping[str, Mapping[str, Any]],
+) -> bool:
+    if change.status not in ("A", "M") or not change.path.endswith(MANIFEST_SUFFIX):
+        return False
+    primary = change.path.removesuffix(MANIFEST_SUFFIX) + ".json"
+    if primary in statuses or primary not in present:
+        return False
+    after = records[change.new_blob]
+    defects = after.get("known_defects")
+    if not isinstance(defects, list) or not defects:
+        return False
+    if change.status == "A":
+        return (
+            set(after) <= NEW_UNRANKING_MANIFEST_KEYS
+            and after.get("result_source") == "internal"
+            and statuses.get(REVIEWED_OUTCOMES) == "M"
+        )
+    other_fields = {key: value for key, value in after.items() if key not in UNRANKING_KEYS}
+    return json.dumps(other_fields, sort_keys=True) == json.dumps(records[change.old_blob], sort_keys=True)
 
 
 def stale_plan_claims(repo: Path, head: str, present: set[str], diff: Iterable[Change]) -> list[str]:
@@ -329,12 +364,16 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
     statuses = {change.path: change.status for change in diff}
     present = bundle_paths(repo, head)
 
+    unranking = [
+        path for path, change in manifests.items() if only_unranks_its_bundle(present, change, statuses, records)
+    ]
+
     def needs_proof(change: Change) -> bool:
         claimed = producers[change.new_blob] == CI_PRODUCER
         had_claim = change.status != "A" and producers[change.old_blob] == CI_PRODUCER
         if not (claimed or had_claim) or relocated(change):
             return False
-        return not withdraws_only_its_plans(present, change, statuses, records)
+        return change.path not in unranking and not withdraws_only_its_plans(present, change, statuses, records)
 
     claims_ci = sorted(
         {path for path, change in manifests.items() if needs_proof(change)}
@@ -356,6 +395,7 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         irregular,
         fresh,
         [change.path for change in diff if change.status == "A" and relocated(change)],
+        unranking,
         {path: records[change.new_blob] for path, change in manifests.items() if change.status == "A"},
     )
 
@@ -447,6 +487,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("\n".join(vendored))
         print("::error::These unread additions sit under a vendor path segment; vendor results keep the full review.")
         return 1
+    left_unread = [path for path in left_unread if path not in found.unranking]
     foreign = [path for path in left_unread if path in found.records and not stamped_only(found.records[path])]
     if foreign:
         print("\n".join(foreign))

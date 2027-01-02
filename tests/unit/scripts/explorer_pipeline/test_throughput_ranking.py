@@ -135,8 +135,11 @@ def test_stream_count_mismatch_excludes_geomean_throughput_from_ranking(tmp_path
     invalid = throughput_bundle("invalid", benchmark=benchmark_name, streams=3)
     invalid["run"]["streams"] = 4
     valid = throughput_bundle("valid", benchmark=benchmark_name, streams=3)
-    pairs = _pairs(tmp_path, {"invalid": invalid, "valid": valid})
-    invalid_entry, valid_entry = [entry for entry, _ in pairs]
+    peer = throughput_bundle("peer", benchmark=benchmark_name, streams=3)
+    for query in peer["queries"]:
+        query["ms"] *= 2
+    pairs = _pairs(tmp_path, {"invalid": invalid, "valid": valid, "peer": peer})
+    invalid_entry, valid_entry, peer_entry = [entry for entry, _ in pairs]
     invalid_detail = pairs[0][1]
     key = CohortKey(
         benchmark_name,
@@ -156,6 +159,7 @@ def test_stream_count_mismatch_excludes_geomean_throughput_from_ranking(tmp_path
     assert ranked[invalid_entry.result_id].rank is None
     assert ranked[invalid_entry.result_id].ranking_exclusion_reason == "stream_count_mismatch"
     assert ranked[valid_entry.result_id].rank == 1
+    assert ranked[peer_entry.result_id].rank == 2
 
 
 def _zero_base_stream_ids(payload: dict) -> None:

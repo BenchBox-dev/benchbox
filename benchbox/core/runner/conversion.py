@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shutil
 from contextlib import ExitStack, closing
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -34,6 +35,7 @@ from benchbox.utils.format_converters import (
     VortexConverter,
 )
 from benchbox.utils.format_converters.base import DEFAULT_NULL_MARKER
+from benchbox.utils.format_converters.iceberg_converter import stage_first_version
 from benchbox.utils.generation_marker import dataset_lock
 from benchbox.utils.native_datagen import (
     DELIMITED_EXTENSIONS,
@@ -48,6 +50,7 @@ from benchbox.utils.native_datagen import (
 )
 from benchbox.utils.organized_publication import (
     GenerationLeases,
+    converting_table,
     owned_table_paths,
     publishing_files,
     refuse_unlisted_files,
@@ -124,6 +127,7 @@ def _chunk_order_key(entry: Any) -> list[str | int]:
 class FormatConversionOrchestrator:
     def __init__(self) -> None:
         self.kept_codecs: set[str] = set()
+        self.kept_entries: dict[str, list[Any]] = {}
         self._converters = {
             "parquet": ParquetConverter(),
             "delta": DeltaConverter(),
@@ -139,9 +143,12 @@ class FormatConversionOrchestrator:
         target_format: str,
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None = None,
+        *,
+        export: bool = False,
     ) -> dict[str, ConversionResult]:
         target_key = target_format.lower()
-        if target_key in {"delta", "iceberg"} and isinstance(output_dir, Path):
+        self.kept_entries.clear()
+        if target_key in {"delta", "iceberg"} and isinstance(output_dir, Path) and not export:
             snapshot = load_manifest(manifest_path)
             if (
                 isinstance(snapshot, ManifestV2)
@@ -166,7 +173,14 @@ class FormatConversionOrchestrator:
         with ExitStack() as locks:
             for directory in sorted({output_dir.resolve(), target_dir.resolve()}):
                 locks.enter_context(dataset_lock(directory))
-            return self._convert_tables(manifest_path, output_dir, target_format, schemas, options)
+            if export and (target_dir / manifest_path.name).exists():
+                raise DatagenBackendError(
+                    f"{target_dir} already holds a {target_key} dataset. Remove it or choose another --output."
+                )
+            results = self._convert_tables(manifest_path, output_dir, target_format, schemas, options, export=export)
+            if export:
+                self._write_export_manifest(manifest_path, target_dir, target_key, results, options)
+            return results
 
     def _convert_tables(
         self,
@@ -177,6 +191,7 @@ class FormatConversionOrchestrator:
         options: ConversionOptions | None,
         *,
         direct: ManifestV2 | None = None,
+        export: bool = False,
     ) -> dict[str, ConversionResult]:
         logger.info(f"Loading manifest: {manifest_path}")
         manifest = direct or load_manifest(manifest_path)
@@ -207,6 +222,8 @@ class FormatConversionOrchestrator:
         )
 
         logger.info(f"Converting {total_tables} tables to {target_format}")
+        if export:
+            self._require_exportable_tables(manifest, output_dir, target_key, schemas)
 
         base_options = options or ConversionOptions()
         in_place = direct is None and not _exports_elsewhere(base_options, output_dir)
@@ -226,6 +243,7 @@ class FormatConversionOrchestrator:
             if source_format == target_key:
                 if source_files and not base_options.partition_cols and all(f.exists() for f in source_files):
                     self._keep_target_files(table_name, target_key, source_files, source_entries, base_options)
+                    self.kept_entries[table_name] = source_entries
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
                 raise RuntimeError(
@@ -269,6 +287,20 @@ class FormatConversionOrchestrator:
             self._stamp_converted_dataset(manifest, results, target_key, base_options)
             write_manifest(manifest, manifest_path)
         return results
+
+    def _require_exportable_tables(
+        self, manifest: ManifestV2, output_dir: Path, target_key: str, schemas: dict[str, dict[str, Any]]
+    ) -> None:
+        missing = []
+        for table_name in manifest.tables:
+            source_format, entries = self._get_source_format_and_entries(manifest, table_name, target_format=target_key)
+            complete = entries and all((output_dir / entry.path).exists() for entry in entries)
+            if not complete or (source_format != target_key and not schemas.get(table_name)):
+                missing.append(table_name)
+        if missing:
+            raise DatagenBackendError(
+                f"Nothing was exported: no complete source files or schema for {', '.join(missing)}"
+            )
 
     @staticmethod
     def _withdraw_dataset_stamp(manifest: ManifestV2, target_format: str) -> bool:
@@ -667,6 +699,68 @@ class FormatConversionOrchestrator:
             return None
         return total
 
+    def _write_export_manifest(
+        self,
+        manifest_path: Path,
+        export_dir: Path,
+        target_format: str,
+        results: dict[str, ConversionResult],
+        options: ConversionOptions | None,
+    ) -> None:
+        manifest = load_manifest(manifest_path)
+        if not isinstance(manifest, ManifestV2):
+            manifest = upgrade_v1_to_v2(manifest)
+        self._add_converted_files(manifest, results, target_format, export_dir)
+        self._copy_kept_tables(manifest_path.parent, export_dir, target_format)
+        manifest.tables = {
+            name: TableFormats(
+                formats={target_format: self.kept_entries.get(name) or manifest.tables[name].formats[target_format]}
+            )
+            for name in manifest.tables
+            if name in results or name in self.kept_entries
+        }
+        manifest.format_preference = []
+        manifest.extra_fields.pop("part_set", None)
+        if "formats" in manifest.extra_fields:
+            manifest.extra_fields["formats"] = []
+        if results:
+            for key in _PARQUET_STAMP_KEYS:
+                manifest.extra_fields.pop(key, None)
+            self._stamp_converted_dataset(manifest, results, target_format, options)
+        else:
+            manifest.format_preference = [target_format]
+        write_manifest(manifest, export_dir / manifest_path.name)
+
+    def _copy_kept_tables(self, source_dir: Path, export_dir: Path, target_format: str) -> None:
+        if target_format == "iceberg":
+            for table_name, entries in self.kept_entries.items():
+                self.kept_entries[table_name] = [
+                    self._relocate_kept_table(source_dir, export_dir, entry) for entry in entries
+                ]
+            return
+        names = [entry.path for entries in self.kept_entries.values() for entry in entries]
+        if not names:
+            return
+        owned = owned_table_paths(export_dir, read_source_manifest(export_dir))
+        with publishing_files(export_dir, owned, names) as work:
+            for name in names:
+                (work / name).parent.mkdir(parents=True, exist_ok=True)
+                if (source_dir / name).is_dir():
+                    shutil.copytree(source_dir / name, work / name)
+                else:
+                    shutil.copy2(source_dir / name, work / name)
+
+    @staticmethod
+    def _relocate_kept_table(source_dir: Path, export_dir: Path, entry: Any) -> Any:
+        destination = export_dir / entry.path
+        with converting_table(destination, "iceberg") as (work, written):
+            stage_first_version(source_dir / entry.path, work, destination, shutil.copy2)
+        return replace(
+            entry,
+            size_bytes=sum((destination / name).stat().st_size for name in written),
+            metadata={**entry.metadata, "directory_files": sorted(written), "size_from_members": True},
+        )
+
     def _update_manifest_with_results(
         self,
         manifest: ManifestV2,
@@ -840,6 +934,11 @@ class FormatConversionOrchestrator:
 
             def count_rows(path: Path) -> int:
                 return open_iceberg_directory(path).scan().count()
+        elif target_format == "vortex":
+            import vortex
+
+            def count_rows(path: Path) -> int:
+                return len(vortex.open(str(path)))
         else:
             raise RuntimeError(
                 f"Cannot validate existing {target_format} files for {table_name} without delimited source files"
