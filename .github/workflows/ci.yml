@@ -536,7 +536,7 @@ jobs:
             --json-out coverage-selection.json \
             --summary "$GITHUB_STEP_SUMMARY"
           test -s coverage-selection.json
-          if grep -qE '^benchbox/platforms/((duckdb|datafusion|datafusion_tpch_rewrites|clickhouse_local|base/(adapter|arrow_result|connection_lifecycle|data_loading|duckdb_dialect|result_capture))\.py$|clickhouse/)|^benchbox/(core/results/fetch_mode|utils/(dialect_utils|duckdb_extensions|duckdb_lambda))\.py$' .ci-paths/changed.txt; then
+          if grep -qE '^benchbox/platforms/((duckdb|datafusion|clickhouse_local)[a-z_]*\.py$|clickhouse/|base/[a-z0-9_]+\.py$)|^benchbox/(core/results/fetch_mode|utils/(dialect_utils|duckdb_[a-z_]+))\.py$' .ci-paths/changed.txt; then
             echo tests/integration/test_local_adapter_value_parity.py >> coverage-nodeids.txt
           fi
 

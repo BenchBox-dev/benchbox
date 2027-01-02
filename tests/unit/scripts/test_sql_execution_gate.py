@@ -241,6 +241,18 @@ def test_gate_catches_a_translation_that_drops_the_order(tiny, tmp_path):
     assert _evaluate(tiny, tmp_path, _side("kept", kept)).passed
 
 
+def test_gate_catches_an_order_dropped_on_every_engine(tiny, tmp_path):
+    ordered = f"{UNSORTED} ORDER BY l_shipdate DESC"
+    candidate = _side("dropped", {"sorted": (UNSORTED, UNSORTED)})
+    baseline = _side("kept", {"sorted": (ordered, ordered)})
+    report = _evaluate(tiny, tmp_path, candidate, baseline)
+    assert {(finding.engine, finding.check) for finding in report.unexplained} == {
+        ("duckdb", "baseline"),
+        ("sqlite", "baseline"),
+    }
+    assert _evaluate(tiny, tmp_path, baseline, baseline).passed
+
+
 def test_gate_checks_the_order_of_a_star_projection(tiny, tmp_path):
     star = "SELECT * FROM lineitem WHERE l_orderkey < 4"
     report = _evaluate(tiny, tmp_path, _side("star", {"sorted": (star, f"{star} ORDER BY l_shipdate DESC")}))
@@ -259,6 +271,7 @@ def test_gate_checks_the_order_of_a_star_projection(tiny, tmp_path):
         ("SELECT a, b FROM t ORDER BY a, CASE WHEN a = 0 THEN b END, b", (), [0]),
         ("SELECT a, b FROM t ORDER BY a - b, a", (), None),
         ("SELECT a, b FROM t ORDER BY a, +b", (), None),
+        ("SELECT a FROM FROM t ORDER BY (((", (), None),
     ],
 )
 def test_the_order_key_is_the_leading_terms_that_are_output_columns(sql, columns, key):

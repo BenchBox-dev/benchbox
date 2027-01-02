@@ -356,11 +356,13 @@ def _parity_selection(tmp_path: Path, changed: str) -> str:
         "benchbox/platforms/base/connection_lifecycle.py",
         "benchbox/platforms/base/data_loading.py",
         "benchbox/platforms/base/duckdb_dialect.py",
+        "benchbox/platforms/base/local_sources.py",
         "benchbox/platforms/base/result_capture.py",
         "benchbox/core/results/fetch_mode.py",
         "benchbox/utils/dialect_utils.py",
         "benchbox/utils/duckdb_extensions.py",
         "benchbox/utils/duckdb_lambda.py",
+        "benchbox/utils/duckdb_paths.py",
     ],
 )
 def test_a_local_adapter_change_selects_the_value_parity_cases(tmp_path: Path, path: str) -> None:

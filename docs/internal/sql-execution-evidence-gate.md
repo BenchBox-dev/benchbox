@@ -71,8 +71,10 @@ other side. The leading terms of the DuckDB query's outer `ORDER BY` that resolv
 output columns form the ordering key, and its values must also match position by
 position. A term that does not resolve, for example an expression that is not in the
 select list, ends the key. The DuckDB result supplies the column names of a star
-projection. The report lists every query whose first term does not resolve, or that
-uses `COLLATE`, under `ORDER BY NOT CHECKED`.
+projection. Baseline comparisons take the key from the baseline query, so a change
+that drops an `ORDER BY` on every engine is a difference. The report lists every query
+whose first term does not resolve, that uses `COLLATE`, or that does not parse, under
+`ORDER BY NOT CHECKED`.
 
 Integers compare exactly. An integer above 2^53 equals a float only when it rounds to
 that float. Decimals compare in exact arithmetic within 1e-6

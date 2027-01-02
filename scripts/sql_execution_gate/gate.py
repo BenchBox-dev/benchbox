@@ -314,7 +314,9 @@ def _engine_order(engine_classes):
 
 def order_key(sql: str, columns: Sequence[str] = ()) -> list[int] | None:
     tree = _outer_query(sql)
-    order = tree.args.get("order") if tree is not None else None
+    if tree is None:
+        return None
+    order = tree.args.get("order")
     if order is None:
         return []
     if (key := _order_by_result_key(sql)) is not None:
@@ -330,6 +332,15 @@ def order_key(sql: str, columns: Sequence[str] = ()) -> list[int] | None:
     return None
 
 
+def _order_keys(results: dict, sides: dict[str, dict], benchmark: str, query: str) -> list[list[int] | None]:
+    keys: list[list[int] | None] = []
+    for side in ("candidate", "baseline"):
+        sql = sides.get(side, {}).get("queries", {}).get(benchmark, {}).get(query, {}).get(REFERENCE_ENGINE)
+        outcome = results.get((REFERENCE_ENGINE, benchmark, query, side))
+        keys.append([] if sql is None else order_key(sql, outcome.columns if outcome else ()))
+    return keys
+
+
 def evaluate(
     results: dict,
     sides: dict[str, dict],
@@ -341,11 +352,12 @@ def evaluate(
     for benchmark, queries in sides["candidate"]["queries"].items():
         for query in queries:
             reference = results.get((REFERENCE_ENGINE, benchmark, query, "candidate"))
-            order_by = order_key(queries[query][REFERENCE_ENGINE], reference.columns if reference else ())
-            if order_by is None:
+            keys = _order_keys(results, sides, benchmark, query)
+            if None in keys:
                 report.unchecked_order.append(f"{benchmark} q{query}")
+            order_by, baseline_order = (key or () for key in keys)
             for engine in engines:
-                _evaluate_cell(report, results, benchmark, query, engine, reference, counts, order_by or ())
+                _evaluate_cell(report, results, benchmark, query, engine, reference, counts, order_by, baseline_order)
     for base, augmented in _augmentation_pairs():
         _apply_augmented_proof(report, sides["candidate"]["queries"], engines, base, augmented)
         for query in sides["candidate"]["queries"].get(augmented, {}):
@@ -407,7 +419,7 @@ def _base_difference(
     return compare(candidate.rows, base.rows)
 
 
-def _evaluate_cell(report, results, benchmark, query, engine, reference, counts, order_by) -> None:
+def _evaluate_cell(report, results, benchmark, query, engine, reference, counts, order_by, baseline_order) -> None:
     compare = partial(first_difference, order_by=order_by, untyped=engine in UNTYPED_ENGINES)
     candidate = results.get((engine, benchmark, query, "candidate"))
     baseline = results.get((engine, benchmark, query, "baseline"))
@@ -446,7 +458,7 @@ def _evaluate_cell(report, results, benchmark, query, engine, reference, counts,
     if baseline.error is not None:
         add("baseline", f"candidate runs, baseline failed: {baseline.error}", report.improvements)
         return
-    baseline_difference = compare(candidate.rows, baseline.rows, strict=True)
+    baseline_difference = compare(candidate.rows, baseline.rows, strict=True, order_by=baseline_order)
     if not baseline_difference:
         return
     baseline_reference = (
