@@ -14,6 +14,16 @@
       "recorded_at": "2027-01-01T18:21:02Z",
       "session": "0193e93808414af7938980d1169701fe",
       "text": "May this item close on #5694 (4e58287b04) although criteria 1 to 3 are not met as written? The floor is now computed at run time, but it requires every reachable pair: 95, 40 and 140 instead of 94, 40 and 128, so the gate is stricter. tests/uat/test_config.py also records the planned and reachable pairs of each stage, so adding a pair still needs one reviewed edit there, on purpose. Recommended: yes. The merged report phase, replayed on passing run 53013285864, gave 95, 40 and 140."
+    },
+    {
+      "actor": "release-session-061",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T00:04:22Z",
+      "session": "e9455dec911a46d4a37ac91f5eb5705e",
+      "source": "Joe Harris, 0.6.1 release session, 2027-01-02 00:00 UTC, answer to a blocking question form",
+      "text": "Yes, keep the stricter rule and close it. Every reachable pair must be clean (95, 40 and 140 today), and the recorded pair counts in tests/uat/test_config.py stay a reviewed edit."
     }
   ],
   "description": "cross_scale_coverage_min_pairs in tests/uat/configs/release-gate-0*.yaml is a hand-written number, and tests/uat/test_config.py requires it to equal floor(0.8 x eligible pairs), which it computes from the same config. Every engine admission changes the count, so each such PR must edit it; #5302 failed CI on 96 against 97.",
@@ -49,6 +59,14 @@
       "op": "decide",
       "op_id": "cba9c5f3b6d33e380eb70600b1912633",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T00:04:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b3393a49dd52cfc5b531ca2cc030e2e5",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
     }
   ]
 }
