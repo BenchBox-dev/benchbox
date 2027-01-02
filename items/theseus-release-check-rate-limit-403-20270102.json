@@ -14,6 +14,15 @@
       "op": "create",
       "op_id": "132e76490d90432c9810fbec1a536fe2",
       "session_id": "17332786293e4ca7acdea4da9b4ebd67"
+    },
+    {
+      "actor": "ApiAllowance-20270102",
+      "at": "2027-01-02T10:38:57Z",
+      "client": "omp-coding-agent",
+      "generation": "adf48bed792b4f70af719f28d99f4588",
+      "op": "take",
+      "op_id": "a61beb2916da46fabe7a944140412d43",
+      "session_id": "de03f84c52bb4461818dfe45ad2a930f"
     }
   ]
 }
