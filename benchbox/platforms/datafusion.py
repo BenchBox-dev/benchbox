@@ -552,6 +552,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         start_time = mono_time()
         lock_detected_logged = False
         wait_warning_emitted = False
+        last_attempt = False
 
         while True:
             try:
@@ -568,6 +569,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                     self._process_working_dir_lock_depth[lock_key] = 1
                     return True
             except FileExistsError:
+                if last_attempt:
+                    return False
+                last_attempt = elapsed_seconds(start_time) >= timeout_seconds
                 try:
                     age_seconds = time.time() - lock_file.stat().st_mtime
                     lock_pid = self._read_lock_pid(lock_file)
@@ -607,7 +611,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                         continue
                 except Exception:
                     pass
-                if elapsed_seconds(start_time) >= timeout_seconds:
+                if last_attempt:
                     return False
                 time.sleep(0.2)
             except Exception as e:

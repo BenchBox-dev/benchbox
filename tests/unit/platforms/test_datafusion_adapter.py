@@ -856,9 +856,12 @@ WHERE DATE '1994-01-01' <= DATE '1995-01-01'"""
             lock_file = adapter._get_working_dir_lock_file()
             lock_file.parent.mkdir(parents=True, exist_ok=True)
             lock_file.write_text("pid:999999\ntime:0\n", encoding="utf-8")
-            clock_past_deadline = patch("benchbox.platforms.datafusion.elapsed_seconds", side_effect=[0.0, 2.0])
+            clock_past_deadline = patch("benchbox.platforms.datafusion.elapsed_seconds", return_value=2.0)
 
             with patch.object(adapter, "_is_pid_running", return_value=False), clock_past_deadline:
+                with patch.object(Path, "unlink") as failed_removal:
+                    assert not adapter._acquire_working_dir_lock(timeout_seconds=1)
+                failed_removal.assert_called_once()
                 assert adapter._acquire_working_dir_lock(timeout_seconds=1)
             adapter._release_working_dir_lock()
 
