@@ -6,9 +6,12 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
+from benchbox.core.qualification.receipt import sha256_text
+
 Rows = list[tuple[Any, ...]]
 Columns = list[tuple[str, str]]
 Executor = Callable[[str], tuple[Columns, Rows]]
+Prepare = Callable[[str], str]
 
 _DECLARED_TYPE = re.compile(r"[A-Za-z][A-Za-z0-9_, ()]*")
 _INFERRED_TYPES: tuple[tuple[type, str], ...] = (
@@ -44,12 +47,23 @@ def column_types(description: Sequence[Sequence[Any]] | None, rows: Rows) -> Col
     ]
 
 
-def cursor_executor(connection: Any, prepare: Callable[[str], str] | None = None) -> Executor:
+def submit_unchanged(sql: str) -> str:
+    return sql
+
+
+def prepared_submission(sql: str, prepare: Prepare | None) -> tuple[str, str | None]:
+    if prepare is None:
+        return sql, None
+    submitted = prepare(sql)
+    return submitted, sha256_text(submitted)
+
+
+def cursor_executor(connection: Any) -> Executor:
     def execute(sql: str) -> tuple[Columns, Rows]:
         owned = callable(getattr(connection, "cursor", None))
         cursor = connection.cursor() if owned else connection
         try:
-            executed = cursor.execute(sql if prepare is None else prepare(sql))
+            executed = cursor.execute(sql)
             source = executed if callable(getattr(executed, "fetchall", None)) else cursor
             rows = [tuple(row) for row in source.fetchall()]
             return column_types(getattr(source, "description", None), rows), rows

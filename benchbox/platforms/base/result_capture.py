@@ -109,10 +109,9 @@ def apply_materialized_result_validation(
 
 
 try:
-    from benchbox.core.results.models import ExecutionPhases, QueryDefinition
+    from benchbox.core.results.models import ExecutionPhases
 except ImportError:
     ExecutionPhases = None
-    QueryDefinition = None
 
 try:
     from benchbox.core.validation import ValidationResult
@@ -1560,19 +1559,6 @@ class ResultCaptureMixin:
             return "PARTIAL"
         else:
             return "PASSED"
-
-    def _extract_query_definitions(
-        self, benchmark, queries: dict[str, str], stream_id: str = "standard"
-    ) -> dict[str, dict[str, QueryDefinition]]:
-        query_definitions = {stream_id: {}}
-
-        for query_id, sql_text in queries.items():
-            query_definitions[stream_id][query_id] = QueryDefinition(
-                sql=sql_text,
-                parameters={},
-            )
-
-        return query_definitions
 
     def _create_standard_execution_phase(
         self, query_results: list[dict[str, Any]], stream_id: str = "standard"
