@@ -288,6 +288,15 @@
       "op": "update",
       "op_id": "0c9098fc286d4f5984fe8aa9ef7e1e05",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "bigquery-publication-20270102",
+      "at": "2027-01-02T09:17:20Z",
+      "client": "omp-coding-agent",
+      "generation": "a0d7afa8b32840919cd30bdb93c776a0",
+      "op": "take",
+      "op_id": "14f940d253554a7f9068502ff81bb964",
+      "session_id": "4ffee87a28214f348f3d9e0e3b2ba4cf"
     }
   ]
 }
