@@ -26,4 +26,5 @@ A pull request whose only change is the omp version and build pin in `.github/re
 - Individual lines of `uv.lock` and of the generated documentation reference pages. Judge the change or generator that produced them, and still flag a dependency change with no matching source change.
 - Formatting, import order, line length and type-hint style that Ruff or the pre-commit hooks already enforce.
 - Commit author, committer or attribution trailers. Hooks and CI check actual commits.
+- Whether old and new benchmark results should be split, labelled, unranked, deleted or rerun. `docs/internal/adr/adr-results-policy.md` decides that. Report evidence of wrong data, or a change that breaks one of its rules, and name the rule.
 - PR size, branch layout, stack depth or tracker state.
