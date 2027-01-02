@@ -4,6 +4,17 @@
     "Invalid and contradictory modes, including malformed retention options, cannot delete a ref. Exercise explicit authorized merged deletion and safe preview on disposable repositories.",
     "Update callers, help, lifecycle contract and agent instructions. Document the cutover for already running sessions."
   ],
+  "decisions": [
+    {
+      "actor": "omp:workspace-review-20270101",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:00:35Z",
+      "session": "c75318f04c374b48b59f6de3016e7916",
+      "source": "Owner delivery form, 2027-01-02, workspace resilience and retirement",
+      "text": "Save the plan in BenchBox-dev/BenchBox and joeharris76/.omp and deliver the approved work."
+    }
+  ],
   "description": "Older Makefiles silently ignore IDLE=1 and can delete branches on APPLY. Suspend routine bulk apply until the distinct target is deployed. Require a supported checkout outside the target and explicit deletion authority. No operational removal or change to the primary clone.",
   "links": [
     "make/worktrees.mk",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0a4c2d99ff994d5caeaabf6d39493237",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T15:00:35Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b48ef7a6b59742b1932a21059376b8e0",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
