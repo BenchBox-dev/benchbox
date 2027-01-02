@@ -454,7 +454,7 @@ class Glue(Platform):
 
     def run(self, benchmark):
         client = SimpleNamespace(get_table=self.get_table, create_table=self.write_table, update_table=self.write_table)
-        source = Path(benchmark.tables["orders"][0]).parent
+        source = Path(next(iter(benchmark.tables.values()))[0]).parent
         columns = [{"Name": name, "Type": kind} for (name, _), kind in zip(COLUMNS, HIVE_TYPES, strict=True)]
         with (
             patch.object(self.adapter, "_get_glue_client", return_value=client),
@@ -614,6 +614,7 @@ class Hive(Platform):
         self.column_types = list(ENGINE_TYPES)
         self.file_format = "PARQUET"
         self.table_options = ""
+        self.column_order = list(range(len(COLUMNS)))
         self.views: set[str] = set()
 
     def execute(self, sql):
@@ -623,9 +624,9 @@ class Hive(Platform):
             self.rows = [(name, "BASE TABLE") for name in self.tables] + [(name, "VIEW") for name in self.views]
         elif "information_schema.columns" in text:
             self.rows = [
-                (name, column, self.column_types[index])
+                (name, COLUMNS[index][0], self.column_types[index])
                 for name in self.tables
-                for index, (column, _) in enumerate(COLUMNS)
+                for index in self.column_order
             ]
         elif text.startswith("SHOW CREATE TABLE"):
             location = self.tables[text.split(".")[-1]]
@@ -770,7 +771,7 @@ def test_an_existing_view_is_refused_before_anything_is_created(make, tmp_path) 
 @pytest.mark.parametrize(
     ("parameters", "replaced"),
     [
-        ({"benchbox_managed": "true"}, True),
+        ({"benchbox_managed": "true"}, False),
         ({"benchbox_managed": "true", "benchbox_benchmark": "tpch"}, True),
         ({"benchbox_managed": "true", "benchbox_benchmark": "ssb"}, False),
         ({}, False),
@@ -2470,3 +2471,132 @@ def test_an_unchanged_rerun_keeps_a_delta_table_on_managed_spark(partitions, tmp
     platform.extra["orders"] = partitions
 
     assert platform.load("first") == []
+
+
+def _glue_with_unnamed_mark(tmp_path) -> Glue:
+    platform = Glue(ObjectStore(), tmp_path)
+    platform.load("first", tables=("customer",))
+    del platform.definitions["customer"]["Parameters"]["benchbox_benchmark"]
+    return platform
+
+
+@pytest.mark.parametrize(
+    ("manifest", "cause"),
+    [(True, "its manifest names benchmark tpch"), (False, "there is no _benchbox.json manifest")],
+    ids=["manifest names tpch", "no manifest"],
+)
+def test_glue_refuses_an_unnamed_mark_table_another_benchmark_may_own(tmp_path, manifest, cause) -> None:
+    platform = _glue_with_unnamed_mark(tmp_path)
+    if not manifest:
+        for key in _markers(platform.store):
+            del platform.store.objects[key]
+    definition = json.dumps(platform.definitions["customer"])
+    platform.writes = []
+
+    with pytest.raises(ConfigurationError, match=f"will not replace the .*customer.*{cause}"):
+        platform.run(_benchmark(platform.files("second", ("customer",)), 10.0, "tpcds"))
+
+    assert platform.writes == []
+    assert json.dumps(platform.definitions["customer"]) == definition
+
+
+def test_glue_replaces_an_unnamed_mark_table_whose_manifest_names_this_benchmark(tmp_path) -> None:
+    platform = _glue_with_unnamed_mark(tmp_path)
+
+    assert platform.load("second", 10.0, ("customer",)) == ["customer"]
+
+
+def _reordered_hive(tmp_path, adapter: type) -> Hive:
+    platform = Hive(ObjectStore(), tmp_path)
+    platform.adapter.external_name_mapped_formats = adapter.external_name_mapped_formats
+    platform.load("first")
+    platform.column_order = [0, 2, 1, 3, 4]
+    return platform
+
+
+def test_presto_does_not_keep_a_parquet_table_with_swapped_columns(tmp_path) -> None:
+    from benchbox.platforms.presto import PrestoAdapter
+
+    platform = _reordered_hive(tmp_path, PrestoAdapter)
+    platform.writes = []
+
+    with pytest.raises(REFUSED, match="(?i)will not replace the .*orders"):
+        platform.load("first")
+
+    assert platform.writes == []
+
+
+def test_trino_keeps_a_parquet_table_with_reordered_columns(tmp_path) -> None:
+    from benchbox.platforms.trino import TrinoAdapter
+
+    platform = _reordered_hive(tmp_path, TrinoAdapter)
+
+    assert platform.load("first") == []
+
+
+def test_glue_keeps_a_parquet_table_with_reordered_columns(tmp_path) -> None:
+    platform = Glue(ObjectStore(), tmp_path)
+    platform.load("first")
+    columns = platform.definitions["orders"]["StorageDescriptor"]["Columns"]
+    columns[1], columns[2] = columns[2], columns[1]
+
+    assert platform.load("first") == []
+
+
+@pytest.mark.parametrize("make", [BigQuery, Athena], ids=["bigquery", "athena"])
+def test_a_failed_lookup_reports_its_cause_without_secrets(make, tmp_path) -> None:
+    adapter = make(ObjectStore(), tmp_path).adapter
+    failure = RuntimeError("login expired: password=hunter2 at https://box.example/c?sv=1&sig=c2VjcmV0")
+    connection = MagicMock()
+    connection.list_tables.side_effect = failure
+    connection.cursor.return_value.execute.side_effect = failure
+
+    with pytest.raises(RuntimeError) as refused:
+        adapter.relation_objects(connection, {"orders"})
+
+    assert "login expired" in str(refused.value)
+    assert "hunter2" not in str(refused.value)
+    assert "c2VjcmV0" not in str(refused.value)
+
+
+def test_a_refusal_says_why_the_manifest_cannot_be_read(tmp_path) -> None:
+    platform = Glue(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.definitions["orders"]["Parameters"] = {"classification": "parquet"}
+    old_folder = platform.tables["orders"].removeprefix("s3://stage/").rsplit("/", 2)[0]
+    listing = platform.store._listing
+
+    def expired(bucket, prefix):
+        if prefix.startswith(old_folder):
+            raise RuntimeError("ExpiredToken: password=hunter2 rejected")
+        return listing(bucket, prefix)
+
+    platform.store._listing = expired
+
+    with pytest.raises(ConfigurationError) as refused:
+        platform.load("second", 10.0)
+
+    assert "cannot read the manifest" in str(refused.value)
+    assert "ExpiredToken" in str(refused.value)
+    assert "hunter2" not in str(refused.value)
+
+
+def test_databricks_keeps_a_parquet_table_with_reordered_columns(tmp_path) -> None:
+    platform = Databricks(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.described[1], platform.described[2] = platform.described[2], platform.described[1]
+
+    assert platform.load("first") == []
+
+
+@pytest.mark.parametrize(("file_format", "kept"), [("iceberg", True), ("parquet", False)])
+def test_redshift_keeps_a_reordered_table_only_when_columns_are_matched_by_name(file_format, kept) -> None:
+    from benchbox.platforms.redshift import RedshiftAdapter
+
+    adapter = object.__new__(RedshiftAdapter)
+    columns = (("id", "bigint"), ("flag", "varchar(1)"), ("name", "varchar(1)"))
+    existing = ExternalDefinition("s3://stage/orders", file_format, (columns[0], columns[2], columns[1]))
+    requested = {"orders": ExternalDefinition("s3://stage/orders", file_format, columns)}
+
+    with contextlib.nullcontext() if kept else pytest.raises(ValueError, match="will not replace the .*orders"):
+        assert adapter.plan_external_tables(requested, {"orders": existing}, benchmark="") == {"orders": "keep"}

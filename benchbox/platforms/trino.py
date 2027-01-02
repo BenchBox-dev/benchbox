@@ -39,6 +39,7 @@ class TrinoAdapter(PrestoTrinoAdapterBase):
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    external_name_mapped_formats = frozenset({"parquet"})
     platform_key = "trino"
     platform_log_name = "Trino"
     local_start_hint = "Start your local coordinator (for example `brew services start trino` or `trino-server run`)"

@@ -53,6 +53,24 @@ def test_pre_release_versions_are_recognised(version: str) -> None:
     assert identity.resolve_comparison_version(bundle(version=version)).is_release is False
 
 
+@pytest.mark.parametrize(
+    ("version", "is_release"), [("4.0.3-rc03", True), ("4.0.3-rc02", False), ("4.1.0-rc03", False)]
+)
+def test_only_the_doris_build_published_as_final_counts_as_a_release(version: str, is_release: bool) -> None:
+    assert identity.resolve_comparison_version(bundle("Apache Doris", version=version)).is_release is is_release
+
+
+@pytest.mark.parametrize(
+    ("version", "is_release"),
+    [
+        ("Databend Query v1.2.925-patch-16-dbecd51bc5(rust-1.94.0-nightly-2026-12-15T05:05:45.478523493Z)", True),
+        ("Databend Query v1.2.981-nightly-3b7cd51bc5(rust-1.94.0-nightly-2026-12-27T22:35:36.478523493Z)", False),
+    ],
+)
+def test_a_databend_build_is_judged_by_its_own_version_not_its_compiler(version: str, is_release: bool) -> None:
+    assert identity.resolve_comparison_version(bundle("Databend", version=version)).is_release is is_release
+
+
 @pytest.mark.parametrize("version", ["1.3.2", "2026.36", "10.35.101", "53.0.0", "3.53.1"])
 def test_release_versions_are_recognised(version: str) -> None:
     assert identity.resolve_comparison_version(bundle(version=version)).is_release is True

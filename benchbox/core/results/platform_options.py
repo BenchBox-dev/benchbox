@@ -60,12 +60,12 @@ def _redact_uri_userinfo_match(match: re.Match[str]) -> str:
 
 
 def _redact_uri_query_or_fragment_param(match: re.Match[str]) -> str:
-    if is_secret_option_key(match.group("name")):
+    if match.group("name") == "sig" or is_secret_option_key(match.group("name")):
         return f"{match.group('sep')}{match.group('name')}=****"
     return match.group(0)
 
 
-def _scrub_uri_credentials(value: str) -> str:
+def scrub_uri_credentials(value: str) -> str:
     scrubbed = _URI_USERINFO_RE.sub(_redact_uri_userinfo_match, value)
     return _URI_QUERY_OR_FRAGMENT_PARAM_RE.sub(_redact_uri_query_or_fragment_param, scrubbed)
 
@@ -173,7 +173,7 @@ def _iter_public_options(options: Mapping[str, Any] | None):
 
 def _sanitize_option_value(value: Any, *, exclude_internal: bool = False, redact_usernames: bool = True) -> Any:
     if isinstance(value, str):
-        return _scrub_uri_credentials(value)
+        return scrub_uri_credentials(value)
     if isinstance(value, Mapping):
         return sanitize_platform_options(
             value,
