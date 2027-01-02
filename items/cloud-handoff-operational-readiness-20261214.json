@@ -5,6 +5,7 @@
     "Document safe environment setup, gateway restart, troubleshooting, live limitations and rollback; hosted CI stays authoritative. Verify actual wrapper and both paths; normal merged PR and final pilot reconciliation.",
     "Only after parity: switch to automatic by default, verify both explicit overrides and rollback, document stage deadlines, live evidence, failure fields and safe retry instructions. Do not treat a role label as served-model evidence."
   ],
+  "context": "Should delivery wait for owner-confirmed native GitHub credential isolation in Codex Cloud, or should publication move to a separately reviewed trusted closer design? Builder reported possible credential reachability, not confirmed disclosure. No new cloud reviews or automatic activation pending resolution. #5769 unarmed; local arm waiter stopped.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -124,6 +125,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "57fde2adfa7d1707b6c8ffa7cc008afc",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-02T04:50:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cdf203a4bc61c23bb1b78e3a7b537caf",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
