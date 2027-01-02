@@ -56968,6 +56968,15 @@
       "status": "dropped",
       "title": "public_result_id is contractually permanent but has no alias/redirect mechanism"
     },
+    "public-row-count-inputs-20270102": {
+      "claim": null,
+      "needs": [
+        "verify-stored-loads-20270102"
+      ],
+      "priority": "critical",
+      "status": "open",
+      "title": "Check the public benchmark and scale before reuse or removal"
+    },
     "public-site-visual-baseline-missing-for-base-20261009": {
       "claim": null,
       "needs": [],
