@@ -37178,10 +37178,15 @@
       "title": "Give each Databricks external table its own source folder"
     },
     "databricks-force-keeps-external-tables-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T03:00:58Z",
+        "generation": "c795aaa1d8004f24b3f870745a263606",
+        "renewals": 0,
+        "worker": "external-tables-databricks"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Stop Databricks --force from emptying external tables"
     },
     "databricks-gateway-cli-connection-options": {

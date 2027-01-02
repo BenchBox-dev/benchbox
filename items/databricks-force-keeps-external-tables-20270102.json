@@ -40,6 +40,15 @@
       "op": "decide",
       "op_id": "8fb5fc18075c463e8b4f2c0cd5df5b43",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "external-tables-databricks",
+      "at": "2027-01-02T03:00:58Z",
+      "client": "omp-coding-agent",
+      "generation": "c795aaa1d8004f24b3f870745a263606",
+      "op": "take",
+      "op_id": "3bf8488c23f448d786f70eee215a4621",
+      "session_id": "92d3bb5e9b0a443cb5f4140cae31afb5"
     }
   ]
 }
