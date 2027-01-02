@@ -5,6 +5,17 @@
     "Keep sessionless loads and ordinary native Delta loads working."
   ],
   "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.",
+  "decisions": [
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T15:30:53Z",
+      "session": "69a62e1faeba4481967414a7019a4f23",
+      "source": "Owner selected all seven workstreams in the 2027-01-02 deliver confirmation after the independent counterreview.",
+      "text": "Verify native Delta with the public adapter and correct confirmed wrong-target writes. No broad change to sessionless paths. Bounded local or hosted Linux engine checks, no live cloud databases."
+    }
+  ],
   "description": "A permanent default.orders and a session temporary orders coexist. The table listing returns orders. With a native Delta source selecting 7, ClickHouseDeltaHandler.load_table reports one loaded row, but default.orders is empty and the temporary orders holds 7. The source expression was supplied directly, not read from a Delta service. This establishes a wrong write target for the native handler, not the sessionless HTTP paths.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/53244367282",
@@ -18,6 +29,14 @@
       "op": "create",
       "op_id": "e1124e6caa5d49cfb4a1ac3a810e35e1",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:30:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "487a9b97ae324a7c825681187a699cd7",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
     }
   ]
 }
