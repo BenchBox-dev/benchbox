@@ -8,7 +8,8 @@
   "acceptance_met": [
     "The failing queries of one ordinary Dask TPC-DS run at SF 1, and the partition count of each table, are recorded here.",
     "Q12, Q20 and Q54 are recorded as failing or passing on develop with three partitions.",
-    "All 103 queries run on Dask with every table in three partitions on complete data, with no error, and match DuckDB or are recorded as returning no rows."
+    "All 103 queries run on Dask with every table in three partitions on complete data, with no error, and match DuckDB or are recorded as returning no rows.",
+    "Merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "2027-01-01. Ordinary Dask TPC-DS power run at SF 1 on develop (1252a523c8), twice: Q21, Q39a, Q39b and Q66 fail; 99 run. Only inventory is split (10 partitions); all other tables have one. TPC-H at SF 1 splits customer, lineitem, orders and partsupp into 10.\nForced into three partitions on develop: Q12 and Q20 fail. Q50 and Q54 do not fail when the whole result is computed, as BenchBox does; the old comparison script read the lazy result row by row.\nCause: Dask 2026.8.0 reports one partition for a grouped result it has split, also with an explicit split_out above 1. Fix 524d766ce2 (local): grouped results have one partition, distinct counts remove duplicates first, text and date sorts gather rows first. All 103 queries run with three partitions: 78 match DuckDB, 25 have no rows at SF 0.01.\nCost at SF 1, fastest run per query: TPC-DS 104.7 s before, 96.0 s after (99 common queries); TPC-H 20.3 s and 20.8 s. Read Primitives and H2O: hosted run on ci/dask-grouping-cost.\n\n2027-01-02, hosted run 53214911710, SF 1, two runs each, fastest run per query, before and after: Read Primitives 600.6 s and 554.4 s (215 queries; text sorts are faster, peak memory 6.2 to 6.8 GiB before and 6.3 to 6.4 after), H2O 5.6 s and 5.6 s. Same row counts. Larger scales are not measured. Q21, Q39a, Q39b and Q66 match DuckDB at SF 1 on 6ddb460ec4. Order: push after #5744; merge after the first TPC-DI acceptance pull request, or from 12:00 UTC on 2 January if that is not merged.\n\n#5752 ed6bb5c100: moved pandas import into the multi-partition Dask sort only, removed unsupported cuDF claim. The split Q8 fixture matches DuckDB (8.50 and 7.00), and the Polars-only import regression passes. The earlier 103-query run includes 25 empty matches; no value coverage inferred there.",
   "description": "## Problem\nAt least 10 TPC-DS queries stop with an error on Dask when tables have several partitions. BenchBox loads inputs up to 64 MiB as one partition (dask_df.py, _SINGLE_PARTITION_MAX_INPUT_BYTES), so small runs do not show it.\n\n## Evidence\nEvery table forced into three partitions, SF 0.01, complete data, on develop, 2027-01-01:\n- Q14, Q14b, Q33, Q56, Q60: a Dask Series is passed to isin.\n- Q10, Q69: the cnt or cnt1 column is missing after grouped size.\n- Q35: metadata inference fails in min.\n- Q46: divisions calculation fails on c_last_name. Q79 fails the same way when values are missing.\n- Q50: a diskshuffle dependency is missing.\n\nSeen only in hosted run 53171825266 on other branches, not checked on develop: Q12 and Q20 (item columns not in index), Q54 (missing groupby-aggregation dependency). Queries after Q60 were not all reached there.\n\nNot known: whether ordinary runs fail. In earlier SF 1 comparison runs only Q66 failed, and those may have used one partition per file.\n\n## Outcome\nEvery TPC-DS query runs on Dask with split tables and matches DuckDB.\n\n## First step\nRun the Dask TPC-DS power phase once at SF 1 with the released loader and record which queries fail and how many partitions each table has. If none fails, tell the owner, because the priority rests on real runs being affected.\n\n## Related\ndataframe-gates-split-tables-missing-values-20270101 covers the other benchmarks and whether to add a permanent check.",
@@ -69,6 +70,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cbe17f48f6534269ac8a31f761700ea2",
+      "session_id": "24d1b3bd785443299b68dd35edff545b"
+    },
+    {
+      "actor": "dask-split-tables-20270101",
+      "at": "2027-01-02T17:30:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "21b63253167c42cdae3866573f7abf86",
       "session_id": "24d1b3bd785443299b68dd35edff545b"
     }
   ]
