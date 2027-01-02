@@ -264,6 +264,55 @@ def user_database():
         admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
+def test_ducklake_postgres_rechecks_rows_when_reopening_a_matching_catalog(user_database, tmp_path: Path):
+    from benchbox import TPCH
+    from benchbox.platforms.ducklake import DuckLakeAdapter
+    from tests.integration.test_ducklake_integration import _skip_unless_extensions
+
+    _skip_unless_extensions("ducklake", "postgres")
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path)
+    options = {
+        "catalog": "postgres",
+        "pg_database": user_database,
+        "pg_host": "localhost",
+        "pg_user": "benchbox",
+        "pg_password": "benchbox",
+        "data_path": str(tmp_path / "data"),
+        "metadata_path": str(tmp_path / "unused.ducklake"),
+        "benchmark": "tpch",
+        "scale_factor": 0.01,
+    }
+    insert = "INSERT INTO orders SELECT i, 1, 'O', 1.00, DATE '1996-01-01', '1-URGENT', 'Clerk', 0, 'order' "
+    initial = DuckLakeAdapter(**options)
+    connection = initial.create_connection()
+    try:
+        initial.create_schema(benchmark, connection)
+        connection.execute(insert + "FROM range(15000) AS t(i)")
+    finally:
+        initial.close_connection(connection)
+
+    reopened = DuckLakeAdapter(**options)
+    reopened.benchmark_instance = benchmark
+    connection = reopened.create_connection()
+    try:
+        assert reopened.database_was_reused
+        connection.execute(insert + "FROM range(15000, 15001) AS t(i)")
+    finally:
+        reopened.close_connection(connection)
+
+    overfull = DuckLakeAdapter(**options)
+    overfull.benchmark_instance = benchmark
+    with pytest.raises(RuntimeError, match=r"orders \(15,001 rows, at most 15,000 expected"):
+        overfull.create_connection()
+
+    reader = DuckLakeAdapter(**options)
+    connection = reader.create_connection()
+    try:
+        assert connection.execute("SELECT count(*) FROM orders").fetchone() == (15_001,)
+    finally:
+        reader.close_connection(connection)
+
+
 def _tpch_options(database: str, output: Path, *extra: str, username: str = "benchbox") -> list[str]:
     options = {"host": "localhost", "port": 5432, "username": username, "password": "benchbox", "database": database}
     arguments = ["--benchmark", "tpch", "--scale", "0.01", "--phases", "generate,load", "--non-interactive"]

@@ -707,21 +707,20 @@ class DuckLakeAdapter(DuckDBAdapter):
         self._write_run_identity(_unwrap_duckdb_connection(connection), benchmark)
         return elapsed
 
-    def _resolve_postgres_catalog_reuse(self, setup_conn: Any) -> None:
+    def _resolve_postgres_catalog_reuse(self, setup_conn: Any) -> list[tuple[str, str]] | None:
         if self.is_dry_run:
             self.log_verbose("DuckLake postgres catalog reuse detection skipped (dry run mode)")
-            return
+            return None
 
         if getattr(self, "_validating_database", False) or getattr(self, "_existing_db_decided", False):
             self.log_very_verbose("DuckLake postgres catalog decision already made for this run (or validating).")
-            return
-        self._existing_db_decided = True
-
+            return None
         existing = self._existing_lake_tables(setup_conn)
         if not existing:
             self._check_pending_load()
+            self._existing_db_decided = True
             self.log_very_verbose("DuckLake postgres catalog holds no tables yet - treating as a fresh run")
-            return
+            return None
 
         identity_name = _RUN_IDENTITY_TABLE.casefold()
         own_records = {identity_name, DATABASE_MARKER}
@@ -730,8 +729,9 @@ class DuckLakeAdapter(DuckDBAdapter):
         ]
         if not user_tables and not self.force_recreate:
             self._check_pending_load()
+            self._existing_db_decided = True
             self.log_very_verbose("DuckLake catalog contains only its identity marker - treating as a fresh run")
-            return
+            return None
         if (
             user_tables
             and not self.force_recreate
@@ -746,6 +746,7 @@ class DuckLakeAdapter(DuckDBAdapter):
                 )
             self._verify_run_identity(setup_conn)
 
+        self._existing_db_decided = True
         if self.force_recreate:
             self._check_pending_load()
             self._refuse_to_delete_unrelated_tables(self._unrelated_in_postgres_catalog(setup_conn, set(existing)))
@@ -759,13 +760,11 @@ class DuckLakeAdapter(DuckDBAdapter):
                 )
             self._clear_data_path_for_force()
             self.database_was_reused = False
-            return
+            return None
 
-        self.log_verbose(
-            f"Existing DuckLake postgres catalog found ({len(existing)} table(s)) - reusing it "
-            "(pass --force for a clean rebuild)"
-        )
+        self.log_verbose(f"Existing DuckLake postgres catalog found ({len(existing)} table(s)) - checking for reuse")
         self.database_was_reused = True
+        return existing
 
     @staticmethod
     def _close_base_connection(setup_conn: Any) -> None:
@@ -850,8 +849,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             setup_conn.execute(f"ATTACH 'ducklake:{escaped_attach_target}' AS lake (DATA_PATH '{escaped_data_path}')")
             self.write_parquet_compression = self._choose_parquet_compression(setup_conn)
             setup_conn.execute("USE lake")
-            if self.catalog == "postgres":
-                self._resolve_postgres_catalog_reuse(setup_conn)
+            inventory = self._resolve_postgres_catalog_reuse(setup_conn) if self.catalog == "postgres" else None
         except ConfigurationError:
             self._close_base_connection(setup_conn)
             raise
@@ -877,17 +875,26 @@ class DuckLakeAdapter(DuckDBAdapter):
 
         connection = _DuckLakeCursorConnection(conn)
         if self.database_was_reused:
-            self._validate_reused_lake(setup_conn, connection, deciding)
+            self._validate_reused_lake(setup_conn, connection, deciding, inventory)
         return connection
 
-    def _validate_reused_lake(self, setup_conn: Any, connection: _DuckLakeCursorConnection, deciding: bool) -> None:
-        self._refuse_reused_views(setup_conn)
-        if not deciding or self.catalog == "postgres":
-            return
+    def _validate_reused_lake(
+        self,
+        setup_conn: Any,
+        connection: _DuckLakeCursorConnection,
+        deciding: bool,
+        inventory: list[tuple[str, str]] | None,
+    ) -> None:
         try:
-            existing = {name.lower() for schema, name in self._existing_lake_tables(setup_conn) if schema == "main"}
+            self._refuse_reused_views(setup_conn)
+            if not deciding:
+                return
+            if inventory is None:
+                inventory = self._existing_lake_tables(setup_conn)
+            existing = {name.lower() for schema, name in inventory if schema == "main"}
             self._check_stored_rows(connection, self._tables_of_this_benchmark(existing))
         except Exception:
+            self.database_was_reused = False
             self._existing_db_decided = False
             self._close_base_connection(setup_conn)
             raise
@@ -903,7 +910,6 @@ class DuckLakeAdapter(DuckDBAdapter):
         ).fetchall()
         views = sorted(row[0] for row in rows if row[0].lower() in names)
         if views:
-            setup_conn.close()
             raise RuntimeError(
                 f"Existing DuckLake catalog cannot be used for a native run. Not native tables: {', '.join(views)}. "
                 "Use another metadata path or remove those views"
