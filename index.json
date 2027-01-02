@@ -44243,7 +44243,9 @@
         "duckdb-external-user-view-replacement-20261225",
         "upload-preflight-identity-cleanup-20261226",
         "synapse-external-ddl-and-credentials-20261226",
-        "result-identity-includes-table-mode-20261226"
+        "result-identity-includes-table-mode-20261226",
+        "databricks-force-keeps-external-tables-20270102",
+        "external-rule-ownership-and-column-order-20270102"
       ],
       "priority": "low",
       "status": "open",
