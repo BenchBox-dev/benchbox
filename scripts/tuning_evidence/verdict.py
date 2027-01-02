@@ -31,6 +31,7 @@ JOIN_CORRECTNESS = {"join_default_strictness": "ALL", "join_use_nulls": 1}
 Q5_PINS = {
     "25.8.33.6": "ghcr.io/benchbox-dev/clickhouse@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77",
     "26.8.46.6": "ghcr.io/benchbox-dev/clickhouse@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9",
+    "26.10.30.10": "ghcr.io/benchbox-dev/clickhouse@sha256:0423b6d76626fe2868e8bfbeda848131464d65507978264fbed2bebca3649005",
 }
 UAT_FIELDS = ("platform", "benchmark", "scale", "status", "exit_code", "elapsed_s")
 
@@ -787,8 +788,8 @@ def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[s
             "join_order_plans": _join_order_outcomes(report),
             "data_manifest_sha256": _sha(manifests[f"{label}/{arm}"]),
         }
-    if len(runs) != 2 or {item["server_version"] for item in summary.values()} != Q5_PINS.keys():
-        problems.append("the comparison requires both pinned server versions")
+    if len(runs) != len(Q5_PINS) or {item["server_version"] for item in summary.values()} != Q5_PINS.keys():
+        problems.append("the comparison requires every pinned server version exactly once")
     if len(commits) != 1 or not all(
         isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit) for commit in commits
     ):
@@ -805,7 +806,7 @@ def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[s
         )
     rows = {tuple(item["rows"]) for item in summary.values()}
     if rows != {(5,)}:
-        problems.append(f"expected five Data Vault SF1 Q5 rows in both runs, got {sorted(rows)}")
+        problems.append(f"expected five Data Vault SF1 Q5 rows in every run, got {sorted(rows)}")
     checksums = {tuple(item["checksums"]) for item in summary.values()}
     if len(checksums) != 1 or any(len(values) != 1 for values in checksums):
         problems.append(f"the runs did not produce identical verified Q{query} answers")

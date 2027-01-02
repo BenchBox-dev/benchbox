@@ -570,7 +570,7 @@ def test_mismatched_run_context_cannot_support_a_comparison():
 
 def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     runs = {}
-    for label, version in (("old", "25.8.33.6"), ("new", "26.8.46.6")):
+    for label, version in (("old", "25.8.33.6"), ("current", "26.8.46.6"), ("new", "26.10.30.10")):
         directory = tmp_path / label
         (directory / "harness").mkdir(parents=True)
         (directory / "capture").mkdir()
@@ -596,8 +596,11 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     assert summary["old"]["load_over_query_median"] == 20.0
     assert summary["old"]["peak_memory_bytes"] == 2**30
     assert "25.8.33.6" in verdict.render_comparison(summary, "5")
+    without_current = {label: runs[label] for label in ("old", "new")}
+    assert any("every pinned server version" in p for p in verdict.compare_runs(without_current, "5", "N")[1])
     output = tmp_path / "comparison"
-    args = ["compare", "--run", f"old={runs['old']}", "--run", f"new={runs['new']}", "--out", str(output)]
+    run_args = [part for label, directory in runs.items() for part in ("--run", f"{label}={directory}")]
+    args = ["compare", *run_args, "--out", str(output)]
     assert verdict.main([*args, "--prior-step-failed"]) != 0
     assert verdict.load_json(output / "comparison.json")["verified"] is False
 
