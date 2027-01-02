@@ -454,6 +454,18 @@
           "sql_sha256": "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
         }
       ],
+      "pg-duckdb:sql": [
+        {
+          "modifications": [
+            "flag_comparisons_to_boolean",
+            "cast_message_data_to_bigint",
+            "aggregate_correlated_scalar_subqueries",
+            "decorrelate_aggregate_scalar_subqueries",
+            "type_union_null_batch_column"
+          ],
+          "sql_sha256": "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
+        }
+      ],
       "polars:dataframe": [
         {
           "modifications": [],
@@ -570,6 +582,13 @@
       "hardcharger:sql": [],
       "lakesail:dataframe": [],
       "pandas:dataframe": [],
+      "pg-duckdb:sql": [
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "type_union_null_batch_column"
+      ],
       "polars:dataframe": [],
       "postgresql:sql": [
         "flag_comparisons_to_boolean",
@@ -1293,6 +1312,9 @@
         "70a0c7d82465878a9f1009cd9ea14fc13cb3eba76d9946c73da4566324588052",
         "fa699bb978f5a18ccedddeaa88f2bdaf69c32c1364353cca1eef8c5acbe40c12"
       ],
+      "pg-duckdb:sql": [
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
+      ],
       "polars:dataframe": [
         "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
         "89c103970bb93d873471c290d0c9f9901a29bb14b982d63f35626710f1dad14c",
@@ -1461,6 +1483,14 @@
           "apply": "delta_commit",
           "boolean": "boolean",
           "ingest": "arrow_csv",
+          "xml": "client_python"
+        }
+      ],
+      "pg-duckdb:sql": [
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "boolean",
+          "ingest": "copy_from_stdin",
           "xml": "client_python"
         }
       ],

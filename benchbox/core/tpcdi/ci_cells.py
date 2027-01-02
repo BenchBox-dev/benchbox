@@ -75,6 +75,10 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "pyspark-df": EngineSettings(("pyspark", "duckdb", "table-formats"), jvm=True),
     "lakesail-df": EngineSettings(("lakesail", "duckdb", "table-formats"), local_server=True),
     "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
+    "pg-duckdb": replace(
+        _server("postgresql", "pg-duckdb", "username=postgres", "password=benchbox"),
+        compose_files=("docker/postgres-extensions/docker-compose.pg-duckdb.yaml",),
+    ),
     "cedardb": _server(
         "postgresql",
         "cedardb",

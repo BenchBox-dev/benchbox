@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from typing import Any
+
+from benchbox.core.execution_engine import MIXED
+from benchbox.core.tpcdi.database_hooks import unwrap
+from benchbox.platforms.pg_duckdb import classify_explain_plan
+from benchbox.platforms.postgresql_tpcdi import PostgreSQLTPCDIHooks
+
+_PLANNED_STATEMENT = re.compile(
+    r"\A(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:INSERT|UPDATE|DELETE|WITH|SELECT|CREATE\s+(?:TEMP\w*\s+)?TABLE\s+\S+\s+AS)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+_PHASES = ("etl", "audit")
+
+
+class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
+    platform = "pg-duckdb"
+
+    def __init__(self, adapter: Any) -> None:
+        super().__init__(adapter)
+        self._reset(None)
+
+    def _reset(self, connection: Any) -> None:
+        self._measured_connection = connection
+        self._phase: str | None = "etl"
+        self._statements = dict.fromkeys(_PHASES, 0)
+        self._duckdb_statements = dict.fromkeys(_PHASES, 0)
+
+    def prepare_session(self, connection: Any) -> None:
+        super().prepare_session(connection)
+        self._reset(unwrap(connection))
+
+    def audit_starting(self, connection: Any) -> None:
+        self._phase = "audit"
+
+    def audit_finished(self, connection: Any) -> None:
+        self._phase = None
+
+    def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
+        if raw is self._measured_connection and self._phase and _PLANNED_STATEMENT.match(sql):
+            self._observe(raw, sql, parameters)
+        return super().run(raw, sql, parameters)
+
+    def _observe(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None) -> None:
+        rows = super().run(raw, f"EXPLAIN {sql}", parameters).fetchall()
+        engine = classify_explain_plan("\n".join(str(row[0]) for row in rows))
+        self._statements[self._phase] += 1
+        self._duckdb_statements[self._phase] += engine in ("duckdb", MIXED)
+
+    def observed_engine(self, engine: Mapping[str, Any]) -> dict[str, Any]:
+        if not all(self._statements.values()):
+            return dict(engine)
+        shares: dict[str, Any] = {}
+        for phase in _PHASES:
+            shares[phase] = round(self._duckdb_statements[phase] / self._statements[phase], 4)
+            shares[f"{phase}_duckdb_statements"] = self._duckdb_statements[phase]
+            shares[f"{phase}_statements"] = self._statements[phase]
+        observed = {(1.0, 1.0): "duckdb", (0.0, 0.0): "postgres"}.get((shares["etl"], shares["audit"]), MIXED)
+        return {
+            **engine,
+            "observed": observed,
+            "observed_source": "explain",
+            "observed_reason": None,
+            "observed_native_share": shares,
+        }

@@ -195,7 +195,7 @@ REVIEWER_CASES = {
         "platforms/dataframe/expression_family.py",
         ["datafusion-df", "lakesail-df", "polars-df", "pyspark-df"],
     ),
-    "inherited-postgresql-adapter": ("platforms/postgresql.py", ["cedardb", "ducklake", "postgresql"]),
+    "inherited-postgresql-adapter": ("platforms/postgresql.py", ["cedardb", "ducklake", "pg-duckdb", "postgresql"]),
     "shared-stream-load": ("platforms/starrocks/adapter.py", ["clickhouse-server", "doris", "starrocks"]),
     "spark-helper": ("platforms/_spark_helpers.py", ["lakesail-df", "pyspark-df", "pyspark", "velox"]),
     "shared-effective-config": (
