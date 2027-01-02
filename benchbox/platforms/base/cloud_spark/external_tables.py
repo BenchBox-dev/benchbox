@@ -217,6 +217,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
     schema_is_namespace_only = True
     stores_staging_ownership = False
     external_refusal_error = ConfigurationError
+    external_name_mapped_formats = frozenset({"parquet", "iceberg", "delta"})
     _external_plan: tuple[dict[str, str], dict[str, str]] | None = None
     _source_paths: Callable[[str], list[Path]] | None = None
 
@@ -483,7 +484,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
             for table, uri in table_uris.items()
         }
         manifests = self._upload_manifests()
-        if any(not found[table].matches(requested[table]) for table in found):
+        if any(not self.definition_matches(found[table], requested[table]) for table in found):
             benchmark = benchmark or self._requested_benchmark(manifests, table_uris)
         return self.plan_external_tables(requested, found, benchmark=benchmark or "", manifests=manifests)
 

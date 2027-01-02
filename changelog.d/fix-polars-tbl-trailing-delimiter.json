@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Polars DataFrame runs now load `.tbl` and pipe-delimited files whose rows end with the delimiter, as TPC tools write them, instead of failing with a column count mismatch. The load still fails if such a file has a value or an extra field beyond the declared columns."
+    }
+  ]
+}
