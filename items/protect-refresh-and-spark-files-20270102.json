@@ -4,6 +4,11 @@
     "In a new Spark process, excess and unreadable stored data survive a refusal before any removal. Valid reruns and explicit authorized cleanup work; links are never followed.",
     "Record version-specific two-process evidence for Spark 3.5.7 and the supported 4.x configuration."
   ],
+  "acceptance_met": [
+    "Partial refreshed or unreadable state cannot cause unintended server or out-of-root deletion; existing disposable-file rule remains.",
+    "In a new Spark process, excess and unreadable stored data survive a refusal before any removal. Valid reruns and explicit authorized cleanup work; links are never followed.",
+    "Record version-specific two-process evidence for Spark 3.5.7 and the supported 4.x configuration."
+  ],
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
   "decisions": [
     {
@@ -45,6 +50,14 @@
       "generation": "d46082a5b22343cfb28ea995af1314b3",
       "op": "take",
       "op_id": "4bdac39f32bf40dbb171219cdb32d4da",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T08:06:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "465a9ab7f0ba4377ac498a53baba3984",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
