@@ -164,6 +164,7 @@ class Findings:
     irregular: list[str]
     fresh: list[str]
     moved: list[str]
+    unranking: list[str]
     records: dict[str, dict[str, Any]]
 
 
@@ -219,13 +220,13 @@ def withdraws_only_its_plans(
     return json.dumps(records[change.new_blob], sort_keys=True) == json.dumps(expected, sort_keys=True)
 
 
-def only_records_a_known_defect(
+def only_unranks_its_bundle(
     present: set[str],
     change: Change,
     statuses: Mapping[str, str],
     records: Mapping[str, Mapping[str, Any]],
 ) -> bool:
-    if change.status != "M" or not change.path.endswith(MANIFEST_SUFFIX):
+    if change.status not in ("A", "M") or not change.path.endswith(MANIFEST_SUFFIX):
         return False
     primary = change.path.removesuffix(MANIFEST_SUFFIX) + ".json"
     if primary in statuses or primary not in present:
@@ -234,8 +235,10 @@ def only_records_a_known_defect(
     defects = after.get("known_defects")
     if not isinstance(defects, list) or not defects:
         return False
-    unchanged = {key: value for key, value in after.items() if key not in UNRANKING_KEYS}
-    return json.dumps(unchanged, sort_keys=True) == json.dumps(records[change.old_blob], sort_keys=True)
+    other_fields = {key: value for key, value in after.items() if key not in UNRANKING_KEYS}
+    if change.status == "A":
+        return recorded_field(after, "producer") != CI_PRODUCER and stamped_only(other_fields)
+    return json.dumps(other_fields, sort_keys=True) == json.dumps(records[change.old_blob], sort_keys=True)
 
 
 def stale_plan_claims(repo: Path, head: str, present: set[str], diff: Iterable[Change]) -> list[str]:
@@ -335,15 +338,16 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
     statuses = {change.path: change.status for change in diff}
     present = bundle_paths(repo, head)
 
+    unranking = [
+        path for path, change in manifests.items() if only_unranks_its_bundle(present, change, statuses, records)
+    ]
+
     def needs_proof(change: Change) -> bool:
         claimed = producers[change.new_blob] == CI_PRODUCER
         had_claim = change.status != "A" and producers[change.old_blob] == CI_PRODUCER
         if not (claimed or had_claim) or relocated(change):
             return False
-        return not (
-            withdraws_only_its_plans(present, change, statuses, records)
-            or only_records_a_known_defect(present, change, statuses, records)
-        )
+        return change.path not in unranking and not withdraws_only_its_plans(present, change, statuses, records)
 
     claims_ci = sorted(
         {path for path, change in manifests.items() if needs_proof(change)}
@@ -365,6 +369,7 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         irregular,
         fresh,
         [change.path for change in diff if change.status == "A" and relocated(change)],
+        unranking,
         {path: records[change.new_blob] for path, change in manifests.items() if change.status == "A"},
     )
 
@@ -456,6 +461,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("\n".join(vendored))
         print("::error::These unread additions sit under a vendor path segment; vendor results keep the full review.")
         return 1
+    left_unread = [path for path in left_unread if path not in found.unranking]
     foreign = [path for path in left_unread if path in found.records and not stamped_only(found.records[path])]
     if foreign:
         print("\n".join(foreign))

@@ -702,6 +702,42 @@ def test_a_known_defect_covers_no_other_change_to_a_ci_manifest(
     assert _claims_after(tmp_path, manifest, deleted=deleted, edited=edited) == [SIBLING]
 
 
+STAMPED = {"bundle_file": f"{Path(BUNDLE).name}.json", "bundle_hash": "a" * 64, "submitted_by": "maintainer"}
+DEFECT = {"known_defects": ["superseded-measurement-method"], "known_defect_reason": "Measured with an old reader."}
+
+
+@pytest.mark.parametrize(
+    ("manifest", "bundle", "expected"),
+    [
+        pytest.param({**STAMPED, **DEFECT}, None, 0, id="only-unranks"),
+        pytest.param({**STAMPED, **DEFECT, "producer": "manual"}, None, 0, id="manual-producer"),
+        pytest.param(STAMPED, None, 1, id="names-no-defect"),
+        pytest.param({**STAMPED, **DEFECT, "funding": "personal"}, None, 1, id="claims-funding"),
+        pytest.param({**STAMPED, **DEFECT, "result_source": "vendor"}, None, 1, id="claims-vendor"),
+        pytest.param({**STAMPED, **DEFECT, "producer": "ci"}, None, 1, id="claims-ci"),
+        pytest.param({**STAMPED, **DEFECT}, '{"changed": 1}\n', 1, id="bundle-changed"),
+    ],
+)
+def test_a_manifest_added_beside_a_published_bundle_may_only_unrank_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest: dict, bundle: str | None, expected: int
+) -> None:
+    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": "{}\n"})
+    files = {SIBLING: json.dumps(manifest) + "\n"}
+    if bundle is not None:
+        files[f"{BUNDLE}.json"] = bundle
+    head = _seed(repo, files)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(guard, "await_verifier", lambda *_: False)
+    argv = _main_argv(repo, base, head)
+    Path(argv[1]).write_text(
+        "evidence:\n  validated_additions:\n    - name: s\n      added:\n"
+        "        - results-data/bundles/tpch/*/*/*.manifest.json\n      attested_by: results-data\n",
+        encoding="utf-8",
+    )
+
+    assert guard.main(argv) == expected
+
+
 @pytest.mark.parametrize(
     "after",
     [

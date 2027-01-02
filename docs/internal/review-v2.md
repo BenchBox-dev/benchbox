@@ -456,7 +456,9 @@ sweep and health jobs. Steps:
    primary bundle and every other manifest field unchanged. A pull request may delete a `.plans.json`
    companion and remove only that file's `companion_hashes` entry. It may also add `known_defects`,
    with an optional `known_defect_reason`, to a manifest that has neither, which takes the result out
-   of the rankings. Changing or removing a recorded defect still needs proof.
+   of the rankings. Changing or removing a recorded defect still needs proof. A published bundle with
+   no manifest may gain one on the same terms: it names a known defect, claims no `ci` producer and
+   otherwise holds only what the stager stamps.
    The guard also fails when an added manifest carries a field or value the stager does not stamp (for example
    `cpu_attestation`, a `funding` other than `unspecified`, or `known_defects` without producer `ci`) or records a `result_source` other than `internal` or `community` (vendor results keep the full review, and any unread addition with a `vendor` path segment is refused), because those values change a published result and the reviewer does not read them.
    A `manual` bundle needs no proof, and its data is attested by the structural validators
