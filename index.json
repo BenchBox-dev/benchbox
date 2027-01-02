@@ -54907,6 +54907,15 @@
       "status": "done",
       "title": "Tell unrecognised plan steps apart when comparing query plans"
     },
+    "plan-unread-detail-check-20270102": {
+      "claim": null,
+      "needs": [
+        "plan-trino-presto-select-list-not-compared-20270102"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Fail a test when a parser ignores a printed detail nobody reviewed"
+    },
     "plans-export-anonymize-text-fields-20261108": {
       "claim": null,
       "needs": [

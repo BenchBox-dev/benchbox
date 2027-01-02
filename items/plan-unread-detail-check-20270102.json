@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Removing one field from a JSON parser fails the test (shown).",
+    "Every ignored key has a reason.",
+    "The test stays within the fast tier budget, or runs in the medium tier."
+  ],
+  "description": "## Problem\nParsers have dropped printed details again and again, and each time someone found it by hand.\n\n## Change\nFor every recorded JSON plan, change one value per distinct key and compare. A key that stays identical must be on a reviewed list with a reason. Then do the same for named attributes of the text engines, such as projection=, output= and join op:.\n\n## Evidence\nMeasured 2027-01-02 on the JSON engines: 1,241 changes in 0.44 seconds, and about 125 entries to review once. It would have caught 7 of the 18 gaps found then.\n\n## Limits\n- A test only. Do not make unread details \"not comparable\" at run time: one new engine counter would block every comparison on that engine.\n- Swap true and false, ASC and DESC, LEFT and RIGHT; adding letters hides flags.\n- It cannot find details of steps that no recorded plan contains.",
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T03:41:47Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c4ce69a1466c4c088da28f65eda49c2c",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    }
+  ]
+}
