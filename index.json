@@ -42837,8 +42837,8 @@
     },
     "exact-money-pandas-dask-modin-20261227": {
       "claim": {
-        "expires_at": "2027-01-02T14:04:28Z",
-        "generation": "0086019f89f1471dadad861cc2c7c596",
+        "expires_at": "2027-01-03T15:23:00Z",
+        "generation": "8176d234eb33483b8f5493a61fb6a74e",
         "renewals": 0,
         "worker": "exact-money-pandas-20270101"
       },
