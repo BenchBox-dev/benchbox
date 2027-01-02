@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Exercise amended, rebased and worktree-less histories, and multiple delete candidates. Recovery refs retain every otherwise orphaned commit locally.",
+    "Changed tip, unreadable evidence or failed preservation prevents deletion; WIP and rescue branches stay. Branch-preserving retirement creates no unnecessary refs.",
+    "Exercise batch member and ordinary finish and pruning paths; no weaker merge, receipt or remote authorization."
+  ],
+  "description": "The current guard treats the disappearing branch reflog as surviving storage. Protect unique commits with durable local recovery refs across finish, merged reap, batch and branch-only cleanup. Never publish them. No live branch pruning.",
+  "links": [
+    "scripts/worktree_finish.py",
+    "scripts/batch_integration.py",
+    "scripts/branch_prune_merged.py"
+  ],
+  "sessions": [
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T15:00:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3bea8b133b1546d2b8313e9d6708a04e",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    }
+  ]
+}

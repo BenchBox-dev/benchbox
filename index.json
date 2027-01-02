@@ -78597,6 +78597,13 @@
       "status": "done",
       "title": "Orphaned results-explorer build artifacts in pool-01 break make pr-preflight for the next claimant"
     },
+    "worktree-preserve-unique-history-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Preserve unique reflog history before authorized branch deletion"
+    },
     "worktree-reap-20261018": {
       "claim": null,
       "needs": [],
