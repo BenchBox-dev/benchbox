@@ -262,6 +262,7 @@
   ],
   "docs/internal/adr/adr-results-policy.md": [
     "tests/integration/worktree/test_batch_loop_e2e.py",
+    "tests/integration/worktree/test_pr_process.py",
     "tests/unit/scripts/test_batch_evidence.py",
     "tests/unit/scripts/test_dev_loop_pr_metrics.py",
     "tests/unit/scripts/test_pr_landing.py",
