@@ -6,6 +6,13 @@
     "A refusal caused by a lookup error includes that error's reason, and a test shows that a secret in it is hidden.",
     "Existing replacement-rule tests pass."
   ],
+  "acceptance_met": [
+    "A TPC-DS run refuses a Glue `customer` table that an older release loaded for TPC-H, and changes nothing. The test fails without the fix.",
+    "An unnamed Glue mark whose manifest names the current benchmark is still replaced.",
+    "On each platform that maps columns by position, a table with swapped columns is not kept. Each platform's rule is stated with its evidence.",
+    "A refusal caused by a lookup error includes that error's reason, and a test shows that a secret in it is hidden.",
+    "Existing replacement-rule tests pass."
+  ],
   "context": "Column order was reproduced offline by the 2027-01-01 review. Nothing here has been run on a live service.",
   "description": "## Problem\nThree gaps remain in the shared external-table rule (#5674, benchbox/platforms/base/external_objects.py):\n1. Glue: a table marked `benchbox_managed=true` without a benchmark name is assumed to belong to the current benchmark. Glue's default database is shared, so an ordinary TPC-DS run can replace TPC-H's `customer` table.\n2. Column order is ignored. A table with the right columns in another order is kept. Presto reads Parquet by position by default, so two columns of the same type can swap without an error.\n3. When the lookup fails because of an expired login or a storage error, the refusal says only that ownership cannot be confirmed. The cause goes to the log.\n\n## Change\n1. For a mark without a benchmark name, read the folder's manifest. Replace only if it names the current benchmark; otherwise refuse.\n2. Compare column order on the platforms that map columns by position. Platforms that match by name keep accepting another order.\n3. Put the cause of a failed lookup in the refusal message, without secrets.\n\n## Constraint\nA table identical to what the run would create is still left alone.",
   "links": [
@@ -37,6 +44,14 @@
       "generation": "f09533c347944bc9b0548d1c78c2ecff",
       "op": "take",
       "op_id": "b74cf253f020429c8f023d731fb8b238",
+      "session_id": "0595801b979e4b6186a7011a25fa0fa8"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2027-01-02T15:41:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "37e0a2f8a2214595974fcb2e6c609e7b",
       "session_id": "0595801b979e4b6186a7011a25fa0fa8"
     }
   ]
