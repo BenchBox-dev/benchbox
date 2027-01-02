@@ -43218,9 +43218,7 @@
     },
     "execution-tpc-clock-cleanup-20261228": {
       "claim": null,
-      "needs": [
-        "execution-ready-delivery-20261231"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "Ensure exception-safe ConversionClock cleanup in all four TPC drivers"
