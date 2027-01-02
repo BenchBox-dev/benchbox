@@ -21,6 +21,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION,
     EXPLORER_SEQUENCE_READ_MODEL_VERSION,
     EXPLORER_TABLE_MODE_READ_MODEL_VERSION,
+    EXPLORER_TIMING_METHOD_READ_MODEL_VERSION,
     EXPLORER_TRANSLATOR_READ_MODEL_VERSION,
     EXPLORER_WORKLOAD_READ_MODEL_VERSION,
     HARDWARE_RESULT_COLUMNS,
@@ -32,6 +33,7 @@ from _project.scripts.explorer_pipeline.contract import (
     SEQUENCE_COHORT_COLUMNS,
     TABLE_MODE_COHORT_COLUMNS,
     TABLE_MODE_RESULT_COLUMNS,
+    TIMING_METHOD_RESULT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS,
     WORKLOAD_COHORT_COLUMNS,
 )
@@ -105,6 +107,7 @@ _SEQUENCE = (EXPLORER_SEQUENCE_READ_MODEL_VERSION, SEQUENCE_COHORT_COLUMNS)
 _WORKLOAD = (EXPLORER_WORKLOAD_READ_MODEL_VERSION, WORKLOAD_COHORT_COLUMNS)
 _MONEY = (EXPLORER_MONEY_READ_MODEL_VERSION, MONEY_RESULT_COLUMNS)
 _TABLE_MODE = (EXPLORER_TABLE_MODE_READ_MODEL_VERSION, TABLE_MODE_RESULT_COLUMNS)
+_TIMING_METHOD = (EXPLORER_TIMING_METHOD_READ_MODEL_VERSION, TIMING_METHOD_RESULT_COLUMNS)
 _TABLE_MODE_COHORT = (EXPLORER_TABLE_MODE_READ_MODEL_VERSION, TABLE_MODE_COHORT_COLUMNS)
 
 _COLUMN_ENCODERS = {
@@ -540,7 +543,17 @@ class DuckDBSnapshotBuilder:
                 throughput_at_size   DOUBLE,
                 stream_count         INTEGER,
                 power_score_source   VARCHAR"""
-            + _column_ddl(read_model_version, _TRANSLATOR, _QPH, _HARDWARE, _CORPUS, _WORKLOAD, _MONEY, _TABLE_MODE)
+            + _column_ddl(
+                read_model_version,
+                _TRANSLATOR,
+                _QPH,
+                _HARDWARE,
+                _CORPUS,
+                _WORKLOAD,
+                _MONEY,
+                _TABLE_MODE,
+                _TIMING_METHOD,
+            )
             + """
             )
         """
@@ -626,7 +639,7 @@ class DuckDBSnapshotBuilder:
                 r.benchmark_support_status,
                 r.throughput_at_size,
                 r.stream_count,
-                r.power_score_source,{_view_columns(read_model_version, _HARDWARE, _CORPUS, _WORKLOAD, _MONEY, _TABLE_MODE)}
+                r.power_score_source,{_view_columns(read_model_version, _HARDWARE, _CORPUS, _WORKLOAD, _MONEY, _TABLE_MODE, _TIMING_METHOD)}
                 e.os,
                 e.arch,
                 e.cpu_count,
@@ -1155,6 +1168,7 @@ class DuckDBSnapshotBuilder:
                         _WORKLOAD,
                         _MONEY,
                         _TABLE_MODE,
+                        _TIMING_METHOD,
                     ),
                 )
             )
