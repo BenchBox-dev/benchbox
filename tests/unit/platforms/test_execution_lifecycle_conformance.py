@@ -57,7 +57,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 SQL_KEYS = sql_adapter_keys()
 REQUEST_COUNT_GAPS = {"snowpark-connect": "counts session.sql and collect as two requests for one statement"}
-ARROW_ONLY_ENGINES = {"datafusion"}
 NAMED_ROW_KEYS = set(managed_job_keys()) - {"fabric-spark", "synapse-spark"}
 ROW_CHECK_GAPS = dict.fromkeys(
     ["fabric-lakehouse", "motherduck", *managed_job_keys()], "returns SUCCESS without checking rows"
@@ -79,7 +78,7 @@ LOOKUP_MS = 1_000.0
 def _expected_result_bytes(key: str, fetch_mode: str | None) -> int:
     if key in NAMED_ROW_KEYS:
         return NAMED_ROW_BYTES
-    if fetch_mode == FETCH_MODE_ARROW or key in ARROW_ONLY_ENGINES:
+    if fetch_mode == FETCH_MODE_ARROW:
         return ARROW_BYTES
     return ROW_BYTES
 
@@ -230,7 +229,7 @@ def test_fetch_mode_is_honored_recorded_and_exported(key: str, mode: str) -> Non
 
     assert result["fetch_mode"] == mode
     assert result["result_bytes"] == _expected_result_bytes(key, mode)
-    assert delivered == [mode == FETCH_MODE_ARROW or key in ARROW_ONLY_ENGINES]
+    assert delivered == [mode == FETCH_MODE_ARROW]
     assert result["rows_returned"] == len(ROWS)
     assert result["execution_time_seconds"] == pytest.approx(MEASURED_SECONDS)
     payload = _export(lane.adapter, [result])
