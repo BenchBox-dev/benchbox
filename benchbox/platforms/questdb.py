@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import outside_query_timer
-from benchbox.core.tuning.metadata import read_rows
+from benchbox.platforms.base.phase_tracking import staging_tables_that_may_be_empty
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -285,15 +285,11 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     _max_identifier_length = 127
+    column_types_sql = 'SHOW COLUMNS FROM "{table}"'
 
     @property
     def platform_name(self) -> str:
         return "QuestDB"
-
-    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
-        if not self._validate_identifier(table):
-            return []
-        return [(row[0], row[1]) for row in read_rows(self, connection, f'SHOW COLUMNS FROM "{table}"')]
 
     def get_target_dialect(self) -> str:
         return QUESTDB_DIALECT
@@ -551,7 +547,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
                 empty_tables = []
                 with test_conn.cursor() as row_cursor:
-                    for tname in sorted(expected_tables):
+                    for tname in sorted(expected_tables - staging_tables_that_may_be_empty(benchmark)):
                         if not self._validate_identifier(tname.lower()):
                             continue
                         row_cursor.execute(f'SELECT 1 FROM "{tname}" LIMIT 1')
@@ -599,9 +595,10 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                 test_conn.close()
 
         except (psycopg.Error, OSError) as e:
-            self.logger.debug(f"Error checking existing tables: {e}")
-            self.log_verbose("Unable to verify existing tables - treating as fresh database")
-            return False
+            raise RuntimeError(
+                f"Could not check existing tables: {str(e) or type(e).__name__}. "
+                "BenchBox will not replace tables it could not inspect. Fix the problem and re-run."
+            ) from e
 
     def _benchmark_columns(self, benchmark: Any) -> dict[str, list[dict[str, str]]]:
         from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns

@@ -21,6 +21,9 @@ from benchbox.core.comparison.types import (
     detect_platform_types,
 )
 from benchbox.core.results.comparison_modes import IncomparableModesError
+from benchbox.utils.datagen_backend import resolve_backend_output_dir
+from benchbox.utils.datagen_manifest import read_source_manifest
+from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +40,7 @@ class PlatformRunner(Protocol):
         scale_factor: float,
         query_ids: list[str] | None,
         iterations: int,
+        warmup_iterations: int,
         data_dir: str | Path | None,
     ) -> Any: ...
 
@@ -47,6 +51,20 @@ def _query_sort_key(query_id: str) -> tuple[int, float, str]:
         return (0, float(text), "")
     except ValueError:
         return (1, 0.0, query_id)
+
+
+def unranked_reason(results: list[UnifiedPlatformResult]) -> str:
+    if any(r.geometric_mean_ms > 0 for r in results):
+        return "no platform completed every query"
+    return "no platform produced a usable timing"
+
+
+def _reported_timings(results: list[UnifiedPlatformResult]) -> list[tuple[UnifiedPlatformResult, str, str]]:
+    def shown(result: UnifiedPlatformResult, value: float) -> str:
+        return f"{value:.2f}" if value and result.completed_every_query else "N/A"
+
+    ordered = sorted(results, key=lambda r: (not r.completed_every_query, r.geometric_mean_ms or float("inf")))
+    return [(r, shown(r, r.geometric_mean_ms), shown(r, r.total_time_ms)) for r in ordered]
 
 
 class UnifiedBenchmarkSuite:
@@ -156,19 +174,14 @@ class UnifiedBenchmarkSuite:
             platform=platform,
             benchmark=self.config.benchmark,
             scale_factor=self.config.scale_factor,
-            query_ids=self._normalized_query_ids(),
+            query_ids=self._requested_query_ids(),
             iterations=self.config.benchmark_iterations,
+            warmup_iterations=self.config.warmup_iterations,
             data_dir=data_dir,
         )
 
-    def _normalized_query_ids(self) -> list[str] | None:
-        if not self.config.query_ids:
-            return None
-        normalized = []
-        for qid in self.config.query_ids:
-            text = str(qid).strip()
-            normalized.append(text[1:] if text[:1].upper() == "Q" and text[1:] else text)
-        return normalized
+    def _requested_query_ids(self) -> list[str] | None:
+        return [str(query_id).strip() for query_id in self.config.query_ids or ()] or None
 
     @staticmethod
     def _to_unified_query_results(results: Any, platform: str) -> list[UnifiedQueryResult]:
@@ -197,14 +210,21 @@ class UnifiedBenchmarkSuite:
         query_results: list[UnifiedQueryResult] = []
         for query_id, bucket in sorted(by_query.items(), key=lambda kv: _query_sort_key(kv[0])):
             times = bucket["times"]
-            if not times:
+            errors = bucket["errors"]
+            if errors or not times:
+                message = errors[0] if errors else "no measurement iteration"
+                if times:
+                    message = f"{len(errors)} of {len(times) + len(errors)} measured iterations failed: {message}"
                 query_results.append(
                     UnifiedQueryResult(
                         query_id=query_id,
                         platform=platform,
                         platform_type=PlatformType.SQL,
+                        iterations=len(times),
+                        execution_times_ms=times,
+                        rows_returned=bucket["rows"],
                         status="ERROR",
-                        error_message=bucket["errors"][0] if bucket["errors"] else "no measurement iteration",
+                        error_message=message,
                     )
                 )
                 continue
@@ -242,13 +262,13 @@ class UnifiedBenchmarkSuite:
             benchmark_iterations=self.config.benchmark_iterations,
             track_memory=self.config.track_memory,
             timeout_seconds=self.config.timeout_seconds,
+            benchmark=self.config.benchmark,
         )
 
         suite = DataFrameBenchmarkSuite(config=df_config)
 
         if data_dir is None:
-            sf_str = f"sf{self.config.scale_factor}".replace(".", "")
-            data_dir = Path(f"benchmark_runs/tpch/{sf_str}/data")
+            data_dir = self._default_data_dir()
 
         df_results = suite.run_comparison(platforms=platforms, data_dir=data_dir)
 
@@ -287,6 +307,12 @@ class UnifiedBenchmarkSuite:
 
         return unified_results
 
+    def _default_data_dir(self) -> Path:
+        benchmark, scale_factor = self.config.benchmark, self.config.scale_factor
+        base = get_benchmark_runs_datagen_path(benchmark, scale_factor)
+        native = resolve_backend_output_dir(base, benchmark, backend="native", scale_factor=scale_factor)
+        return native if read_source_manifest(native) and not read_source_manifest(base) else base
+
     def _build_platform_result(
         self,
         platform: str,
@@ -322,26 +348,12 @@ class UnifiedBenchmarkSuite:
         platforms = [r.platform for r in results]
         platform_type = results[0].platform_type
 
-        geomeans = {r.platform: r.geometric_mean_ms for r in results if r.geometric_mean_ms > 0}
-
-        if not geomeans:
-            return UnifiedComparisonSummary(
-                platforms=platforms,
-                platform_type=platform_type,
-                fastest_platform=None,
-                slowest_platform=None,
-                speedup_ratio=None,
-                query_winners={},
-                total_queries=0,
-            )
-
-        fastest = min(geomeans, key=geomeans.get)
-        slowest = max(geomeans, key=geomeans.get)
-        if len(geomeans) < 2:
-            slowest = None
-            speedup_ratio = None
-        else:
-            speedup_ratio = geomeans[slowest] / geomeans[fastest] if geomeans[fastest] > 0 else None
+        geomeans = {
+            r.platform: r.geometric_mean_ms for r in results if r.geometric_mean_ms > 0 and r.completed_every_query
+        }
+        fastest = min(geomeans, key=geomeans.get) if geomeans else None
+        slowest = max(geomeans, key=geomeans.get) if len(geomeans) > 1 else None
+        speedup_ratio = geomeans[slowest] / geomeans[fastest] if slowest else None
 
         query_winners: dict[str, str] = {}
         all_query_ids = set()
@@ -431,11 +443,11 @@ class UnifiedBenchmarkSuite:
             lines.append(f"**Slowest Platform:** {summary.slowest_platform}")
             lines.append(f"**Speedup Ratio:** {summary.speedup_ratio:.2f}x")
         elif summary.is_comparable:
-            lines.append(f"**Fastest Platform:** {summary.fastest_platform} (only platform with timings)")
+            lines.append(f"**Fastest Platform:** {summary.fastest_platform} (only platform that completed every query)")
             lines.append("**Slowest Platform:** n/a")
             lines.append("**Speedup Ratio:** n/a - nothing to compare against")
         else:
-            lines.append("**Fastest Platform:** n/a - no platform produced a usable timing")
+            lines.append(f"**Fastest Platform:** n/a - {unranked_reason(results)}")
             lines.append("**Slowest Platform:** n/a")
             lines.append("**Speedup Ratio:** n/a")
         lines.append("")
@@ -445,9 +457,7 @@ class UnifiedBenchmarkSuite:
         lines.append("| Platform | Geomean (ms) | Total (ms) | Success Rate |")
         lines.append("|----------|--------------|------------|--------------|")
 
-        for result in sorted(results, key=lambda r: r.geometric_mean_ms or float("inf")):
-            geomean = f"{result.geometric_mean_ms:.2f}" if result.geometric_mean_ms else "N/A"
-            total = f"{result.total_time_ms:.2f}" if result.total_time_ms else "N/A"
+        for result, geomean, total in _reported_timings(results):
             success = f"{result.success_rate:.1f}%"
             lines.append(f"| {result.platform} | {geomean} | {total} | {success} |")
 
@@ -481,11 +491,11 @@ class UnifiedBenchmarkSuite:
             lines.append(f"Slowest: {summary.slowest_platform}")
             lines.append(f"Speedup: {summary.speedup_ratio:.2f}x")
         elif summary.is_comparable:
-            lines.append(f"Fastest: {summary.fastest_platform} (only platform with timings)")
+            lines.append(f"Fastest: {summary.fastest_platform} (only platform that completed every query)")
             lines.append("Slowest: n/a")
             lines.append("Speedup: n/a - nothing to compare against")
         else:
-            lines.append("Fastest: n/a - no platform produced a usable timing")
+            lines.append(f"Fastest: n/a - {unranked_reason(results)}")
             lines.append("Slowest: n/a")
             lines.append("Speedup: n/a")
         lines.append("")
@@ -493,9 +503,7 @@ class UnifiedBenchmarkSuite:
         lines.append(f"{'Platform':15s} {'Geomean (ms)':>15s} {'Total (ms)':>15s} {'Success':>10s}")
         lines.append("-" * 60)
 
-        for result in sorted(results, key=lambda r: r.geometric_mean_ms or float("inf")):
-            geomean = f"{result.geometric_mean_ms:.2f}" if result.geometric_mean_ms else "N/A"
-            total = f"{result.total_time_ms:.2f}" if result.total_time_ms else "N/A"
+        for result, geomean, total in _reported_timings(results):
             success = f"{result.success_rate:.0f}%"
             lines.append(f"{result.platform:15s} {geomean:>15s} {total:>15s} {success:>10s}")
 
@@ -530,4 +538,5 @@ __all__ = [
     "PlatformRunner",
     "UnifiedBenchmarkSuite",
     "run_unified_comparison",
+    "unranked_reason",
 ]

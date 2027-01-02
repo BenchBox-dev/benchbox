@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -373,7 +373,8 @@ class TestPySparkExpressionMethods:
 
     def test_cast_date(self, adapter):
         expr = adapter.cast_date(adapter.col("date_str"))
-        assert expr.alias("d") is not None
+
+        assert "CAST(date_str AS DATE)" in str(expr)
 
     def test_cast_string(self, adapter):
         expr = adapter.cast_string(adapter.col("number"))
@@ -515,6 +516,49 @@ class TestPySparkDataLoading:
         result = adapter.collect(test_df)
 
         assert adapter.get_row_count(result) == 3
+
+    def test_the_timed_step_computes_every_output_column(self, adapter):
+        frame = adapter.spark.range(3).selectExpr("id", "raise_error('column was computed') as extra")
+        assert frame.count() == 3
+        with pytest.raises(Exception, match="column was computed"):
+            adapter.collect(frame)
+
+    def test_timestamps_keep_their_instant_in_the_session_time_zone(self, adapter):
+        zone = adapter.spark.conf.get("spark.sql.session.timeZone")
+        adapter.spark.conf.set("spark.sql.session.timeZone", "America/New_York")
+        try:
+            frame = adapter.spark.sql("SELECT timestamp '2026-07-01 12:00:00' AS at")
+            [at] = adapter._get_first_row(adapter.collect(frame))
+        finally:
+            adapter.spark.conf.set("spark.sql.session.timeZone", zone)
+        assert at.astimezone(timezone.utc) == datetime(2026, 7, 1, 16, tzinfo=timezone.utc)
+
+    def test_a_query_runs_once_and_reports_its_first_sorted_row(self, adapter):
+        spark = adapter.spark
+        calls = spark.sparkContext.accumulator(0)
+
+        def counted(batches):
+            for batch in batches:
+                calls.add(batch.num_rows)
+                yield batch
+
+        def ordered(_ctx):
+            source = spark.range(10).selectExpr("id", "cast(id * 1.5 as decimal(10, 2)) as amount")
+            return source.mapInArrow(counted, "id long, amount decimal(10,2)").orderBy("id", ascending=False)
+
+        query = DataFrameQuery(
+            query_id="ordered",
+            query_name="ordered",
+            description="ordered",
+            categories=[QueryCategory.SORT],
+            expression_impl=ordered,
+        )
+        result = adapter.execute_query(adapter.create_context(), query)
+
+        assert result["status"] == "SUCCESS", result
+        assert (result["rows_returned"], result["first_row"]) == (10, (9, Decimal("13.50")))
+        assert result["result_bytes"] > 0
+        assert calls.value <= 20
 
     def test_get_row_count(self, adapter):
 
@@ -1066,7 +1110,7 @@ class TestPySparkSpecificFeatures:
             ["id", "name"],
         )
 
-        first = adapter._get_first_row(test_df)
+        first = adapter._get_first_row(adapter.collect(test_df))
 
         assert len(first) == 2
         assert first[0] == 1
@@ -1075,7 +1119,7 @@ class TestPySparkSpecificFeatures:
 
         empty_df = adapter.spark.createDataFrame([], "id INT, name STRING")
 
-        first = adapter._get_first_row(empty_df)
+        first = adapter._get_first_row(adapter.collect(empty_df))
 
         assert first is None
 

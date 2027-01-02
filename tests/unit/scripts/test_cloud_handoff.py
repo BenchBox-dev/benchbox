@@ -39,7 +39,7 @@ handoff = _load()
 
 @pytest.fixture(autouse=True)
 def isolated_usage(monkeypatch):
-    monkeypatch.setattr(handoff, "_usage_json", lambda *args: {})
+    monkeypatch.setattr(handoff, "_usage_json", lambda *args: {"loggedIn": True, "authMethod": "claude.ai"})
 
 
 @pytest.fixture
@@ -226,8 +226,7 @@ def test_only_final_states_end_the_wait(state: str, code: int | None) -> None:
 def test_prompt_names_the_exact_commit_and_report_branch() -> None:
     prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA)
     assert f"refs/heads/cloud-handoff/{SHA}" in prompt
-    assert "git checkout -B ci/fast-gate-own-tests origin/ci/fast-gate-own-tests" in prompt
-    assert '"$(git commit-tree "$(git hash-object -t tree --stdin </dev/null)"' in prompt
+    assert "--force origin" not in prompt
     assert not any(name in prompt for name in ("$repo", "$branch", "$sha"))
 
 
@@ -237,10 +236,41 @@ def test_prompt_opens_the_pull_request_with_the_variables_pr_open_reads() -> Non
     assert "gh api repos/BenchBox-dev/benchbox/pulls/<number> --jq .body" in prompt
     assert "failure: PR body does not match the written body file" in prompt
     assert "BODY_FILE=" not in prompt.replace("PR_BODY_FILE=", "")
-    assert "Run make cloud-bootstrap if its marker is absent" in prompt
-    assert "Run make pr-preflight" in prompt
+    assert "bootstrap env make cloud-bootstrap" in prompt
+    assert "preflight env make pr-preflight" in prompt
     assert "The gateway must be reachable" in prompt
     assert "$CLAUDE_CODE_SESSION_ID" in prompt
+
+
+def _prompt_case(prompt: str, label: str) -> str:
+    (line,) = [line for line in prompt.splitlines() if line.startswith(f"{label}. ")]
+    return line
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_prompt_looks_for_an_open_pull_request_before_choosing_a_case(provider: str) -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA, provider)
+    lookup = _prompt_case(prompt, "5")
+    assert (
+        "gh api --method GET repos/BenchBox-dev/benchbox/pulls -f head=BenchBox-dev:ci/fast-gate-own-tests "
+        "-f state=open --jq" in lookup
+    )
+    assert "base=" not in lookup
+    assert '"\\(.number) \\(.base.ref)"' in lookup
+    assert "If any line names a base other than develop, report the lines and stop without running pr-open" in lookup
+    assert "if it prints nothing, follow 5a" in lookup
+    assert "if it prints a line, follow 5b" in lookup
+
+
+@pytest.mark.parametrize(("provider", "make"), [(name, parts["make"]) for name, parts in handoff.PROMPT_PARTS.items()])
+def test_prompt_keeps_the_title_and_body_of_an_open_pull_request(provider: str, make: str) -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA, provider)
+    existing = _prompt_case(prompt, "5b")
+    assert f"publication env {make} pr-open`" in existing
+    assert "TITLE=" not in existing and "PR_BODY_FILE=" not in existing and "CREATE_ONLY=" not in existing
+    assert "PR_BODY_FILE=/tmp/cloud-handoff-pr-body.md CREATE_ONLY=1" in _prompt_case(prompt, "5a")
+    assert "--jq .body > /tmp/cloud-handoff-pr-body-before.md" in existing
+    assert "starts with the text of /tmp/cloud-handoff-pr-body-before.md" in _prompt_case(prompt, "5c")
 
 
 def test_cloud_command_puts_session_flags_after_the_prompt() -> None:
@@ -339,7 +369,8 @@ def test_immediate_final_survives_late_pending_and_failed_retry_push(tmp_path, m
     capsys.readouterr()
 
     def complete(*args):
-        handoff.push_report(head, "failure: immediate result")
+        reservation, _ = handoff.read_report(head)
+        handoff.push_report(head, "failure: immediate result", reservation)
         return "session_01AB"
 
     monkeypatch.setattr(handoff, "create_session", complete)
@@ -578,7 +609,6 @@ def test_start_leaves_the_branch_tracking_its_pushed_remote_branch(tmp_path: Pat
     monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo_slug: [])
     monkeypatch.setattr(handoff, "prepare_clone", lambda repo_slug, branch, sha, root: tmp_path)
     monkeypatch.setattr(handoff, "create_session", lambda command, cwd: "session_01AB")
-    monkeypatch.setattr(handoff, "push_report", lambda sha, message: None)
 
     assert handoff.start(dry_run=False) == 0
 
@@ -744,7 +774,9 @@ def test_start_shows_the_running_session_when_its_report_push_fails(tmp_path: Pa
     monkeypatch.setattr(handoff, "create_session", lambda *args: sessions.append(args) or "session_01AB")
     push_report = handoff.push_report
 
-    def refuse(sha: str, message: str) -> None:
+    def refuse(sha: str, message: str, previous: str = "") -> str:
+        if not previous:
+            return push_report(sha, message)
         raise handoff.HandoffError("git push --quiet failed: Operation timed out")
 
     monkeypatch.setattr(handoff, "push_report", refuse)
@@ -758,7 +790,8 @@ def test_start_shows_the_running_session_when_its_report_push_fails(tmp_path: Pa
     assert "Operation timed out" in captured.err
     assert len(sessions) == 1
 
-    push_report(head, "failure: preflight: 1 test failed")
+    reservation, _ = handoff.read_report(head)
+    push_report(head, "failure: preflight: 1 test failed", reservation)
     assert handoff.wait(head, timeout_minutes=1, interval_seconds=0) == 1
     assert "failure: preflight: 1 test failed" in capsys.readouterr().out
 
@@ -922,7 +955,7 @@ def test_findings_command_refuses_an_unreadable_log(tmp_path: Path, capsys) -> N
 def test_prompt_reports_findings_through_the_extractor_not_the_log() -> None:
     prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA)
     assert "scripts/cloud_handoff.py findings /tmp/cloud-handoff-pr-open.log" in prompt
-    assert "> /tmp/cloud-handoff-pr-open.log 2>&1" in prompt
+    assert "publication env make pr-open" in prompt
 
 
 def test_findings_report_surfaces_the_verdict_and_medium_findings_of_a_zero_exit_review() -> None:

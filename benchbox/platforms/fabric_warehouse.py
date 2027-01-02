@@ -351,14 +351,13 @@ class FabricWarehouseAdapter(PlatformAdapter):
                 "database": self.database,
             }
 
-    def check_server_database_exists(self) -> bool:
+    def check_server_database_exists(self, **connection_config) -> bool:
         try:
-            connection = self.create_connection()
+            connection = self.create_connection(**connection_config)
             connection.close()
             return True
         except Exception as e:
-            self.logger.debug(f"Database check failed: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def get_platform_info(self) -> dict[str, Any]:
         info = {
@@ -564,6 +563,9 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
     def _replacement_advice(self, action: str) -> str:
         return " or an empty schema. --force datagen is refused on Fabric Warehouse, so it cannot replace them."
+
+    def execute_on_table(self, connection: Any, cursor: Any, sql: str, table: str) -> None:
+        super().execute_on_table(connection, cursor, sql, f"[{self.schema}].[{table}]")
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         return [name.lower() for name in self.get_existing_tables(connection)]

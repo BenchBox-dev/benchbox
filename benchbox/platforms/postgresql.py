@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -488,6 +489,14 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             self.logger.debug(f"Failed to check database existence: {e}")
             return self._existence_check_failed(e)
 
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        try:
+            return super().get_table_row_count(connection, table)
+        except Exception:
+            with suppress(Exception):
+                connection.rollback()
+            raise
+
     def _get_existing_tables(self, connection: Any) -> list[str]:
         if not self.supports_extensions:
             return super()._get_existing_tables(connection)
@@ -687,7 +696,9 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             return f'SET search_path TO "{self.schema}", public'
         return (
             "SELECT set_config('search_path', "
-            "concat_ws(', ', 'public', NULLIF(current_setting('search_path'), '')), false)"
+            "CASE WHEN split_part(current_setting('search_path'), ',', 1) = 'public' "
+            "THEN current_setting('search_path') "
+            "ELSE concat_ws(', ', 'public', NULLIF(current_setting('search_path'), '')) END, false)"
         )
 
     def _use_load_schema(self, connection: Any) -> None:
@@ -903,7 +914,6 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
             qualified_table = f'"{self.schema}"."{table_name_lower}"'
 
-            load_failed = False
             sessions = self._group_files_into_copy_sessions(data_source, table_name, data_files, benchmark)
             for dialect, force_csv, session_files in sessions:
                 is_parquet = bool(session_files) and get_data_extension(session_files[0][0]) == ".parquet"
@@ -927,14 +937,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                     connection.commit()
                 except Exception as e:
                     failed_names = ", ".join(data_file.name for data_file, _ in session_files)
-                    self.logger.error(f"Failed to load {table_name_lower} chunk {failed_names}: {e}")
                     connection.rollback()
-                    load_failed = True
-                    break
-
-            if load_failed:
-                table_stats[table_name_lower] = 0
-                continue
+                    raise RuntimeError(f"Failed to load table {table_name_lower} from {failed_names}: {e}") from e
 
             try:
                 cursor.execute(f"SELECT COUNT(*) FROM {qualified_table}")
@@ -947,9 +951,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
                 self.log_verbose(f"Loaded {row_count:,} rows into {table_name_lower}")
             except Exception as e:
-                self.logger.error(f"Failed to count rows for {table_name_lower}: {e}")
                 connection.rollback()
-                table_stats[table_name_lower] = 0
+                raise RuntimeError(f"Failed to load table {table_name_lower}: {e}") from e
 
         for loaded_table in [name for name, rows in table_stats.items() if rows]:
             try:

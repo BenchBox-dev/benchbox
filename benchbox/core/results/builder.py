@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable, Mapping
 
+from benchbox.core.loaded_tables import loaded_row_total
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.corpus_rule import row_count_reference_exists
 from benchbox.core.results.environment import (
@@ -37,7 +38,7 @@ from benchbox.core.results.platform_info import (
 )
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.qphds import evaluate_qphds
-from benchbox.core.results.query_execution import query_execution_to_legacy_dict
+from benchbox.core.results.query_execution import PHASE_INSTRUMENTATION_FIELDS, query_execution_to_legacy_dict
 from benchbox.core.results.query_normalizer import (
     QueryResultInput,
     format_query_id,
@@ -115,7 +116,7 @@ class BenchmarkInfoInput:
 
 @dataclass
 class TableStats:
-    rows: int
+    rows: int | None
     load_time_ms: int = 0
     status: str = "SUCCESS"
     error_message: str | None = None
@@ -245,13 +246,14 @@ class ResultBuilder:
     def add_query_results(self, results: list[QueryResultInput]) -> None:
         self._query_results.extend(results)
 
-    def _loaded_row_total(self) -> int:
-        return sum(ts.rows for ts in self._table_stats.values() if ts.status != "REUSED")
+    def _loaded_row_total(self) -> int | None:
+        counts = {name: ts.rows for name, ts in self._table_stats.items()}
+        return loaded_row_total(counts, {name for name, ts in self._table_stats.items() if ts.status == "REUSED"})
 
     def add_table_stats(
         self,
         table_name: str,
-        row_count: int,
+        row_count: int | None,
         load_time_ms: int = 0,
         status: str = "SUCCESS",
         error_message: str | None = None,
@@ -922,8 +924,8 @@ class ResultBuilder:
                     error_message=result.error_message,
                     iteration=result.iteration,
                     run_type=result.run_type,
-                    row_count_validation=result.row_count_validation,
                     cost=result.cost,
+                    **{field: getattr(result, field) for field in PHASE_INSTRUMENTATION_FIELDS},
                 )
             )
 

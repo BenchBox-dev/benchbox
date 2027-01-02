@@ -503,7 +503,7 @@ class TestBigQueryAdapter:
         assert isinstance(load_time, float)
         assert per_table_timings is None
         query_sql = str(mock_connection.query.call_args[0][0])
-        assert "CREATE OR REPLACE EXTERNAL TABLE `test-project.test_dataset.LINEITEM`" in query_sql
+        assert "CREATE EXTERNAL TABLE `test-project.test_dataset.LINEITEM`" in query_sql
         assert "format = 'PARQUET'" in query_sql
         assert "gs://benchbox-bucket/benchbox-data/lineitem/lineitem.parquet" in query_sql
 
@@ -1141,8 +1141,8 @@ class TestBigQueryAdapter:
 
         adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
-        row_count = adapter.get_table_row_count(mock_client, "nonexistent_table")
-        assert row_count == 0
+        with pytest.raises(Exception, match="Table not found"):
+            adapter.get_table_row_count(mock_client, "nonexistent_table")
 
     def test_storage_client_not_created_in_connection(self, dependencies_available):
         from unittest.mock import Mock, patch
@@ -1151,7 +1151,8 @@ class TestBigQueryAdapter:
             patch("benchbox.platforms.bigquery.bigquery") as mock_bigquery,
             patch("benchbox.platforms.bigquery.storage") as mock_storage,
         ):
-            mock_client = Mock(spec=["query", "close"])
+            mock_client = Mock(spec=["query", "close", "list_datasets"])
+            mock_client.list_datasets.return_value = []
             mock_bigquery.Client.return_value = mock_client
 
             mock_query_job = Mock()
@@ -1325,14 +1326,11 @@ class TestBigQueryAdapter:
             mock_dataset_ref = Mock()
             mock_client.dataset.return_value = mock_dataset_ref
 
-            mock_table_info1 = Mock()
-            mock_table_info1.reference = Mock()
-            mock_table_info2 = Mock()
-            mock_table_info2.reference = Mock()
-            mock_table_info3 = Mock()
-            mock_table_info3.reference = Mock()
-            mock_table_info4 = Mock()
-            mock_table_info4.reference = Mock()
+            adapter.benchmark_instance = Mock(get_schema=lambda: {f"table{n}": {} for n in range(1, 5)})
+            mock_table_info1 = Mock(table_id="table1")
+            mock_table_info2 = Mock(table_id="table2")
+            mock_table_info3 = Mock(table_id="table3")
+            mock_table_info4 = Mock(table_id="table4")
 
             mock_client.list_tables.return_value = [
                 mock_table_info1,

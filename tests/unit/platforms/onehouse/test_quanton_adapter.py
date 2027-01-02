@@ -123,7 +123,7 @@ class TestQuantonAdapterInitialization:
 
             assert adapter.region == "us-east-1"
             assert adapter.database == "benchbox"
-            assert adapter.table_format_str == "iceberg"
+            assert adapter.table_format_str == "delta"
             assert adapter.cluster_size == "small"
             assert adapter.timeout_minutes == 60
 
@@ -231,13 +231,16 @@ class TestQuantonAdapterDataLoading:
 
         with (
             patch("benchbox.platforms.onehouse.quanton_adapter.CloudSparkStaging") as mock_staging,
-            patch("benchbox.platforms.onehouse.quanton_adapter.OnehouseClient"),
+            patch("benchbox.platforms.onehouse.quanton_adapter.OnehouseClient") as mock_client_class,
         ):
             mock_staging_instance = MagicMock()
             mock_staging_instance.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
                 table: f"s3://bucket/data/fp/{table}/" for table in tables
             }
             mock_staging.from_uri.return_value = mock_staging_instance
+            mock_client = mock_client_class.return_value
+            mock_client.wait_for_job.return_value = MagicMock(duration_seconds=1.0)
+            mock_client.get_job_results.return_value = []
 
             from benchbox.platforms.onehouse import QuantonAdapter
 
@@ -796,7 +799,8 @@ class TestQuantonAdapterLoadDataFull:
 
             mock_client = MagicMock()
             mock_client.submit_sql_job.return_value = "ddl-job"
-            mock_client.wait_for_job.return_value = MagicMock()
+            mock_client.wait_for_job.return_value = MagicMock(duration_seconds=1.0)
+            mock_client.get_job_results.return_value = []
             mock_client_class.return_value = mock_client
 
             from benchbox.platforms.onehouse import QuantonAdapter
