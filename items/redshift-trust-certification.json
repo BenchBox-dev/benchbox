@@ -6,7 +6,7 @@
     "On a provisioned cluster, scan figures for a filtered query such as TPC-H Q6 are compared with SVL_S3QUERY_SUMMARY. On Serverless this is recorded as not applicable.",
     "Everything the runs created is deleted and checked, or listed for the owner."
   ],
-  "blocked_reason": "Waits for a passing live check, then needs separate owner approval of the runs and their cost.",
+  "blocked_reason": "Runs in the same session as redshift-live-cache-scan-check-20261225, which waits for the owner's endpoint choice, setup plan and spending limit.",
   "context": "2026-12-25: rewritten to match owner decision 3, which replaced separate certification of RG, RA3 and Serverless. The six-query check moved to redshift-live-cache-scan-check-20261225.\nScan figures: AWS documents returned_* in SYS_EXTERNAL_QUERY_DETAIL as scanned volume for S3 rows. A hosted reviewer read them as volume after filtering, so confirm this with live data before publishing scan figures.\nAll engineering is merged: PRs 5214, 5229, 5230, 5231, 5245, 5280 and 5304. No live Redshift run has been made.",
   "decisions": [
     {
@@ -46,7 +46,7 @@
       "text": "One approval covers the live cache and scan check and the certification, in one session on the SF1000 endpoint: first the check, then TPC-H SF1 on Iceberg with every query compared against Redshift's history. The native and SF0.01 runs are dropped. SF1000 keeps its own approval. This replaces the earlier rule of approving the two stages separately. It approves no run and no spending."
     }
   ],
-  "description": "## Problem\nThe live check in redshift-live-cache-scan-check-20261225 covers one query on one table. Before SF1000, whole benchmark runs must also be shown to be right on the same endpoint: results load, answers are correct, and every figure is attributed.\n\n## Change\nOn the one endpoint that will run SF1000, run small TPC-H benchmarks, native and Iceberg, and check each result bundle against Redshift's own history. Owner decision 3 limits this to that endpoint; RG, RA3 and Serverless are not all needed. Untested deployment types stay unverified.\n\n## Decision gates (owner)\n1. The live check has passed. If it has not, do not start.\n2. Runs and scales. Proposed: TPC-H SF0.01, then SF1, without tuning, native and Iceberg. TPC-DS and SF10 only if the owner asks.\n3. Any step that creates tables, schemas or S3 data needs its own approval, with deletion steps.\n4. Time and spending limits, based on the cost measured in the live check. Not approved.\n\n## Verification rubric\nPass: every query succeeds; row counts match the reference at SF0.01 and values match it at SF1, and native and Iceberg answers agree; each measured query has a trusted query ID, no unexpected cache hit, and scan and planning figures or a stated reason; the bundle passes scripts/validate_submission.py.\nFail: any wrong answer, a missing figure without a reason, or a figure that differs from Redshift's history.\n\n## Guardrails\n- Approval is for one named run. Never infer it from another item, an earlier approval or \"proceed\".\n- Never print or record credentials, account names or endpoint addresses. This tracker is public.\n- Keep raw output in a private log; record only the verdict, build, node type or RPU, and cost here.\n- Do not edit product code during the run. A mismatch becomes its own item, and the run stops.\n- Do not publish any figure from this item.\n- Stop on the first wrong answer, on changed source data, or at either limit.",
+  "description": "## Problem\nThe live check in redshift-live-cache-scan-check-20261225 covers one query on one table. Before SF1000, whole benchmark runs must also be shown to be right on the same endpoint: results load, answers are correct, and every figure is attributed.\n\n## Change\nOn the one endpoint that will run SF1000, run TPC-H SF1 on Iceberg and check every query in the result bundle against Redshift's own history. Owner decision 3 limits this to that endpoint; RG, RA3 and Serverless are not all needed. Untested deployment types stay unverified.\n\n## Decision gates (owner)\n1. The live check has passed. If it has not, do not start.\n2. Run and scale: TPC-H SF1 on Iceberg, without tuning, in the same session as the live check (decision 4). The native and SF0.01 runs are dropped.\n3. Any step that creates tables, schemas or S3 data needs its own approval, with deletion steps.\n4. Time and spending limits, based on the cost measured in the live check. Not approved.\n\n## Verification rubric\nPass: every query succeeds; values match the SF1 reference answers; each measured query has a trusted query ID, no unexpected cache hit, and scan and planning figures or a stated reason; the bundle passes scripts/validate_submission.py.\nFail: any wrong answer, a missing figure without a reason, or a figure that differs from Redshift's history.\n\n## Guardrails\n- Approval is for one named run. Never infer it from another item, an earlier approval or \"proceed\".\n- Never print or record credentials, account names or endpoint addresses. This tracker is public.\n- Keep raw output in a private log; record only the verdict, build, node type or RPU, and cost here.\n- Do not edit product code during the run. A mismatch becomes its own item, and the run stops.\n- Do not publish any figure from this item.\n- Stop on the first wrong answer, on changed source data, or at either limit.",
   "links": [
     "schema-24-platform-timing-cloud-adapters-unverified-20261111",
     "new-platform-tpch-smoke-20261006",
@@ -133,6 +133,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "fbd25e1b6f2544fab7e5c1e57d61ed74",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T03:00:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b46fdb145d274bd9a3f1dbee756499aa",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
