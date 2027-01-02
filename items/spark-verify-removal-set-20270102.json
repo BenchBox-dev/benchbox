@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "A corrupt current or legacy manifest during fresh Transaction or Write Primitives setup leaves every data, marker and bookkeeping folder intact. Healthy restarts still work.",
+    "Never use an uncommitted catalog metadata file to justify deletion. Refuse if commitment is unknown. Check Delta, Hadoop Iceberg and catalog Iceberg on compatible Spark and restart controls on 3.5.7 and 4.2.0.",
+    "Ordinary .DS_Store is ignored, not links, unknown or corrupt data. Explain recovery without changing force policy."
+  ],
+  "description": "Extend the restart guard before the first removal, including transactional setup and metadata. Use the existing Spark reader for trusted snapshots; a catalog metadata filename cannot prove commitment. Preserve existing force and link rules.",
+  "links": [
+    "benchbox/platforms/spark.py",
+    "tests/integration/platforms/test_spark_generated_open_tables_live.py"
+  ],
+  "sessions": [
+    {
+      "actor": "stored-safety-delivery-20270102",
+      "at": "2027-01-02T15:30:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f9565cf306c44c5a8e2aa0d696827fea",
+      "session_id": "69a62e1faeba4481967414a7019a4f23"
+    }
+  ]
+}
