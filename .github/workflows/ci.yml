@@ -172,7 +172,9 @@ jobs:
         if: ${{ !cancelled() && steps.results-inventory.conclusion == 'success' }}
         env:
           UV_PYTHON: "3.12"
-        run: uv run -- python results-data/validate_corpus.py
+        run: |
+          uv run -- python results-data/validate_corpus.py
+          uv run -- python scripts/vendor_condition_corpus_report.py
       - name: Corpus path permits and deleted-bundle companions
         id: results-permits
         if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' }}
@@ -449,7 +451,7 @@ jobs:
           echo "api-contract-changed=$api" >> "$GITHUB_OUTPUT"
           if grep -qE '^(benchbox/core/tuning/|benchbox/cli/tuning|benchbox/platforms/base/(adapter|ddl_helpers|sorted_ingestion|tuning|tuning_config|tuning_trust)\.py|benchbox/platforms/(duckdb|sqlite|datafusion|polars)|benchbox/platforms/clickhouse/|benchbox/platforms/dataframe/polars|tests/integration/tuning/|tests/fixtures/tuning/|examples/tunings/)' .ci-paths/changed.txt; then tuning=true; fi
           echo "tuning-paths-changed=$tuning" >> "$GITHUB_OUTPUT"
-          if grep -qE '^(benchbox/_vendor/|benchbox/utils/dialect_utils\.py|benchbox/sql_compat/|benchbox/core/(tpch|tpcds|tpchavoc|tpcds_obt)/|benchbox/platforms/(sqlite|duckdb|datafusion|postgresql)|scripts/sql_execution_gate/|tests/unit/scripts/test_sql_execution_gate\.py)' .ci-paths/changed.txt; then sql_evidence=true; fi
+          if grep -qE '^(benchbox/_vendor/|benchbox/utils/dialect_utils\.py|benchbox/sql_compat/|benchbox/core/(tpch|tpcds|tpchavoc|tpcds_obt)/|benchbox/core/equivalence/cross_surface\.py|benchbox/platforms/(sqlite|duckdb|datafusion|postgresql)|scripts/sql_execution_gate/|tests/unit/scripts/test_sql_execution_gate\.py)' .ci-paths/changed.txt; then sql_evidence=true; fi
           trunk_plain=false
           trunk_coverage=false
           git diff --name-only --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD" > .ci-paths/trunk-lane-changed.txt
@@ -536,6 +538,9 @@ jobs:
             --json-out coverage-selection.json \
             --summary "$GITHUB_STEP_SUMMARY"
           test -s coverage-selection.json
+          if grep -qE '^benchbox/platforms/((duckdb|datafusion|clickhouse_local)[a-z_]*\.py$|clickhouse/|base/[a-z0-9_]+\.py$)|^benchbox/(core/results/fetch_mode|utils/(dialect_utils|duckdb_[a-z_]+))\.py$' .ci-paths/changed.txt; then
+            echo tests/integration/test_local_adapter_value_parity.py >> coverage-nodeids.txt
+          fi
 
       - name: Select tests for the Windows leg
         id: windows-select

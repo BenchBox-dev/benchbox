@@ -403,6 +403,8 @@ MEMORY_BUDGET_GIB_ENV = "BENCHBOX_HEAVY_MEMORY_BUDGET_GIB"
 MAX_LOAD_RATIO_ENV = "BENCHBOX_HEAVY_MAX_LOAD_RATIO"
 ADMIT_HOLD_SECONDS_ENV = "BENCHBOX_HEAVY_ADMIT_HOLD_SECONDS"
 OUTPUT_DIR_ENV = "BENCHBOX_OUTPUT_DIR"
+TEST_RETRY_WINDOW_ENV = "BENCHBOX_TEST_ADMIT_RETRY_WINDOW_SECONDS"
+PYTEST_CURRENT_TEST_ENV = "PYTEST_CURRENT_TEST"
 DEFAULT_ADMIT_MIN_GIB = 2.0
 DEFAULT_MIN_LEVEL = 35.0
 DEFAULT_MIN_FREE_DISK_GIB = 50.0
@@ -510,6 +512,7 @@ class AdmissionPolicy:
     min_free_disk_gib: float = DEFAULT_MIN_FREE_DISK_GIB
     max_load_ratio: float = DEFAULT_MAX_LOAD_RATIO
     hold_seconds: float = DEFAULT_ADMIT_HOLD_SECONDS
+    retry_window_seconds: float = RETRY_WINDOW_SECONDS
 
 
 @dataclass(frozen=True)
@@ -548,6 +551,12 @@ def _hold_seconds_setting(environ: Mapping[str, str]) -> float:
     return value
 
 
+def retry_window_from_env(environ: Mapping[str, str]) -> float:
+    if not environ.get(PYTEST_CURRENT_TEST_ENV):
+        return RETRY_WINDOW_SECONDS
+    return min(RETRY_WINDOW_SECONDS, _float_setting(environ, TEST_RETRY_WINDOW_ENV, RETRY_WINDOW_SECONDS))
+
+
 def admission_policy_from_env(
     environ: Mapping[str, str] | None = None, *, need_gib: float | None = None
 ) -> AdmissionPolicy:
@@ -558,6 +567,7 @@ def admission_policy_from_env(
         min_free_disk_gib=_float_setting(env, MIN_FREE_DISK_GIB_ENV, DEFAULT_MIN_FREE_DISK_GIB),
         max_load_ratio=_float_setting(env, MAX_LOAD_RATIO_ENV, DEFAULT_MAX_LOAD_RATIO),
         hold_seconds=_hold_seconds_setting(env),
+        retry_window_seconds=retry_window_from_env(env),
     )
 
 
@@ -807,10 +817,11 @@ def admit_heavy_work(
     *,
     reader: Callable[[], HostPressure] | None = None,
     force: bool = False,
-    retry_window_seconds: float = RETRY_WINDOW_SECONDS,
+    retry_window_seconds: float | None = None,
     retry_interval_seconds: float = RETRY_INTERVAL_SECONDS,
     clock: Callable[[], float] | None = None,
 ) -> AdmissionResult:
+    retry_window = policy.retry_window_seconds if retry_window_seconds is None else retry_window_seconds
     read = read_host_pressure if reader is None else reader
     now_of = mono_time if clock is None else clock
     started = now_of()
@@ -840,7 +851,7 @@ def admit_heavy_work(
                 f"it held for {now - stable_since:.0f}s before failing again",
             )
         stable_since = None
-        remaining = retry_window_seconds + (policy.hold_seconds if saw_clean else 0.0) - (now - started)
+        remaining = retry_window + (policy.hold_seconds if saw_clean else 0.0) - (now - started)
         if remaining <= 0:
             return AdmissionResult(False, refusals, pressure, samples, reasons=reasons)
         _sleep(min(retry_interval_seconds, remaining))

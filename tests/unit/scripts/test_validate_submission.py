@@ -11,7 +11,6 @@ import benchbox.validation.bundle as bundle_module
 from benchbox.core.results.platform_timing import (
     StatementTiming,
     build_platform_timing,
-    throughput_stream_context,
     unavailable_platform_timing,
 )
 from benchbox.core.results.timer_scope import RecordedRequest
@@ -2100,13 +2099,13 @@ class TestCacheControlGate:
         def drop_id(query):
             query.pop("platform_timing")
             if query.pop("recorded_skip", False):
-                with throughput_stream_context():
-                    query["platform_timing"] = TimingContractMixin.capture_platform_timing(
-                        SimpleNamespace(platform_timing_source="redshift.sys_query_history"),
-                        None,
-                        [RecordedRequest("query")],
-                        client_ms=1.0,
-                    )
+                query["platform_timing"] = TimingContractMixin.capture_platform_timing(
+                    SimpleNamespace(platform_timing_source="redshift.sys_query_history"),
+                    None,
+                    [RecordedRequest("query")],
+                    client_ms=1.0,
+                    is_throughput=True,
+                )
 
         data = self._redshift_bundle(drop_id, **{key: value for key, value in row.items() if key != "writes"})
         if "writes" in row:
