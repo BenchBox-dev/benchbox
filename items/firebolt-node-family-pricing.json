@@ -5,6 +5,7 @@
     "Unit tests cover both families and at least one non-US and one Enterprise price; normalized Firebolt cost is available only when the whole table is verified; a changelog fragment states the changed estimates.",
     "The PR merges after CI and review."
   ],
+  "closing_note": "Merged as #5703 (001342603e). Costs worked out from run time are labelled estimated, as the owner decided on 2027-01-01. Nothing was run on a live cloud platform.\n\nFirebolt: node family, region and cluster count come from engine metadata, with options to override them; an unknown family gives no cost. Firebolt documents no source for the edition, so a cost needs --platform-option edition=... Both tables were checked on 2026-12-31. Tests cover both families, non-US regions and Enterprise.",
   "context": "2026-12-20: hosted review on #5171 (finding D1) found firebolt_fbu_price had the same gap, so both Firebolt tables keep retrieved unknown. Retrieval dates on both tables move only once this item lets the lookups tell family, region and edition apart.\n\n2026-12-31: implemented on branch fix/pricing-regions-and-families; PR not open yet. Firebolt does not document a source for the edition, so cost needs --platform-option edition=...\n\n2027-01-01: PR #5703 covers the Databricks, Firebolt and Snowflake items. It goes before #5700 and waits for #5691, which changes three of the same adapter files; then merge develop, run CI and review once more, and arm. \n\n2027-01-02: a CI round failed only because the new tests added 5.9 s to the fast tier (limit 5.0 s). They are merged into fewer tests (4f6beb1fb3). #5696 and #5734 are merged in.",
   "decisions": [
     {
@@ -130,6 +131,15 @@
       "op": "take",
       "op_id": "42eeb295f2c04ada81d50e4699aa76ce",
       "session_id": "34a23598655b485483dc921275e59c93"
+    },
+    {
+      "actor": "pricing-firebolt-20261231",
+      "at": "2027-01-02T17:15:08Z",
+      "client": "omp-coding-agent",
+      "generation": "af07ee9e1d114f52b792bccfaa25705e",
+      "op": "finish",
+      "op_id": "4c79ae53fdd549ce9b0d6dded9b899fd",
+      "session_id": "b7b02c2e90b5413aae77448337bb79e4"
     }
   ]
 }

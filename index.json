@@ -45350,17 +45350,12 @@
       "title": "Firebolt Core/Cloud Mode Validation"
     },
     "firebolt-node-family-pricing": {
-      "claim": {
-        "expires_at": "2027-01-03T17:15:03Z",
-        "generation": "af07ee9e1d114f52b792bccfaa25705e",
-        "renewals": 2,
-        "worker": "pricing-firebolt-20261231"
-      },
+      "claim": null,
       "needs": [
         "pricing-reverify-after-0-6-0"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Price Firebolt engines by node family, region and edition"
     },
     "firebolt-plan-limit-and-window-fields-unverified-20261230": {
