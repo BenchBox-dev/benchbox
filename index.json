@@ -31656,17 +31656,12 @@
       "title": "Close three local/CI parity gaps beyond WS3/WS5: Make inventory in guards-fix, brittle inventory assertion, local lane-isolation check"
     },
     "ci-long-jobs-after-review-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T06:46:29Z",
-        "generation": "fecf9cc3fb274dffbb87e817b2b308a1",
-        "renewals": 1,
-        "worker": "omp:workspace-review-20270101"
-      },
+      "claim": null,
       "needs": [
         "ci-superseded-push-measure-20261223"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Start the long pull request CI jobs only after the hosted review passes"
     },
     "ci-macos-binary-framing-cancellations-20261212": {
