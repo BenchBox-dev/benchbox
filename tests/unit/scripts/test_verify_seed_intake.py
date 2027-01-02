@@ -951,7 +951,7 @@ def test_official_power_capture_cell_requires_plans_even_without_result_flag(tmp
 def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_path: Path) -> None:
     world = World(tmp_path)
     world.build()
-    path = FIXTURE.parents[3] / "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json"
+    path = FIXTURE.parents[3] / "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20270101_162422_231e91ce.json"
     manifest_name = path.name.replace(".json", ".manifest.json")
     source = json.loads(path.read_bytes())
 

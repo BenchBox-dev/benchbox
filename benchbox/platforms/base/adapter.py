@@ -1443,6 +1443,7 @@ class PlatformAdapter(
             with loading_from(checked_source):
                 table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
             require_loaded_tables(benchmark, table_stats)
+            self.require_source_rows_loaded(benchmark, data_dir, table_stats)
             loading_time, per_table_timings = self.exclude_post_load_maintenance(loading_time, per_table_timings)
             quiet_console.print(f"✅ Data loading completed in {loading_time:.2f}s")
 

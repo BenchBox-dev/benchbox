@@ -212,5 +212,15 @@ describe the superseded decisions.
   documentation compares, looks up or branches on a stored class field or a
   rule class or lane value. Exceptions live in
   `quality/corpus-rule-allowlist.json`, each with a reason, at most 15.
+  It also reads the ranking files it lists in `RANKING_PATHS`. There it fails on
+  a literal platform name, run ID or run timestamp, and on a new field in the
+  class that separates rankings. It does not see a name that is built at run
+  time or imported, so reviewers still check for those. A single result leaves
+  the rankings through `known_defects` in its manifest, with one sentence that
+  says why.
+- `benchbox/validation/bundle.py` refuses a TPC-DI result measured with a
+  method its platform no longer uses (`REPLACED_TPCDI_METHODS`) unless its
+  manifest records that defect, so a run made with an older release cannot join
+  the current rankings.
 - Licence coverage for ranking at standard scale is an open question for the
   owner. Nothing in this record answers it.
