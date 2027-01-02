@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import shlex
@@ -22,11 +21,7 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-spec = importlib.util.spec_from_file_location("pr_landing", SCRIPTS / "pr_landing.py")
-assert spec is not None and spec.loader is not None
-landing = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = landing
-spec.loader.exec_module(landing)
+import pr_landing as landing
 
 HEAD = "a" * 40
 OTHER = "b" * 40

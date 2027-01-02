@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import subprocess
@@ -24,17 +23,12 @@ skip_on_windows = pytest.mark.skipif(
 )
 
 
-def _load():
-    spec = importlib.util.spec_from_file_location("pr_arm", ROOT / "scripts/pr_arm.py")
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
 
+import pr_arm
 
-pr_arm = _load()
 LandingError = pr_arm.pr_landing.LandingError
 RESULTS_POLICY = pr_arm.pr_landing.RESULTS_POLICY
 
