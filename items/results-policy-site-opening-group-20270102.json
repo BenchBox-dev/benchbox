@@ -5,7 +5,7 @@
     "The methodology page and the client-link ADR match the policy.",
     "Site CI passes and the pull request merges."
   ],
-  "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)",
+  "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)\n\nMerged as benchbox-site #637 (f70571dfe9) on 2 January 2027. ClickBench SF10 opens on BigQuery, DuckDB and Snowflake on published data; links to both groups work.",
   "description": "Rule 6 of the results policy, in BenchBox-dev/benchbox-site. A benchmark page now opens on the definition with the most results. It must open on the newest definition with at least two platforms and at least half as many as the largest group; otherwise on the largest.\n\nAlso correct docs/concepts/benchmark-methodology.md, which says rankings stay within one timing method and that SQL and DataFrame timings must not be compared, and amend item 6 of the client-link locality ADR.",
   "sessions": [
     {
@@ -15,6 +15,14 @@
       "op": "create",
       "op_id": "2458fb4f928b83fb50d6638ff8dbec5b",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T04:34:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8ef29387cb4a4716f3faf835558ff61c",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
 }
