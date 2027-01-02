@@ -513,7 +513,7 @@ def _counted(name: str, monkeypatch: pytest.MonkeyPatch, tables: int) -> tuple[A
     return adapter, benchmark, connection
 
 
-_TABLE_READ = re.compile(r'SELECT (COUNT\(\*\) FROM (?!information_schema)|\* FROM "?t\d+"? LIMIT 0$)', re.IGNORECASE)
+_TABLE_READ = re.compile(r'SELECT (COUNT\(\*\) FROM ("public"\.)?"?t\d+"?|\* FROM "t\d+" LIMIT 0)', re.IGNORECASE)
 
 
 def _load(
@@ -547,7 +547,7 @@ def test_catalogue_reads_do_not_grow_with_the_number_of_tables(
         adapter.create_schema(benchmark, connection)
         created = len(connection.reads)
         _load(name, adapter, benchmark, connection, tables, tmp_path, monkeypatch)
-        loaded = [sql for sql in connection.reads[created:] if not _TABLE_READ.match(sql)]
+        loaded = [sql for sql in connection.reads[created:] if not _TABLE_READ.fullmatch(sql)]
         assert loaded
         return created, len(loaded)
 
