@@ -24,7 +24,7 @@ from benchbox.cli.billable_guard import ACKNOWLEDGEMENT_FLAG_HELP, enforce_billa
 from benchbox.cli.exit_codes import ExitCode, exit_code_help
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
-from benchbox.core.query_plans.comparison import format_similarity
+from benchbox.core.query_plans.comparison import format_similarity, scan_information, scan_information_lines
 from benchbox.core.results.exporter import ResultExporter, compatibility_warnings, vector_recall_line
 from benchbox.core.results.fetch_mode import FETCH_MODE_OPTION_HELP, FETCH_MODE_PLATFORMS, FETCH_MODES
 from benchbox.core.results.loader import (
@@ -36,6 +36,7 @@ from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.schema_policy import is_loader_supported_result_schema
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 from benchbox.core.runtime_paths import resolve_results_dir_from_env
+from benchbox.utils.path_utils import DATASET_LAYOUT_SUFFIX, dataset_path_format
 from benchbox.utils.printing import emit
 from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
@@ -979,6 +980,8 @@ def _build_platform_runner(
 
         phases = ["data", "schema", "load", "power"]
         options: dict[str, Any] = {"power_warmup_iterations": warmup_iterations}
+        if data_dir is not None and (table_format := dataset_path_format(Path(data_dir))):
+            options["table_format"] = table_format
         if iterations:
             options["power_iterations"] = iterations
 
@@ -1057,6 +1060,14 @@ def _run_platform_comparison(
     if len(platforms) < 2:
         console.print("[red]Error: At least 2 platforms required for comparison[/red]")
         sys.exit(1)
+
+    stored = dataset_path_format(data_dir) if data_dir is not None else None
+    if stored and stored.endswith(DATASET_LAYOUT_SUFFIX):
+        console.print(
+            f"[red]Error: {escape(str(data_dir))} holds a file layout, which compare cannot repeat. "
+            "Choose another --data-dir.[/red]"
+        )
+        sys.exit(ExitCode.ERROR)
 
     query_ids = None
     if queries:
@@ -1514,6 +1525,7 @@ def _compare_plans(
             "current_time_ms": timing.current_time_ms,
             "perf_change_pct": timing.perf_change_pct,
             "is_regression": timing.is_regression,
+            **scan_information(change),
         }
         for change, timing in zip(compared_changes, summary.performance_correlations, strict=True)
     ]
@@ -1773,6 +1785,10 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
     return "\n".join(lines)
 
 
+def _plan_scan_lines(query_plans: list[dict[str, Any]]) -> list[str]:
+    return [line for plan in query_plans for line in scan_information_lines(plan["query_id"], plan)]
+
+
 def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, Any]) -> None:
     plans_not_comparable = plan_comparison.get("plans_not_comparable", 0)
     lines.extend(
@@ -1812,6 +1828,9 @@ def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, A
                 f"{_plan_perf_delta(plan)} | {_markdown_cell(status)} |"
             )
         lines.append("")
+
+    if scan_lines := _plan_scan_lines(query_plans):
+        lines.extend([*(f"- {_markdown_cell(line)}" for line in scan_lines), ""])
 
     regressions = plan_comparison.get("regressions", [])
     if regressions:
@@ -2096,6 +2115,9 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
 
         lines.append("")
 
+    if scan_lines := _plan_scan_lines(query_plans):
+        lines.extend([*scan_lines, ""])
+
     regressions = plan_comparison.get("regressions", [])
     if regressions:
         lines.append(f"⚠️  PLAN-CORRELATED REGRESSIONS: {len(regressions)}")
@@ -2368,6 +2390,8 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
             html.append("</tr>")
 
         html.append("</table>")
+
+    html.extend(f"<p>{_escape_html(line)}</p>" for line in _plan_scan_lines(query_plans))
 
     if plans_not_comparable:
         html.append(

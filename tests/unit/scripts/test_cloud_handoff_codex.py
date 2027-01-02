@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ pytestmark = [
 ]
 
 THREAD = "6b32678b-f770-83e9-8b87-982a3725018b"
+ENVIRONMENT = f"{THREAD}~asenvcfg_{'a' * 32}"
 STARTED = "echo '" + json.dumps({"type": "thread.started", "thread_id": THREAD}) + "'"
 COMPLETED = 'echo \'{"type":"turn.completed"}\''
 FAILED = 'echo \'{"type":"turn.failed"}\''
@@ -26,11 +28,13 @@ def _codex_stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> P
     bin_dir = tmp_path / "codex-bin"
     bin_dir.mkdir()
     calls = tmp_path / "codex-args"
-    monkeypatch.setenv(handoff.CODEX_ENV, "configured-env")
+    monkeypatch.setenv(handoff.CODEX_ENV, ENVIRONMENT)
+    monkeypatch.setenv("RESUME_FLAGS", "--cloud --json")
     stub = bin_dir / "codex"
     stub.write_text(
         '#!/bin/sh\nif [ "$1" = login ]; then echo "Logged in using ChatGPT" >&2; exit 0; fi\n'
         'if [ "$2" = --help ]; then echo "--cloud --json --env"; exit 0; fi\n'
+        'if [ "$2" = resume ] && [ "$3" = --help ]; then echo "$RESUME_FLAGS"; exit 0; fi\n'
         f'printf "%s\\n" "$@" > "{calls}"\n{body}\n',
         encoding="utf-8",
     )
@@ -49,7 +53,7 @@ def _codex_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
 
 def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, monkeypatch, capsys) -> None:
     repo, sha = _codex_repo(tmp_path, monkeypatch)
-    calls = _codex_stub(tmp_path, monkeypatch, f"echo not-json\n{STARTED}\n{COMPLETED}")
+    calls = _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{COMPLETED}")
     assert handoff.main(["start", "--provider", "codex", "--effort", "medium"]) == 2
     assert "omit EFFORT" in capsys.readouterr().err
     with monkeypatch.context() as unset:
@@ -62,7 +66,7 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     monkeypatch.setattr(handoff, "_usage_reset", lambda: pytest.fail("Codex must not check Claude usage"))
     assert handoff.main(["start", "--provider", "codex", "--model", "gpt-x"]) == 2
     args = calls.read_text(encoding="utf-8").splitlines()
-    assert args[:7] == ["exec", "--cloud", "--json", "--env", "configured-env", "--model", "gpt-x"]
+    assert args[:7] == ["exec", "--cloud", "--json", "--env", ENVIRONMENT, "--model", "gpt-x"]
     sent_prompt = "\n".join(args[7:])
     assert f"refs/heads/cloud-handoff/{sha}" in sent_prompt
     assert "preflight env " in sent_prompt
@@ -103,6 +107,8 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     "body",
     [
         pytest.param(STARTED, id="missing-completion"),
+        pytest.param(f"echo not-json\n{STARTED}\n{COMPLETED}", id="malformed"),
+        pytest.param(f"{STARTED}\n{COMPLETED}\n{COMPLETED}", id="duplicate-completion"),
         pytest.param(f"{STARTED}\n{FAILED}\n{COMPLETED}", id="failed-then-completed"),
         pytest.param(f"{STARTED}\n{COMPLETED}\nexit 1", id="nonzero-exit"),
         pytest.param(f"{STARTED}\n{STARTED}\n{COMPLETED}", id="duplicate-session"),
@@ -127,7 +133,8 @@ def test_codex_run_stops_at_its_time_limit(tmp_path: Path, monkeypatch, hang: st
     _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{hang}\n{COMPLETED}")
     monkeypatch.setattr(handoff, "push_report", lambda *_args: SHA)
     started = time.monotonic()
-    with pytest.raises(handoff.HandoffError, match=f"{THREAD} ended.*-minute limit.*ACTION=wait SHA={SHA}"):
+    reason = "without a confirmed completion" if hang.startswith("exec") else "-minute limit"
+    with pytest.raises(handoff.HandoffError, match=f"{THREAD} ended.*{reason}.*ACTION=wait SHA={SHA}"):
         handoff.run_codex(handoff.codex_command("publish"), SHA, timeout=0.6)
     assert time.monotonic() - started < 15
 
@@ -175,16 +182,198 @@ def test_unrelated_first_command_does_not_start_checkout_budget(tmp_path, monkey
 
 
 @pytest.mark.parametrize("result", ["missing", "failure", "error", "success"])
-def test_stream_completion_needs_matching_success(tmp_path, monkeypatch, result):
+def test_stream_completion_needs_matching_success(tmp_path, monkeypatch, result, capsys):
     _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{COMPLETED}")
+    _codex_repo(tmp_path, monkeypatch)
     state = handoff._initial("codex", SHA, "fix/example")
-    report = None if result == "missing" else ("oid", state.message(f"{result}: PR #123 opened"))
+    final = state.advance("workspace", f"Codex {THREAD}")
+    report = None if result == "missing" else ("oid", final.message(f"{result}: PR #123 opened"))
     monkeypatch.setattr(handoff, "push_report", lambda *args: SHA)
     monkeypatch.setattr(handoff, "_poll_report", lambda *args: report)
     if result == "success":
         handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
     else:
         with pytest.raises(handoff.HandoffError, match=result):
+            handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+        detail = json.loads(capsys.readouterr().err.split("failure_detail: ")[1])
+        assert detail["phase"] == "workspace"
+        assert detail["last_completed"] == "launch"
+        assert not detail["retry_safe"]
+
+
+@pytest.mark.parametrize("value", ["ccarenv_running", "BenchBox", f"{THREAD}~asenvcfg_bad"])
+def test_wrong_environment_never_pushes(tmp_path, monkeypatch, value, capsys):
+    repo, _ = _codex_repo(tmp_path, monkeypatch)
+    calls = _codex_stub(tmp_path, monkeypatch, "exit 1")
+    monkeypatch.setenv(handoff.CODEX_ENV, value)
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    assert not calls.exists() and not _git(repo, "ls-remote", "origin")
+    assert value not in capsys.readouterr().err
+
+
+@pytest.fixture
+def interrupted(tmp_path, monkeypatch):
+    repo, sha = _codex_repo(tmp_path, monkeypatch)
+    calls = _codex_stub(tmp_path, monkeypatch, f"{STARTED}\nexit 1")
+    _git(repo, "push", "origin", "HEAD:refs/heads/develop")
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    calls.unlink()
+    oid, message = handoff.read_report(sha)
+    state = handoff.progress.parse(message, sha)
+    assert ENVIRONMENT not in message + handoff._binding_path(sha).read_text(encoding="utf-8")
+    pull = {
+        "number": 123,
+        "headRefOid": sha,
+        "headRefName": state.branch,
+        "baseRefName": "develop",
+        "isCrossRepository": False,
+        "autoMergeRequest": None,
+    }
+    gh = tmp_path / "codex-bin" / "gh"
+    gh.write_text(f"#!/bin/sh\necho '{json.dumps([pull])}'\n", encoding="utf-8")
+    gh.chmod(0o755)
+    return repo, calls, state, oid, gh, pull
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "missing-develop",
+        "missing-branch",
+        "wrong-branch",
+        "wrong-sha",
+        "wrong-thread",
+        "wrong-attempt",
+        "wrong-provider",
+        "different-environment",
+        "missing-binding",
+        "expired",
+        "terminal",
+        "wrong-pr",
+        "armed",
+        "fork",
+        "ambiguous",
+        "unsupported",
+        "dirty",
+    ],
+)
+def test_recovery_refuses_unverified_session(interrupted, monkeypatch, problem, capsys):
+    repo, calls, state, oid, gh, pull = interrupted
+    sha = state.sha
+    if problem in ("missing-develop", "missing-branch"):
+        _git(repo, "push", "origin", "--delete", "develop" if problem == "missing-develop" else state.branch)
+    elif problem == "wrong-branch":
+        _git(repo, "switch", "-c", "fix/other")
+        _git(repo, "push", "origin", "fix/other")
+    elif problem == "wrong-sha":
+        sha = SHA
+    elif problem in ("wrong-thread", "wrong-attempt", "wrong-provider"):
+        changes = {
+            "wrong-thread": {"session": f"Codex {THREAD[:-1]}0"},
+            "wrong-attempt": {"attempt": "b" * 32},
+            "wrong-provider": {"provider": "claude"},
+        }
+        handoff.push_report(sha, replace(state, **changes[problem]).message(), oid)
+    elif problem == "different-environment":
+        monkeypatch.setenv(handoff.CODEX_ENV, ENVIRONMENT[:-1] + "b")
+    elif problem == "missing-binding":
+        handoff._binding_path(sha).unlink()
+    elif problem == "expired":
+        monkeypatch.setattr(handoff.progress, "timestamp", lambda: state.started + handoff.progress.OVERALL)
+    elif problem == "terminal":
+        handoff.push_report(sha, state.message("failure: checkout failed"), oid)
+    elif problem == "unsupported":
+        monkeypatch.setenv("RESUME_FLAGS", "--json")
+    elif problem == "dirty":
+        (repo / "new").touch()
+    else:
+        pull.update(
+            {
+                "wrong-pr": {"headRefOid": SHA},
+                "armed": {"autoMergeRequest": {}},
+                "fork": {"isCrossRepository": True},
+                "ambiguous": {},
+            }[problem]
+        )
+        pulls = [pull, pull] if problem == "ambiguous" else [pull]
+        gh.write_text(f"#!/bin/sh\necho '{json.dumps(pulls)}'\n", encoding="utf-8")
+    before = handoff.read_report(state.sha)
+    assert handoff.main(["recover", "--sha", sha]) == 2
+    if problem == "unsupported":
+        assert "installed Codex does not support cloud resume" in capsys.readouterr().err
+    assert not calls.exists()
+    assert handoff.read_report(state.sha) == before
+
+
+@pytest.mark.parametrize("failure", ["active", "unavailable", "other-thread", "no-final"])
+def test_resume_never_republishes_or_clears_uncertain_outcome(interrupted, failure, capsys):
+    _, calls, state, oid, gh, _ = interrupted
+    codex = gh.with_name("codex")
+    body = {
+        "active": "echo 'remote thread already has an active turn' >&2\nexit 1",
+        "unavailable": "echo 'workspace unavailable' >&2\nexit 1",
+        "other-thread": STARTED.replace(THREAD, THREAD[:-1] + "0") + "\n" + COMPLETED,
+        "no-final": STARTED + "\n" + COMPLETED,
+    }[failure]
+    codex.write_text(codex.read_text(encoding="utf-8").replace(f"{STARTED}\nexit 1", body), encoding="utf-8")
+    assert handoff.main(["recover", "--sha", state.sha]) == 2
+    args = calls.read_text(encoding="utf-8").splitlines()
+    assert args[:5] == ["exec", "resume", "--cloud", "--json", THREAD]
+    assert "PR #123" in args[5] and state.attempt in args[5]
+    assert handoff.read_report(state.sha)[0] == oid
+    calls.unlink()
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    assert not calls.exists()
+    assert ENVIRONMENT not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("lost_session", [False, True])
+def test_recovery_verifies_existing_pr_then_consumes_the_matching_report(interrupted, lost_session):
+    repo, calls, state, oid, gh, pull = interrupted
+    if lost_session:
+        state = replace(state, session="", phase="publication", done=True)
+        oid = handoff.push_report(state.sha, state.message(), oid)
+    codex = gh.with_name("codex")
+    final = replace(state, phase="publication", done=True).message("success: PR #123 opened")
+    commit = _git(repo, "commit-tree", _git(repo, "rev-parse", "HEAD^{tree}"), "-m", final)
+    ref = handoff.REPORT_REF.format(sha=state.sha)
+    command = f"git push --quiet --force-with-lease={ref}:{oid} origin {commit}:{ref} || exit 1"
+    codex.write_text(
+        codex.read_text(encoding="utf-8").replace(f"{STARTED}\nexit 1", f"{STARTED}\n{command}\n{COMPLETED}"),
+        encoding="utf-8",
+    )
+    gh.write_text(
+        f"#!/bin/sh\nif [ \"$2\" = view ]; then echo '{json.dumps(pull)}'; else echo '{json.dumps([pull])}'; fi\n"
+    )
+    assert handoff.main(["recover", "--sha", state.sha]) == 0
+    assert calls.read_text(encoding="utf-8").splitlines()[4] == THREAD
+    assert handoff.read_report(state.sha) is None
+    assert _git(repo, "ls-remote", "origin", f"refs/heads/{state.branch}").split()[0] == state.sha
+
+
+@pytest.mark.parametrize("outcome", ["matching", "different-attempt", "different-thread"])
+def test_completion_after_lost_workspace_push(tmp_path, monkeypatch, outcome):
+    _codex_repo(tmp_path, monkeypatch)
+    _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{COMPLETED}")
+    state = handoff._initial("codex", SHA, "fix/example")
+    final = replace(state, phase="publication", done=True)
+    if outcome == "different-attempt":
+        final = replace(final, attempt="a" * 32)
+    elif outcome == "different-thread":
+        final = replace(final, session=f"Codex {THREAD[:-1]}0")
+
+    def reserve_only(sha, message, previous=""):
+        if previous:
+            raise handoff.HandoffError("network unavailable")
+        return SHA
+
+    monkeypatch.setattr(handoff, "push_report", reserve_only)
+    monkeypatch.setattr(handoff, "_poll_report", lambda *args: ("oid", final.message("success: PR #123 opened")))
+    if outcome == "matching":
+        handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
+        assert THREAD in handoff._binding_path(SHA).read_text(encoding="utf-8")
+    else:
+        with pytest.raises(handoff.HandoffError, match="unconfirmed success"):
             handoff.run_codex(handoff.codex_command("publish"), SHA, state=state)
 
 

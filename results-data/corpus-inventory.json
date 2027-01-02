@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2027-01-01T17:08:12.704149+00:00",
+  "generated_at": "2027-01-02T07:37:34.033743+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -10723,6 +10723,22 @@
       "bundle_sha256": "013e70550f571129d7bcb90ae87a6351d3b0026602dfe7f7075f24cb783346b1"
     },
     {
+      "file": "tpchavoc/bigquery/sf0.1/tpchavoc_sf01_bigquery_sql_20261227_061318_a5b8a692.json",
+      "benchmark": "tpchavoc",
+      "benchmark_name": "TPC-Havoc",
+      "platform": "BigQuery",
+      "comparison_version": "version not recorded",
+      "version_is_release": false,
+      "scale_factor": 0.1,
+      "phase": "power",
+      "timestamp": "2026-12-27T06:13:18.912475",
+      "query_count": 657,
+      "trust_label": "maintainer-run",
+      "producer": "manual",
+      "funding": "unspecified",
+      "bundle_sha256": "70ca07cf71d1f0591a64478258a6daf484417a75d89006e0024f353844c11be2"
+    },
+    {
       "file": "tpchavoc_sf1_bigquery_sql_20261001_113358_53fc08cb.json",
       "benchmark": "tpchavoc",
       "benchmark_name": "TPC-Havoc",
@@ -10739,6 +10755,22 @@
       "bundle_sha256": "3fe79bebac0477a2a4fec6108dd9575b05fcf7cc488719eedc9688107dd6d570"
     },
     {
+      "file": "tpchavoc/bigquery/sf1/tpchavoc_sf1_bigquery_sql_20261227_064604_80251edf.json",
+      "benchmark": "tpchavoc",
+      "benchmark_name": "TPC-Havoc",
+      "platform": "BigQuery",
+      "comparison_version": "version not recorded",
+      "version_is_release": false,
+      "scale_factor": 1.0,
+      "phase": "power",
+      "timestamp": "2026-12-27T06:46:04.912251",
+      "query_count": 657,
+      "trust_label": "maintainer-run",
+      "producer": "manual",
+      "funding": "unspecified",
+      "bundle_sha256": "5efff45f9dcfa86bb5ef20c83fe99680f7e7d3cbe93eb18a8849c92678cd4c3e"
+    },
+    {
       "file": "tpchavoc_sf10_bigquery_sql_20261001_190554_ad5f29c8.json",
       "benchmark": "tpchavoc",
       "benchmark_name": "TPC-Havoc",
@@ -10753,6 +10785,22 @@
       "producer": "not_recorded",
       "funding": "unspecified",
       "bundle_sha256": "55993d797642f303c1f6d44332f7677ea2f8d38be30a48773d9f93440e18d40d"
+    },
+    {
+      "file": "tpchavoc/bigquery/sf10/tpchavoc_sf10_bigquery_sql_20261227_121649_83658f4b.json",
+      "benchmark": "tpchavoc",
+      "benchmark_name": "TPC-Havoc",
+      "platform": "BigQuery",
+      "comparison_version": "version not recorded",
+      "version_is_release": false,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-27T12:16:49.966052",
+      "query_count": 657,
+      "trust_label": "maintainer-run",
+      "producer": "manual",
+      "funding": "unspecified",
+      "bundle_sha256": "80a1f09442ed9d450fcbd06100aa9434d3289d954bf2b01902eda53bdc16e8d9"
     },
     {
       "file": "tpchavoc_sf001_clickhouse_local_sql_20260826_171608_ce266327.json",
@@ -12025,7 +12073,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 720,
+    "total_bundles": 723,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -12043,14 +12091,14 @@
       "tpcds_obt": 30,
       "tpch": 150,
       "tpch_skew": 33,
-      "tpchavoc": 24,
+      "tpchavoc": 27,
       "transaction_primitives": 9,
       "tsbs_devops": 9,
       "write_primitives": 9
     },
     "by_platform": {
       "Apache Doris": 10,
-      "BigQuery": 48,
+      "BigQuery": 51,
       "CedarDB": 10,
       "ClickHouse Local": 77,
       "ClickHouse Server": 3,
@@ -12076,19 +12124,19 @@
       "Velox": 1
     },
     "by_trust_label": {
-      "maintainer-run": 720
+      "maintainer-run": 723
     },
     "by_producer": {
       "ci": 91,
-      "manual": 12,
+      "manual": 15,
       "not_recorded": 617
     },
     "by_funding": {
-      "unspecified": 720
+      "unspecified": 723
     },
     "by_phase": {
       "combined": 18,
-      "power": 699,
+      "power": 702,
       "throughput": 3
     }
   }

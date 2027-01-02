@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The Results Explorer ranks a list only when it holds results from at least two platforms. Different settings of one platform are shown without ranks, and every result keeps its score."
+    },
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Results Explorer builds read model 28 by default, so each ranking row shows which timing method measured the result."
+    }
+  ]
+}

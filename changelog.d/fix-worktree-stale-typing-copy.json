@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Worktree cleanup no longer stops at an outdated copy of the bundled SQLGlot package. An edited copy still blocks removal."
+    }
+  ]
+}

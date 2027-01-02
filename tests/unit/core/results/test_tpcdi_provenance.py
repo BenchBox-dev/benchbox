@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import copy
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,9 +13,11 @@ from benchbox.core.results.corpus_rule import (
     facts_from_result,
     load_data,
     public_refusal_for_facts,
+    replaced_tpcdi_methods,
     tpcdi_evidence_problems,
 )
-from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
+from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.result_outcome import facts_from_json, facts_to_json, outcome_for_result
 from benchbox.core.tpcdi.platform_profile import profile_for
 from tests.fixtures.tpcdi_result import as_polars_dataframe, complete_payload
 
@@ -226,6 +230,21 @@ def test_platform_audit_receipt_must_match_its_pinned_statements(platform: str, 
     assert problem in tpcdi_evidence_problems(payload)
 
 
+@pytest.mark.parametrize("platform", ["postgresql", "databend"])
+def test_guarded_audits_cannot_claim_the_previous_statement_receipt(platform: str) -> None:
+    profile = profile_for(platform)
+    assert profile is not None
+    payload = _payload(name=platform, platform=platform, strategies=profile.strategy_labels())
+    audit = payload["benchmark"]["tpcdi"]["audit"]
+    receipts = load_data()["tpcdi_audit"]["accepted_audit_receipts"][f"{platform}:sql"]
+    previous = next(row for row in receipts if "decorrelate_aggregate_scalar_subqueries" in row["modifications"])
+    audit["executed_sql_sha256"] = previous["sql_sha256"]
+    audit["approved_modifications"] = previous["modifications"]
+    assert not tpcdi_evidence_problems(payload)
+    audit["approved_modifications"] = list(profile.approved_modifications)
+    assert any("do not belong to the executed audit SQL receipt" in error for error in tpcdi_evidence_problems(payload))
+
+
 def test_a_result_claiming_another_platforms_strategies_is_rejected() -> None:
     claimed = profile_for("duckdb", "sql").strategy_labels()
     assert _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=claimed))
@@ -268,20 +287,53 @@ def test_a_published_strategy_label_that_changed_keeps_validating(result, strate
     assert not _provenance_refused(payload)
 
 
-def test_a_result_measured_with_the_retired_xml_reader_is_accepted_and_not_ranked() -> None:
-    payload = complete_payload()
-    assert derive_outcome(facts_from_result(payload)).lanes == (LANE_OWN,)
+@pytest.mark.parametrize(
+    ("platform", "strategy", "recorded", "replaced"),
+    [
+        ("duckdb", "xml", "webbed", ("webbed",)),
+        ("starrocks", "apply", "shadow_swap", ("shadow_swap",)),
+        ("doris", "apply", "shadow_swap", ("shadow_swap",)),
+        ("datafusion", "apply", "shadow_swap", ()),
+        ("duckdb", "xml", "client_python", ()),
+    ],
+)
+def test_a_method_counts_as_replaced_only_where_the_platform_no_longer_uses_it(
+    platform: str, strategy: str, recorded: str, replaced: tuple[str, ...]
+) -> None:
+    labels = {**profile_for(platform).strategy_labels(), strategy: recorded}
 
+    assert replaced_tpcdi_methods(_payload(name=platform, platform=platform, strategies=labels)) == replaced
+
+
+@pytest.mark.parametrize("known_defects", [["superseded-measurement-method"], None])
+def test_a_loaded_result_keeps_the_defect_its_manifest_records(tmp_path: Path, known_defects: list[str] | None) -> None:
+    bundle = tmp_path / "result.json"
+    bundle.write_text(json.dumps(complete_payload()), encoding="utf-8")
+    bundle.with_suffix(".manifest.json").write_text(json.dumps({"known_defects": known_defects}), encoding="utf-8")
+
+    result, _ = load_result_file(bundle)
+
+    assert outcome_for_result(result).held_reason == ("known_defect" if known_defects else None)
+
+
+def test_the_last_accepted_strategies_are_the_ones_each_platform_ships() -> None:
+    for key, accepted in load_data()["tpcdi_etl"]["accepted_strategies"].items():
+        platform, mode = key.split(":")
+        assert accepted[-1] == profile_for(platform, mode).strategy_labels(), key
+
+
+def test_a_replaced_measurement_method_is_accepted_and_unranked_by_its_manifest() -> None:
+    payload = complete_payload()
     payload["benchmark"]["tpcdi"]["etl"]["strategies"]["xml"] = "webbed"
-    facts = facts_from_result(payload)
+    facts = facts_from_result(payload, known_defects=["superseded-measurement-method"])
     outcome = derive_outcome(facts_from_json(facts_to_json(facts)))
 
     assert tpcdi_evidence_problems(payload) == ()
     assert public_refusal_for_facts(facts) is None
-    assert (outcome.lanes, outcome.held_reason, outcome.score_source) == ((), "retired_xml_reader", None)
+    assert (outcome.lanes, outcome.held_reason, outcome.score_source) == ((), "known_defect", None)
     assert (outcome.public_admission, outcome.maintainer_admission) == (True, True)
-    assert outcome.labels[-1] == (
-        "Not ranked: measured with an XML reader BenchBox no longer uses; not comparable with current results"
-    )
-    polars = as_polars_dataframe(complete_payload())
-    assert derive_outcome(facts_from_result(polars)).lanes == (LANE_OWN,)
+
+
+@pytest.mark.parametrize("payload", [complete_payload(), as_polars_dataframe(complete_payload())])
+def test_a_complete_result_without_a_recorded_defect_is_ranked(payload: dict) -> None:
+    assert derive_outcome(facts_from_result(payload)).lanes == (LANE_OWN,)

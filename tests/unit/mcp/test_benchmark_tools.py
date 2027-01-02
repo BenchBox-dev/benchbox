@@ -372,6 +372,7 @@ class TestRunBenchmarkTool:
             ("cudf", "spill_to_host"): "spill_to_host",
             ("polars", "n_rows"): "n_rows",
             ("polars", "rechunk"): "rechunk",
+            ("pyspark", "table_format"): "table_format",
             ("spark", "adaptive_enabled"): "adaptive_enabled",
             ("sqlite", "timeout"): "timeout",
             ("sqlite", "check_same_thread"): "check_same_thread",
@@ -575,6 +576,7 @@ class TestRunBenchmarkTool:
                             "datafusion": "benchbox.platforms.datafusion.DataFusionAdapter",
                             "cudf": "benchbox.platforms.dataframe.cudf.CUDFAdapter",
                             "firebolt": "benchbox.platforms.firebolt.FireboltAdapter",
+                            "pyspark": "benchbox.platforms.pyspark.sql_adapter.PySparkSQLAdapter",
                             "spark": "benchbox.platforms.spark.SparkAdapter",
                             "sqlite": "benchbox.platforms.sqlite.SQLiteAdapter",
                             "velox": "benchbox.platforms.velox.VeloxAdapter",
@@ -587,7 +589,7 @@ class TestRunBenchmarkTool:
                                 Adapter = getattr(mod, cls_name)
                                 cfg = (
                                     {"benchmark": "tpch", "scale_factor": 0.01, "output_dir": str(tmp_path)}
-                                    if platform in ("velox", "spark", "datafusion", "firebolt")
+                                    if platform in ("velox", "spark", "pyspark", "datafusion", "firebolt")
                                     else {}
                                 )
                                 cfg.update(prepared)

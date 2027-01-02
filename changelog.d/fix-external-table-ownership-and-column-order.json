@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "AWS Glue external mode no longer replaces a table that an older BenchBox version marked without a benchmark name unless the BenchBox manifest in the table's folder names the current benchmark. Glue's default database is shared, so a TPC-DS run could replace TPC-H's customer table. If a run now refuses such a table, drop that table from the Glue database once, or use another database, and run again."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "External mode no longer keeps an existing table whose columns are in another order on platforms that match Parquet columns by position, where two columns of the same type could swap values."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "When external mode refuses to replace a table, it now says why it could not confirm who made the table, such as a missing manifest, an expired login or a storage error. Passwords and other secrets in that error are hidden."
+    }
+  ]
+}

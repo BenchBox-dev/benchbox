@@ -215,7 +215,9 @@ def test_throughput_stream_skips_platform_history_polling():
 
     with throughput_stream_context():
         assert is_throughput_stream_active()
-        fields = adapter.timing_fields_for(Mock(), ledger, elapsed_seconds=0.1)
+        fields = adapter.timing_fields_for(
+            Mock(), ledger, elapsed_seconds=0.1, is_throughput=is_throughput_stream_active()
+        )
         assert fields["platform_timing"]["status"] == "unavailable"
         assert fields["platform_timing"]["reason"] == "skipped during throughput stream to preserve stream timing"
         assert fields["platform_timing"]["requests"][0]["id"] == "stmt-1"
@@ -223,7 +225,7 @@ def test_throughput_stream_skips_platform_history_polling():
 
     assert not is_throughput_stream_active()
 
-    fields_stream = adapter.timing_fields_for(Mock(), ledger, elapsed_seconds=0.1, stream_id=1)
+    fields_stream = adapter.timing_fields_for(Mock(), ledger, elapsed_seconds=0.1, is_throughput=True)
     assert fields_stream["platform_timing"]["status"] == "unavailable"
     assert fields_stream["platform_timing"]["reason"] == "skipped during throughput stream to preserve stream timing"
     adapter.fetch_platform_timings.assert_not_called()
@@ -247,8 +249,8 @@ def test_measured_phase_defers_platform_history_until_resolved():
     second.add_request("query", "stmt-2")
 
     with deferred_platform_timing() as deferred:
-        first_fields = adapter.timing_fields_for(connection, first, elapsed_seconds=0.1)
-        second_fields = adapter.timing_fields_for(connection, second, elapsed_seconds=0.1)
+        first_fields = adapter.timing_fields_for(connection, first, elapsed_seconds=0.1, is_throughput=False)
+        second_fields = adapter.timing_fields_for(connection, second, elapsed_seconds=0.1, is_throughput=False)
         adapter.fetch_platform_timings.assert_not_called()
         assert first_fields["platform_timing"]["status"] == "unavailable"
         assert first_fields["platform_timing"]["reason"] == (
@@ -276,7 +278,7 @@ def test_deferred_lookup_failure_marks_records_unavailable():
     ledger.add_request("query", "stmt-1")
 
     with deferred_platform_timing() as deferred:
-        fields = adapter.timing_fields_for(Mock(), ledger, elapsed_seconds=0.1)
+        fields = adapter.timing_fields_for(Mock(), ledger, elapsed_seconds=0.1, is_throughput=False)
         deferred.resolve()
 
     assert fields["platform_timing"]["status"] == "unavailable"
@@ -304,7 +306,7 @@ def test_deferred_lookup_widens_the_history_window_to_cover_the_phase():
     ledger.add_request("query", "stmt-1")
 
     with deferred_platform_timing() as deferred:
-        adapter.timing_fields_for(Mock(), ledger, elapsed_seconds=0.1)
+        adapter.timing_fields_for(Mock(), ledger, elapsed_seconds=0.1, is_throughput=False)
         deferred.entries[0].queued_at -= datetime.timedelta(minutes=40)
         deferred.resolve()
 
@@ -340,7 +342,7 @@ def test_non_deferrable_history_is_skipped_inside_a_measured_phase():
     ledger.add_request("query", "stmt-1")
 
     with deferred_platform_timing() as deferred:
-        fields = adapter.timing_fields_for(Mock(), ledger, elapsed_seconds=0.1)
+        fields = adapter.timing_fields_for(Mock(), ledger, elapsed_seconds=0.1, is_throughput=False)
         assert deferred.entries == []
         deferred.resolve()
 

@@ -15,7 +15,7 @@ from weakref import WeakKeyDictionary
 from benchbox.core.benchmark_mixins import CursorValidationQueryExecutionMixin
 from benchbox.core.manifest.file_headers import partition_files_by_header
 from benchbox.core.operations import OperationExecutor
-from benchbox.core.results.platform_timing import StatementTiming
+from benchbox.core.results.platform_timing import StatementTiming, is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_BEGIN,
     REQUEST_KIND_QUERY,
@@ -159,6 +159,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    external_name_mapped_formats = frozenset({"iceberg"})
     plan_capture_phase_eligible = True
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -2304,14 +2305,15 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     ) -> dict[str, Any]:
         ledger = RequestLedger()
         start_time = mono_time()
-        cursor = connection.cursor()
+        with outside_query_timer():
+            cursor = connection.cursor()
 
         try:
             with outside_query_timer():
                 query = self.bind_external_query(query)
                 session = self._session_statements.setdefault(connection, SessionStatements())
                 submission = session.record(query, utc_now())
-            implicit_begin = self._implicit_begin_pending(connection)
+                implicit_begin = self._implicit_begin_pending(connection)
             start_time = mono_time()
             cursor.execute(query)
             if implicit_begin:
@@ -2330,7 +2332,13 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                         benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
 
-                timing_fields = self.timing_fields_for(connection, ledger, rows=result, elapsed_seconds=execution_time)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=result,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                )
 
             result_dict = self._build_query_result_with_validation(
                 query_id=query_id,

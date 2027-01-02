@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -117,6 +118,23 @@ class _Harness:
     def interval_bounds(self) -> list[tuple[int, int]]:
         clocks = [index for index, event in enumerate(self.events) if event == "clock"]
         return list(zip(clocks[0::2], clocks[1::2]))
+
+
+def test_a_function_records_its_wall_clock_end_before_verification_and_cleanup(monkeypatch):
+    harness = _Harness(monkeypatch)
+
+    class WallClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            harness.events.append("wall")
+            return cls(2026, 1, 1, 0, 0, 7)
+
+    monkeypatch.setattr("benchbox.core.tpcds.maintenance_test.datetime", WallClock)
+    operation = harness.test._execute_function(MAINTENANCE_FUNCTIONS_BY_NAME["LF_SS"], _refresh_set())
+
+    timer_end = len(harness.events) - 1 - harness.events[::-1].index("clock")
+    assert harness.events[timer_end + 1 : timer_end + 3] == ["wall", "count:store_sales"]
+    assert operation.ended_at == "2026-01-01T00:00:07"
 
 
 def test_insert_function_event_order_keeps_setup_and_close_outside_interval(monkeypatch):

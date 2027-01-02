@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
@@ -478,13 +479,14 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         }
         current = {table: _catalog_definition(found) for table, found in existing.items()}
         manifests = self._upload_manifests()
-        if any(not current[table].matches(requested[table]) for table in current):
+        if any(not self.definition_matches(current[table], requested[table]) for table in current):
             benchmark = benchmark or self._requested_benchmark(manifests, table_uris)
         self._external_benchmark = benchmark or ""
         marks = {
-            table: found["Parameters"].get("benchbox_benchmark", self._external_benchmark)
+            table: found["Parameters"]["benchbox_benchmark"]
             for table, found in existing.items()
             if found.get("Parameters", {}).get("benchbox_managed") == "true"
+            and "benchbox_benchmark" in found["Parameters"]
         }
         return self.plan_external_tables(
             requested, current, benchmark=self._external_benchmark, manifests=manifests, marks=marks
@@ -515,7 +517,13 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             elapsed = elapsed_seconds(start_time)
             with outside_query_timer():
                 self._query_count += 1
-                timing_fields = self.timing_fields_for(connection, ledger, rows=results, elapsed_seconds=elapsed)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=results,
+                    elapsed_seconds=elapsed,
+                    is_throughput=is_throughput_stream_active(),
+                )
             return {
                 "query_id": query_id,
                 "stream_id": stream_id,
