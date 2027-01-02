@@ -7,6 +7,7 @@
     "The probe result is recorded here for both interruption points.",
     "If it fails, the retry succeeds after a fix with a test, and a file changed by the user is still refused. If it passes, this item closes with the evidence."
   ],
+  "closing_note": "Fixed by PR 5747, merged 2027-01-02 UTC (head 6c867e75e). The probe failed at one point: a run killed after the old file was removed and before the new one was placed could be retried once, but the retry kept the stale replaced-file record, so the next regeneration was refused. A successful run now drops that record for every file it wrote, with a test that fails without the fix. Edited files are still refused. The suspected change-time mismatch does not occur through BenchBox, so the identity check is unchanged.",
   "context": "Probe run on 2027-01-01 at origin/develop 0c88181e00 with synthetic data at scale factor 0.01 and processes killed with SIGKILL. (1) Killed after the replaced-file record was written, old trips.csv still in place: both retries succeed; an edited trips.csv is refused and kept. (2) Killed after the old file was removed and before the new one was placed: the first retry succeeds, the SECOND is refused, because the record of the removed file was never dropped. An edited file is refused and kept. (3) Killed after the new file was placed: both retries succeed; edits refused. (4) Real download killed with the old file moved aside, on top of (1): retries succeed; an edited parked file is refused. The synthetic path itself removes the old file and never moves it away and back, so the change-time mismatch the item suspected does not occur through BenchBox. A file a person moves away and back by hand after (1) is still refused; kept that way on purpose. Fix for (2): commit 6c867e75ea on branch fix/taxi-synthetic-replacement-retry, with a test that fails without it.",
   "description": "## Unverified exposure\n#5559 fixed a re-download that could not be retried after an interruption, because moving a file back changes its ctime and the saved identity included ctime. The record for replaced contract files in the same module still compares the full identity: verified_output_digest in benchbox/core/nyctaxi/downloader.py returns nothing when replacement_pending is set and _file_identity differs from previous_identity. Nobody has shown that this fails in practice.\n\n## Probe\nGenerate synthetic NYC Taxi data, start replacing it, and stop the process after the record is written but before the new file is in place, including the case where the old file was moved away and back. Run the same command again.\n- Pass: the retry succeeds, and a file changed by the user is still refused.\n- Fail: the retry refuses files that BenchBox wrote.",
   "links": [
@@ -44,6 +45,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "58a776cae9a94dd98a853e97336ecc97",
+      "session_id": "760d3670110540e39680f69f5e0b8ca5"
+    },
+    {
+      "actor": "TaxiRetryProbe",
+      "at": "2027-01-02T02:42:20Z",
+      "client": "omp-coding-agent",
+      "generation": "8e0ae51d79b94f33a11cd23c2ac48f01",
+      "op": "finish",
+      "op_id": "5faa5f4b55ec40a49eb6a092226e97b0",
       "session_id": "760d3670110540e39680f69f5e0b8ca5"
     }
   ]

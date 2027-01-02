@@ -51965,15 +51965,10 @@
       "title": "Verify NYC Taxi H4 and X3 percentile queries on platforms that needed an H2O Q9 percentile variant"
     },
     "nyctaxi-synthetic-replacement-retry-probe-20270101": {
-      "claim": {
-        "expires_at": "2027-01-03T00:05:52Z",
-        "generation": "8e0ae51d79b94f33a11cd23c2ac48f01",
-        "renewals": 0,
-        "worker": "TaxiRetryProbe"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Check that an interrupted replacement of synthetic NYC Taxi data can be retried"
     },
     "observe-hosted-astra-fallback-20261224": {
