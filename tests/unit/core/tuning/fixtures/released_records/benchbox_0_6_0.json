@@ -1,0 +1,86 @@
+{
+ "release": "0.6.0",
+ "wheel_sha256": "87fc6f9823defe529d31b187a0e5275eb96b0a6277bde5cdffdf7b14847e286d",
+ "cases": {
+  "tuned_columns": {
+   "data_tables": {"customer": 1500, "lineitem": 60175, "nation": 25, "orders": 15000, "part": 2000, "partsupp": 8000, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_tuning_sections__", "constraints_hash", "constraints_hash", 0, "d70c7c275b16361815b83fff1d690398bec89204201312b602f225bb687c78e9", "2027-01-01 20:02:05.914646", "duckdb"],
+      ["__benchbox_tuning_sections__", "platform_optimizations_hash", "platform_optimizations_hash", 0, "081589c0d5c543ce72db94fc899f867d757b4dfd20f150d11a312efd5d52f4c4", "2027-01-01 20:02:05.914646", "duckdb"],
+      ["__benchbox_tuning_sections__", "run_kind", "run_kind", 0, "tuned", "2027-01-01 20:02:05.914646", "duckdb"],
+      ["__benchbox_tuning_sections__", "schema_version", "schema_version", 3, "3", "2027-01-01 20:02:05.914646", "duckdb"],
+      ["__benchbox_tuning_sections__", "table_attributes_hash", "table_attributes_hash", 0, "93354700eadd38ff12a864319678a2d1424f4843279ecc2dc7b3483aebc03463", "2027-01-01 20:02:05.914646", "duckdb"],
+      ["lineitem", "sorting", "l_shipdate", 1, "ebd73525473697e722ed1a169b34cb4ae0b7688de4db18fa5feee7779aa8deb7", "2027-01-01 20:02:05.914034", "duckdb"],
+      ["orders", "sorting", "o_orderdate", 1, "ebd73525473697e722ed1a169b34cb4ae0b7688de4db18fa5feee7779aa8deb7", "2027-01-01 20:02:05.914034", "duckdb"]
+     ]
+    }
+   }
+  },
+  "constraints_only": {
+   "data_tables": {"customer": 1500, "lineitem": 60175, "nation": 25, "orders": 15000, "part": 2000, "partsupp": 8000, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_tuning_sections__", "constraints_hash", "constraints_hash", 0, "69a104cae67eaad68c0695311eaeb581c72b53bfece931a3d7254964fd38380a", "2027-01-01 20:02:08.716659", "duckdb"],
+      ["__benchbox_tuning_sections__", "platform_optimizations_hash", "platform_optimizations_hash", 0, "081589c0d5c543ce72db94fc899f867d757b4dfd20f150d11a312efd5d52f4c4", "2027-01-01 20:02:08.716659", "duckdb"],
+      ["__benchbox_tuning_sections__", "run_kind", "run_kind", 0, "tuned", "2027-01-01 20:02:08.716659", "duckdb"],
+      ["__benchbox_tuning_sections__", "schema_version", "schema_version", 3, "3", "2027-01-01 20:02:08.716659", "duckdb"],
+      ["__benchbox_tuning_sections__", "table_attributes_hash", "table_attributes_hash", 0, "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "2027-01-01 20:02:08.716659", "duckdb"]
+     ]
+    }
+   }
+  },
+  "interrupted": {
+   "data_tables": {"customer": 0, "lineitem": 0, "nation": 25, "orders": 0, "part": 0, "partsupp": 0, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_tuning_sections__", "constraints_hash", "constraints_hash", 0, "d70c7c275b16361815b83fff1d690398bec89204201312b602f225bb687c78e9", "2027-01-01 20:02:11.551062", "duckdb"],
+      ["__benchbox_tuning_sections__", "platform_optimizations_hash", "platform_optimizations_hash", 0, "081589c0d5c543ce72db94fc899f867d757b4dfd20f150d11a312efd5d52f4c4", "2027-01-01 20:02:11.551062", "duckdb"],
+      ["__benchbox_tuning_sections__", "run_kind", "run_kind", 0, "tuned", "2027-01-01 20:02:11.551062", "duckdb"],
+      ["__benchbox_tuning_sections__", "schema_version", "schema_version", 3, "3", "2027-01-01 20:02:11.551062", "duckdb"],
+      ["__benchbox_tuning_sections__", "table_attributes_hash", "table_attributes_hash", 0, "93354700eadd38ff12a864319678a2d1424f4843279ecc2dc7b3483aebc03463", "2027-01-01 20:02:11.551062", "duckdb"],
+      ["lineitem", "sorting", "l_shipdate", 1, "ebd73525473697e722ed1a169b34cb4ae0b7688de4db18fa5feee7779aa8deb7", "2027-01-01 20:02:11.550468", "duckdb"],
+      ["orders", "sorting", "o_orderdate", 1, "ebd73525473697e722ed1a169b34cb4ae0b7688de4db18fa5feee7779aa8deb7", "2027-01-01 20:02:11.550468", "duckdb"]
+     ]
+    }
+   }
+  },
+  "interrupted_constraints_only": {
+   "data_tables": {"customer": 0, "lineitem": 0, "nation": 25, "orders": 0, "part": 0, "partsupp": 0, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_tuning_sections__", "constraints_hash", "constraints_hash", 0, "69a104cae67eaad68c0695311eaeb581c72b53bfece931a3d7254964fd38380a", "2027-01-01 20:02:14.153044", "duckdb"],
+      ["__benchbox_tuning_sections__", "platform_optimizations_hash", "platform_optimizations_hash", 0, "081589c0d5c543ce72db94fc899f867d757b4dfd20f150d11a312efd5d52f4c4", "2027-01-01 20:02:14.153044", "duckdb"],
+      ["__benchbox_tuning_sections__", "run_kind", "run_kind", 0, "tuned", "2027-01-01 20:02:14.153044", "duckdb"],
+      ["__benchbox_tuning_sections__", "schema_version", "schema_version", 3, "3", "2027-01-01 20:02:14.153044", "duckdb"],
+      ["__benchbox_tuning_sections__", "table_attributes_hash", "table_attributes_hash", 0, "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "2027-01-01 20:02:14.153044", "duckdb"]
+     ]
+    }
+   }
+  },
+  "untuned": {
+   "data_tables": {"customer": 1500, "lineitem": 60175, "nation": 25, "orders": 15000, "part": 2000, "partsupp": 8000, "region": 5, "supplier": 100},
+   "records": {
+   }
+  },
+  "refreshed": {
+   "data_tables": {"customer": 1500, "lineitem": 60174, "nation": 25, "orders": 15000, "part": 2000, "partsupp": 8000, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_refresh_state__", "refresh_state", "refresh_state", 0, "refreshed", "2027-01-01 20:02:20.941014", "duckdb"]
+     ]
+    }
+   }
+  }
+ }
+}

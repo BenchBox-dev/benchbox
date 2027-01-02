@@ -1,0 +1,170 @@
+{
+ "release": "0.6.1",
+ "wheel_sha256": "98cba1dd88a624e1a44e5b66dd020a66edd588153cbc356a75115f3474acc026",
+ "cases": {
+  "tuned_columns": {
+   "data_tables": {"customer": 1500, "lineitem": 60175, "nation": 25, "orders": 15000, "part": 2000, "partsupp": 8000, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_refresh_state__", "table_layout", "customer", 1, "9a3a6898d4b59a21e711414a7ae8d952b434a5010b0226999e482e02d3b2bf13", "2027-01-01 20:02:28.668475", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "lineitem", 1, "9a3a6898d4b59a21e711414a7ae8d952b434a5010b0226999e482e02d3b2bf13", "2027-01-01 20:02:28.668475", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "nation", 1, "9a3a6898d4b59a21e711414a7ae8d952b434a5010b0226999e482e02d3b2bf13", "2027-01-01 20:02:28.668475", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "orders", 1, "9a3a6898d4b59a21e711414a7ae8d952b434a5010b0226999e482e02d3b2bf13", "2027-01-01 20:02:28.668475", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "part", 1, "9a3a6898d4b59a21e711414a7ae8d952b434a5010b0226999e482e02d3b2bf13", "2027-01-01 20:02:28.668475", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "partsupp", 1, "9a3a6898d4b59a21e711414a7ae8d952b434a5010b0226999e482e02d3b2bf13", "2027-01-01 20:02:28.668475", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "region", 1, "9a3a6898d4b59a21e711414a7ae8d952b434a5010b0226999e482e02d3b2bf13", "2027-01-01 20:02:28.668475", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "supplier", 1, "9a3a6898d4b59a21e711414a7ae8d952b434a5010b0226999e482e02d3b2bf13", "2027-01-01 20:02:28.668475", "duckdb"],
+      ["__benchbox_tuning_sections__", "columns_hash", "abaecff41a704875a5722995d9ffc7c6:", -1, "ae4c00218551c8fff5ba6d5fb008326a76f55fe2edf9adf17148baf015f31423", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "constraints_hash", "constraints_hash", -1, "d70c7c275b16361815b83fff1d690398bec89204201312b602f225bb687c78e9", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "platform_optimizations_hash", "platform_optimizations_hash", -1, "081589c0d5c543ce72db94fc899f867d757b4dfd20f150d11a312efd5d52f4c4", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "run_kind", "abaecff41a704875a5722995d9ffc7c6:", 1, "dca117f717e95ff61c44c5c40af4e843106b83aaae4bf239821ab0e10ffe38a8", "2027-01-01 20:02:27.861699", "duckdb"],
+      ["__benchbox_tuning_sections__", "schema_version", "abaecff41a704875a5722995d9ffc7c6:", -1, "3", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "table_attributes_hash", "table_attributes_hash", -1, "93354700eadd38ff12a864319678a2d1424f4843279ecc2dc7b3483aebc03463", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "customer", 1, "a18e624ffe1092cddc8d3db97c06b52a43f36efe6f9c38ff1f837f03f5d5ca22", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "customer", 1, "tuned", "2027-01-01 20:02:27.861699", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "lineitem", 1, "a18e624ffe1092cddc8d3db97c06b52a43f36efe6f9c38ff1f837f03f5d5ca22", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "lineitem", 1, "tuned", "2027-01-01 20:02:27.861699", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "nation", 1, "a18e624ffe1092cddc8d3db97c06b52a43f36efe6f9c38ff1f837f03f5d5ca22", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "nation", 1, "tuned", "2027-01-01 20:02:27.861699", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "orders", 1, "a18e624ffe1092cddc8d3db97c06b52a43f36efe6f9c38ff1f837f03f5d5ca22", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "orders", 1, "tuned", "2027-01-01 20:02:27.861699", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "part", 1, "a18e624ffe1092cddc8d3db97c06b52a43f36efe6f9c38ff1f837f03f5d5ca22", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "part", 1, "tuned", "2027-01-01 20:02:27.861699", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "partsupp", 1, "a18e624ffe1092cddc8d3db97c06b52a43f36efe6f9c38ff1f837f03f5d5ca22", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "partsupp", 1, "tuned", "2027-01-01 20:02:27.861699", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "region", 1, "a18e624ffe1092cddc8d3db97c06b52a43f36efe6f9c38ff1f837f03f5d5ca22", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "region", 1, "tuned", "2027-01-01 20:02:27.861699", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "supplier", 1, "a18e624ffe1092cddc8d3db97c06b52a43f36efe6f9c38ff1f837f03f5d5ca22", "2027-01-01 20:02:28.674797", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "supplier", 1, "tuned", "2027-01-01 20:02:27.861699", "duckdb"],
+      ["lineitem", "sorting", "l_shipdate", 1, "g:1", "2027-01-01 20:02:28.674304", "duckdb"],
+      ["orders", "sorting", "o_orderdate", 1, "g:1", "2027-01-01 20:02:28.674304", "duckdb"]
+     ]
+    }
+   }
+  },
+  "constraints_only": {
+   "data_tables": {"customer": 1500, "lineitem": 60175, "nation": 25, "orders": 15000, "part": 2000, "partsupp": 8000, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_refresh_state__", "table_layout", "customer", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:31.597677", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "lineitem", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:31.597677", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "nation", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:31.597677", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "orders", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:31.597677", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "part", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:31.597677", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "partsupp", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:31.597677", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "region", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:31.597677", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "supplier", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:31.597677", "duckdb"],
+      ["__benchbox_tuning_sections__", "columns_hash", "6bfe427408694d92ac70857b9135677e:", -1, "90aad265a2cf5903fc8931f3c4b1ea8564891d628745a5dbac8cbc5baf6cb65e", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "constraints_hash", "constraints_hash", -1, "69a104cae67eaad68c0695311eaeb581c72b53bfece931a3d7254964fd38380a", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "platform_optimizations_hash", "platform_optimizations_hash", -1, "081589c0d5c543ce72db94fc899f867d757b4dfd20f150d11a312efd5d52f4c4", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "run_kind", "6bfe427408694d92ac70857b9135677e:", 1, "dca117f717e95ff61c44c5c40af4e843106b83aaae4bf239821ab0e10ffe38a8", "2027-01-01 20:02:30.842306", "duckdb"],
+      ["__benchbox_tuning_sections__", "schema_version", "6bfe427408694d92ac70857b9135677e:", -1, "3", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "table_attributes_hash", "table_attributes_hash", -1, "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "customer", 1, "9b369ada9b8f534b641e5dd41c3d705c3a6df34d478b3f5dea6ae4e54b2cd624", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "customer", 1, "tuned", "2027-01-01 20:02:30.842306", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "lineitem", 1, "9b369ada9b8f534b641e5dd41c3d705c3a6df34d478b3f5dea6ae4e54b2cd624", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "lineitem", 1, "tuned", "2027-01-01 20:02:30.842306", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "nation", 1, "9b369ada9b8f534b641e5dd41c3d705c3a6df34d478b3f5dea6ae4e54b2cd624", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "nation", 1, "tuned", "2027-01-01 20:02:30.842306", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "orders", 1, "9b369ada9b8f534b641e5dd41c3d705c3a6df34d478b3f5dea6ae4e54b2cd624", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "orders", 1, "tuned", "2027-01-01 20:02:30.842306", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "part", 1, "9b369ada9b8f534b641e5dd41c3d705c3a6df34d478b3f5dea6ae4e54b2cd624", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "part", 1, "tuned", "2027-01-01 20:02:30.842306", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "partsupp", 1, "9b369ada9b8f534b641e5dd41c3d705c3a6df34d478b3f5dea6ae4e54b2cd624", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "partsupp", 1, "tuned", "2027-01-01 20:02:30.842306", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "region", 1, "9b369ada9b8f534b641e5dd41c3d705c3a6df34d478b3f5dea6ae4e54b2cd624", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "region", 1, "tuned", "2027-01-01 20:02:30.842306", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "supplier", 1, "9b369ada9b8f534b641e5dd41c3d705c3a6df34d478b3f5dea6ae4e54b2cd624", "2027-01-01 20:02:31.600858", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "supplier", 1, "tuned", "2027-01-01 20:02:30.842306", "duckdb"]
+     ]
+    }
+   }
+  },
+  "interrupted": {
+   "data_tables": {"customer": 0, "lineitem": 0, "nation": 25, "orders": 0, "part": 0, "partsupp": 0, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_tuning_sections__", "run_kind", "43ba17506f2048f1acddd2542fc04bcd:", 1, "dca117f717e95ff61c44c5c40af4e843106b83aaae4bf239821ab0e10ffe38a8", "2027-01-01 20:02:33.772035", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "customer", 1, "tuned", "2027-01-01 20:02:33.772035", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "lineitem", 1, "tuned", "2027-01-01 20:02:33.772035", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "nation", 1, "tuned", "2027-01-01 20:02:33.772035", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "orders", 1, "tuned", "2027-01-01 20:02:33.772035", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "part", 1, "tuned", "2027-01-01 20:02:33.772035", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "partsupp", 1, "tuned", "2027-01-01 20:02:33.772035", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "region", 1, "tuned", "2027-01-01 20:02:33.772035", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "supplier", 1, "tuned", "2027-01-01 20:02:33.772035", "duckdb"]
+     ]
+    }
+   }
+  },
+  "interrupted_constraints_only": {
+   "data_tables": {"customer": 0, "lineitem": 0, "nation": 25, "orders": 0, "part": 0, "partsupp": 0, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_tuning_sections__", "run_kind", "e57f7c63e8f942939cc0d42d301c4d8e:", 1, "dca117f717e95ff61c44c5c40af4e843106b83aaae4bf239821ab0e10ffe38a8", "2027-01-01 20:02:36.418686", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "customer", 1, "tuned", "2027-01-01 20:02:36.418686", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "lineitem", 1, "tuned", "2027-01-01 20:02:36.418686", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "nation", 1, "tuned", "2027-01-01 20:02:36.418686", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "orders", 1, "tuned", "2027-01-01 20:02:36.418686", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "part", 1, "tuned", "2027-01-01 20:02:36.418686", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "partsupp", 1, "tuned", "2027-01-01 20:02:36.418686", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "region", 1, "tuned", "2027-01-01 20:02:36.418686", "duckdb"],
+      ["__benchbox_tuning_sections__", "tuned_table", "supplier", 1, "tuned", "2027-01-01 20:02:36.418686", "duckdb"]
+     ]
+    }
+   }
+  },
+  "untuned": {
+   "data_tables": {"customer": 1500, "lineitem": 60175, "nation": 25, "orders": 15000, "part": 2000, "partsupp": 8000, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_refresh_state__", "table_layout", "customer", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:39.657884", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "lineitem", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:39.657884", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "nation", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:39.657884", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "orders", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:39.657884", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "part", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:39.657884", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "partsupp", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:39.657884", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "region", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:39.657884", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "supplier", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:39.657884", "duckdb"]
+     ]
+    }
+   }
+  },
+  "refreshed": {
+   "data_tables": {"customer": 1500, "lineitem": 60174, "nation": 25, "orders": 15000, "part": 2000, "partsupp": 8000, "region": 5, "supplier": 100},
+   "records": {
+    "benchbox_tuning_metadata": {
+     "ddl": "CREATE TABLE benchbox_tuning_metadata(table_name VARCHAR NOT NULL, tuning_type VARCHAR NOT NULL, column_name VARCHAR NOT NULL, column_order INTEGER NOT NULL, configuration_hash VARCHAR NOT NULL, created_at TIMESTAMP NOT NULL, platform VARCHAR NOT NULL);",
+     "rows": [
+      ["__benchbox_refresh_state__", "refresh_state", "customer", 1, "refreshed", "2027-01-01 20:02:44.159990", "duckdb"],
+      ["__benchbox_refresh_state__", "refresh_state", "lineitem", 1, "refreshed", "2027-01-01 20:02:44.159990", "duckdb"],
+      ["__benchbox_refresh_state__", "refresh_state", "nation", 1, "refreshed", "2027-01-01 20:02:44.159990", "duckdb"],
+      ["__benchbox_refresh_state__", "refresh_state", "orders", 1, "refreshed", "2027-01-01 20:02:44.159990", "duckdb"],
+      ["__benchbox_refresh_state__", "refresh_state", "part", 1, "refreshed", "2027-01-01 20:02:44.159990", "duckdb"],
+      ["__benchbox_refresh_state__", "refresh_state", "partsupp", 1, "refreshed", "2027-01-01 20:02:44.159990", "duckdb"],
+      ["__benchbox_refresh_state__", "refresh_state", "region", 1, "refreshed", "2027-01-01 20:02:44.159990", "duckdb"],
+      ["__benchbox_refresh_state__", "refresh_state", "supplier", 1, "refreshed", "2027-01-01 20:02:44.159990", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "customer", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:42.521806", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "lineitem", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:42.521806", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "nation", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:42.521806", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "orders", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:42.521806", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "part", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:42.521806", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "partsupp", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:42.521806", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "region", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:42.521806", "duckdb"],
+      ["__benchbox_refresh_state__", "table_layout", "supplier", 1, "18ccf20ed8368293a0327c36ec31ef729668d8ef68f805b5085ca8347b2ed27a", "2027-01-01 20:02:42.521806", "duckdb"]
+     ]
+    }
+   }
+  }
+ }
+}
