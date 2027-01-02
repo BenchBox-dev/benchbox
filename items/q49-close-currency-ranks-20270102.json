@@ -7,6 +7,7 @@
     "Confirm the effect in translated Q49 on supported versions, both layouts and all sales channels, with an exact-fraction oracle for true ties and adjacent ratios.",
     "Assess scale and existing result exposure. Preserve source SQL and obtain the required approval before changing benchmark semantics or published results."
   ],
+  "closing_note": "Merged https://github.com/BenchBox-dev/benchbox/pull/5809 into develop at 5829c3e027ef3c7b8d1fe38b91ad3ff0ee964aa5. Q49: In both layouts and all channels Presto 0.297 admitted an extra item at rank 10 in both ordinary quantity and currency cases. Trino 484, Doris 4.0.3, StarRocks 4.1.8 matched those cases. All matched true ties. All four deviated on widened adjacent currency stress cases. No published tenth-place impact established. Two focused DuckDB tests passed; full engine runs: https://github.com/BenchBox-dev/benchbox/actions/runs/53320974163, https://github.com/BenchBox-dev/benchbox/actions/runs/53320320465. No benchmark SQL or published results changed. Precision options tracked in presto-ratio-translation-options-20270102.",
   "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.\n\nPublished inventory https://github.com/BenchBox-dev/benchbox/tree/3b8236e30ee91d8d30eeeaca789eaef42328262a/results-data/bundles. Among these engines, only six Doris 4.0.3-rc03 OBT bundles: three at SF0.01 (Q49 zero rows), three at SF0.1 (two rows). None can exercise a tenth-place boundary: the top ten would be present in the result. The bundles do not establish whether other rank/ratio values were exact. No private or external result claims.\n\nDoris 4.0.3 and StarRocks 4.1.8: https://github.com/BenchBox-dev/benchbox/actions/runs/53320320465. For both layouts all three channels passed the 91/183 and 92/185 quantity and currency cutoffs and true ties. Only the widened near-100-billion currency stress case admitted an additional item per channel. This is not evidence of a discrepancy on generated data.\n\nPR #5809. Q49: In both layouts and all channels Presto 0.297 admitted an extra item at rank 10 in both ordinary quantity and currency cases. Trino 484, Doris 4.0.3, StarRocks 4.1.8 matched those cases. All matched true ties. All four deviated on widened adjacent currency stress cases. No published tenth-place impact established. https://github.com/BenchBox-dev/benchbox/actions/runs/53320974163. The comparison is test-only. Benchmark arithmetic and published results are unchanged.",
   "decisions": [
     {
@@ -72,6 +73,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0766e6eb2d884448ad02342326c11cad",
+      "session_id": "d120345d39ec4e01a099a7ee22a43690"
+    },
+    {
+      "actor": "rankcheck-20270102",
+      "at": "2027-01-02T17:38:20Z",
+      "client": "omp-coding-agent",
+      "generation": "4b2c3afca5e24b179a804d50f8fb55fb",
+      "op": "finish",
+      "op_id": "2d3020fb45f345aa80349d5d47f778d6",
       "session_id": "d120345d39ec4e01a099a7ee22a43690"
     }
   ]

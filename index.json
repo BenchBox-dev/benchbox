@@ -58006,17 +58006,12 @@
       "title": "Give Python callers a supported way to select a deployment mode, and fix the lakesail-df example"
     },
     "q49-close-currency-ranks-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T15:32:19Z",
-        "generation": "4b2c3afca5e24b179a804d50f8fb55fb",
-        "renewals": 0,
-        "worker": "rankcheck-20270102"
-      },
+      "claim": null,
       "needs": [
         "decimal-rank-channel-and-filter-probes-20270102"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Resolve false Q49 currency ties on Trino, Presto, Doris and StarRocks"
     },
     "q75-obt-zero-policy-20270102": {
