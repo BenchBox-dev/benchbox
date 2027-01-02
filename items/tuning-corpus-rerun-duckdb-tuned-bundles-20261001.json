@@ -2,7 +2,7 @@
   "acceptance": [
     "Republished bundles show no mismatch verdicts; the old ones are replaced or annotated per policy."
   ],
-  "context": "Source: tuning remediation plan rev2 (2026-10-01; adversarial re-review of develop d39166ea plus independent plan review). Plan Phase 6 (finding A1.12). 2026-10-08: now also waits for duckdb-tuned-template-ablation-20261008, so the republished bundles use measured DuckDB templates. Otherwise they would be republished twice.",
+  "context": "Source: tuning remediation plan rev2 (2026-10-01; adversarial re-review of develop d39166ea plus independent plan review). Plan Phase 6 (finding A1.12). 2026-10-08: now also waits for duckdb-tuned-template-ablation-20261008, so the republished bundles use measured DuckDB templates. Otherwise they would be republished twice.\n\nSettled by the results policy, docs/internal/adr/adr-results-policy.md, approved by the owner on 2 January 2027 (\"Approved. Proceed with all remediation steps in order through to merge.\"). Rule 8: correct a false receipt when it is read, and keep the results. A rerun is optional, needs no approval when it is local, and nothing waits for it. A rerun that passes validation and CI is published without approval.",
   "description": "## Problem\nThe published corpus has 5 tuned bundles (DuckDB tpch, ssb, joinorder, clickbench and amplab, all from 2026-08-29), and every one carries false `mismatch` receipts from the index-binding defect. Explorer users see them as unverified.\n\n## Change\nAfter the liveness gate is green, re-run these configurations on the current code and republish through the normal publication workflow. Replace the old bundles, or annotate them as superseded, per publication policy.\n\n## Guardrails (must preserve)\n- Follow publication policy; maintainer approval is required.\n- Never edit published bundle contents by hand.\n\n## Process guardrails\n- One PR per item against `develop`, via the AGENTS.md worktree flow (`make worktree-claim BRANCH=...`, `make agent-write-preflight`).\n- Verification ladder: `uv run -- python -m pytest -m fast -q`, `uv run -- ruff check .`, `uv run -- ruff format --check .` and `uv run -- ty check`.\n- Then `make pr-preflight` and `make pr-open`.\n- Stage explicit paths; never `git add -A`.\n- No live cloud runs without explicit user approval stating the command, maximum runtime, log path and stop condition.\n- Re-read every file:line anchor before editing. Anchors are from develop d39166ea.",
   "links": [
     "results-data/bundles"
@@ -23,6 +23,14 @@
       "op": "update",
       "op_id": "25431efdfdc94bf9929ca5a99536cdd1",
       "session_id": "11344d8456c14298801d7c917bc4b4db"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T06:48:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f8c064584eed44f21ec201a287c4495f",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
 }
