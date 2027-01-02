@@ -57,6 +57,8 @@ STAMPED_MANIFEST_KEYS = frozenset(
         "submitted_by",
     }
 )
+CHECKED_DECLARATION_VALUES = {"plan_tier": "paid", "self_run": True}
+CHECKED_DECLARATION_KEYS = frozenset({*CHECKED_DECLARATION_VALUES, "repeatable_with_benchbox_version"})
 ZERO_BLOB = "0" * 40
 BLOB_BATCH = 25
 REGULAR_MODES = ("100644", "100755")
@@ -140,13 +142,25 @@ def parse_manifest(content: bytes) -> dict[str, Any]:
 
 
 def stamped_only(record: Mapping[str, Any]) -> bool:
-    allowed = STAMPED_MANIFEST_KEYS | (
-        {"known_defects"} if recorded_field(record, "producer") == CI_PRODUCER else set()
+    allowed = (
+        STAMPED_MANIFEST_KEYS
+        | CHECKED_DECLARATION_KEYS
+        | ({"known_defects"} if recorded_field(record, "producer") == CI_PRODUCER else set())
     )
+    required = STAMPED_VALUES | CHECKED_DECLARATION_VALUES
     return (
         set(record) <= allowed
         and record.get("result_source", "internal") in UNREAD_RESULT_SOURCES
-        and all(record.get(key, value) == value for key, value in STAMPED_VALUES.items())
+        and all(record.get(key, value) == value for key, value in required.items())
+    )
+
+
+def checked_provenance_only(bundle: Mapping[str, Any]) -> bool:
+    provenance = bundle.get("provenance", {})
+    return (
+        isinstance(provenance, dict)
+        and set(provenance) <= {"source", *CHECKED_DECLARATION_VALUES}
+        and all(provenance.get(key, value) == value for key, value in CHECKED_DECLARATION_VALUES.items())
     )
 
 
@@ -437,9 +451,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     if foreign:
         print("\n".join(foreign))
         print(
-            "::error::These manifests carry fields or values beyond what the stager stamps (known_defects is allowed "
+            "::error::These manifests carry fields or values beyond what the stager stamps and results-data checks (known_defects is allowed "
             "only with producer ci), or a result_source other than internal or community (vendor results keep the full review). Those values change a "
             "published result and the review policy leaves them unread; such bundles keep the full review."
+        )
+        return 1
+    specs = {f"{args.head}:{path}": path for path in left_unread if is_primary_bundle(path)}
+    declaring = [
+        specs[spec] for spec, bundle in blob_records(Path.cwd(), specs).items() if not checked_provenance_only(bundle)
+    ]
+    if declaring:
+        print("\n".join(declaring))
+        print(
+            "::error::These result files carry provenance beyond their source and the declarations results-data checks. The "
+            "validator reads it like the manifest and the review policy leaves it unread; such bundles keep the full review."
         )
         return 1
     orphans = orphan_companions(left_unread, found.fresh, found.moved)
