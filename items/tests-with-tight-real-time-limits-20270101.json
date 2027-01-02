@@ -5,6 +5,7 @@
     "The terminal test still fails if the typed secret is echoed.",
     "Pull request merged with required CI and hosted review."
   ],
+  "closing_note": "Merged as #5760 (aa98fc4d57) and #5764 (4c14ab8e4b). Lock: DataFusion now makes one last attempt after removing a stale lock past its deadline and then gives up, even if the file cannot be removed. Two tests use a fixed clock, do not depend on real time, and both fail on the previous code. Terminal: the slow test was a race that #5711 had already removed; its waits now share a 30-second deadline, so a timeout shows the screen before the 60-second pytest limit, and it still fails if the typed secret is echoed. Measured causes are in the context.",
   "context": "Same class as finding draft 2026-12-30-133000-medium-tests-near-time-limit-unseen, which also lists other tests near the limit.\n\n2027-01-01: the terminal test reached its 60-second limit again, on #5672 (run 53186411056, medium shard 1; 10355 other tests passed). That is the third pull request in two days, so check for a real hang as well as a slow runner.\n\nCause of the terminal test hang, measured 2027-01-02: a race, not slowness. The old test waited to see echo switch back on between two prompts and could miss it. In a Linux container the old wait stuck in 10 of 300 idle runs and 39 of 100 loaded runs; the current wait stuck in none. #5711 had already replaced that wait. What remains is a shared 30-second deadline, so a timeout prints the screen before the 60-second pytest limit. The lock test exposed a product defect (no attempt to take the lock after removing a stale one past the deadline). That fix is on its own branch, fix/datafusion-stale-lock-deadline, and merges after #5645 because both change datafusion.py.\n\n2027-01-02: the lock fix is open as #5764. Its first version could retry forever when a removed lock file stayed visible; fef9663c31 allows one last attempt after the deadline and tests both cases. It is not armed until #5645 merges.",
   "description": "## Problem\nTwo tests failed pull requests that did not touch the code they check, and passed on a rerun.\n1. tests/unit/platforms/test_datafusion_adapter.py::TestDataFusionAdapter::test_working_dir_lock_recovers_stale_dead_owner failed #5667 (run 53080731592). It calls _acquire_working_dir_lock(timeout_seconds=1). Recovery needs two passes of the loop, so a pause of one real second after the first pass makes it return False.\n2. tests/unit/cli/test_guided_platform_options.py::test_typed_secret_never_appears_on_a_real_terminal reached the 60-second pytest limit on #5671 (run 53069116634) and, by another session's report, on #5645. Its own waits also allow 60 seconds, so pytest stops it first and the message that shows the screen is never printed.\n\n## Outcome\nNeither test depends on how fast the runner is, and a real failure still says what went wrong.\n\n## Guardrails\nDo not rerun, skip or loosen the tests to hide the problem. Recovery from a dead owner's lock and the hidden secret must still be checked. Measure what takes the time in the terminal test before changing it; the cause is not known.",
   "links": [
@@ -70,6 +71,15 @@
       "op": "take",
       "op_id": "f1e13ace2a4444a3aaa95e013dfd33f8",
       "session_id": "8d1c71163af0485da8bac76897d00700"
+    },
+    {
+      "actor": "testrel-timing-20270102",
+      "at": "2027-01-02T15:07:03Z",
+      "client": "omp-coding-agent",
+      "generation": "44523a0a35e3424a948333e3957f7b3b",
+      "op": "finish",
+      "op_id": "3f574d9ba3454baf88eb6337d07a4251",
+      "session_id": "d96e242d3a4d4255be975e459005bc0c"
     }
   ]
 }
