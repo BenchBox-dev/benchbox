@@ -158,7 +158,10 @@ def test_hardcharger_is_its_own_platform() -> None:
     assert capabilities.platform_family == "hardcharger"
     assert capabilities.inherits_from is None
     assert resolve_sql_dialect("hardcharger") == HardchargerAdapter(dry_run=True).get_target_dialect()
-    assert HardchargerAdapter.__bases__ == (PlatformAdapter,)
+    assert [base for base in HardchargerAdapter.__mro__ if issubclass(base, PlatformAdapter)] == [
+        HardchargerAdapter,
+        PlatformAdapter,
+    ]
 
 
 @pytest.mark.parametrize(
