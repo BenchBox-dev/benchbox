@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.utils.host_lock import EXIT_ADMISSION, EXIT_REFUSED
+from benchbox.utils.host_lock import EXIT_ADMISSION, EXIT_REFUSED, LOCK_NAME
 from tests.utilities.lock_holder import held_lock
 from tests.utilities.paths import REPO_ROOT
 
@@ -18,7 +18,12 @@ PERMISSIVE = {
     "BENCHBOX_HEAVY_ADMIT": "force",
     "BENCHBOX_HEAVY_WATCHDOG": "off",
 }
-IMPOSSIBLE = {**PERMISSIVE, "BENCHBOX_HEAVY_ADMIT": "", "BENCHBOX_HEAVY_ADMIT_MIN_GIB": "1000000"}
+IMPOSSIBLE = {
+    **PERMISSIVE,
+    "BENCHBOX_HEAVY_ADMIT": "",
+    "BENCHBOX_HEAVY_ADMIT_MIN_GIB": "1000000",
+    "BENCHBOX_TEST_ADMIT_RETRY_WINDOW_SECONDS": "0",
+}
 
 MIXED = "import pytest\n@pytest.mark.slow\ndef test_slow():\n    pass\ndef test_plain():\n    pass\n"
 LIVE = "import pytest\n@pytest.mark.live_integration\ndef test_live():\n    pass\n"
@@ -126,6 +131,16 @@ def test_a_heavy_serial_session_runs_nested_heavy_work_without_waiting(tmp_path:
     result = _pytest(tmp_path, nested, "-n", "0", "-m", "slow", held=False)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "heavy-work admission:" in result.stderr
+
+
+@pytest.mark.parametrize("marker", ["slow", "live_integration"])
+def test_a_refused_parallel_heavy_session_never_takes_the_lock(tmp_path: Path, marker: str) -> None:
+    refused = _pytest(tmp_path, MIXED, "-n", "2", "-m", marker, held=False, extra=IMPOSSIBLE)
+    output = refused.stdout + refused.stderr
+    assert refused.returncode == EXIT_ADMISSION, output
+    assert "REFUSED: host is not ready for heavy tests" in output
+    assert "Traceback" not in output
+    assert not (tmp_path / "lock" / LOCK_NAME).exists()
 
 
 def test_failing_admission_refuses_a_heavy_session_only(tmp_path: Path) -> None:

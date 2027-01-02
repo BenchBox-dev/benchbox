@@ -441,23 +441,46 @@ class _EarlyConfig:
 
 
 @pytest.mark.parametrize(
-    ("worker", "args", "expected_lock"),
+    ("worker", "args", "expected_lock", "expected_precheck"),
     [
-        (None, ["-n", "2"], True),
-        (None, ["-n", "0"], False),
-        ("gw0", ["-n", "2"], False),
+        (None, ["-n", "2"], True, False),
+        (None, ["-n", "2", "-m", "not slow"], True, True),
+        (None, ["-n", "2", "-m", "slow or medium"], True, True),
+        (None, ["-n", "2", "-m", "slow", "--collect-only"], True, False),
+        (None, ["-n", "2", "-m", "slow", "--collectonly"], True, False),
+        (None, ["--co", "-n", "2", "-m", "slow"], True, False),
+        (None, ["-n", "0"], False, False),
+        (None, ["-n", "0", "-m", "slow"], False, False),
+        ("gw0", ["-n", "2", "-m", "slow"], False, False),
     ],
-    ids=["parallel-controller", "serial", "xdist-worker"],
+    ids=[
+        "parallel-controller",
+        "parallel-other-heavy",
+        "parallel-slow",
+        "collect-only",
+        "collectonly",
+        "co",
+        "serial",
+        "serial-slow",
+        "xdist-worker",
+    ],
 )
-def test_only_a_parallel_controller_takes_the_lock(
-    monkeypatch: pytest.MonkeyPatch, worker: str | None, args: list[str], expected_lock: bool
+def test_only_a_parallel_controller_takes_the_lock_and_checks_the_host_first_for_heavy_tests(
+    monkeypatch: pytest.MonkeyPatch,
+    worker: str | None,
+    args: list[str],
+    expected_lock: bool,
+    expected_precheck: bool,
 ) -> None:
     import _benchbox_pytest_xdist_safety as plugin
 
-    calls: list[bool] = []
-    monkeypatch.setattr(
-        plugin.session_isolation, "start", lambda acquire_lock=True: calls.append(acquire_lock) or False
-    )
+    calls: list[tuple[bool, bool]] = []
+
+    def start(acquire_lock: bool = True, precheck: bool = False) -> bool:
+        calls.append((acquire_lock, precheck))
+        return False
+
+    monkeypatch.setattr(plugin.session_isolation, "start", start)
     monkeypatch.delenv("BENCHBOX_SKIP_TEST_LOCK", raising=False)
     if worker is None:
         monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
@@ -466,7 +489,7 @@ def test_only_a_parallel_controller_takes_the_lock(
     hook = plugin.pytest_load_initial_conftests(_EarlyConfig(), None, list(args))
     next(hook)
     hook.close()
-    assert calls == [expected_lock]
+    assert calls == [(expected_lock, expected_precheck)]
 
 
 def _bypass_probe_env(tmp_path: Path, extra: dict[str, str] | None = None) -> tuple[dict[str, str], Path]:
