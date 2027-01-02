@@ -54685,12 +54685,17 @@
       "title": "Say when two matching plans read the data differently"
     },
     "plan-compare-rows-read-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T14:49:10Z",
+        "generation": "c48b76b3a0b243a6a3ea4e1c81cee2cb",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-compare"
+      },
       "needs": [
         "plan-compare-does-not-mention-access-path-20261230"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Show rows read beside the plan comparison verdict"
     },
     "plan-config-queries-ignored-on-sql-20261231": {
