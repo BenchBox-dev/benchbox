@@ -21,6 +21,7 @@ from tests.unit.scripts.explorer_pipeline.conftest import combined_bundle, score
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 QPH_COLUMNS = [name for name, _ in QPH_RESULT_COLUMNS]
+QPHDS_BY_PLATFORM = {"old_a": 300.0, "old_b": 200.0, "new_a": 250.0, "new_b": 150.0}
 
 
 def _write(directory: Path, name: str, payload: dict) -> Path:
@@ -33,6 +34,12 @@ def _write(directory: Path, name: str, payload: dict) -> Path:
 def _bundle(name: str, *, benchmark: str = "tpch", qph: float = 250.0, power: float = 1234.5, **kwargs) -> dict:
     payload = combined_bundle(name, benchmark=benchmark, qph=qph, power=power, **kwargs)
     payload["run"]["id"] = name
+    return payload
+
+
+def _dirty_bundle(name: str, *, power: float = 1234.5) -> dict:
+    payload = _bundle(name, qph=9999.0, power=power)
+    _fail_stream(payload)
     return payload
 
 
@@ -229,11 +236,14 @@ def test_tpcds_combined_cohort_ranks_on_qphds(tmp_path: Path) -> None:
 
 
 def test_a_dirty_combined_bundle_leaves_the_combined_cohort_for_the_lanes_the_rule_assigns(tmp_path: Path) -> None:
-    dirty = _bundle("beta", qph=9999.0)
-    _fail_stream(dirty)
     db = _build(
         tmp_path,
-        {"clean": _bundle("alpha", qph=100.0), "dirty": dirty},
+        {
+            "clean": _bundle("alpha", qph=100.0),
+            "clean_peer": _bundle("gamma", qph=50.0),
+            "dirty": _dirty_bundle("beta"),
+            "dirty_peer": _dirty_bundle("delta", power=100.0),
+        },
         read_model_version=EXPLORER_QPH_READ_MODEL_VERSION,
     )
 
@@ -247,6 +257,44 @@ def test_a_dirty_combined_bundle_leaves_the_combined_cohort_for_the_lanes_the_ru
         ("alpha", "combined", 1, True, None),
         ("beta", "power", 1, True, None),
         ("beta", "throughput", None, False, "missing_primary_metric"),
+        ("delta", "power", 2, True, None),
+        ("delta", "throughput", None, False, "missing_primary_metric"),
+        ("gamma", "combined", 2, True, None),
+    ]
+
+
+def test_a_dirty_combined_result_keeps_the_power_cohorts_own_standing_in_cohort_metadata(tmp_path: Path) -> None:
+    db = _build(
+        tmp_path,
+        {"dirty": _dirty_bundle("beta"), "dirty_peer": _dirty_bundle("delta", power=100.0)},
+        read_model_version=EXPLORER_QPH_READ_MODEL_VERSION,
+    )
+
+    with duckdb.connect(str(db), read_only=True) as con:
+        rows = con.execute(
+            "SELECT platform, rank, ranking_exclusion_reason, cohort_ranked_count, cohort_ranking_exclusion_reason "
+            "FROM cohort_metadata WHERE phase = 'power' ORDER BY rank"
+        ).fetchall()
+
+    assert rows == [("beta", 1, None, 2, None), ("delta", 2, None, 2, None)]
+
+
+def test_a_corrected_throughput_test_2_start_ranks_apart_from_earlier_results(tmp_path: Path) -> None:
+    bundles = {name: _bundle(name, benchmark="tpcds", qph=qph) for name, qph in QPHDS_BY_PLATFORM.items()}
+    for name in ("new_a", "new_b"):
+        bundles[name]["summary"]["tpc_metrics"]["throughput_test_2_start"] = "maintenance_test_end"
+    db = _build(tmp_path, bundles)
+
+    with duckdb.connect(str(db), read_only=True) as con:
+        rows = con.execute(
+            "SELECT platform, workload_revision, rank, cohort_ranked_count FROM benchmark_rankings ORDER BY platform"
+        ).fetchall()
+
+    assert rows == [
+        ("new_a", "throughput-2-from-maintenance-end", 1, 2),
+        ("new_b", "throughput-2-from-maintenance-end", 2, 2),
+        ("old_a", None, 1, 2),
+        ("old_b", None, 2, 2),
     ]
 
 
@@ -330,5 +378,5 @@ def test_default_build_publishes_combined_cohorts(tmp_path: Path) -> None:
         version = con.execute("SELECT read_model_version FROM metadata").fetchone()
         metrics = {row[0] for row in con.execute("SELECT DISTINCT primary_metric FROM benchmark_rankings").fetchall()}
 
-    assert version == (27,)
+    assert version == (28,)
     assert metrics == {"power_score", "qphh_at_size"}

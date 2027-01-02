@@ -27,7 +27,7 @@ from benchbox.core.dataframe.query_resolution import registry_dataframe_queries
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
 from benchbox.utils.duckdb_paths import duckdb_path
-from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
+from benchbox.utils.path_utils import dataset_format_path, get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
     from benchbox.core.dataframe.context import DataFrameContext
@@ -57,6 +57,26 @@ def resolve_table_paths(parquet_dir: Path, table: str) -> list[Path]:
     if not shards:
         logger.warning("No parquet files found for table %s under %s", table, parquet_dir)
     return [path for _, path in sorted(shards)]
+
+
+def _default_parquet_data_dir(scale_factor: float) -> Path:
+    return dataset_format_path(get_benchmark_runs_datagen_path("tpch", scale_factor), "parquet")
+
+
+def _require_parquet_data(data_dir: Path) -> None:
+    parquet_dir = data_dir / "parquet"
+    if not parquet_dir.exists():
+        parquet_dir = data_dir
+    manifest = read_source_manifest(parquet_dir)
+    replaced = any(_lists_only_other_formats(manifest, table) for table in manifest.get("tables", {}))
+    if not replaced and any(parquet_dir.glob("*.parquet")):
+        return
+    if replaced or not data_dir.exists() or any(data_dir.glob("*.tbl*")):
+        raise ValueError(f"No Parquet data in {data_dir}; generate TPC-H with --table-format parquet")
+
+
+def _lists_only_other_formats(manifest: dict[str, Any], table: str) -> bool:
+    return bool(get_table_files(manifest, table)) and not get_table_files(manifest, table, "parquet")
 
 
 def _listed_parquet_paths(manifests: list[tuple[Path, dict[str, Any]]], table: str) -> list[Path]:
@@ -436,7 +456,12 @@ class DataFrameBenchmarkSuite:
         table_paths = {
             table: paths
             for table in expected
-            if (paths := _listed_parquet_paths(manifests, table) or resolve_table_paths(parquet_dir, table))
+            if (
+                paths := _listed_parquet_paths(manifests, table)
+                or (
+                    [] if _lists_only_other_formats(manifests[0][1], table) else resolve_table_paths(parquet_dir, table)
+                )
+            )
         }
         remaining = set(expected) - set(table_paths) if table_paths else manifest.get("tables", {})
         generated = {
@@ -828,6 +853,7 @@ class SQLVsDataFrameBenchmark:
         for platform in (sql_platform, df_platform):
             refuse_unsupported_run("tpch", platform=platform)
         data_path = Path(data_dir)
+        _require_parquet_data(data_path)
 
         query_ids = self.config.query_ids or self._query_registry.get_query_ids()
         results: list[SQLComparisonResult] = []
@@ -1103,7 +1129,7 @@ def run_quick_comparison(
         platforms = suite.get_available_platforms()
 
     if data_dir is None:
-        data_dir = get_benchmark_runs_datagen_path("tpch", scale_factor)
+        data_dir = _default_parquet_data_dir(scale_factor)
 
     return suite.run_comparison(platforms=platforms, data_dir=data_dir)
 
@@ -1125,7 +1151,7 @@ def run_sql_vs_dataframe(
     )
 
     if data_dir is None:
-        data_dir = get_benchmark_runs_datagen_path("tpch", scale_factor)
+        data_dir = _default_parquet_data_dir(scale_factor)
 
     return benchmark.run_comparison(
         sql_platform=sql_platform,

@@ -21,6 +21,12 @@ from benchbox.core.native_parts import PartUsageError, generate_part_slice, pars
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.output_path import normalize_output_root
+from benchbox.utils.path_utils import (
+    DATASET_LAYOUT_SUFFIX,
+    dataset_format_path,
+    dataset_format_refusal,
+    dataset_path_format,
+)
 
 PART_MODE_OPTIONS = frozenset(
     {
@@ -74,10 +80,15 @@ def run_requested_part(ctx: click.Context) -> None:
             raise PartUsageError(f"--datagen-part writes to a local or shared directory, not to {output}")
         benchmark, scale = normalize_benchmark_name(params["benchmark"]), params["scale"]
         codec, level = _requested_codec(table_format, params.get("compression"))
+        directory = Path(str(normalize_output_root(output, benchmark, scale)))
+        requested = table_format.format if table_format is not None else None
+        stored = dataset_path_format(directory)
+        if stored and (requested is None or stored.endswith(DATASET_LAYOUT_SUFFIX)):
+            raise PartUsageError(dataset_format_refusal(directory, stored, "--format"))
         stamp = generate_part_slice(
             benchmark,
             scale,
-            Path(str(normalize_output_root(output, benchmark, scale))),
+            dataset_format_path(directory, requested),
             selection,
             seed=params.get("seed"),
             options=parse_benchmark_options(benchmark, params.get("benchmark_option_pairs") or ()),

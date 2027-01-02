@@ -11,6 +11,7 @@ pytest.importorskip("benchbox_datagen", reason="benchbox-datagen is not installe
 
 from benchbox.cli.app import cli
 from benchbox.cli.exit_codes import ExitCode
+from benchbox.utils.path_utils import dataset_format_path
 
 pytestmark = [
     pytest.mark.unit,
@@ -98,20 +99,14 @@ def test_part_runs_assemble_into_a_set_that_loads_like_a_single_machine_run(tmp_
 
 
 @pytest.mark.parametrize(("table_format", "module"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
-def test_table_parts_load_with_the_documented_command_and_refuse_another_format(
-    tmp_path: Path, table_format: str, module: str
-) -> None:
+def test_table_parts_load_with_the_documented_command(tmp_path: Path, table_format: str, module: str) -> None:
     pytest.importorskip(module)
     output = tmp_path / "tpch"
     for spec in ("1/2", "2/2"):
         written = _part(output, spec, "--format", table_format)
         assert written.exit_code == 0, written.output
-    verified = _datagen("--verify-parts", str(output / "tpch_sf001"))
+    verified = _datagen("--verify-parts", str(output / f"tpch_sf001__format_{table_format}"))
     assert verified.exit_code == 0, verified.output
-
-    refused = _load(output, "--table-format", "vortex")
-    assert refused.exit_code != 0
-    assert f"holds {table_format} tables" in _flat(refused)
 
     loaded = _load(output, "--table-format", table_format)
     assert loaded.exit_code == 0, loaded.output
@@ -433,7 +428,8 @@ def test_datagen_writes_table_parts_without_a_fallback_warning(tmp_path: Path, t
     )
     assert result.exit_code == 0, result.output
     assert "may not be supported" not in _flat(result)
-    assert list(out.glob("orders/data-*/part-00000001.parquet")) and not list(out.glob("*.tbl*"))
+    written = dataset_format_path(out, table_format)
+    assert list(written.glob("orders/data-*/part-00000001.parquet")) and not out.exists()
 
 
 @pytest.mark.parametrize(
@@ -446,7 +442,7 @@ def test_table_parts_use_the_requested_codec(tmp_path: Path, codec: str | None, 
     arguments = ["--benchmark", "tpch", "--scale", "0.01", "--format", "delta", "--datagen-part", "1/2"]
     result = _datagen(*arguments, *(["--compression", codec] if codec else []), "--output", str(out))
     assert result.exit_code == 0, result.output
-    (part,) = out.glob("orders/data-*/part-00000001.parquet")
+    (part,) = dataset_format_path(out, "delta").glob("orders/data-*/part-00000001.parquet")
     assert pq.read_metadata(part).row_group(0).column(0).compression == written
 
 

@@ -36,6 +36,7 @@ from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.schema_policy import is_loader_supported_result_schema
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 from benchbox.core.runtime_paths import resolve_results_dir_from_env
+from benchbox.utils.path_utils import DATASET_LAYOUT_SUFFIX, dataset_path_format
 from benchbox.utils.printing import emit
 from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
@@ -979,6 +980,8 @@ def _build_platform_runner(
 
         phases = ["data", "schema", "load", "power"]
         options: dict[str, Any] = {"power_warmup_iterations": warmup_iterations}
+        if data_dir is not None and (table_format := dataset_path_format(Path(data_dir))):
+            options["table_format"] = table_format
         if iterations:
             options["power_iterations"] = iterations
 
@@ -1057,6 +1060,14 @@ def _run_platform_comparison(
     if len(platforms) < 2:
         console.print("[red]Error: At least 2 platforms required for comparison[/red]")
         sys.exit(1)
+
+    stored = dataset_path_format(data_dir) if data_dir is not None else None
+    if stored and stored.endswith(DATASET_LAYOUT_SUFFIX):
+        console.print(
+            f"[red]Error: {escape(str(data_dir))} holds a file layout, which compare cannot repeat. "
+            "Choose another --data-dir.[/red]"
+        )
+        sys.exit(ExitCode.ERROR)
 
     query_ids = None
     if queries:

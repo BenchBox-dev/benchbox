@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 import json
 import subprocess
 import sys
@@ -167,6 +168,8 @@ def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
             frame = pytest.importorskip("polars").from_arrow(table).lazy()
         elif engine == "pandas":
             frame = decimals_to_float(table.to_pandas(types_mapper=pytest.importorskip("pandas").ArrowDtype))
+        elif engine == "pyspark":
+            frame = adapter.spark.createDataFrame(table)
         else:
             frame = adapter.session_ctx.from_arrow(table)
         ctx.register_table(name, frame)
@@ -821,3 +824,90 @@ def test_every_havoc_q15_variant_keeps_tied_top_suppliers(engine: str, variant: 
     native = native.compute() if hasattr(native, "compute") else native
 
     assert sorted(int(key) for key in native["s_suppkey"]) == [1, 2]
+
+
+def _count_schema_lookups(monkeypatch: pytest.MonkeyPatch, engine: str, frame: Any) -> list[None]:
+    name = "collect_schema" if engine == "polars" else "schema"
+    frame_class = type(frame.native)
+    original = inspect.getattr_static(frame_class, name)
+    accessor = getattr(original, "fget", None) or getattr(original, "func", None)
+    read = accessor or original
+    lookups: list[None] = []
+
+    def counted(native: Any) -> Any:
+        lookups.append(None)
+        return read(native)
+
+    monkeypatch.setattr(frame_class, name, property(counted) if accessor else counted)
+    return lookups
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pyspark"])
+def test_averages_of_one_frame_share_one_schema_lookup(engine: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    if engine == "pyspark" and not pyspark_usable():
+        pytest.skip("PySpark cannot run here")
+    table = pa.table(
+        {
+            "k": [1, 1],
+            "a": pa.array([Decimal("0.01"), Decimal("0.02")], MONEY),
+            "b": pa.array([Decimal("1.00"), Decimal("2.00")], MONEY),
+            "c": [1.0, 2.0],
+        }
+    )
+    ctx = _context(engine, {"t": table})
+    frame = ctx.get_table("t")
+    grouped = frame.group_by("k")
+    averages = [ctx.col(name).mean().alias(f"avg_{name}") for name in ("a", "b", "c")]
+    lookups = _count_schema_lookups(monkeypatch, engine, frame)
+
+    result = grouped.agg(*averages)
+
+    assert len(lookups) == 1
+    assert materialize_rows(result) == [(1, 0.015, 1.5, 1.5)]
+
+
+def test_a_column_replaced_in_place_is_typed_again() -> None:
+    pl = pytest.importorskip("polars")
+    from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame
+
+    ctx = _adapter("polars").create_context()
+    native = pl.DataFrame({"v": [Decimal("1.00")]})
+    frame = UnifiedLazyFrame(native, ctx._adapter)
+    percentile = ctx.col("v").quantile(0.5)
+
+    assert frame.select(percentile).native.dtypes == [pl.Decimal(38, 4)]
+    native.replace_column(0, pl.Series("v", [1.0]))
+    assert frame.select(percentile).native.dtypes == [pl.Float64]
+
+
+def _connect_reference(**members: Any) -> Any:
+    reference = type("ColumnReference", (), {"name": lambda self: "amount"})()
+    for name, value in members.items():
+        setattr(reference, name, value)
+    return type("Column", (), {"_expr": reference})()
+
+
+@pytest.mark.parametrize(
+    ("members", "name"),
+    [
+        ({"_plan_id": None, "_is_metadata_column": False}, "amount"),
+        ({"_plan_id": 7, "_is_metadata_column": False}, None),
+        ({"_plan_id": None, "_is_metadata_column": True}, None),
+        ({"_plan_id": None}, None),
+        ({}, None),
+    ],
+)
+def test_a_connect_reference_is_bare_only_when_every_detail_says_so(members: dict[str, Any], name: str | None) -> None:
+    from benchbox.platforms.dataframe.unified_frame import _bare_pyspark_column_name
+
+    assert _bare_pyspark_column_name(_connect_reference(**members)) == name
+
+
+def test_a_classic_column_with_unfamiliar_internals_is_left_to_the_engine() -> None:
+    pytest.importorskip("py4j")
+    from benchbox.platforms.dataframe.unified_frame import _bare_pyspark_column_name
+
+    classic = type("Column", (), {"__module__": "pyspark.sql.classic.column", "_jc": object()})()
+
+    assert _bare_pyspark_column_name(classic) is None

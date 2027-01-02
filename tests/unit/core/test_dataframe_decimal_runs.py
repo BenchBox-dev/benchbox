@@ -101,7 +101,7 @@ def test_organized_parquet_run_totals_money_as_duckdb_does(tmp_path: Path, reque
     result = _run("pandas-df", benchmark, adapter)
 
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
-    _assert_revenue_matches(revenue, benchmark, data)
+    _assert_revenue_matches(revenue, benchmark, Path(benchmark.output_dir))
 
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg"])

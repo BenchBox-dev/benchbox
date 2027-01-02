@@ -33,7 +33,7 @@ def _load_schema_policy_helpers():
             supports_run_timeout_marker,
             supports_stream_checks,
             supports_tpcdi_block,
-            two_run_field_problem,
+            tpc_field_problem,
         )
 
         return (
@@ -46,7 +46,7 @@ def _load_schema_policy_helpers():
             supports_run_timeout_marker,
             supports_stream_checks,
             supports_tpcdi_block,
-            two_run_field_problem,
+            tpc_field_problem,
         )
     except ImportError:
         pass
@@ -67,7 +67,7 @@ def _load_schema_policy_helpers():
         module.supports_run_timeout_marker,
         module.supports_stream_checks,
         module.supports_tpcdi_block,
-        module.two_run_field_problem,
+        module.tpc_field_problem,
     )
 
 
@@ -81,7 +81,7 @@ def _load_schema_policy_helpers():
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
-    two_run_field_problem,
+    tpc_field_problem,
 ) = _load_schema_policy_helpers()
 
 
@@ -486,6 +486,7 @@ KNOWN_DEFECT_IDS = frozenset(
         "defective-variant-or-loader-wrong-result",
         "defective-windows-dsdgen-scale",
         "superseded-data-generator",
+        "superseded-measurement-method",
     }
 )
 
@@ -499,6 +500,7 @@ KNOWN_DEFECT_REASONS = {
     "defective-variant-or-loader-wrong-result": "A BenchBox query variant or data loader produced wrong values.",
     "defective-windows-dsdgen-scale": "Data came from a Windows dsdgen build with a wrong scale factor.",
     "superseded-data-generator": "Produced by a superseded data generator; not comparable with current bundles.",
+    "superseded-measurement-method": "Measured with a method BenchBox has since replaced; not comparable with current results.",
 }
 KNOWN_DEFECT_REASON_MAX_LEN = 200
 
@@ -916,6 +918,12 @@ VENDOR_STATUS_NOT_APPLICABLE = "not_applicable"
 BUNDLE_RUN_TIMESTAMP_KEY = "bundle_run_timestamp"
 BUNDLE_SHA256_KEY = "bundle_file_sha256"
 BUNDLE_BENCHBOX_BUILD_KEY = "bundle_benchbox_build"
+REPEATABLE_VERSION_KEY = "repeatable_with_benchbox_version"
+DEVELOPMENT_RUNS_REPEATABLE_WITH: Mapping[str, str] = {
+    "70ca07cf71d1f0591a64478258a6daf484417a75d89006e0024f353844c11be2": "0.6.1",
+    "5efff45f9dcfa86bb5ef20c83fe99680f7e7d3cbe93eb18a8849c92678cd4c3e": "0.6.1",
+    "80a1f09442ed9d450fcbd06100aa9434d3289d954bf2b01902eda53bdc16e8d9": "0.6.1",
+}
 PUBLISHED_BEFORE_VENDOR_RULES: frozenset[str] = frozenset(
     {
         "013e70550f571129d7bcb90ae87a6351d3b0026602dfe7f7075f24cb783346b1",
@@ -1137,6 +1145,25 @@ def bundle_benchbox_build(bundle: Mapping[str, Any]) -> Any:
     return "unrecorded" if could_record else None
 
 
+def _repeatable_with_release(manifest: Mapping[str, Any]) -> str | None:
+    version = DEVELOPMENT_RUNS_REPEATABLE_WITH.get(manifest.get(BUNDLE_SHA256_KEY, ""))
+    return version if version is not None and manifest.get(REPEATABLE_VERSION_KEY) == version else None
+
+
+def _repeatable_version_messages(manifest: Mapping[str, Any]) -> tuple[list[str], list[str]]:
+    if REPEATABLE_VERSION_KEY not in manifest:
+        return [], []
+    version = _repeatable_with_release(manifest)
+    if version is None:
+        return [
+            f"Manifest {REPEATABLE_VERSION_KEY} is accepted only for the listed result files, "
+            "with the version checked for that file"
+        ], []
+    return [], [
+        f"Run with a development build; BenchBox {version} was checked to generate the same queries and data files"
+    ]
+
+
 def _from_released_build(manifest: Mapping[str, Any]) -> bool:
     build = manifest.get(BUNDLE_BENCHBOX_BUILD_KEY)
     return build == "release" or (build is None and manifest.get("released_build") is True)
@@ -1237,8 +1264,11 @@ def evaluate_vendor_conditions(
             f"screened ({TIERED_PLATFORMS[platform]})"
         )
 
-    for check in (_notice_errors_and_warnings, _self_run_errors_and_warnings):
-        check_errors, check_warnings = check(manifest, platform)
+    for check_errors, check_warnings in (
+        _notice_errors_and_warnings(manifest, platform),
+        _self_run_errors_and_warnings(manifest, platform),
+        _repeatable_version_messages(manifest),
+    ):
         errors.extend(check_errors)
         warnings.extend(check_warnings)
 
@@ -1252,6 +1282,7 @@ def evaluate_vendor_conditions(
         status in (VENDOR_STATUS_INCOMPLETE, VENDOR_STATUS_EVIDENCE_BACKED)
         and not _published_before_vendor_rules(manifest)
         and not _from_released_build(manifest)
+        and _repeatable_with_release(manifest) is None
     ):
         errors.append(
             f"Results for {platform} must come from a released BenchBox version installed from the package index, "
@@ -1528,9 +1559,9 @@ def _validate_capture_and_vendor_fields(
     benchmark = data.get("benchmark")
     if isinstance(benchmark, dict) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
         vr.error("benchmark.tpcdi requires schema version 2.10 or later")
-    two_run_problem = two_run_field_problem(data, version)
-    if two_run_problem:
-        vr.error(two_run_problem)
+    tpc_problem = tpc_field_problem(data, version)
+    if tpc_problem:
+        vr.error(tpc_problem)
 
     provenance = data.get("provenance")
     if not isinstance(provenance, dict):
@@ -1602,6 +1633,12 @@ def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None
         return
     for problem in _corpus_rule.tpcdi_evidence_problems(data):
         vr.error(problem)
+    replaced = _corpus_rule.replaced_tpcdi_methods(data)
+    if replaced and "superseded-measurement-method" not in _manifest_known_defects(vr.path):
+        vr.error(
+            f"This result was measured with {', '.join(replaced)}, which BenchBox has replaced on this platform. "
+            "Run the benchmark again with BenchBox 0.6.1 or later"
+        )
     if not _corpus_rule.tpcdi_open():
         vr.error(_corpus_rule.TPCDI_BUNDLE_REFUSAL)
 

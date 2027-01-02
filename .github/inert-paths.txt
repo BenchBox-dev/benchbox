@@ -35,6 +35,7 @@ except	_sources/tpc-di/databricks-tpc-di/PROVENANCE.md
 except	docs/internal/adr/adr-develop-corpus-archive.md
 except	docs/internal/adr/adr-independent-publication-authorities.md
 except	docs/internal/adr/adr-published-results-slim-corpus-branch.md
+except	docs/internal/adr/adr-results-policy.md
 except	docs/internal/dev-loop-property-ledger.md
 except	docs/internal/hosted-results-planning.md
 except	docs/internal/independent-publication-contract.md

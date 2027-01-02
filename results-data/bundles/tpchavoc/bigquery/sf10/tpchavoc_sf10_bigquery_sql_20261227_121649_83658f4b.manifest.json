@@ -1,0 +1,13 @@
+{
+  "bundle_file": "tpchavoc_sf10_bigquery_sql_20261227_121649_83658f4b.json",
+  "bundle_hash": "80a1f09442ed9d450fcbd06100aa9434d3289d954bf2b01902eda53bdc16e8d9",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "plan_tier": "paid",
+  "producer": "manual",
+  "repeatable_with_benchbox_version": "0.6.1",
+  "result_source": "internal",
+  "self_run": true,
+  "submitted_by": "maintainer"
+}

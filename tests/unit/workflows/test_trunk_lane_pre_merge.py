@@ -103,7 +103,7 @@ def test_the_lane_calls_the_real_trunk_workflow_in_medium_only_mode(lane: str) -
     filename, _, prefix, _ = LANES[lane]
     job = _load("ci.yml")["jobs"][lane]
     assert job["uses"] == f"./.github/workflows/{filename}"
-    assert job["needs"] == "ci-paths"
+    assert job["needs"] == ["ci-paths", "review-first"]
     assert job["with"] == {"medium-only": True, "artifact-prefix": prefix}
     assert "steps" not in job and "runs-on" not in job and "secrets" not in job
     assert not job.get("continue-on-error")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import types
 from contextlib import contextmanager
 from decimal import Decimal
@@ -140,12 +141,159 @@ def test_optional_entry_is_never_stale(tiny, tmp_path):
 
 
 def test_row_comparison_semantics():
-    assert first_difference([(Decimal("1.50"), datetime.date(2000, 1, 1))], [(1.5, "2000-01-01")]) is None
-    assert first_difference([("2000-01-01 00:00:00",)], [("2000-01-01",)]) is None
+    assert first_difference([(Decimal("1.50"), datetime.date(2000, 1, 1))], [(1.5, "2000-01-01")], untyped=True) is None
+    assert first_difference([("2000-01-01 00:00:00",)], [("2000-01-01",)], untyped=True) is None
+    assert first_difference([(datetime.datetime(2000, 1, 1),)], [(datetime.date(2000, 1, 1),)]) is None
     assert first_difference([("2000-01-01 00:00:00",)], [("2000-01-01",)], strict=True)
     assert first_difference([(1,), (2,)], [(2,), (1,)]) is None
     assert first_difference([(1,)], [(1,), (1,)])
     assert first_difference([(2.0,)], [(2.32,)])
+
+
+def test_a_boolean_is_not_a_number():
+    for number in (1, 1.0, Decimal(1)):
+        assert first_difference([(True,)], [(number,)])
+    assert first_difference([(True,), (False,)], [(False,), (True,)]) is None
+    assert first_difference([(True,)], [(1,)], untyped=True) is None
+    assert first_difference([(True,)], [(0,)], untyped=True)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_integers_above_two_to_the_53_compare_exactly(strict):
+    assert first_difference([(2**53,)], [(2**53 + 1,)], strict=strict)
+    assert first_difference([(2**53,)], [(Decimal(2**53 + 1),)], strict=strict)
+    assert first_difference([(2**53 + 1,)], [(Decimal(2**53 + 1),)], strict=strict) is None
+    assert first_difference([(10_000_000,)], [(10_000_001,)], strict=strict)
+    assert first_difference([(2**53,), (2**53 + 1,)], [(2**53 + 1,), (2**53,)], strict=strict) is None
+    assert first_difference([(10**16 + 5000,)], [(1e16,)], strict=strict)
+    assert first_difference([(1e16,)], [(10**16,)], strict=strict) is None
+
+
+@pytest.mark.parametrize("text", ["1995-01-01T03:04:05.1", "1995-01-01 03:04:05.100000"])
+def test_timestamp_text_compares_by_value_for_an_engine_without_a_timestamp_type(text):
+    moment = datetime.datetime(1995, 1, 1, 3, 4, 5, 100_000)
+    assert first_difference([(moment,)], [(text,)], untyped=True) is None
+    assert first_difference([(moment.replace(second=6),)], [(text,)], untyped=True)
+    assert first_difference([("1995-13-01",)], [("1995-13-02",)], untyped=True)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_a_date_is_not_its_text(strict):
+    assert first_difference([(datetime.date(2000, 1, 1),)], [("2000-01-01",)], strict=strict)
+    assert first_difference([(datetime.datetime(2000, 1, 1, 5),)], [("2000-01-01 05:00:00",)], strict=strict)
+    assert first_difference([("2000-01-01 00:00:00",)], [("2000-01-01",)], strict=strict)
+
+
+def test_rows_whose_sort_keys_round_apart_are_the_same_multiset():
+    left = [(0.125 - 1e-9, "b"), (0.125 + 1e-9, "a")]
+    right = [(0.125 + 1e-9, "b"), (0.125 - 1e-9, "a")]
+    assert first_difference(left, right) is None
+    assert first_difference(left, [(0.125, "b"), (0.125, "b")])
+
+
+def test_pairing_reassigns_a_row_that_another_row_needs():
+    step = 0.9e-6
+    assert first_difference([(0.0,), (step,)], [(step,), (2 * step,)]) is None
+    assert first_difference([(0.0,), (step,)], [(2 * step,), (3 * step,)])
+
+
+@pytest.mark.parametrize("amount", [Decimal("2.00"), Decimal("48123.45"), Decimal("532348211.65")])
+@pytest.mark.parametrize("number", [float, Decimal])
+def test_a_one_cent_difference_is_reported(amount, number):
+    assert first_difference([(amount,)], [(number(amount + Decimal("0.01")),)])
+    assert first_difference([(float(amount),)], [(number(amount + Decimal("0.01")),)], strict=True)
+    assert first_difference([(amount,)], [(number(amount),)]) is None
+
+
+def test_decimals_differ_only_beyond_the_absolute_tolerance():
+    noisy = Decimal("114355.800199999995904")
+    assert first_difference([(noisy,)], [(Decimal("114355.80020"),)]) is None
+    assert first_difference([(noisy,)], [(Decimal("114355.80021"),)])
+
+
+def test_ordered_rows_must_arrive_in_key_order():
+    left = [(3, "x"), (2, "b"), (2, "a")]
+    assert first_difference(left, [(3, "x"), (2, "a"), (2, "b")], order_by=(0,)) is None
+    detail = first_difference(left, [(2, "a"), (3, "x"), (2, "b")], order_by=(0,))
+    assert detail == "ordered row 0: ORDER BY key (3,) != (2,)"
+
+
+def test_mixed_infinite_nan_and_finite_values_compare():
+    values = [math.inf, 1.0, math.nan, -math.inf, None]
+    rows = [(value,) for value in values]
+    assert first_difference(rows, rows[::-1]) is None
+    assert first_difference([(Decimal("NaN"),), (Decimal("Infinity"),)], [(math.inf,), (math.nan,)]) is None
+    for wrong in (1.0, math.nan, -math.inf):
+        assert first_difference([(math.inf,), (2.0,)], [(wrong,), (2.0,)])
+
+
+UNSORTED = "SELECT l_orderkey, l_shipdate FROM lineitem WHERE l_orderkey < 4"
+
+
+def test_gate_catches_a_translation_that_drops_the_order(tiny, tmp_path):
+    queries = {"sorted": (UNSORTED, f"{UNSORTED} ORDER BY l_shipdate DESC")}
+    [finding] = _evaluate(tiny, tmp_path, _side("dropped", queries)).unexplained
+    assert (finding.engine, finding.check) == ("sqlite", "reference")
+    assert (
+        "ordered row 0: ORDER BY key (datetime.date(1998, 8, 12),) != (datetime.date(1998, 10, 11),)" in finding.detail
+    )
+    kept = {"sorted": (f"{UNSORTED} ORDER BY l_shipdate DESC", queries["sorted"][1])}
+    assert _evaluate(tiny, tmp_path, _side("kept", kept)).passed
+
+
+def test_gate_catches_an_order_dropped_on_every_engine(tiny, tmp_path):
+    ordered = f"{UNSORTED} ORDER BY l_shipdate DESC"
+    candidate = _side("dropped", {"sorted": (UNSORTED, UNSORTED)})
+    baseline = _side("kept", {"sorted": (ordered, ordered)})
+    report = _evaluate(tiny, tmp_path, candidate, baseline)
+    assert {(finding.engine, finding.check) for finding in report.unexplained} == {
+        ("duckdb", "baseline"),
+        ("sqlite", "baseline"),
+    }
+    assert _evaluate(tiny, tmp_path, baseline, baseline).passed
+
+
+def test_gate_checks_the_order_of_a_star_projection(tiny, tmp_path):
+    star = "SELECT * FROM lineitem WHERE l_orderkey < 4"
+    report = _evaluate(tiny, tmp_path, _side("star", {"sorted": (star, f"{star} ORDER BY l_shipdate DESC")}))
+    [finding] = report.unexplained
+    assert "ORDER BY key" in finding.detail
+    assert report.unchecked_order == []
+
+
+@pytest.mark.parametrize(
+    ("sql", "columns", "key"),
+    [
+        ("SELECT a FROM t", (), []),
+        ("SELECT a, b FROM t ORDER BY b, a", (), [1, 0]),
+        ("SELECT * FROM t ORDER BY b, a", ("a", "b"), [1, 0]),
+        ("SELECT * FROM t ORDER BY b, a", (), None),
+        ("SELECT a, b FROM t ORDER BY a, CASE WHEN a = 0 THEN b END, b", (), [0]),
+        ("SELECT a, b FROM t ORDER BY a - b, a", (), None),
+        ("SELECT a, b FROM t ORDER BY a, +b", (), None),
+        ("SELECT a FROM FROM t ORDER BY (((", (), None),
+    ],
+)
+def test_the_order_key_is_the_leading_terms_that_are_output_columns(sql, columns, key):
+    assert gate.order_key(sql, columns) == key
+
+
+def test_gate_reports_a_query_whose_order_it_cannot_check(tiny, tmp_path):
+    sql = f"{UNSORTED} ORDER BY l_orderkey + 1"
+    report = _evaluate(tiny, tmp_path, _side("hidden", {"hidden": (sql, sql)}))
+    assert report.passed
+    assert report.unchecked_order == ["tiny qhidden"]
+
+
+@pytest.mark.parametrize(("engine", "reported"), [("sqlite", False), ("datafusion", True)])
+def test_gate_accepts_text_dates_only_from_an_engine_without_a_date_type(engine, reported):
+    sides = {"candidate": {"queries": {"tiny": {"dates": {"duckdb": "SELECT l_shipdate FROM lineitem"}}}}}
+    results = {
+        ("duckdb", "tiny", "dates", "candidate"): gate.Outcome(rows=[(datetime.date(1998, 9, 11),)]),
+        (engine, "tiny", "dates", "candidate"): gate.Outcome(rows=[("1998-09-11",)]),
+    }
+    report = gate.evaluate(results, sides, {}, [], [engine])
+    assert [finding.check for finding in report.unexplained] == (["reference"] if reported else [])
 
 
 def _write(path: Path, differences: list[dict]) -> Path:

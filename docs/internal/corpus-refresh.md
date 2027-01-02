@@ -30,8 +30,9 @@ Cloud warehouses are not on this calendar.
 
 The power-only TPC-H SF 1 and TPC-DS SF 1 cohorts published before
 full-specification runs are not regenerated and stay at their published
-bundles. A failed combined cell leaves its cohort below three identities, which
-blocks the seed PR at the corpus validator; rerun that cell before merging.
+bundles. A failed combined cell does not block the seed PR: the cohort keeps its
+ranks while two platforms remain. Rerun that cell to keep its platform in the
+list.
 
 TPC-H SF10 / SF100 and extra TPC-DS platforms stay operator-run (too large
 for a GitHub-hosted monthly job). They still publish through
@@ -49,6 +50,9 @@ The staging step stamps `producer: ci` in each bundle's manifest (`--producer ci
 The seed PR's `results-data` job passes only after `verify-seed-intake.yml` matched the head with that
 run's producer artifacts. The verifier accepts a run on `develop` from the schedule or a dispatch and
 from any run attempt, and gates nothing but `ci` claims; the PR branch is `chore/seed-corpus-<date>-<run number>`.
+Each plan must carry the fingerprint version of the producer commit. When `develop` has since moved to
+another version, intake cannot recompute those fingerprints and relies on the head matching the producer
+artifacts byte for byte.
 A seed PR whose files the review policy's `validated_additions` entry covers is reviewed on its metadata only; any other file in it gets a full review. See [Bundle producer](../agent/maintainer-bundles.md#bundle-producer).
 
 After the develop PR merges, nothing else needs to run: `develop:results-data/` is
