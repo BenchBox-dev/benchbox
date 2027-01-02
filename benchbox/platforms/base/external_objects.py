@@ -9,17 +9,13 @@ from functools import cache
 from typing import Any, NamedTuple
 
 from benchbox.platforms.base.dataset_upload import UploadTarget, is_upload_location, read_manifest
+from benchbox.utils.sql_identifier import duckdb_identifier_matches
 
 logger = logging.getLogger(__name__)
 
 TABLE = "table"
 VIEW = "view"
 EXTERNAL_TABLE = "external table"
-
-
-def duckdb_identifier_matches(column: str, expression: str) -> str:
-    alphabet = "'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'"
-    return f"translate({column}, {alphabet}) = translate({expression}, {alphabet})"
 
 
 DUCKDB_CURRENT_CATALOG = duckdb_identifier_matches("database_name", "current_database()")
