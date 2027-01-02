@@ -32464,6 +32464,13 @@
       "status": "open",
       "title": "Trace when and how BenchBox ClickBench Q43 diverged from upstream and report it on #4502"
     },
+    "clickhouse-26-10-all-benchmarks-check-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Check every benchmark on ClickHouse 26.10 before deciding whether to leave 26.8"
+    },
     "clickhouse-26-8-live-write-primitives-and-tpchavoc-audit-20261203": {
       "claim": null,
       "needs": [

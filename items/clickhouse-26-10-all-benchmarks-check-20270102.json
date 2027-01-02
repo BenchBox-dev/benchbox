@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Every benchmark BenchBox runs on ClickHouse Server has a pass, fail or skip result on 26.8.46.6 and 26.10.30.10, with matching answers checked against the reference.",
+    "Each 26.8 skip and known failure listed in the description is retried on 26.10, and the result is recorded.",
+    "Query times for both versions come from the same host and settings, with every query that is at least 20% slower on 26.10 named.",
+    "The comparison states how long 26.10 is supported and whether 26.11 or the next long-term support release is a better target.",
+    "The owner's decision to move, wait or stay is recorded here. A version change, if chosen, gets its own item."
+  ],
+  "context": "Source: owner decision on 2 January 2027, after run 53246807474 compared Data Vault Q5 on three versions.\n\nRelated: clickhouse-legacy-join-settings-effect-26-8-20261212 measures the old join settings on 26.8 for the tuning page.",
+  "description": "## Problem\nBenchBox runs ClickHouse Server 26.8.46.6 (LTS). Data Vault Q5 takes 74.13 s there and 0.82 s on 26.10.30.10, because 26.10 picks a better join order by default. One query cannot justify a version change: nobody has checked whether the other benchmarks still pass, or whether any get slower.\n\n## Outcome\nA written comparison of 26.8.46.6 and 26.10.30.10 over every benchmark BenchBox runs on ClickHouse Server, and a recommendation for the owner. This item does not change the production version.\n\n## Places that depend on the version\n- Image pins: .github/workflows/docker-integration.yml, .github/workflows/measurement.yml, docker/clickhouse/docker-compose.yml, scripts/tuning_evidence/verdict.py. The 26.10.30.10 image is already mirrored and pinned for measurement.\n- Skips and known failures tied to 26.8: benchbox/sql_compat/rules/execution_filter/clickhouse_tpchavoc.py, clickhouse_write_primitives.py in the same folder, and tests/uat/compatibility.py.\n- Tuning evidence measured on 26.8: benchbox/core/tuning/profiles/template_evidence.yaml.\n- Join settings: benchbox/platforms/clickhouse/setup.py.\n- Embedded ClickHouse (chDB, clickhouse-local) has its own version and is out of scope, except to note whether it differs.\n\n## Prior art\n#4518 moved the server from 25.8 to 26.8 and lists what such a move touches. Evidence pages are in _project/analysis/clickhouse-tuning-evidence-sf1.\n\n## Known limits\n- TPC-DI needs 26.11 or newer (tests/uat/compatibility.py), so 26.10 does not add it. Say whether waiting for a later version is the better choice.\n- 26.8 is a long-term support release. Check how long 26.10 receives security updates.\n\n## Guardrails\n- Run on hosted runners, with the same host, data, settings and limits for both versions.\n- Change no production pin, published result or default setting. Post nothing upstream.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5774",
+    "https://github.com/ClickHouse/ClickHouse/issues/140281"
+  ],
+  "sessions": [
+    {
+      "actor": "chq5-20270102",
+      "at": "2027-01-02T13:52:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e4d7bbb121a746139d7e9561eeb1d9ef",
+      "session_id": "41130f55b69240188d87d55843142216"
+    }
+  ]
+}
