@@ -60359,6 +60359,15 @@
       "status": "open",
       "title": "Include the plan query scope in the saved rerun command"
     },
+    "rerun-datafusion-memory-limit-results-20270102": {
+      "claim": null,
+      "needs": [
+        "dataframe-direct-text-regex-validation-once-20261231"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Rerun three published TPC-DI DataFusion results whose memory limit was never applied"
+    },
     "rerun-native-parquet-results-20261230": {
       "claim": null,
       "needs": [

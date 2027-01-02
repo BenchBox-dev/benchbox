@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The three results are rerun with a BenchBox build that applies the memory limit, shown by a run that fails under a very small limit.",
+    "The new results replace the three named results through the normal publication path.",
+    "Any run that fails at 12 GB is reported to the owner, with its error, before another limit is used."
+  ],
+  "context": "Source: owner decision in the delivery session on 2027-01-02, in a form. Question: What should happen to three published TPC-DI results that state a wrong setting? Answer: Rerun them after the fix and replace them. Coordinate with the session that publishes TPC-DI results.",
+  "description": "## Problem\nThree published TPC-DI results at scale 3 on the DataFusion DataFrame platform state a 12 GB memory limit. BenchBox 0.6.0 and 0.6.1 never applied it, because the adapter called a method that DataFusion does not have and ignored the error. The times are real, but the stated setting is wrong.\n\n- tpcdi_sf3_datafusion_df_20261224_072847_3bcd1ffa\n- tpcdi_sf3_datafusion_df_20261225_221653_23433ffd\n- tpcdi_sf3_datafusion_df_20261226_054052_adfd7517\n\n## Outcome\nNew runs made with the fix replace them, so that the published settings are the ones that were used. With the limit applied, a run may be slower or fail. If one fails at 12 GB, report it to the owner before choosing another limit.",
+  "sessions": [
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T02:39:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "37694bdd0f0149109ffeab11d6f1b6dc",
+      "session_id": "03a4f30d69204959b5ca687d93594872"
+    }
+  ]
+}
