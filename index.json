@@ -56995,18 +56995,13 @@
       "title": "Exit non-zero when CLI publish cannot load, resolve, or publish a bundle"
     },
     "publish-duckdb-plans-in-current-format-20261226": {
-      "claim": {
-        "expires_at": "2027-01-03T03:02:53Z",
-        "generation": "e1f17ff61b1e4ea69d56f975e82bcc2d",
-        "renewals": 1,
-        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
-      },
+      "claim": null,
       "needs": [
         "plan-parsers-mislabel-operators-and-joins-20261226",
         "plan-compare-and-load-wrong-timings-20261226"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Publish fresh DuckDB query plans in the current plan format"
     },
     "publish-enforce-query-coverage-20261214": {

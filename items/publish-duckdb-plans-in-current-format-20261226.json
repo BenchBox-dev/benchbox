@@ -11,6 +11,7 @@
     "All published entries meet the rubric; counts recorded per benchmark.",
     "Live files and viewer checked; result IDs recorded."
   ],
+  "closing_note": "#5723 merged as 112f2ff136 on 2027-01-02 with CI, intake and an owner stand-in review of 4850f9aa64. Live check the same day: all 36 results and 16 plan files on benchbox.dev are identical to the merged files. DuckDB: TPC-H 22 queries at each scale (two power tests at SF 1), TPC-DS 103 entries for 99 queries, all version 3. Plans opened in the viewer without errors for tpch-duckdb-sf1.0-20270101-5a5bbfb8, tpcds-duckdb-sf1.0-20270101-3743774c, tpch-trino-sf0.01-20270101-9e457a77, tpch-datafusion-sf0.01-20270101-ec66e66c and tpch-polars-sf0.01-20270101-fba583e7.",
   "context": "Keep blocked until a live v0.6.1 tag with those four PRs. Owner authorized the existing DuckDB-only path, not a release or an expanded matrix. Count TPC-DS logical query numbers and emitted lettered cases separately. Reject missing parts, bad hashes, unexpected redaction, incorrect identity or viewer/ranking failures. Preserve all legacy companions.\n\nThe owner chose to include the unrecognised-steps fix in v0.6.1 (2026-12-30); it merged as #5594. All four PRs are on develop. Wait for the 0.6.1 release session to confirm the tag before dispatch.\n\nThe query-plan session watches the scheduled run of 2027-01-01 and checks its PR before merge. Until that PR is merged or closed, other sessions hold merges to publication/ledger-seed.json, results-data/compliance-classes.json and results-data/corpus-inventory.json; tell them when it is done.\n\nTPC-DI lead, 2027-01-01: agrees to publish the full set. Expected TPC-DI content: at most 16 results from 15 engine modes, DuckDB at two scales, no StarRocks. The Dask, DataFusion, LakeSail, Polars and PySpark DataFrame results are skipped until their new digests are accepted; pandas too if #5685 merges first. Do not accept digests in the seed PR. Send the TPC-DI lead the PR number, source commit and run ID, and merge only after their check.\n\nSeed run 53160249051 (number 3131), source e1379014a0, PR #5723 head 4850f9aa64: 36 results, 16 plan files, no StarRocks. Plan audit of all 16 files passed: fingerprint version 3 everywhere, recomputed fingerprints equal, companion hashes match, no capture failures, no raw EXPLAIN output, no private paths, no join condition as JSON text. DuckDB TPC-H: 22 queries at SF 0.01, 0.1 and 1, each with a distinct fingerprint; SF 1 has two entries per query because the official run does the power test twice. DuckDB TPC-DS SF 1: 103 entries, 99 queries with four in two parts. Scanned tables equal the tables in the query text for every TPC-H and TPC-DS query except TPC-DS Q61, where DuckDB itself replaced the store scan with EMPTY_RESULT. DataFusion, Polars and Trino TPC-H plans also match on tables.\n\n2027-01-01: the TPC-DI lead cleared all 16 TPC-DI results at 4850f9aa64.\n\nEffect to expect: once a release contains #5718 (fingerprint version 4), new captures cannot be compared with these version 3 plans. Users of 0.6.1 can compare them. A later monthly run replaces them; do not re-fingerprint published files.\n\n2027-01-01, #5723 review: seed PRs are normally reviewed on metadata only, when results-data succeeded for the head. The reviewer (theseus 0.3.16, validated.py) requires every results-data job on that commit to have succeeded. Runs 53170908135 and 53197273152 did not, because of the CI step fixed by #5719; run 53203735517 passed on the same commit. So this head cannot use the metadata path. The failed runs were kept.\n\nProducer e1379014a0, run 53160249051. Merged on CI run 53203735517, intake verification and an owner stand-in review of head 4850f9aa64, because the hosted review refused the PR as too large. All 88 added files on develop are identical to the approved head.",
   "decisions": [
     {
@@ -244,6 +245,15 @@
       "generation": "e1f17ff61b1e4ea69d56f975e82bcc2d",
       "op": "take",
       "op_id": "cec4dca5f31e451d94dcda91388dbcc0",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T03:02:58Z",
+      "client": "omp-coding-agent",
+      "generation": "e1f17ff61b1e4ea69d56f975e82bcc2d",
+      "op": "finish",
+      "op_id": "675692d6c8cc46f1929b58d319163098",
       "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
