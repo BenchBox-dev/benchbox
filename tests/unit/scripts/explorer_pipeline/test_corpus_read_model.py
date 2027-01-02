@@ -13,7 +13,7 @@ from _project.scripts.explorer_pipeline import corpus_outcome
 from _project.scripts.explorer_pipeline.medians import version_order
 from _project.scripts.explorer_pipeline.models import get_ranking_config
 from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
-from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_scores
+from _project.scripts.explorer_pipeline.ranking import rank_scores
 from benchbox.core.results import corpus_rule, corpus_score
 from tests.unit.scripts.explorer_pipeline.conftest import combined_bundle, scored_minimal_bundle
 
@@ -35,8 +35,12 @@ def _checker() -> Any:
     return module
 
 
-def _power_run(name: str, *, version: str = "1.2.0", slow: tuple[str, float] | None = None) -> dict:
+def _power_run(
+    name: str, *, version: str = "1.2.0", slow: tuple[str, float] | None = None, platform: str | None = None
+) -> dict:
     data = scored_minimal_bundle(BASE_SCORE)
+    if platform is not None:
+        data["platform"]["name"] = platform
     data["run"]["id"] = name
     data["run"]["timestamp"] = f"2026-03-15T10:{len(name) % 60:02d}:{sum(map(ord, name)) % 60:02d}.000000"
     data["platform"]["version"] = version
@@ -62,7 +66,7 @@ def _medians(db: Path) -> list[tuple]:
     with duckdb.connect(str(db), read_only=True) as con:
         return con.execute(
             "SELECT comparison_version, version_is_release, run_count, median_score, spread, is_leaderboard_version "
-            "FROM identity_medians ORDER BY comparison_version"
+            "FROM identity_medians WHERE platform_id = 'duckdb' ORDER BY comparison_version"
         ).fetchall()
 
 
@@ -168,7 +172,7 @@ def _partial_run(name: str) -> dict:
 
 
 def test_a_stamp_the_writer_recorded_does_not_change_the_outcome(tmp_path: Path) -> None:
-    db = _build(tmp_path, {"plain": _power_run("plain"), "stamped": _stamped(_power_run("other"))})
+    db = _build(tmp_path, {"plain": _power_run("plain"), "stamped": _stamped(_power_run("other", platform="sqlite"))})
 
     with duckdb.connect(str(db), read_only=True) as con:
         rows = con.execute(
@@ -188,7 +192,7 @@ def test_the_median_row_takes_the_score_of_per_query_medians(tmp_path: Path) -> 
     }
     run_scores = sorted(corpus_score.power_at_size(run) for run in runs.values())
     median_of_scores = run_scores[1]
-    db = _build(tmp_path, runs)
+    db = _build(tmp_path, {**runs, "peer": _power_run("peer", platform="sqlite")})
 
     ((version, is_release, run_count, median_score, spread, standing),) = _medians(db)
 
@@ -197,7 +201,9 @@ def test_the_median_row_takes_the_score_of_per_query_medians(tmp_path: Path) -> 
     assert abs(median_score - median_of_scores) / BASE_SCORE > 0.01
     assert spread == pytest.approx((run_scores[-1] - run_scores[0]) / median_score)
     with duckdb.connect(str(db), read_only=True) as con:
-        assert con.execute("SELECT count(*) FROM benchmark_rankings WHERE rank IS NOT NULL").fetchone() == (3,)
+        assert con.execute(
+            "SELECT count(*) FROM benchmark_rankings WHERE rank IS NOT NULL AND platform_id = 'duckdb'"
+        ).fetchone() == (3,)
 
 
 def test_a_release_stands_for_the_platform_and_a_pre_release_stays_in_the_version_view(tmp_path: Path) -> None:
@@ -236,13 +242,22 @@ def test_a_newest_version_without_a_ranked_result_does_not_hide_an_older_ranked_
 
 
 def test_a_partial_result_enters_both_the_power_and_the_throughput_cohort(tmp_path: Path) -> None:
-    db = _build(tmp_path, {"partial": _partial_run("partial")})
+    db = _build(tmp_path, {"partial": _partial_run("partial"), "peer": _partial_run("peer")})
 
     with duckdb.connect(str(db), read_only=True) as con:
-        result_row = con.execute("SELECT corpus_class, corpus_lanes FROM results").fetchone()
-        phases = con.execute("SELECT phase, rank FROM benchmark_rankings ORDER BY phase").fetchall()
-        scores = con.execute("SELECT lane, score IS NOT NULL FROM result_lane_scores ORDER BY lane").fetchall()
-        lanes_of_medians = con.execute("SELECT lane FROM identity_medians ORDER BY lane").fetchall()
+        result_row = con.execute(
+            "SELECT corpus_class, corpus_lanes FROM results WHERE platform_id = 'partial'"
+        ).fetchone()
+        phases = con.execute(
+            "SELECT phase, rank FROM benchmark_rankings WHERE platform_id = 'partial' ORDER BY phase"
+        ).fetchall()
+        scores = con.execute(
+            "SELECT lane, score IS NOT NULL FROM result_lane_scores JOIN results USING (result_id) "
+            "WHERE platform_id = 'partial' ORDER BY lane"
+        ).fetchall()
+        lanes_of_medians = con.execute(
+            "SELECT lane FROM identity_medians WHERE platform_id = 'partial' ORDER BY lane"
+        ).fetchall()
 
     assert result_row is not None
     corpus_class, lanes = result_row
@@ -280,7 +295,6 @@ def test_a_cohort_below_the_minimum_ranks_no_median_row(tmp_path: Path) -> None:
         },
     )
 
-    assert MINIMUM_RANKED_COHORT == 2
     assert [(version, rank, total, reason) for _, version, _, rank, total, reason in _ranked_medians(db)] == [
         ("1.2.0", None, 1, "below_cohort_minimum"),
         ("1.3.0.dev1", None, 1, "not_leaderboard_version"),

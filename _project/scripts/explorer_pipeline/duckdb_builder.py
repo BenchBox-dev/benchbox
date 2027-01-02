@@ -46,6 +46,7 @@ from _project.scripts.explorer_pipeline.models import (
     PlatformRow,
     QueryDisplayTiming,
     TimingEligibility,
+    cohort_slug,
     display_timing_is_valid,
     is_ranking_eligible,
     timing_eligibility,
@@ -1334,7 +1335,7 @@ class DuckDBSnapshotBuilder:
                         ranked_row.rank,
                         ranked_row.total_ranked,
                         ranked.total_ranked,
-                        "no_rankable_results" if ranked.total_ranked == 0 else None,
+                        ranked.exclusion_reason,
                         ps.p50 if ps else None,
                         ps.p90 if ps else None,
                         ps.p95 if ps else None,
@@ -1356,15 +1357,14 @@ class DuckDBSnapshotBuilder:
             con.executemany(f"INSERT INTO benchmark_rankings VALUES ({placeholders})", rows)
 
     @staticmethod
-    def _ranking_context_by_result(
+    def _ranking_context(
         summaries: list[tuple[CohortKey, BenchmarkSummary]],
         rankings: Mapping[CohortKey, RankedCohort],
         entries_by_result: dict[str, ManifestEntry],
-    ) -> dict[str, tuple[TimingEligibility, str | None, int, str | None]]:
-        context: dict[str, tuple[TimingEligibility, str | None, int, str | None]] = {}
+    ) -> dict[tuple[str, str], tuple[TimingEligibility, str | None, int, str | None]]:
+        context: dict[tuple[str, str], tuple[TimingEligibility, str | None, int, str | None]] = {}
         for key, summary in summaries:
             ranked = rankings[key]
-            cohort_reason = "no_rankable_results" if ranked.total_ranked == 0 else None
             for ranked_row in ranked.rows:
                 entry = entries_by_result.get(ranked_row.row.result_id)
                 timing_contract = (
@@ -1372,12 +1372,12 @@ class DuckDBSnapshotBuilder:
                     if entry is not None
                     else _platform_row_timing_eligibility(ranked_row.row, len(summary.query_ids))
                 )
-                context[ranked_row.row.result_id] = (
+                context[(cohort_slug(key), ranked_row.row.result_id)] = (
                     timing_contract,
                     ranked_row.ranking_exclusion_reason
                     or (entry.ranking_exclusion_reason if entry is not None else None),
                     ranked.total_ranked,
-                    cohort_reason,
+                    ranked.exclusion_reason,
                 )
         return context
 
@@ -1391,7 +1391,7 @@ class DuckDBSnapshotBuilder:
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
     ) -> None:
         rows: list[tuple] = []
-        ranking_context_by_result = self._ranking_context_by_result(summaries, rankings, entries_by_result)
+        ranking_context = self._ranking_context(summaries, rankings, entries_by_result)
 
         for cohort in meta.get("cohorts", []):
             cohort_key = cohort["key"]
@@ -1410,8 +1410,8 @@ class DuckDBSnapshotBuilder:
             primary_order = cohort["primary_order"]
             stream_count = cohort.get("stream_count")
             for p in cohort.get("platforms", []):
-                timing_contract, row_ranking_reason, ranked_count, cohort_reason = ranking_context_by_result.get(
-                    p["result_id"],
+                timing_contract, row_ranking_reason, ranked_count, cohort_reason = ranking_context.get(
+                    (cohort_key, p["result_id"]),
                     (
                         TimingEligibility(
                             has_display_timing=False,

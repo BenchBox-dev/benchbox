@@ -32,7 +32,7 @@ from _project.scripts.explorer_pipeline.models import (
     canonical_phase,
     ranking_exclusion_reason,
 )
-from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms
+from _project.scripts.explorer_pipeline.ranking import BELOW_COHORT_MINIMUM, enough_platforms, rank_platforms
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
 from benchbox.core.results.execution_variant import money_cohort, read_table_mode
@@ -115,7 +115,7 @@ def _rank_cohorts(summaries: list[tuple[CohortKey, Any]]) -> dict[tuple[CohortKe
                 "rank": row.rank,
                 "total": row.total_ranked,
                 "score": _round(row.metric_value),
-                "exclusion_reason": row.ranking_exclusion_reason,
+                "exclusion_reason": row.ranking_exclusion_reason or ranked.exclusion_reason,
             }
     return ranks
 
@@ -173,7 +173,7 @@ def _majority_query_set(query_sets: list[frozenset[str]]) -> frozenset[str] | No
 def _rule_ranks(
     loaded: list[_Loaded], outcomes: Mapping[str, corpus_rule.Outcome]
 ) -> tuple[dict[tuple[CohortKey, str], Outcome], dict[str, dict[str, CohortKey]]]:
-    cohorts: dict[CohortKey, list[tuple[str, float | None, str | None, frozenset[str]]]] = defaultdict(list)
+    cohorts: dict[CohortKey, list[tuple[str, str, float | None, str | None, frozenset[str]]]] = defaultdict(list)
     lower_is_better: dict[CohortKey, bool] = {}
     keys: dict[str, dict[str, CohortKey]] = {}
     for item in loaded:
@@ -185,6 +185,7 @@ def _rule_ranks(
             cohorts[key].append(
                 (
                     item.entry.result_id,
+                    item.entry.platform_id,
                     score,
                     _rule_lane_reason(item, score),
                     frozenset(timing.query_id for timing in item.detail.display_timings),
@@ -193,13 +194,18 @@ def _rule_ranks(
             lower_is_better[key] = lane == corpus_rule.LANE_OWN and item.slug != "tpcdi"
     ranks: dict[tuple[CohortKey, str], Outcome] = {}
     for key, members in cohorts.items():
-        shared = _majority_query_set([query_set for _, _, reason, query_set in members if reason is None])
+        shared = _majority_query_set([query_set for *_, reason, query_set in members if reason is None])
         members = [
-            (result_id, score, reason or (None if query_set == shared else "mismatched_query_set"), query_set)
-            for result_id, score, reason, query_set in members
+            (result_id, platform, score, reason or (None if query_set == shared else "mismatched_query_set"), query_set)
+            for result_id, platform, score, reason, query_set in members
         ]
-        scored = [score for _, score, reason, _ in members if reason is None and score is not None]
-        for result_id, score, reason, _ in members:
+        if not enough_platforms(platform for _, platform, _, reason, _ in members if reason is None):
+            members = [
+                (result_id, platform, score, reason or BELOW_COHORT_MINIMUM, query_set)
+                for result_id, platform, score, reason, query_set in members
+            ]
+        scored = [score for _, _, score, reason, _ in members if reason is None and score is not None]
+        for result_id, _, score, reason, _ in members:
             ranked = reason is None and score is not None
             ranks[(key, result_id)] = {
                 "cohort": cohort_key_text(key),
@@ -491,7 +497,7 @@ def _rule_medians(
     for item in loaded:
         version = comparison_identity.resolve_comparison_version(item.data)
         for lane, key in rule_keys[item.name].items():
-            ranked = rule_ranks[(key, item.entry.result_id)]["rank"] is not None
+            eligible = rule_ranks[(key, item.entry.result_id)]["exclusion_reason"] in (None, BELOW_COHORT_MINIMUM)
             group = (
                 key,
                 lane,
@@ -501,11 +507,11 @@ def _rule_medians(
                 version.text,
                 version.is_release,
             )
-            groups[group].append((item, ranked))
+            groups[group].append((item, eligible))
     rows: list[dict[str, Any]] = []
     lower_is_better: dict[tuple[str, str], bool] = {}
     for (key, lane, platform_id, variant_id, tuning_mode, version, is_release), members in groups.items():
-        eligible = [item for item, ranked in members if ranked]
+        eligible_items = [item for item, eligible in members if eligible]
         lower_is_better[cohort_key_text(key), lane] = lane == corpus_rule.LANE_OWN and key.benchmark != "tpcdi"
         rows.append(
             {
@@ -516,8 +522,8 @@ def _rule_medians(
                 "tuning_mode": tuning_mode,
                 "comparison_version": version,
                 "version_is_release": is_release,
-                "run_count": len(eligible),
-                "median_score": _rule_median_score(lane, eligible) if eligible else None,
+                "run_count": len(eligible_items),
+                "median_score": _rule_median_score(lane, eligible_items) if eligible_items else None,
             }
         )
     cohorts: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
@@ -528,7 +534,7 @@ def _rule_medians(
         standing = _standing_versions(cohort)
         standing_ids = {id(row) for row in standing.values()}
         scores = [row["median_score"] for row in standing.values()]
-        ranked = len(scores) >= MINIMUM_RANKED_COHORT
+        ranked = enough_platforms(row["platform_id"] for row in standing.values())
         for row in cohort:
             stands = id(row) in standing_ids
             if stands and ranked:
@@ -538,7 +544,7 @@ def _rule_medians(
             elif not stands:
                 rank, reason = None, "not_leaderboard_version"
             else:
-                rank, reason = None, "below_cohort_minimum"
+                rank, reason = None, BELOW_COHORT_MINIMUM
             result.append(
                 _median_row(
                     **row,
