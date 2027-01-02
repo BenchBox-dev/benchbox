@@ -4,6 +4,11 @@
     "No rank or score changes, and no platform counts twice in the average rank.",
     "Saved local results still load with their platform, container and money details."
   ],
+  "acceptance_met": [
+    "Each page has one definition selector, and existing money= and workload= links open the same groups as before.",
+    "No rank or score changes, and no platform counts twice in the average rank.",
+    "Saved local results still load with their platform, container and money details."
+  ],
   "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)\n\nDone on the site only, in benchbox-site #639: one Definition selector covers query changes and money storage. Stored fields, variant names and the read model stay as they are, because every acceptance point is met without changing them.",
   "description": "Float money is a separate ranking field and also a '=float' suffix on the platform row, so a page has two selectors for one idea. Fold it into the existing workload tag. 18 of the 20 extra rankings come from this split.\n\nKeep the stored money field, because saved local results need it. Keep money= links working. Keep older groups out of the average rank, so no platform counts twice. The site must accept the new form before core publishes it.",
   "sessions": [
@@ -38,6 +43,14 @@
       "generation": "f58cf4b85b74447d8e6413948e3b4b63",
       "op": "take",
       "op_id": "47f4e9b4130c760a8c5685dfe5934708",
+      "session_id": "9c54e3c2eade40ae8110191f932c6856"
+    },
+    {
+      "actor": "results-policy-delivery",
+      "at": "2027-01-02T10:47:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d325add1986e2ce6cf96d5b1b09d8587",
       "session_id": "9c54e3c2eade40ae8110191f932c6856"
     }
   ]
