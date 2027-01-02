@@ -91,6 +91,7 @@ _CLICKHOUSE_FLOAT_EXCEPTIONS = {
 }
 FIRST_MONEY_RECORD_RELEASE = Version("0.6.1")
 _FLOAT_MONEY_SQL_PLATFORMS = frozenset({"sqlite", "questdb"})
+_INFERRED_EXTERNAL_TEXT_PLATFORMS = frozenset({"duckdb", "motherduck", "hardcharger"})
 _FLOAT_DIVISION_SQL_PLATFORMS = frozenset(
     {"duckdb", "ducklake", "motherduck", "gizmosql", "hardcharger", "pg-duckdb", "pg-mooncake", "datafusion"}
 )
@@ -325,6 +326,9 @@ def read_money_type(bundle: Mapping[str, Any]) -> str | None:
     if benchmark == "nyctaxi" or dataframe or platform in _FLOAT_MONEY_SQL_PLATFORMS:
         return FLOAT_MONEY
     if platform == "datafusion" and _datafusion_loaded_decimals_as_float(bundle):
+        return FLOAT_MONEY
+    table_mode, external_format = read_table_mode(bundle)
+    if platform in _INFERRED_EXTERNAL_TEXT_PLATFORMS and table_mode == "external" and external_format in ("csv", "tbl"):
         return FLOAT_MONEY
     return UNKNOWN_MONEY if benchmark in _FLOAT_BULK_LOAD_BENCHMARKS else None
 
