@@ -77,6 +77,7 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
     _COMPUTED_ACTION = re.compile(r"^(?:COLUMN|FUNCTION|ALIAS|ARRAY JOIN)\b")
     _UNNAMED_CONSTANT = re.compile(r"^COLUMN (?:-?\d|'|_CAST\()")
     _ACTION_SLOT = re.compile(r" ::? \d+(?=[,)\s]|$)")
+    _RESULT_SLOT = re.compile(r" : (\d+)$")
     _ACTION_TYPE = re.compile(r"Const\(.*?\) -> | [A-Z]\w*(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?$")
 
     def __init__(self):
@@ -211,24 +212,14 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                 for action in node["actions"]
                 if cls._COMPUTED_ACTION.match(action)
             ]
-            if named := [action for action in computed if not cls._UNNAMED_CONSTANT.match(action)]:
+            named = [action for action in computed if not cls._UNNAMED_CONSTANT.match(action)]
+            if "Positions" in fields and node["actions"]:
+                named.append(f"OUTPUT {', '.join(cls._output_columns(node['actions'], fields['Positions']))}")
+            if named:
                 kwargs["projection_expressions"] = named
 
         if logical_type == LogicalOperatorType.JOIN:
-            join_type = fields.get("Type")
-            strictness = fields.get("Strictness", "ALL")
-            if join_type:
-                if strictness in _STRICTNESS_JOIN_TYPES:
-                    kwargs["join_type"] = _STRICTNESS_JOIN_TYPES[strictness]
-                elif strictness != "ALL":
-                    kwargs["join_type"] = f"{strictness} {join_type}".lower()
-                else:
-                    kwargs["join_type"] = _JOIN_TYPES.get(join_type, join_type.lower())
-            conditions = [bracketed(c) for c in split_top_level(fields.get("Clauses", ""), ";")]
-            if "Residual filter" in fields:
-                conditions.append(fields["Residual filter"])
-            if conditions:
-                kwargs["join_conditions"] = conditions
+            kwargs.update(cls._extract_join_fields(fields))
 
         keys = split_top_level(fields.get("Keys", ""))
         if logical_type == LogicalOperatorType.LIMIT and "Columns" in fields:
@@ -248,6 +239,39 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
         if fields.get("Offset", "").isdigit():
             kwargs["offset_count"] = int(fields["Offset"])
         return kwargs
+
+    @staticmethod
+    def _extract_join_fields(fields: dict[str, str]) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {}
+        join_type = fields.get("Type")
+        strictness = fields.get("Strictness", "ALL")
+        if join_type:
+            if strictness in _STRICTNESS_JOIN_TYPES:
+                kwargs["join_type"] = _STRICTNESS_JOIN_TYPES[strictness]
+            elif strictness != "ALL":
+                kwargs["join_type"] = f"{strictness} {join_type}".lower()
+            else:
+                kwargs["join_type"] = _JOIN_TYPES.get(join_type, join_type.lower())
+        conditions = [bracketed(c) for c in split_top_level(fields.get("Clauses", ""), ";")]
+        if "Residual filter" in fields:
+            conditions.append(fields["Residual filter"])
+        if "ASOF inequality" in fields:
+            conditions.append(f"ASOF inequality: {fields['ASOF inequality']}")
+        if conditions:
+            kwargs["join_conditions"] = conditions
+        if join_type == "RIGHT" and strictness in _STRICTNESS_JOIN_TYPES:
+            kwargs["projection_expressions"] = ["right side"]
+        return kwargs
+
+    @classmethod
+    def _output_columns(cls, actions: list[str], positions: str) -> list[str]:
+        columns: dict[str, str] = {}
+        for action in actions:
+            if slot := cls._RESULT_SLOT.search(action):
+                text = cls._ACTION_TYPE.sub("", cls._ACTION_SLOT.sub("", action))
+                name = text.removeprefix("COLUMN ") if text.startswith("COLUMN ") else text.rpartition(" -> ")[2]
+                columns[slot.group(1)] = cls._RUNTIME_FILTER_ID.sub("_runtime_filter", name)
+        return [columns.get(position, position) for position in positions.split()]
 
     @classmethod
     def _map_operator_type(cls, name: str) -> LogicalOperatorType:

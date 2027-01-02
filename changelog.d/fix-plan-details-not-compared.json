@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Query plan comparison no longer reports these changes as identical: output columns on Trino, Presto, Athena and SingleStore; output calculations, `ROLLUP` against `CUBE`, and `NOT IN` against `NOT EXISTS` on Spark; join output columns on DataFusion and LakeSail; partition filters on DataFusion and DuckDB; `LIMIT` percentages on DuckDB; window steps on Doris; null-safe join keys on Databend; `ASOF` join inequalities and output order on ClickHouse; and which side a semi or anti join keeps on several engines."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "On PostgreSQL, QuestDB and Fabric Warehouse, a forward and a backward scan now count as different plans when the plan has no sort step and relies on the scan for its order."
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -82,8 +83,6 @@ class TestPrestoTrinoParserBasics:
         assert any("nation" in t for t in tables) and any("region" in t for t in tables)
 
     def test_distributed_root_is_fragment_zero_regardless_of_order(self, parser):
-        import json
-
         frag = json.loads(_load("trino_distributed_explain_sample.json"))
         reordered = json.dumps({"2": frag["2"], "1": frag["1"], "0": frag["0"]})
         dag = parser.parse_explain_output("q_reordered", reordered)
@@ -164,3 +163,122 @@ class TestPrestoTrinoConcretePlatform:
         dag = parser.parse_explain_output("q1", _load("trino_explain_sample.json"))
         assert dag is not None
         assert dag.platform == platform
+
+
+def _fingerprint(text: str, platform: str = "trino") -> str:
+    dag = get_parser_for_platform(platform).parse_explain_output("q", text)
+    assert dag is not None
+    return dag.plan_fingerprint
+
+
+def _nodes(payload):
+    if "name" not in payload:
+        for fragment in payload.values():
+            yield from _nodes(fragment)
+        return
+    yield payload
+    for child in payload.get("children", []):
+        yield from _nodes(child)
+
+
+def _with_output(fixture: str, columns: list[tuple[str, str]]) -> str:
+    payload = json.loads(_load(fixture))
+    output = next(node for node in _nodes(payload) if node["name"] == "Output")
+    names = "[" + ", ".join(name for name, _ in columns) + "]"
+    details = [f"{name} := {symbol}" for name, symbol in columns if name != symbol]
+    if "descriptor" in output:
+        output["descriptor"]["columnNames"] = names
+        output["outputs"] = [{"type": "bigint", "name": symbol} for _, symbol in columns]
+        output["details"] = details
+    else:
+        output["identifier"] = names
+        output["details"] = "".join(f"{line} (1:1)\n" for line in details)
+    return json.dumps(payload)
+
+
+def _plan(*children: dict, **node) -> dict:
+    return {"children": list(children), **node}
+
+
+def _scan(table: str, *assignments: str) -> dict:
+    return _plan(name="TableScan", descriptor={"table": f"memory:default.{table}"}, details=list(assignments))
+
+
+def _self_join(symbol: str) -> str:
+    join = _plan(
+        _scan("orders", "o_total := o_total:double"),
+        _scan("orders", "o_total_0 := o_total:double"),
+        name="InnerJoin",
+        descriptor={"criteria": "(o_id = o_id_1)"},
+    )
+    return json.dumps(
+        _plan(join, name="Output", descriptor={"columnNames": "[t]"}, details=[f"t := {symbol}"], outputs=[])
+    )
+
+
+def _aggregates(names: str) -> str:
+    aggregate = _plan(
+        _scan("orders", "o_total := o_total:double", "o_tax := o_tax:double"),
+        name="Aggregate",
+        details=["sum := sum(o_total)", "sum_0 := sum(o_tax)"],
+    )
+    outputs = [{"name": "sum"}, {"name": "sum_0"}]
+    return json.dumps(_plan(aggregate, name="Output", descriptor={"columnNames": names}, outputs=outputs))
+
+
+class TestPrestoTrinoOutputColumns:
+    def test_constructed_output_column_changes_are_reported_on_every_route(self):
+        columns = [("c_name", "c_name"), ("o_total", "o_total")]
+        variants = [
+            columns,
+            [*columns, ("o_cust", "o_cust")],
+            columns[:1],
+            [("who", "c_name"), columns[1]],
+            columns[::-1],
+        ]
+        for platform, fixture in [
+            ("trino", "trino_captured_join.json"),
+            ("presto", "presto_captured_join.json"),
+            ("athena", "trino_captured_join.json"),
+            ("athena", "presto_captured_join.json"),
+        ]:
+            prints = [_fingerprint(_with_output(fixture, variant), platform) for variant in variants]
+            assert prints[0] == _fingerprint(_load(fixture), platform), (platform, fixture)
+            assert len(set(prints)) == len(variants), (platform, fixture)
+
+    def test_constructed_repeats_with_other_symbols_and_estimates_match(self):
+        cases = {
+            "trino_captured_aggregate.json": {"sum_0": "sum_17"},
+            "trino_captured_union.json": {"o_id_0": "o_id_23"},
+            "presto_captured_aggregate.json": {"sum_9": "sum_41", "$hashvalue_10": "$hashvalue_52"},
+            "presto_captured_join.json": {"$hashvalue_10": "$hashvalue_77", "$hashvalue_12": "$hashvalue_90"},
+            "presto_captured_union.json": {"o_id_4": "o_id_31"},
+        }
+        for fixture, renames in cases.items():
+            repeat = _load(fixture).replace('"cpuCost"', '"otherCost"')
+            for old, new in renames.items():
+                assert old in repeat
+                repeat = repeat.replace(old, new)
+            payload = json.loads(repeat)
+            for index, node in enumerate(_nodes(payload)):
+                node["id"] = f"9{index}"
+                node["estimates"] = [{"outputRowCount": 12345.0}]
+            assert _fingerprint(json.dumps(payload)) == _fingerprint(_load(fixture)), fixture
+
+    def test_constructed_swapped_aggregate_names_differ(self):
+        assert _fingerprint(_aggregates("[a, b]")) != _fingerprint(_aggregates("[b, a]"))
+
+    def test_constructed_column_from_other_copy_of_a_table_differs(self):
+        assert _fingerprint(_self_join("o_total")) != _fingerprint(_self_join("o_total_0"))
+
+    def test_constructed_unnest_arguments_are_compared(self):
+        def trino(column: str) -> str:
+            scan = _scan("orders", "tags := tags:array(varchar)", "codes := codes:array(varchar)")
+            node = _plan(scan, name="CrossJoin Unnest", descriptor={"unnest": f"[{column}:array(varchar)]"})
+            return json.dumps(node)
+
+        def presto(column: str) -> str:
+            return json.dumps(_plan(name="Unnest", identifier=f"[replicate=id:bigint, unnest={column}:array(bigint)]"))
+
+        for build in (trino, presto):
+            assert _fingerprint(build("tags")) != _fingerprint(build("codes"))

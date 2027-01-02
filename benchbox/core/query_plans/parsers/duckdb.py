@@ -21,7 +21,7 @@ from benchbox.core.results.query_plan_models import (
 logger = logging.getLogger(__name__)
 
 _EMBEDDED_FIELDS = {
-    LogicalOperatorType.SCAN: ("Table", "Filters", "Projections"),
+    LogicalOperatorType.SCAN: ("Table", "Filters", "File Filters", "Projections"),
     LogicalOperatorType.JOIN: ("Join Type", "Conditions", "Condition"),
     LogicalOperatorType.AGGREGATE: ("Aggregates", "Groups"),
     LogicalOperatorType.FILTER: ("Expression",),
@@ -43,6 +43,12 @@ _DECLARED_JOIN_TYPES: dict[str, JoinType] = {
     "MARK": JoinType.MARK,
     "SINGLE": JoinType.SINGLE,
 }
+
+
+def _without_directories(file_filter: str) -> str:
+    if "filename" not in file_filter:
+        return file_filter
+    return re.sub(r"'(?:[^']*?/)?((?:[^'/=]+=[^'/]*/)*[^'/]*)'", r"'\1'", file_filter)
 
 
 def extract_explain_json(rows: Any) -> str | None:
@@ -201,6 +207,8 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             kwargs = self._sort_fields(raw_extra, logical_extra)
         elif operator_type == LogicalOperatorType.LIMIT:
             kwargs = self._limit_fields(raw_extra, "Limit")
+            if "limit_count" not in kwargs and isinstance(raw_extra, dict) and raw_extra.get("Limit") is not None:
+                kwargs["filter_expressions"] = [f"Limit: {raw_extra['Limit']}"]
         elif operator_type in (LogicalOperatorType.PROJECT, LogicalOperatorType.WINDOW) and isinstance(raw_extra, dict):
             projections = self._declared_list(raw_extra.get("Projections"))
             if projections:
@@ -242,9 +250,10 @@ class DuckDBQueryPlanParser(QueryPlanParser):
 
     @classmethod
     def _valid_embedded_field(cls, fields: dict[str, Any], key: str) -> bool:
-        if key in ("Offset", "Limit", "Top"):
-            return cls._declared_int(fields, key) is not None
         value = fields[key]
+        if key in ("Offset", "Limit", "Top"):
+            is_percentage = key == "Limit" and isinstance(value, str) and value.endswith("%")
+            return is_percentage or cls._declared_int(fields, key) is not None
         if isinstance(value, str):
             return bool(value.strip())
         if key in ("Table", "Join Type") or not isinstance(value, list):
@@ -258,6 +267,10 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             fields["table_name"] = table_name if embedded else table_name.rsplit(".", 1)[-1].strip('"')
         if isinstance(raw_extra, dict):
             filters = self._declared_list(raw_extra.get("Filters")) + self._sample_clause(raw_extra)
+            filters += [
+                f"File Filters: {_without_directories(entry)}"
+                for entry in self._declared_list(raw_extra.get("File Filters"))
+            ]
             if filters:
                 fields["filter_expressions"] = filters
             projections = self._declared_list(raw_extra.get("Projections"))

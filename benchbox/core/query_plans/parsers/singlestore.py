@@ -51,6 +51,7 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
     _NOTICE_RE = re.compile(r"^(?:WARNING\b|See\s+https?://)")
     _JOIN_TYPE_RE = re.compile(r"\btype:\s*(\w+)|\[(INNER|LEFT|RIGHT|FULL|CROSS|SEMI|ANTI)[A-Z ]*\]")
     _JOIN_ON_RE = re.compile(r"\]\s+ON\s+(.+?)(?:\s+est_\w+:.*)?$")
+    _GENERATED_ALIAS_RE = re.compile(r"\b(remote_\d+)\b|Scan [\w.]+ AS (\w+_\d+)\b")
 
     def __init__(self):
         super().__init__("singlestore")
@@ -58,7 +59,7 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
         self._require_plan_text(explain_output)
 
-        parsed_nodes = self._parse_lines(explain_output)
+        parsed_nodes = self._parse_lines(self._renumber_aliases(explain_output))
         if not parsed_nodes:
             raise ValueError("No operators found in EXPLAIN output")
 
@@ -73,6 +74,15 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
             logical_root=root,
             raw_explain_output=explain_output,
         )
+
+    @classmethod
+    def _renumber_aliases(cls, text: str) -> str:
+        found = dict.fromkeys(first or second for first, second in cls._GENERATED_ALIAS_RE.findall(text))
+        if not found:
+            return text
+        names = {name: f"{name.rsplit('_', 1)[0]}#{number}" for number, name in enumerate(found, 1)}
+        pattern = rf"""('[^'\n]*'|"[^"\n]*")|\b({"|".join(map(re.escape, names))})\b"""
+        return re.sub(pattern, lambda match: match[1] or names[match[2]], text)
 
     def _parse_lines(self, explain_output: str) -> list[dict[str, Any]]:
         parsed: list[dict[str, Any]] = []
@@ -137,6 +147,9 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
             condition = self._extract_join_condition(content)
             if condition:
                 kwargs["join_conditions"] = [condition]
+        elif logical_type == LogicalOperatorType.PROJECT:
+            if expressions := split_top_level(bracket_content(content) or ""):
+                kwargs["projection_expressions"] = expressions
         elif logical_type == LogicalOperatorType.FILTER:
             condition = bracket_content(content)
             if condition:

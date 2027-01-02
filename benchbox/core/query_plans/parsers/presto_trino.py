@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections import Counter
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
@@ -18,6 +19,10 @@ logger = logging.getLogger(__name__)
 
 _JOINED_ORDER_RE = re.compile(r"[ _](?:ASC|DESC)(?:[ _]NULLS[ _](?:FIRST|LAST))?$")
 _RANKING_NAMES = ("topnranking", "topnrownumber", "rownumber")
+_SYMBOL_TOKEN_RE = re.compile(r"'(?:[^']|'')*'|(?<![\w$.:@])([A-Za-z_$][\w$]*)(?![\w$]|\s*\(|\.|:(?!:))")
+_GENERATED_SUFFIX_RE = re.compile(r"[_$]\d+$")
+_COLUMN_HANDLE_RE = re.compile(r"Handle\{name=([^,}]+)")
+_COLUMN_REFERENCE_RE = re.compile(r"(?:(?:tpch|tpcds|\d+):)?([A-Za-z_]\w*)(?::\S.*)?")
 
 
 class PrestoTrinoQueryPlanParser(QueryPlanParser):
@@ -48,6 +53,15 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         super().__init__(platform_name)
         self._referenced_fragments: set[str] = set()
         self._expanded_fragments: set[str] = set()
+        self._reset_symbols()
+
+    def _reset_symbols(self) -> None:
+        self._expressions: dict[str, str] = {}
+        self._scan_columns: dict[str, str] = {}
+        self._columns: set[str] = set()
+        self._symbols: set[str] = set()
+        self._scans: Counter[str] = Counter()
+        self._outputs: list[tuple[LogicalOperator, list[tuple[str, str]]]] = []
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
         if not explain_output or not explain_output.strip():
@@ -60,6 +74,7 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
 
         self._referenced_fragments = set()
         self._expanded_fragments = set()
+        self._reset_symbols()
 
         fragments = self._extract_fragments(payload)
         if fragments is not None:
@@ -76,6 +91,8 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         if missing:
             ids = ", ".join(sorted(missing, key=self._fragment_sort_key))
             raise ValueError(f"EXPLAIN output references plan fragments that were never expanded: {ids}")
+
+        self._canonicalize_symbols(root)
 
         return QueryPlanDAG(
             query_id=query_id,
@@ -138,6 +155,9 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             table = self._extract_table(node, details)
             if table:
                 kwargs["table_name"] = self._unqualified_table(table)
+        output_columns = self._output_columns(node) if name.lower() == "output" else []
+        if not output_columns:
+            self._record_symbols(node, logical_type, kwargs.get("table_name"))
         if logical_type in (LogicalOperatorType.SCAN, LogicalOperatorType.FILTER):
             predicate = self._extract_descriptor_field(
                 node, ("filterPredicate",)
@@ -145,35 +165,17 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             if predicate and predicate.strip():
                 kwargs["filter_expressions"] = [predicate.strip()]
         elif logical_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._classify_join_type(name)
-            conditions = [
-                condition
-                for condition in (
-                    self._extract_join_condition(node, details),
-                    self._extract_descriptor_field(node, ("filter",)),
-                )
-                if condition
-            ]
-            if conditions:
-                kwargs["join_conditions"] = conditions
+            kwargs = self._join_fields(node, name, details)
         elif logical_type == LogicalOperatorType.AGGREGATE:
-            functions = self._extract_aggregate_functions(node)
-            if functions:
-                kwargs["aggregation_functions"] = functions
-            keys = self._extract_descriptor_field(node, ("keys", "groupingKeys", "group_by", "symbols"))
-            if not keys and name.lower() == "groupid":
-                keys = node.get("identifier")
-            if not keys:
-                name_keys = re.search(r"\)\[([^\]]*)\]\s*$", name)
-                keys = name_keys.group(1) if name_keys else None
-            if keys:
-                kwargs["group_by_keys"] = split_top_level(bracketed(keys))
+            kwargs = self._aggregate_fields(node, name)
         elif logical_type == LogicalOperatorType.WINDOW:
             kwargs = self._window_fields(node)
         elif name.lower() == "sample":
             kwargs["filter_expressions"] = [f"Sample: {self._node_details(node)}"]
-        if columns := self._printed_columns(node, logical_type):
+        if not output_columns and (columns := self._printed_columns(node, logical_type)):
             kwargs["projection_expressions"] = columns
+        if "unnest" in name.lower():
+            kwargs["filter_expressions"] = [*kwargs.get("filter_expressions", []), self._unnest_arguments(node)]
 
         if name.lower().startswith(_RANKING_NAMES):
             kwargs = self._ranking_fields(node)
@@ -189,12 +191,149 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             },
         )
 
-        return self._create_logical_operator(
+        operator = self._create_logical_operator(
             operator_type=logical_type,
             children=children,
             physical_operator=physical_op,
             **kwargs,
         )
+        if output_columns:
+            self._outputs.append((operator, output_columns))
+        return operator
+
+    def _join_fields(self, node: dict[str, Any], name: str, details: str) -> dict[str, Any]:
+        fields: dict[str, Any] = {"join_type": self._classify_join_type(name)}
+        conditions = [
+            condition
+            for condition in (
+                self._extract_join_condition(node, details),
+                self._extract_descriptor_field(node, ("filter",)),
+            )
+            if condition
+        ]
+        if conditions:
+            fields["join_conditions"] = conditions
+        return fields
+
+    def _aggregate_fields(self, node: dict[str, Any], name: str) -> dict[str, Any]:
+        fields: dict[str, Any] = {}
+        if functions := self._extract_aggregate_functions(node):
+            fields["aggregation_functions"] = functions
+        keys = self._extract_descriptor_field(node, ("keys", "groupingKeys", "group_by", "symbols"))
+        if not keys and name.lower() == "groupid":
+            keys = node.get("identifier")
+        if not keys:
+            name_keys = re.search(r"\)\[([^\]]*)\]\s*$", name)
+            keys = name_keys.group(1) if name_keys else None
+        if keys:
+            fields["group_by_keys"] = split_top_level(bracketed(keys))
+        return fields
+
+    def _record_symbols(self, node: dict[str, Any], logical_type: LogicalOperatorType, table: str | None) -> None:
+        self._symbols.update(self._output_symbols(node))
+        label = table or "?"
+        if logical_type == LogicalOperatorType.SCAN:
+            self._scans[label] += 1
+            if self._scans[label] > 1:
+                label = f"{label}#{self._scans[label]}"
+        for line in self._detail_lines(node):
+            symbol, separator, expression = (part.strip() for part in line.partition(":="))
+            if not separator:
+                continue
+            self._symbols.add(symbol)
+            column = self._scanned_column(symbol, expression) if logical_type == LogicalOperatorType.SCAN else None
+            if column:
+                self._columns.add(column)
+                self._scan_columns[symbol] = f"{label}.{column}"
+            else:
+                self._expressions[symbol] = expression
+
+    @staticmethod
+    def _scanned_column(symbol: str, expression: str) -> str | None:
+        if handle := _COLUMN_HANDLE_RE.search(expression):
+            return handle.group(1)
+        if ":" not in expression and expression != symbol:
+            return None
+        reference = _COLUMN_REFERENCE_RE.fullmatch(expression)
+        return reference.group(1) if reference else None
+
+    @staticmethod
+    def _output_symbols(node: dict[str, Any]) -> list[str]:
+        outputs = node.get("outputs")
+        if not isinstance(outputs, list):
+            return []
+        return [str(output["name"]) for output in outputs if isinstance(output, dict) and "name" in output]
+
+    def _output_columns(self, node: dict[str, Any]) -> list[tuple[str, str]]:
+        printed = self._extract_descriptor_field(node, ("columnNames",)) or node.get("identifier")
+        names = split_top_level(bracketed(printed)) if isinstance(printed, str) else []
+        symbols = self._output_symbols(node)
+        if len(symbols) != len(names):
+            assigned: dict[str, list[str]] = {}
+            for line in self._detail_lines(node):
+                name, separator, symbol = (part.strip() for part in line.partition(":="))
+                if separator:
+                    assigned.setdefault(name, []).append(symbol)
+            symbols = [assigned[name].pop(0) if assigned.get(name) else name for name in names]
+        self._symbols.update(symbols)
+        return list(zip(names, symbols, strict=True))
+
+    def _resolve_symbol(self, symbol: str, seen: frozenset[str] = frozenset()) -> str:
+        if symbol in self._scan_columns:
+            return self._scan_columns[symbol]
+        if symbol not in self._expressions or symbol in seen:
+            return symbol
+        seen = seen | {symbol}
+        return _SYMBOL_TOKEN_RE.sub(
+            lambda match: self._resolve_symbol(match[1], seen) if match[1] else match[0],
+            self._expressions[symbol],
+        )
+
+    def _unnest_arguments(self, node: dict[str, Any]) -> str:
+        printed = self._extract_descriptor_field(node, ("unnest",))
+        if not printed:
+            identifier = re.search(r"\bunnest=(.*)\]$", str(node.get("identifier", "")))
+            printed = identifier.group(1) if identifier else None
+        if not printed:
+            return f"Unnest: {self._node_details(node)}"
+        inputs = [entry.partition(":")[0] for entry in split_top_level(bracketed(printed))]
+        return f"Unnest: {', '.join(self._resolve_symbol(symbol) for symbol in inputs)}"
+
+    def _canonicalize_symbols(self, root: LogicalOperator) -> None:
+        generated = {symbol for symbol in self._symbols - self._columns if _GENERATED_SUFFIX_RE.search(symbol)}
+        aliases: dict[str, str] = {}
+        counts: Counter[str] = Counter()
+
+        def alias(match: re.Match[str]) -> str:
+            token = match[1]
+            if token not in generated:
+                return match[0]
+            if token not in aliases:
+                base = _GENERATED_SUFFIX_RE.sub("", token)
+                counts[base] += 1
+                aliases[token] = f"{base}_#{counts[base]}"
+            return aliases[token]
+
+        def rename(text: str) -> str:
+            return _SYMBOL_TOKEN_RE.sub(alias, text)
+
+        for operator, columns in self._outputs:
+            sources = [(name, rename(self._resolve_symbol(symbol))) for name, symbol in columns]
+            operator.projection_expressions = [
+                name if source == name else f"{name} := {source}" for name, source in sources
+            ]
+        pending = [root]
+        while pending:
+            operator = pending.pop()
+            pending.extend(reversed(operator.children))
+            if not any(operator is output for output, _ in self._outputs):
+                if operator.projection_expressions:
+                    operator.projection_expressions = [rename(text) for text in operator.projection_expressions]
+            for field in ("filter_expressions", "join_conditions", "aggregation_functions", "group_by_keys"):
+                if values := getattr(operator, field):
+                    setattr(operator, field, [rename(text) for text in values])
+            if operator.sort_keys:
+                operator.sort_keys = [{**key, "expr": rename(key["expr"])} for key in operator.sort_keys]
 
     def _extract_ordering(self, node: dict[str, Any], name: str, logical_type: LogicalOperatorType) -> dict[str, Any]:
         identifier = node.get("identifier")

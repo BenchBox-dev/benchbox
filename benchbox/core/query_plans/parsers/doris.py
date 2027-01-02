@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
-from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
+from benchbox.core.query_plans.parsers.text import bracket_content, bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -65,6 +66,14 @@ class DorisQueryPlanParser(QueryPlanParser):
     _SINK_EXCHANGE_RE = re.compile(r"EXCHANGE ID:\s*(\d+)")
     _TABLE_RE = re.compile(r"TABLE:\s*([\w.$-]+)")
     _VERBOSE_JOIN_RE = re.compile(r"join op:\s*([A-Z_ ]*?JOIN)")
+    _RIGHT_SIDE_RE = re.compile(r"right[_ ]?(?:semi|anti|mark)", re.IGNORECASE)
+    _NULL_AWARE_RE = re.compile(r"null[_ ]aware", re.IGNORECASE)
+    _RESIDUAL_JOIN_LABELS = ("other join predicates:", "mark join predicates:", "other predicates:", "join conjuncts:")
+    _LABEL_RE = re.compile(r"[A-Za-z][A-Za-z ]*:")
+    _SLOT_RE = re.compile(r"""('[^'\n]*'|"[^"\n]*")|\[#(\d+)\]""")
+    _SLOT_DESCRIPTOR_RE = re.compile(r"SlotDescriptor\{id=(\d+), col=([^,]*)")
+    _REPEAT_RE = re.compile(r"(repeat: repeat \d+ lines )\[(\[.*\])\]")
+    _ID_LIST_RE = re.compile(r"\[([\d, ]*)\]")
 
     def __init__(self):
         super().__init__("doris")
@@ -88,9 +97,28 @@ class DorisQueryPlanParser(QueryPlanParser):
             raw_explain_output=explain_output,
         )
 
+    def _resolve_slot_ids(self, explain_output: str) -> str:
+        body, _, descriptors = explain_output.partition("\nTuples:")
+        columns = dict(self._SLOT_DESCRIPTOR_RE.findall(descriptors))
+        totals = Counter(columns.values())
+        seen: Counter[str] = Counter()
+        suffixes: dict[str, str] = {}
+        for slot, column in columns.items():
+            seen[column] += 1
+            suffixes[slot] = f"#{seen[column]}" if totals[column] > 1 else ""
+
+        def resolve(slot: str) -> str:
+            return suffixes.setdefault(slot, f"#{len(suffixes) + 1}")
+
+        def grouping_set(match: re.Match[str]) -> str:
+            slots = re.findall(r"\d+", match[1])
+            return f"[{', '.join(sorted(columns.get(slot, '') + resolve(slot) for slot in slots))}]"
+
+        body = self._SLOT_RE.sub(lambda match: match[1] or resolve(match[2]), body)
+        return self._REPEAT_RE.sub(lambda match: f"{match[1]}[{self._ID_LIST_RE.sub(grouping_set, match[2])}]", body)
+
     def _parse_fragments(self, explain_output: str) -> LogicalOperator | None:
-        body = explain_output.split("\nTuples:", 1)[0]
-        pieces = self._FRAGMENT_RE.split(body)
+        pieces = self._FRAGMENT_RE.split(self._resolve_slot_ids(explain_output))
         roots: dict[int, LogicalOperator] = {}
         sink_exchange: dict[int, int] = {}
         exchanges: list[tuple[int, int, LogicalOperator]] = []
@@ -152,36 +180,7 @@ class DorisQueryPlanParser(QueryPlanParser):
         name = re.match(r"[A-Za-z][\w -]*?(?=\s*\(|\s*$)", label)
         name_text = name.group(0).strip() if name else label.split("(")[0].strip()
         logical_type = self._map_operator_type(name_text)
-        kwargs: dict[str, Any] = {}
-        if logical_type == LogicalOperatorType.SCAN:
-            for line in lines:
-                table = self._TABLE_RE.match(line)
-                if table:
-                    kwargs["table_name"] = table.group(1)
-                elif line.startswith("PREDICATES:"):
-                    kwargs["filter_expressions"] = [line.removeprefix("PREDICATES:").strip()]
-        elif logical_type == LogicalOperatorType.JOIN:
-            for line in lines:
-                join_op = self._VERBOSE_JOIN_RE.match(line)
-                if join_op:
-                    kwargs["join_type"] = self._classify_join_type(join_op.group(1))
-                elif line.startswith("equal join conjunct:"):
-                    kwargs.setdefault("join_conditions", []).append(line.removeprefix("equal join conjunct:").strip())
-        elif logical_type == LogicalOperatorType.AGGREGATE:
-            for line in lines:
-                if line.startswith("group by:"):
-                    kwargs["group_by_keys"] = split_top_level(line.removeprefix("group by:"))
-                elif line.startswith("output:"):
-                    kwargs["aggregation_functions"] = split_top_level(line.removeprefix("output:"))
-        for line in lines:
-            if line.startswith("final projections:"):
-                kwargs["projection_expressions"] = split_top_level(line.removeprefix("final projections:"))
-            elif logical_type == LogicalOperatorType.SORT and line.startswith("order by:"):
-                kwargs["sort_keys"] = [sort_key(key) for key in split_top_level(line.removeprefix("order by:"))]
-            elif bound := re.fullmatch(r"(limit|offset): (\d+)", line):
-                key, count = bound.groups()
-                if key == "limit" or int(count):
-                    kwargs[f"{key}_count"] = int(count)
+        kwargs = self._fragment_fields(logical_type, lines)
         physical_op = self._create_physical_operator(
             name_text,
             properties={},
@@ -193,6 +192,95 @@ class DorisQueryPlanParser(QueryPlanParser):
             physical_operator=physical_op,
             **kwargs,
         )
+
+    def _fragment_fields(self, logical_type: LogicalOperatorType, lines: list[str]) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {}
+        projections: list[str] = []
+        if logical_type == LogicalOperatorType.SCAN:
+            kwargs = self._scan_fields(lines)
+        elif logical_type == LogicalOperatorType.JOIN:
+            kwargs, projections = self._join_fields(lines)
+        elif logical_type == LogicalOperatorType.WINDOW:
+            kwargs = self._window_fields(lines)
+        elif logical_type == LogicalOperatorType.AGGREGATE:
+            kwargs = self._aggregate_fields(lines)
+        elif logical_type in (LogicalOperatorType.UNION, LogicalOperatorType.EXCEPT, LogicalOperatorType.INTERSECT):
+            projections = self._set_operands(lines)
+        for line in lines:
+            if line.startswith("final projections:"):
+                projections.extend(split_top_level(line.removeprefix("final projections:")))
+            elif line.startswith("repeat: "):
+                kwargs["group_by_keys"] = [line]
+            elif logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.WINDOW) and line.startswith(
+                "order by:"
+            ):
+                kwargs["sort_keys"] = [sort_key(key) for key in split_top_level(line.removeprefix("order by:"))]
+            elif bound := re.fullmatch(r"(limit|offset): (\d+)", line):
+                key, count = bound.groups()
+                if key == "limit" or int(count):
+                    kwargs[f"{key}_count"] = int(count)
+        if projections:
+            kwargs["projection_expressions"] = projections
+        return kwargs
+
+    def _scan_fields(self, lines: list[str]) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {}
+        for line in lines:
+            table = self._TABLE_RE.match(line)
+            if table:
+                kwargs["table_name"] = table.group(1)
+            elif line.startswith("PREDICATES:"):
+                kwargs["filter_expressions"] = [line.removeprefix("PREDICATES:").strip()]
+        return kwargs
+
+    def _join_fields(self, lines: list[str]) -> tuple[dict[str, Any], list[str]]:
+        kwargs: dict[str, Any] = {}
+        side: list[str] = []
+        for line in lines:
+            join_op = self._VERBOSE_JOIN_RE.match(line)
+            if join_op:
+                kwargs["join_type"] = self._classify_join_type(join_op.group(1))
+                if self._RIGHT_SIDE_RE.search(join_op.group(1)):
+                    side.append("right side")
+                if self._NULL_AWARE_RE.search(join_op.group(1)):
+                    kwargs.setdefault("join_conditions", []).append("NullAware: true")
+            elif line.startswith("equal join conjunct:"):
+                kwargs.setdefault("join_conditions", []).append(line.removeprefix("equal join conjunct:").strip())
+            elif line.startswith(self._RESIDUAL_JOIN_LABELS):
+                kwargs.setdefault("join_conditions", []).append(line)
+        return kwargs, side
+
+    @staticmethod
+    def _window_fields(lines: list[str]) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {}
+        for line in lines:
+            label, _, value = line.partition(": ")
+            if label == "functions":
+                kwargs.setdefault("aggregation_functions", []).extend(split_top_level(bracketed(value)))
+            elif label == "window":
+                kwargs.setdefault("aggregation_functions", []).append(line)
+            elif label == "partition by":
+                kwargs["group_by_keys"] = split_top_level(value)
+        return kwargs
+
+    @staticmethod
+    def _aggregate_fields(lines: list[str]) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {}
+        for line in lines:
+            if line.startswith("group by:"):
+                kwargs["group_by_keys"] = split_top_level(line.removeprefix("group by:"))
+            elif line.startswith("output:"):
+                kwargs["aggregation_functions"] = split_top_level(line.removeprefix("output:"))
+        return kwargs
+
+    def _set_operands(self, lines: list[str]) -> list[str]:
+        operands: list[str] = []
+        if "child exprs:" in lines:
+            for line in lines[lines.index("child exprs:") + 1 :]:
+                if not line or self._LABEL_RE.match(line):
+                    break
+                operands.append(line)
+        return operands
 
     def _parse_lines(self, explain_output: str) -> list[dict[str, Any]]:
         parsed: list[dict[str, Any]] = []
@@ -243,11 +331,15 @@ class DorisQueryPlanParser(QueryPlanParser):
         elif logical_type == LogicalOperatorType.JOIN:
             if join_type := self._classify_join_type(qualifier):
                 kwargs["join_type"] = join_type
+            if qualifier and self._RIGHT_SIDE_RE.search(qualifier):
+                kwargs["projection_expressions"] = ["right side"]
             conditions = [
                 condition
                 for label in ("hashCondition=", "otherCondition=")
                 if (start := content.find(label)) >= 0 and (condition := bracket_content(content, start))
             ]
+            if qualifier and self._NULL_AWARE_RE.search(qualifier):
+                conditions.append("NullAware: true")
             if conditions:
                 kwargs["join_conditions"] = conditions
 

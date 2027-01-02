@@ -227,6 +227,8 @@ class SQLiteQueryPlanParser(QueryPlanParser):
         )
         if logical_type == LogicalOperatorType.UNION and (match := self._COMPOUND_RE.search(text)):
             operator.operator_type = self._SET_OPERATIONS[match.group(1)]
+        elif logical_type == LogicalOperatorType.SUBQUERY and text.startswith("CORRELATED"):
+            operator.projection_expressions = ["correlated"]
         return operator
 
     def _map_sqlite_operator(self, sqlite_op: str) -> LogicalOperatorType:

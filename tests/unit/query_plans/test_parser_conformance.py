@@ -442,14 +442,17 @@ def test_duckdbscan_preserves_the_embedded_plan_across_public_reload(route, tmp_
 
 
 @pytest.mark.parametrize(
-    ("shape", "expressions"),
-    [("join", ["c_name[#13]", "o_total[#11]"]), ("window", ["o_id[#3]", "running[#6]"])],
+    ("shape", "printed", "expressions"),
+    [
+        ("join", ["c_name[#13]", "o_total[#11]"], ["c_name#3", "o_total#3"]),
+        ("window", ["o_id[#3]", "running[#6]"], ["o_id#2", "running#1"]),
+    ],
 )
-def test_doris_verbose_projection_order_survives_public_export_and_comparison(tmp_path, shape, expressions):
+def test_doris_verbose_projection_order_survives_public_export_and_comparison(tmp_path, shape, printed, expressions):
     adapter = _adapter(ENGINE_ROUTES["doris"][0])
     text = (CAPTURED / f"doris_verbose_captured_{shape}.txt").read_text(encoding="utf-8")
     changed = text.replace(
-        f"final projections: {', '.join(expressions)}", f"final projections: {', '.join(reversed(expressions))}"
+        f"final projections: {', '.join(printed)}", f"final projections: {', '.join(reversed(printed))}"
     )
     rows = []
     for query_id, output in enumerate((text, text, changed), 1):
@@ -546,6 +549,99 @@ def test_null_order_changes_the_fingerprint_and_passes_seed_intake(engine, tmp_p
     check_plans(primary, companion)
     assert plans[0].plan_fingerprint != plans[1].plan_fingerprint
     assert [direction for _, direction in _fields(plans[1])["sort_keys"]][0] == "DESC"
+
+
+def _with_other_generated_names(text: str) -> str:
+    def rename(value):
+        if isinstance(value, list):
+            return [rename(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        return {
+            key: f"renamed_{item}"
+            if key in ("iu", "originalIU", "tid", "tableoid", "rowstate") and isinstance(item, str)
+            else rename(item)
+            for key, item in value.items()
+        }
+
+    return json.dumps(rename(json.loads(text)))
+
+
+def _assert_cedardb_change_is_reported(recorded: str, changed: str) -> None:
+    assert changed != recorded
+    parser = get_parser_for_platform("cedardb")
+    before, after, renamed, renamed_after = (
+        parser.parse_explain_output("q", text)
+        for text in (recorded, changed, _with_other_generated_names(recorded), _with_other_generated_names(changed))
+    )
+
+    assert before.plan_fingerprint != after.plan_fingerprint
+    assert before.normalized_fingerprint != after.normalized_fingerprint
+    assert before.plan_fingerprint == renamed.plan_fingerprint
+    assert after.plan_fingerprint == renamed_after.plan_fingerprint
+    assert not compare_query_plans(before, after).plans_identical
+
+
+def _with_other_generated_names(text: str) -> str:
+    def rename(value):
+        if isinstance(value, list):
+            return [rename(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        return {
+            key: f"renamed_{item}"
+            if key in ("iu", "originalIU", "tid", "tableoid", "rowstate") and isinstance(item, str)
+            else rename(item)
+            for key, item in value.items()
+        }
+
+    return json.dumps(rename(json.loads(text)))
+
+
+def _assert_cedardb_change_is_reported(recorded: str, changed: str) -> None:
+    assert changed != recorded
+    parser = get_parser_for_platform("cedardb")
+    before, after, renamed, renamed_after = (
+        parser.parse_explain_output("q", text)
+        for text in (recorded, changed, _with_other_generated_names(recorded), _with_other_generated_names(changed))
+    )
+
+    assert before.plan_fingerprint != after.plan_fingerprint
+    assert before.normalized_fingerprint != after.normalized_fingerprint
+    assert before.plan_fingerprint == renamed.plan_fingerprint
+    assert after.plan_fingerprint == renamed_after.plan_fingerprint
+    assert not compare_query_plans(before, after).plans_identical
+
+
+def _with_other_generated_names(text: str) -> str:
+    def rename(value):
+        if isinstance(value, list):
+            return [rename(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        return {
+            key: f"renamed_{item}"
+            if key in ("iu", "originalIU", "tid", "tableoid", "rowstate") and isinstance(item, str)
+            else rename(item)
+            for key, item in value.items()
+        }
+
+    return json.dumps(rename(json.loads(text)))
+
+
+def _assert_cedardb_change_is_reported(recorded: str, changed: str) -> None:
+    assert changed != recorded
+    parser = get_parser_for_platform("cedardb")
+    before, after, renamed, renamed_after = (
+        parser.parse_explain_output("q", text)
+        for text in (recorded, changed, _with_other_generated_names(recorded), _with_other_generated_names(changed))
+    )
+
+    assert before.plan_fingerprint != after.plan_fingerprint
+    assert before.normalized_fingerprint != after.normalized_fingerprint
+    assert before.plan_fingerprint == renamed.plan_fingerprint
+    assert after.plan_fingerprint == renamed_after.plan_fingerprint
+    assert not compare_query_plans(before, after).plans_identical
 
 
 def _with_other_generated_names(text: str) -> str:

@@ -56,6 +56,101 @@ def _bracketed(details: str, key: str) -> str | None:
 
 
 _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+?)(?::\d+\.\.\d+)?[\],]")
+_PARTITION_DIRS_RE = re.compile(r"((?:[^/\[\],]+=[^/\[\],]*/)+)[^/\[\],]+(?=[\],])")
+
+_PASSTHROUGH_OPERATORS = frozenset(
+    {
+        "coalescebatchesexec",
+        "coalesceexec",
+        "coalescepartitionsexec",
+        "filterexec",
+        "globallimitexec",
+        "interleaveexec",
+        "locallimitexec",
+        "repartitionexec",
+        "sortexec",
+        "sortpreservingmergeexec",
+        "unionexec",
+    }
+)
+
+
+def _column_name(entry: str) -> str:
+    return re.sub(r"@\d+$", "", entry.rpartition(" as ")[2])
+
+
+def _joined_columns(details: str, inputs: list[list[str] | None]) -> list[str] | None:
+    if len(inputs) != 2:
+        return None
+    declared = re.search(r"\bjoin_type=(\w+)", details)
+    kind = declared.group(1).lower() if declared else ""
+    left, right = inputs
+    if kind.endswith(("semi", "anti", "mark")):
+        side = right if kind.startswith("right") else left
+        if side is None:
+            return None
+        return [*side, "mark"] if kind.endswith("mark") else side
+    if left is None or right is None:
+        return None
+    return left + right
+
+
+def _output_columns(operator: str, details: str, inputs: list[list[str] | None]) -> list[str] | None:
+    if operator == "projectionexec":
+        expressions = _bracketed(details, "expr")
+        return None if expressions is None else [_column_name(e) for e in split_top_level(expressions)]
+    projected = _bracketed(details, "projection")
+    if projected is not None:
+        return [_column_name(e) for e in split_top_level(projected)]
+    if "join" in operator:
+        return _joined_columns(details, inputs)
+    if operator == "aggregateexec" and re.search(r"\bmode=(?:Final|Single)", details):
+        grouped = split_top_level(_bracketed(details, "gby") or "")
+        return [_column_name(e) for e in grouped + split_top_level(_bracketed(details, "aggr") or "")]
+    if operator in _PASSTHROUGH_OPERATORS and inputs:
+        return inputs[0]
+    return None
+
+
+def _label_join_columns(nodes: list[dict[str, Any]]) -> None:
+    ancestors: list[dict[str, Any]] = []
+    for node in nodes:
+        node["inputs"] = []
+        while ancestors and ancestors[-1]["indent"] >= node["indent"]:
+            ancestors.pop()
+        if ancestors:
+            ancestors[-1]["inputs"].append(node)
+        ancestors.append(node)
+
+    for node in reversed(nodes):
+        operator = node["operator"].lower()
+        details = strip_estimates(node["details"])
+        inputs = [child["columns"] for child in node["inputs"]]
+        node["columns"] = _output_columns(operator, details, inputs)
+        projected = _bracketed(details, "projection") if "join" in operator else None
+        if projected is None:
+            continue
+        available = _joined_columns(details, inputs) or []
+        labels = []
+        for entry in split_top_level(projected):
+            name, _, position = entry.rpartition("@")
+            index = int(position) if name and position.isdigit() else len(available)
+            if index < len(available) and available[index] == name:
+                occurrence = available[:index].count(name)
+                entry = f"{name}#{occurrence + 1}" if occurrence else name
+            labels.append(entry)
+        node.setdefault("projection_expressions", []).extend(labels)
+
+
+def _logical_only_details(logical_lines: list[str]) -> list[str]:
+    found = []
+    for line in logical_lines:
+        stripped = line.strip()
+        if stripped.startswith("Values:"):
+            found.append(stripped)
+        elif filters := _bracketed(stripped, "full_filters"):
+            found.extend(f"full_filters: {expression}" for expression in split_top_level(filters))
+    return found
 
 
 class DataFusionQueryPlanParser(QueryPlanParser):
@@ -147,7 +242,10 @@ class DataFusionQueryPlanParser(QueryPlanParser):
             raise ValueError("No operators found in EXPLAIN output")
 
         self._name_file_scans(parsed_nodes, logical_lines)
+        _label_join_columns(parsed_nodes)
         root = self._tree_from_last_root(parsed_nodes, "indent", self._convert_to_logical_operator)
+        if physical_lines and (unprinted := _logical_only_details(logical_lines)):
+            root.filter_expressions = (root.filter_expressions or []) + unprinted
 
         estimated_cost = None
         estimated_rows = None
@@ -286,6 +384,8 @@ class DataFusionQueryPlanParser(QueryPlanParser):
             node["projection_expressions"] = split_top_level(columns)
         if predicate := scan_predicate(details):
             node["scan_filter"] = predicate
+        if filters := _bracketed(details, "full_filters"):
+            node["full_filters"] = [f"full_filters: {expression}" for expression in split_top_level(filters)]
 
     @staticmethod
     def _name_file_scans(nodes: list[dict[str, Any]], logical_lines: list[str]) -> None:
@@ -297,6 +397,12 @@ class DataFusionQueryPlanParser(QueryPlanParser):
             if not files:
                 continue
             *directories, filename = files.group(1).split("/")
+            while directories and "=" in directories[-1]:
+                directories.pop()
+            if not logical_lines:
+                node["partitions"] = sorted(
+                    {f"partition: {path.rstrip('/')}" for path in _PARTITION_DIRS_RE.findall(node["details"])}
+                )
             candidates = [filename.split(".")[0], *directories[-1:]]
             if logical_tables:
                 candidates = [name for name in candidates if name in logical_tables]
@@ -367,6 +473,24 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if skip_match and int(skip_match.group(1)):
             node["offset_count"] = int(skip_match.group(1))
 
+    @staticmethod
+    def _scan_filters(node: dict[str, Any]) -> list[str]:
+        filters = [node["scan_filter"]] if node.get("scan_filter") else []
+        filters += node.get("partitions", []) + node.get("full_filters", [])
+        if generators := _bracketed(node["details"], "batch_generators"):
+            filters.append(re.sub(r",\s*batch_size=\d+", "", generators))
+        return filters
+
+    @staticmethod
+    def _step_arguments(node: dict[str, Any]) -> dict[str, list[str]]:
+        operator = node["operator"].lower()
+        if operator == "values":
+            return {"filter_expressions": [f"Values: {node['details']}"]}
+        if operator.startswith("recursivequery"):
+            if distinct := re.search(r"\bis_distinct=\w+", node["details"]):
+                return {"projection_expressions": [distinct.group(0)]}
+        return {}
+
     def _convert_to_logical_operator(self, node: dict[str, Any]) -> LogicalOperator:
         operator_str = node["operator"]
         logical_type = self._map_operator_type(operator_str)
@@ -376,8 +500,8 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if logical_type == LogicalOperatorType.SCAN:
             if node.get("table"):
                 kwargs["table_name"] = node["table"]
-            if node.get("scan_filter"):
-                kwargs["filter_expressions"] = [node["scan_filter"]]
+            if filters := self._scan_filters(node):
+                kwargs["filter_expressions"] = filters
 
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = node.get("join_type", JoinType.INNER)
@@ -399,6 +523,8 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         elif logical_type == LogicalOperatorType.PROJECT:
             if node.get("projection_exprs"):
                 kwargs["projection_expressions"] = [node["projection_exprs"]]
+
+        kwargs.update(self._step_arguments(node))
 
         for key in ("join_conditions", "projection_expressions", "limit_count", "offset_count"):
             if node.get(key) is not None:

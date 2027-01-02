@@ -223,7 +223,7 @@ class TestDatabendCapturedPlans:
     def test_pushed_down_scan_filter_is_extracted(self):
         scan = _scans(_parse(_ENGINES[3], "scan_filter").logical_root)[0]
         assert scan.table_name == "default.default.orders"
-        assert scan.filter_expressions == ["is_true(orders.o_total (#2) > 100)"]
+        assert scan.filter_expressions == ["is_true(orders.o_total > 100)"]
 
     def test_scan_without_pushed_filter_has_none(self):
         scans = _scans(_parse(_ENGINES[3], "aggregate").logical_root)
@@ -232,7 +232,7 @@ class TestDatabendCapturedPlans:
     def test_hash_join_build_probe_keys_become_condition(self):
         join = _of_type(_parse(_ENGINES[3], "join").logical_root, LogicalOperatorType.JOIN)[0]
         assert join.join_type == JoinType.INNER
-        assert join.join_conditions == ["c.c_id (#3) = o.o_cust (#1)"]
+        assert join.join_conditions == ["c.c_id = o.o_cust"]
         assert [c.physical_operator.operator_type for c in join.children] == ["TableScan(Build)", "TableScan(Probe)"]
 
     def test_aggregate_is_final_over_partial(self):
@@ -314,7 +314,7 @@ class TestDatabendCompositeJoinKeys:
         text = (_FIXTURES / "databend_captured_join_multikey.txt").read_text(encoding="utf-8")
         dag = DatabendQueryPlanParser().parse_explain_output("multikey", text)
         join = _of_type(dag.logical_root, LogicalOperatorType.JOIN)[0]
-        assert join.join_conditions == ["o.o_cust (#1) = c.c_id (#3)", "o.o_id (#0) = c.c_id (#3)"]
+        assert join.join_conditions == ["o.o_cust = c.c_id", "o.o_id = c.c_id"]
 
     def test_mismatched_key_counts_yield_no_condition(self):
         assert DatabendQueryPlanParser._pair_join_keys("[a (#1), b (#2)]", "[c (#3)]") == []
@@ -420,11 +420,11 @@ class TestDorisVerboseCapturedPlans:
     def test_join_condition_and_type(self):
         join = _of_type(_parse(_DORIS_VERBOSE, "join").logical_root, LogicalOperatorType.JOIN)[0]
         assert join.join_type == JoinType.INNER
-        assert join.join_conditions == ["(o_cust[#8] = c_id[#3])"]
+        assert join.join_conditions == ["(o_cust#2 = c_id#2)"]
 
     def test_scan_predicates_are_retained(self):
         scans = _scans(_parse(_DORIS_VERBOSE, "union").logical_root)
-        assert sorted(s.filter_expressions[0] for s in scans) == ["(c_region[#6] = 'EU')", "(o_total[#2] > 100)"]
+        assert sorted(s.filter_expressions[0] for s in scans) == ["(c_region = 'EU')", "(o_total > 100)"]
 
     def test_aggregate_is_merge_over_exchange_over_update(self):
         aggregates = _of_type(_parse(_DORIS_VERBOSE, "aggregate").logical_root, LogicalOperatorType.AGGREGATE)

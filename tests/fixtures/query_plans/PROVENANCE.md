@@ -73,17 +73,49 @@ where the result says otherwise. No repeat was unstable in the final runs.
 | LakeSail 0.8.0 (PySpark client 4.2.0) | 1 January 2027 | All 12 changes detected. |
 | Databend 1.2.925 | 29–30 December 2026 | All 12 changes detected. |
 | chDB 4.5.0 (ClickHouse 26.11.1.1) on external Parquet | 1 January 2027 | All 12 changes detected. |
-| CedarDB v2026-12-02 | 1 January 2027 | 11 of 12 changes detected. Our parser misses a changed column inside `UNION ALL`. |
+| CedarDB v2026-12-02 | 1 January 2027 | 11 of 12 changes detected. The parser of that date missed a changed column inside `UNION ALL`; a test on recorded plans now covers it. |
 | SQLite 3.53.1 | 1 January 2027 | 4 step changes, all detected. |
+
+Those 12 changes are not every possible change. On 2 January 2027 a review
+changed one printed value at a time in the recorded plans, and found details
+that the parsers did not compare. They are compared now:
+
+- Trino, Presto and Athena: the names, order and source of output columns, and
+  `Unnest` inputs (constructed plans only).
+- Spark: output calculations, grouping sets, null-aware joins, and the
+  arguments of `Sample`, `Generate` and `Range`. LakeSail: join output columns.
+- DataFusion: join output columns, recursive unions, series bounds and
+  partition filters. DuckDB: partition filters and percentage limits.
+- SingleStore: output columns. Doris `VERBOSE`: window steps, set operation
+  columns, and grouping sets and non-equality joins (both constructed).
+  Databend: null-safe join keys, aggregate output columns and window frames.
+- ClickHouse: output order, unnamed constants and the inequality of an `ASOF`
+  join. SQLite: correlated subqueries.
+- PostgreSQL, Doris, Databend, ClickHouse and Fabric Warehouse: the side that a
+  semi or anti join keeps.
+- PostgreSQL, QuestDB and Fabric Warehouse: a backward scan, when the plan has
+  no sort step and relies on the scan for its order.
+
+DuckDB, DataFusion, Spark, chDB and SQLite were checked with real queries. The
+others rest on recorded plans with one value changed, or on constructed plans
+where the text says so, until they are run again.
 
 The following details are missing from what the engine prints. They are not
 parser gaps:
 
-- DuckDB: named calculations, and which external file a scan reads.
-- ClickHouse server 26.8.46.6: a null-safe join looks the same as an ordinary
-  join, and constant output values are not printed.
+- DuckDB: named calculations, and which external file a scan reads. Partition
+  and file filters are printed and compared.
+- ClickHouse: a null-safe join looks the same as an ordinary join (server
+  26.8.46.6), and a constant with an alias, such as `2 AS x`, is printed
+  without its value.
+- DataFusion 55.0.0: the step of a generated series.
 - Polars DataFrame: the columns of `unique()`, and null-safe joins.
 - QuestDB 10.4.0: output columns, including inside joins and set operations.
+
+Two limits affect repeats. Spark numbers the groups of a query with more than
+one `count(DISTINCT ...)` differently in each session, so a repeat can look
+different. Spark's sampling seed is compared only when the plan shows that the
+query set it.
 
 Run `tests/unit/query_plans/test_parser_conformance.py` to exercise public
 export, reload and comparison. Its additional recorded cases check that

@@ -22,6 +22,7 @@ class QuestDBQueryPlanParser(QueryPlanParser):
     _DETAIL_RE = re.compile(r"^(\w+):\s*(.*)$")
     _INLINE_ATTRIBUTE_RE = re.compile(r"\s\w+:")
     _LIST_KEYS = ("keys", "keyFunctions", "values", "functions", "orderedFunctions", "unorderedFunctions")
+    _ORDER_SENSITIVE_AGGREGATE_RE = re.compile(r"\b(?:first|last|string_agg|array_agg)\w*\(")
     _JOIN_TYPE_WORDS: tuple[tuple[str, JoinType | str], ...] = (
         ("full", JoinType.FULL),
         ("right", JoinType.RIGHT),
@@ -137,23 +138,33 @@ class QuestDBQueryPlanParser(QueryPlanParser):
                     parent["details"].append(line["content"])
         return root
 
-    def _convert_raw(self, raw: dict[str, Any]) -> LogicalOperator:
+    def _convert_raw(self, raw: dict[str, Any], ordered: bool = True) -> LogicalOperator:
         content = raw["content"]
         logical_type = self._map_operator_type(content)
         kwargs: dict[str, Any] = {}
 
         details = raw["details"]
+        scan_lines = [content]
+        frame_scan = self._is_frame_scan(raw)
 
-        if self._is_frame_scan(raw):
-            children: list[LogicalOperator] = []
+        if frame_scan:
             table = next((t for t in (self._extract_table(c["content"]) for c in raw["children"]) if t), None)
             details = details + [detail for child in raw["children"] for detail in child["details"]]
+            scan_lines += [child["content"] for child in raw["children"]]
         else:
-            children = [self._convert_raw(child) for child in raw["children"]]
             table = self._extract_table(content) if logical_type == LogicalOperatorType.SCAN else None
         if table:
             kwargs["table_name"] = table
         kwargs.update(self._extract_fields(content, logical_type, details))
+        children: list[LogicalOperator] = []
+        if not frame_scan:
+            children = [
+                self._convert_raw(child, self._input_order_matters(content, logical_type, kwargs, index, ordered))
+                for index, child in enumerate(raw["children"])
+            ]
+        if ordered and logical_type == LogicalOperatorType.SCAN:
+            if any("backward scan" in line.lower() for line in scan_lines):
+                kwargs["sort_keys"] = [{"expr": "scan", "direction": "DESC"}]
 
         physical_op = self._create_physical_operator(
             content.split()[0] if content.split() else content,
@@ -168,6 +179,25 @@ class QuestDBQueryPlanParser(QueryPlanParser):
         )
         operator.operator_type = self._DISTINCT_SET_OPERATIONS.get(content, operator.operator_type)
         return operator
+
+    @classmethod
+    def _input_order_matters(
+        cls, content: str, logical_type: LogicalOperatorType, fields: dict[str, Any], index: int, ordered: bool
+    ) -> bool:
+        name = cls._operator_name(content)
+        if logical_type in (LogicalOperatorType.LIMIT, LogicalOperatorType.WINDOW):
+            return True
+        if logical_type != LogicalOperatorType.SORT and "limit_count" in fields:
+            return True
+        if "sample by" in name or "latest" in name:
+            return True
+        if any(cls._ORDER_SENSITIVE_AGGREGATE_RE.search(item) for item in fields.get("aggregation_functions", [])):
+            return True
+        if logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.AGGREGATE):
+            return False
+        if logical_type == LogicalOperatorType.JOIN:
+            return ordered and index == 0
+        return ordered
 
     def _extract_fields(self, content: str, logical_type: LogicalOperatorType, details: list[str]) -> dict[str, Any]:
         fields: dict[str, Any] = {}

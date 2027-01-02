@@ -212,7 +212,8 @@ def test_doris_shape_join_type_is_not_defaulted_to_inner(qualifier, expected):
     plan = DorisQueryPlanParser().parse_explain_output("q", raw)
 
     assert _values(plan, "join_type") == expected
-    assert _values(plan, "join_conditions") == ["(a.x = b.y)", "(a.z > b.w)"]
+    null_aware = ["NullAware: true"] if qualifier.startswith("NULL_AWARE") else []
+    assert _values(plan, "join_conditions") == ["(a.x = b.y)", "(a.z > b.w)", *null_aware]
 
 
 @pytest.mark.parametrize("shape", ["left", "top_n"])

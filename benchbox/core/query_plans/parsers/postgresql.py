@@ -59,6 +59,9 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         r"xmlagg|corr|covar_pop|covar_samp|regr_[a-z0-9]+|percentile_cont|percentile_disc|mode|range_agg|"
         r"range_intersect_agg)\("
     )
+    _ORDER_SENSITIVE_AGGREGATE_RE = re.compile(
+        r"\b(?:array_agg|string_agg|xmlagg|jsonb?_agg|jsonb?_object_agg|json_arrayagg|json_objectagg)\("
+    )
     _SET_OPERATIONS = {
         "Except": LogicalOperatorType.EXCEPT,
         "Except All": "ExceptAll",
@@ -159,7 +162,7 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             raw_explain_output=explain_output,
         )
 
-    def _parse_plan_node(self, node: dict[str, Any]) -> LogicalOperator:
+    def _parse_plan_node(self, node: dict[str, Any], ordered: bool = True) -> LogicalOperator:
         node_type = node.get("Node Type", "Unknown")
 
         logical_type = self.NODE_TYPE_MAP.get(node_type, LogicalOperatorType.OTHER)
@@ -169,9 +172,11 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         children = []
         if "Plans" in node:
             for child_node in node["Plans"]:
-                children.append(self._parse_plan_node(child_node))
+                children.append(self._parse_plan_node(child_node, self._input_order_matters(node, child_node, ordered)))
 
         kwargs = self._extract_operator_specific_info(node, node_type, logical_type)
+        if ordered and node.get("Scan Direction") == "Backward":
+            kwargs.setdefault("sort_keys", [{"expr": "scan", "direction": "DESC"}])
 
         properties = {
             "startup_cost": node.get("Startup Cost"),
@@ -227,7 +232,28 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         )
         if node_type == "SetOp":
             operator.operator_type = self._SET_OPERATIONS.get(node.get("Command"), logical_type)
+        elif node_type == "ModifyTable" and node.get("Operation"):
+            operator.operator_type = f"ModifyTable{node['Operation']}"
         return operator
+
+    def _input_order_matters(self, node: dict[str, Any], child: dict[str, Any], ordered: bool) -> bool:
+        if child.get("Parent Relationship") in ("InitPlan", "SubPlan"):
+            return True
+        if any(self._ORDER_SENSITIVE_AGGREGATE_RE.search(item) for item in node.get("Output") or []):
+            return True
+        match node.get("Node Type"):
+            case "Limit" | "WindowAgg" | "Unique":
+                return True
+            case "Sort" | "Incremental Sort" | "Merge Append" | "MergeAppend" | "Hash Join" | "Hash" | "Gather":
+                return False
+            case "Nested Loop":
+                return ordered and child.get("Parent Relationship") != "Inner"
+            case "Aggregate" if node.get("Strategy") == "Plain":
+                return True
+            case "Aggregate" | "SetOp" if node.get("Strategy") in ("Hashed", "Mixed"):
+                return False
+            case _:
+                return ordered
 
     def _citus_children(self, distributed: Any, properties: dict[str, Any]) -> list[LogicalOperator]:
         children: list[LogicalOperator] = []
@@ -280,7 +306,11 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         kwargs = extractor(node) if extractor else {}
 
         filters = [value for key in self._FILTER_KEYS if (value := node.get(key))]
-        filters.extend(f"{key}: {node[key]}" for key in ("Function Call", "Table Function Call") if node.get(key))
+        for kind in ("Function", "Table Function"):
+            if call := node.get(f"{kind} Call"):
+                filters.append(f"{kind} Call: {call}")
+            elif name := node.get(f"{kind} Name"):
+                filters.append(f"{kind} Name: {name}")
         if method := node.get("Sampling Method"):
             parameters = ", ".join(node.get("Sampling Parameters") or [])
             seed = node.get("Repeatable Seed")
@@ -294,6 +324,10 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         output = node.get("Output")
         if output:
             kwargs["projection_expressions"] = output if isinstance(output, list) else [output]
+        if node.get("Join Type") in ("Right Semi", "Right Anti"):
+            kwargs["projection_expressions"] = ["right side", *kwargs.get("projection_expressions", [])]
+        if node_type in ("Merge Append", "MergeAppend"):
+            kwargs.update(self._extract_sort_info(node))
 
         return kwargs
 

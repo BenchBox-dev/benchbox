@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -94,3 +96,137 @@ class TestCrossEngineConformanceCorpus:
             "Raw per-engine fingerprints unexpectedly collided across engines; "
             "the raw fingerprint is documented as NOT cross-engine comparable."
         )
+
+
+def _fingerprint(engine: str, text: str) -> str:
+    return get_parser_for_platform(engine).parse_explain_output("q", text).plan_fingerprint
+
+
+def _databend_shape(name: str) -> str:
+    return json.loads(_load("databend_shapes_captured.json"))["plans"][name]
+
+
+def _edit(text: str, old: str, new: str) -> str:
+    assert old in text, old
+    return text.replace(old, new, 1)
+
+
+def test_constructed_singlestore_projection_changes_are_compared():
+    plan = _load("singlestore_captured_join.txt")
+    printed = "[c.c_name, o.o_total]"
+    for changed in ("[c.c_id, o.o_total]", "[c.c_name, (o.o_total * 2) AS x]", "[o.o_total, c.c_name]"):
+        assert _fingerprint("singlestore", plan) != _fingerprint("singlestore", _edit(plan, printed, changed)), changed
+
+
+def test_constructed_doris_window_step_changes_are_compared():
+    plan = _load("doris_verbose_captured_window.txt")
+    for old, new in (
+        ("functions: [sum(", "functions: [max("),
+        ("partition by: o_cust[#4]", "partition by: o_id[#3]"),
+        ("ASC NULLS FIRST", "DESC NULLS LAST"),
+        ("AND CURRENT ROW", "AND UNBOUNDED FOLLOWING"),
+    ):
+        assert _fingerprint("doris", plan) != _fingerprint("doris", _edit(plan, old, new)), new
+
+
+def test_constructed_databend_details_are_compared():
+    join = _load("databend_captured_join.txt")
+    aggregate = _load("databend_captured_aggregate.txt")
+    window = _databend_shape("window")
+    for plan, old, new in (
+        (join, "keys is null equal: [false]", "keys is null equal: [true]"),
+        (join, "keys is null equal: [false]", "keys is null equal: [unknown]"),
+        (aggregate, "[SUM(o_total) (#3), orders.o_cust (#1)]", "[SUM(o_total) (#3)]"),
+        (window, "~ CurrentRow]", "~ Following(None)]"),
+    ):
+        assert _fingerprint("databend", plan) != _fingerprint("databend", _edit(plan, old, new)), new
+
+    multikey = _load("databend_captured_join_multikey.txt")
+    first, second = (
+        _fingerprint("databend", _edit(multikey, "[false, false]", flags))
+        for flags in ("[true, false]", "[false, true]")
+    )
+    assert first != second
+
+
+def test_constructed_semi_and_anti_join_side_is_compared():
+    shape = _load("doris_captured_join.txt")
+    cases = [
+        ("databend", _databend_shape("semi"), "LEFT SEMI", "RIGHT SEMI"),
+        ("databend", _edit(_databend_shape("semi"), "LEFT SEMI", "LEFT ANTI"), "LEFT ANTI", "RIGHT ANTI"),
+        ("doris", _load("doris_verbose_captured_semi_join.txt"), "LEFT SEMI JOIN", "RIGHT SEMI JOIN"),
+        ("doris", _load("doris_verbose_captured_anti_join.txt"), "LEFT ANTI JOIN", "RIGHT ANTI JOIN"),
+    ]
+    cases += [
+        ("doris", _edit(shape, "INNER_JOIN", f"LEFT_{kind}_JOIN"), f"LEFT_{kind}_JOIN", f"RIGHT_{kind}_JOIN")
+        for kind in ("SEMI", "ANTI")
+    ]
+    for engine, plan, left, right in cases:
+        assert _fingerprint(engine, plan) != _fingerprint(engine, _edit(plan, left, right)), right
+
+
+def test_constructed_doris_null_aware_anti_join_differs_from_anti_join():
+    for plan, plain, null_aware in (
+        (_load("doris_verbose_captured_anti_join.txt"), "LEFT ANTI JOIN", "NULL AWARE LEFT ANTI JOIN"),
+        (_edit(_load("doris_captured_join.txt"), "INNER_JOIN", "LEFT_ANTI_JOIN"), "LEFT_ANTI", "NULL_AWARE_LEFT_ANTI"),
+    ):
+        assert _fingerprint("doris", plan) != _fingerprint("doris", _edit(plan, plain, null_aware)), null_aware
+
+
+def test_constructed_doris_join_predicates_set_operands_and_grouping_sets_are_compared():
+    join = _load("doris_verbose_captured_join.txt")
+    anchor = "equal join conjunct: (o_cust[#8] = c_id[#3])"
+
+    def with_line(line: str) -> str:
+        return _fingerprint("doris", _edit(join, anchor, f"{anchor}\n  |  {line}"))
+
+    for label in ("other join predicates", "mark join predicates", "other predicates", "join conjuncts"):
+        assert with_line(f"{label}: (o_total[#7] > 5)") != with_line(f"{label}: (o_total[#7] < 5)"), label
+    assert with_line("other predicates: (o_total[#7] > o_total[#9])") != with_line(
+        "other predicates: (o_total[#9] > o_total[#7])"
+    )
+
+    for name in ("except", "intersect", "union"):
+        plan = _load(f"doris_verbose_captured_{name}.txt")
+        assert _fingerprint("doris", plan) != _fingerprint("doris", _edit(plan, "|      c_id[#", "|      c_region[#"))
+
+    window = _load("doris_verbose_captured_window.txt")
+    first, second = (
+        _fingerprint("doris", _edit(window, "functions:", f"repeat: repeat 2 lines {sets}\n  |  functions:"))
+        for sets in ("[[3, 4], [3]]", "[[3, 4], [4]]")
+    )
+    assert first != second
+
+
+def test_constructed_databend_columns_differing_only_by_id_stay_distinct():
+    plan = _load("databend_captured_join.txt")
+    first, second = (
+        _fingerprint("databend", _edit(plan, "filters: []", f"filters: [o.o_total (#{a}) > o.o_total (#{b})]"))
+        for a, b in ((2, 7), (7, 2))
+    )
+    assert first != second
+
+
+def test_constructed_repeats_with_other_ids_and_estimates_match():
+    def shifted(pattern: str, text: str) -> str:
+        return re.sub(pattern, lambda match: f"{match[1]}{int(match[2]) + 40}", text)
+
+    def repeat(engine: str, text: str) -> str:
+        if engine == "databend":
+            return shifted(r"(\(#)(\d+)", text).replace("estimated rows: ", "estimated rows: 9")
+        if engine == "doris":
+            text = shifted(r"(\[#|SlotDescriptor\{id=)(\d+)", text)
+            return text.replace("cardinality=", "cardinality=9").replace("tabletList=", "tabletList=9")
+        text = shifted(r"(remote_|AS c_)(\d+)", text)
+        return shifted(r"(c_)(0)(?=\.)", text).replace("est_rows:", "est_rows:9")
+
+    cases = [
+        (path.name.split("_")[0], path.read_text(encoding="utf-8")) for path in _FIXTURES.glob("d*_captured_*.txt")
+    ]
+    cases += [
+        ("singlestore", path.read_text(encoding="utf-8")) for path in _FIXTURES.glob("singlestore_captured_*.txt")
+    ]
+    cases += [("databend", _databend_shape(name)) for name in ("semi", "window", "rangejoin", "agg")]
+    for engine, plan in cases:
+        if engine in ("databend", "doris", "singlestore"):
+            assert _fingerprint(engine, plan) == _fingerprint(engine, repeat(engine, plan)), plan[:200]

@@ -57,12 +57,31 @@ class FabricWarehouseQueryPlanParser(QueryPlanParser):
             raise ValueError("No operators found in SHOWPLAN_TEXT output")
 
         root = self._tree_from_last_root(parsed, "depth", self._convert)
+        self._mark_backward_scans(root, ordered=True)
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
             logical_root=root,
             raw_explain_output=explain_output,
         )
+
+    @classmethod
+    def _mark_backward_scans(cls, operator: LogicalOperator, ordered: bool) -> None:
+        physical = operator.physical_operator
+        name = physical.operator_type.lower() if physical else ""
+        args = (physical.platform_metadata.get("arguments") if physical else None) or ""
+        if ordered and operator.operator_type == LogicalOperatorType.SCAN and "ORDERED BACKWARD" in args:
+            operator.sort_keys = [{"expr": "scan", "direction": "DESC"}]
+        if "sort" in name:
+            ordered = False
+        elif operator.operator_type == LogicalOperatorType.LIMIT or any(
+            word in name for word in ("segment", "sequence project", "window")
+        ):
+            ordered = True
+        elif "hash match" in name or ("parallelism" in name and "ORDER BY:" not in args):
+            ordered = False
+        for child in operator.children:
+            cls._mark_backward_scans(child, ordered)
 
     def _parse_lines(self, explain_output: str) -> list[dict[str, Any]]:
         parsed: list[dict[str, Any]] = []
@@ -93,6 +112,8 @@ class FabricWarehouseQueryPlanParser(QueryPlanParser):
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = self._classify_join_type(args)
         kwargs.update(self._clause_fields(logical_type, args))
+        if kwargs.get("join_type") in (JoinType.SEMI, JoinType.ANTI) and "right" in args.split(",", 1)[0].lower():
+            kwargs["projection_expressions"] = ["right side", *kwargs.get("projection_expressions", [])]
 
         physical_op = self._create_physical_operator(
             operator_str or "Unknown",

@@ -1,18 +1,22 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import duckdb
 import pytest
 
 from benchbox.core.query_plans.comparison import QueryPlanComparator
 from benchbox.core.query_plans.parsers.bigquery import BigQueryQueryPlanParser
+from benchbox.core.query_plans.parsers.clickhouse import ClickHouseQueryPlanParser
 from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser
 from benchbox.core.query_plans.parsers.fabric_warehouse import FabricWarehouseQueryPlanParser
 from benchbox.core.query_plans.parsers.firebolt import FireboltQueryPlanParser
+from benchbox.core.query_plans.parsers.postgresql import PostgreSQLQueryPlanParser
 from benchbox.core.query_plans.parsers.questdb import QuestDBQueryPlanParser
 from benchbox.core.query_plans.parsers.redshift import RedshiftQueryPlanParser
 from benchbox.core.query_plans.parsers.snowflake import SnowflakeQueryPlanParser
+from benchbox.core.query_plans.parsers.sqlite import SQLiteQueryPlanParser
 from benchbox.core.results.query_plan_models import JoinType, LogicalOperatorType, QueryPlanDAG
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -435,3 +439,182 @@ def test_duckdb_filter_is_a_plain_expression():
         op.filter_expressions for op in _walk(plan.logical_root) if op.operator_type == LogicalOperatorType.FILTER
     ]
     assert filters == [["(count_star() > 3)"]]
+
+
+def _identical(left, right):
+    result = QueryPlanComparator().compare_plans(left, right)
+    assert result.comparable
+    assert result.plans_identical == (left.plan_fingerprint == right.plan_fingerprint)
+    return result.plans_identical
+
+
+_CLICKHOUSE_CONSTANT = """Expression ((Project names + (Projection + Change column names to column identifiers)))
+Actions: INPUT : 0 -> o_id UInt32 : 0
+         COLUMN Const(UInt8) -> 2 UInt8 : 1
+         ALIAS o_id :: 0 -> __table1.o_id UInt32 : 2
+         ALIAS __table1.o_id :: 2 -> o_id UInt32 : 0
+Positions: 0 1
+  ReadFromMergeTree (d.o)
+  ReadType: Default
+  Parts: 1
+  Granules: 1
+"""
+
+
+def _clickhouse(text):
+    return ClickHouseQueryPlanParser().parse_explain_output("1", text)
+
+
+def test_clickhouse_output_order_and_unnamed_constants_are_compared():
+    base = _clickhouse(_CLICKHOUSE_CONSTANT)
+    for old, new in (("-> 2 UInt8", "-> 3 UInt8"), ("Positions: 0 1", "Positions: 1 0")):
+        assert not _identical(base, _clickhouse(_CLICKHOUSE_CONSTANT.replace(old, new)))
+    assert _identical(base, _clickhouse(_CLICKHOUSE_CONSTANT.replace("Parts: 1", "Parts: 9")))
+
+
+def test_clickhouse_asof_inequality_and_kept_side_constructed():
+    def join(kind, strictness, inequality="GREATER", filter_id=1):
+        return _clickhouse(
+            "Join (JOIN FillRightFirst)\n"
+            f"Type: {kind}\n"
+            f"Strictness: {strictness}\n"
+            f"ASOF inequality: {inequality}\n"
+            "Clauses: [(__table1.k) = (__table2.k)]\n"
+            f"  Filter (Runtime filter)\n  Filter column: __applyFilter(_runtime_filter_{filter_id}, __table1.k)\n"
+            "    ReadFromMergeTree (d.o)\n"
+            "  ReadFromMergeTree (d.c)\n"
+        )
+
+    assert not _identical(join("INNER", "ASOF"), join("INNER", "ASOF", "GREATER_OR_EQUALS"))
+    for strictness in ("SEMI", "ANTI"):
+        assert not _identical(join("LEFT", strictness), join("RIGHT", strictness))
+        assert _identical(join("RIGHT", strictness), join("RIGHT", strictness, filter_id=2))
+
+
+def test_sqlite_correlated_subquery_differs_from_uncorrelated():
+    connection = sqlite3.connect(":memory:")
+    connection.execute("CREATE TABLE o (o_id INTEGER PRIMARY KEY, o_total INT)")
+    connection.execute("CREATE TABLE c (c_id INTEGER PRIMARY KEY, c_region INT)")
+    connection.execute("CREATE INDEX ot ON o (o_total)")
+
+    def plan(predicate):
+        query = f"SELECT * FROM c WHERE NOT EXISTS (SELECT 1 FROM o WHERE {predicate})"
+        rows = connection.execute(f"EXPLAIN QUERY PLAN {query}").fetchall()
+        text = "\n".join(f"{row[0]}|{row[1]}|{row[3]}" for row in rows)
+        return SQLiteQueryPlanParser().parse_explain_output("1", text)
+
+    assert not _identical(plan("c_region > o_total"), plan("c_region > 7"))
+    assert _identical(plan("c_region > o_total"), plan("c_region > o_total"))
+
+
+def _pg(node_type, *plans, relationship="Outer", **fields):
+    node = {"Node Type": node_type, "Total Cost": 1.0, **fields}
+    if plans:
+        node["Plans"] = [
+            {**child, "Parent Relationship": child.get("Parent Relationship", relationship if index == 0 else "Inner")}
+            for index, child in enumerate(plans)
+        ]
+    return node
+
+
+def _pg_plan(node, cost=None):
+    text = json.dumps([{"Plan": node}])
+    if cost is not None:
+        text = text.replace('"Total Cost": 1.0', f'"Total Cost": {cost}, "Actual Total Time": {cost}')
+    return PostgreSQLQueryPlanParser().parse_explain_output("1", text)
+
+
+def _pg_scan(direction="Forward", table="t"):
+    return _pg("Index Scan", **{"Relation Name": table, "Scan Direction": direction})
+
+
+def test_postgresql_scan_direction_counts_only_when_no_sort_sets_the_order_constructed():
+    other = _pg("Seq Scan", **{"Relation Name": "u"})
+    relied_on = {
+        "root": lambda scan: scan,
+        "limit below sort": lambda scan: _pg("Sort", _pg("Limit", scan), **{"Sort Key": ["x"]}),
+        "nested loop outer": lambda scan: _pg("Nested Loop", scan, other),
+        "merge join": lambda scan: _pg("Merge Join", scan, other),
+        "gather merge": lambda scan: _pg("Gather Merge", scan),
+        "sorted aggregate": lambda scan: _pg("Aggregate", scan, Strategy="Sorted"),
+        "unique": lambda scan: _pg("Sort", _pg("Unique", scan), **{"Sort Key": ["x"]}),
+        "ordered aggregate": lambda scan: _pg("Aggregate", scan, Strategy="Hashed", Output=["array_agg(x)"]),
+        "subplan": lambda scan: _pg("Sort", other, {**scan, "Parent Relationship": "SubPlan"}, **{"Sort Key": ["x"]}),
+    }
+    unused = {
+        "sort": lambda scan: _pg("Sort", scan, **{"Sort Key": ["x"]}),
+        "hash join": lambda scan: _pg("Hash Join", scan, _pg("Hash", other)),
+        "nested loop inner": lambda scan: _pg("Nested Loop", other, scan),
+        "hash aggregate": lambda scan: _pg("Aggregate", scan, Strategy="Hashed"),
+        "gather": lambda scan: _pg("Gather", scan),
+    }
+    for name, wrap in (relied_on | unused).items():
+        forward, backward = _pg_plan(wrap(_pg_scan())), _pg_plan(wrap(_pg_scan("Backward")))
+        assert _identical(forward, backward) == (name in unused), name
+        assert _identical(backward, _pg_plan(wrap(_pg_scan("Backward")), cost=9.5)), name
+
+
+def test_postgresql_semi_join_kept_side_and_other_printed_details_constructed():
+    def join(kind, cost=None):
+        return _pg_plan(_pg("Hash Join", _pg_scan(), _pg("Hash", _pg_scan(table="u")), **{"Join Type": kind}), cost)
+
+    for kind in ("Semi", "Anti"):
+        assert not _identical(join(kind), join(f"Right {kind}"))
+        assert _identical(join(f"Right {kind}"), join(f"Right {kind}", cost=7.0))
+
+    for field, node_type, values in (
+        ("Operation", "ModifyTable", ("Update", "Delete")),
+        ("Function Name", "Function Scan", ("generate_series", "unnest")),
+        ("Sort Key", "Merge Append", (["x"], ["x DESC"])),
+    ):
+        first, second = (_pg(node_type, _pg_scan(), **{field: value}) for value in values)
+        assert not _identical(_pg_plan(first), _pg_plan(second)), node_type
+        assert _identical(_pg_plan(first), _pg_plan(first, cost=7.0)), node_type
+
+
+def test_questdb_scan_direction_counts_only_when_no_sort_sets_the_order_constructed():
+    def plan(template, direction):
+        scan = f"PageFrame\n    Row {direction} scan\n    Frame {direction} scan on: t"
+        indent = next(line for line in template.splitlines() if "{scan}" in line).index("{")
+        text = template.format(scan=scan.replace("\n", "\n" + " " * indent))
+        return QuestDBQueryPlanParser().parse_explain_output("1", text)
+
+    other = "PageFrame\n        Frame forward scan on: u"
+    relied_on = (
+        "{scan}",
+        "Limit value: 10\n    {scan}",
+        "Sort light\n    keys: [x]\n    Limit value: 10\n        {scan}",
+        f"Hash Join Light\n    {{scan}}\n    Hash\n        {other}",
+        "GroupBy vectorized: false\n  keys: [s]\n  values: [first(x)]\n    {scan}",
+    )
+    unused = (
+        "Sort light\n  keys: [x]\n    {scan}",
+        f"Hash Join Light\n    {other}\n    Hash\n        {{scan}}",
+        "GroupBy vectorized: false\n  keys: [s]\n  values: [sum(x)]\n    {scan}",
+        "Count\n    {scan}",
+    )
+    for template in (*relied_on, *unused):
+        forward, backward = plan(template, "forward"), plan(template, "backward")
+        assert _identical(forward, backward) == (template in unused), template
+        assert _identical(backward, plan(template, "backward")), template
+
+
+def test_fabric_scan_direction_and_kept_side_constructed():
+    def scan(direction, table):
+        return f"Clustered Index Scan(OBJECT:([db].[dbo].[{table}]), ORDERED {direction})"
+
+    def ordered(parent, direction):
+        text = f"  |--{parent}\n       |--{scan(direction, 't')}\n" if parent else f"  |--{scan(direction, 't')}\n"
+        return FabricWarehouseQueryPlanParser().parse_explain_output("1", text)
+
+    for parent, same in (
+        (None, False),
+        ("Top(TOP EXPRESSION:((10)))", False),
+        ("Sort(ORDER BY:([x] ASC))", True),
+        ("Hash Match(Aggregate, HASH:([x]))", True),
+    ):
+        assert _identical(ordered(parent, "FORWARD"), ordered(parent, "BACKWARD")) == same, parent
+        assert _identical(ordered(parent, "BACKWARD"), ordered(parent, "BACKWARD")), parent
+    for kind in ("Semi Join", "Anti Semi Join"):
+        assert not _identical(_fabric(f"Left {kind}"), _fabric(f"Right {kind}"))
+        assert _identical(_fabric(f"Right {kind}"), _fabric(f"Right {kind}"))

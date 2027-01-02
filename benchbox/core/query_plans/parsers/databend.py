@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
-from benchbox.core.query_plans.parsers.text import bracketed, sort_key, split_top_level
+from benchbox.core.query_plans.parsers.text import NULLS_EQUAL, bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -52,7 +52,8 @@ class DatabendQueryPlanParser(QueryPlanParser):
     _MARKER_RE = re.compile(r"├──|└──")
     _PUSHED_FILTER_RE = re.compile(r"filters:\s*\[(.*)\],\s*limit:")
     _PUSHED_LIMIT_RE = re.compile(r"\], limit: (\d+)\]$")
-    _COLUMN_ID_RE = re.compile(r"""('[^']*'|"[^"]*")| \(#\d+\)""")
+    _COLUMN_ID_RE = re.compile(r"""('[^'\n]*'|"[^"\n]*")|([^\s(\[,'"]*) \(#(\d+)\)""")
+    _RIGHT_SIDE_RE = re.compile(r"right (?:semi|anti|mark|single)", re.IGNORECASE)
     _OPERATOR_RE = re.compile(r"^[A-Za-z][\w]*(?:\([^)]*\))?$")
 
     def __init__(self):
@@ -61,7 +62,7 @@ class DatabendQueryPlanParser(QueryPlanParser):
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
         self._require_plan_text(explain_output)
 
-        parsed_lines = self._parse_lines(explain_output)
+        parsed_lines = self._parse_lines(self._replace_column_ids(explain_output))
         if not parsed_lines:
             raise ValueError("No operators found in EXPLAIN output")
 
@@ -76,6 +77,22 @@ class DatabendQueryPlanParser(QueryPlanParser):
             logical_root=root,
             raw_explain_output=explain_output,
         )
+
+    @classmethod
+    def _replace_column_ids(cls, text: str) -> str:
+        ids: dict[str, set[int]] = {}
+        for match in cls._COLUMN_ID_RE.finditer(text):
+            if match[3]:
+                ids.setdefault(match[2], set()).add(int(match[3]))
+        ranks = {name: {number: rank for rank, number in enumerate(sorted(found), 1)} for name, found in ids.items()}
+
+        def replace(match: re.Match[str]) -> str:
+            if match[1]:
+                return match[1]
+            found = ranks[match[2]]
+            return match[2] if len(found) == 1 else f"{match[2]}#{found[int(match[3])]}"
+
+        return cls._COLUMN_ID_RE.sub(replace, text)
 
     def _parse_lines(self, explain_output: str) -> list[dict[str, Any]]:
         parsed: list[dict[str, Any]] = []
@@ -147,17 +164,14 @@ class DatabendQueryPlanParser(QueryPlanParser):
             pushed_limit = self._PUSHED_LIMIT_RE.search(push_downs)
             if pushed_limit:
                 kwargs["limit_count"] = int(pushed_limit.group(1))
-            kwargs["projection_expressions"] = self._output_items(details, "output columns")
+            kwargs["projection_expressions"] = self._split_list(details.get("output columns", "")) or None
         elif logical_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._classify_join_type(details)
-            conditions = self._pair_join_keys(details.get("build keys", ""), details.get("probe keys", ""))
-            for key in ("range join conditions", "filters", "other conditions"):
-                conditions.extend(self._split_list(details.get(key, "")))
-            if conditions:
-                kwargs["join_conditions"] = conditions
+            kwargs = self._join_fields(details)
         elif logical_type == LogicalOperatorType.PROJECT:
-            kwargs["projection_expressions"] = self._output_items(details, "expressions")
+            kwargs["projection_expressions"] = self._split_list(details.get("expressions", "")) or None
         else:
+            if logical_type == LogicalOperatorType.AGGREGATE:
+                kwargs["projection_expressions"] = self._split_list(details.get("output columns", "")) or None
             filters = self._split_list(details.get("filters", ""))
             if filters:
                 kwargs["filter_expressions"] = filters
@@ -167,8 +181,10 @@ class DatabendQueryPlanParser(QueryPlanParser):
             kwargs["group_by_keys"] = group_by
         aggregates = self._split_list(details.get("aggregate functions") or details.get("aggregate function", ""))
         if logical_type == LogicalOperatorType.WINDOW:
-            windows = [column for column in self._output_items(details, "output columns") or [] if " OVER " in column]
+            windows = [column for column in self._split_list(details.get("output columns", "")) if " OVER " in column]
             aggregates = windows or aggregates
+            if frame := details.get("frame"):
+                aggregates = [*aggregates, f"frame: {frame}"]
         if aggregates:
             kwargs["aggregation_functions"] = aggregates
         sort_keys = self._split_list(details.get("sort keys", ""))
@@ -192,6 +208,18 @@ class DatabendQueryPlanParser(QueryPlanParser):
             **kwargs,
         )
 
+    def _join_fields(self, details: dict[str, str]) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {"join_type": self._classify_join_type(details)}
+        if self._RIGHT_SIDE_RE.search(details.get("join type") or details.get("join", "")):
+            kwargs["projection_expressions"] = ["right side"]
+        conditions = self._pair_join_keys(details.get("build keys", ""), details.get("probe keys", ""))
+        conditions = self._mark_null_safe_keys(conditions, details.get("keys is null equal", ""))
+        for key in ("range join conditions", "filters", "other conditions"):
+            conditions.extend(self._split_list(details.get(key, "")))
+        if conditions:
+            kwargs["join_conditions"] = conditions
+        return kwargs
+
     @classmethod
     def _map_operator_type(cls, name: str) -> LogicalOperatorType:
         normalized = name.lower().replace(" ", "").replace("_", "")
@@ -199,10 +227,6 @@ class DatabendQueryPlanParser(QueryPlanParser):
             if keyword in normalized:
                 return logical_type
         return LogicalOperatorType.OTHER
-
-    @classmethod
-    def _output_items(cls, details: dict[str, str], key: str) -> list[str] | None:
-        return [cls._COLUMN_ID_RE.sub(r"\1", item) for item in cls._split_list(details.get(key, ""))] or None
 
     @staticmethod
     def _split_list(text: str) -> list[str]:
@@ -215,6 +239,15 @@ class DatabendQueryPlanParser(QueryPlanParser):
         if not build or len(build) != len(probe):
             return []
         return [f"{b} = {p}" for b, p in zip(build, probe, strict=True)]
+
+    @classmethod
+    def _mark_null_safe_keys(cls, pairs: list[str], printed: str) -> list[str]:
+        flags = cls._split_list(printed)
+        if all(flag == "false" for flag in flags):
+            return pairs
+        if len(flags) != len(pairs) or not set(flags) <= {"true", "false"}:
+            return [*pairs, f"keys is null equal: {printed}"]
+        return [f"{pair} {NULLS_EQUAL}" if flag == "true" else pair for pair, flag in zip(pairs, flags, strict=True)]
 
     def _classify_join_type(self, details: dict[str, str]) -> JoinType | None:
         join_type = details.get("join type") or details.get("join")

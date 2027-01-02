@@ -185,3 +185,127 @@ class TestSparkRegistration:
     @pytest.mark.parametrize("dialect", ["spark", "databricks"])
     def test_registered_for_dialect(self, dialect):
         assert isinstance(get_parser_for_platform(dialect), SparkQueryPlanParser)
+
+
+_AGGREGATE = (
+    "== Optimized Logical Plan ==\n"
+    "Aggregate [o_cust#1L], [o_cust#1L, (sum(o_total#2) * 2.0) AS s#3]\n"
+    "+- Relation db.orders[o_cust#1L,o_total#2] parquet\n\n"
+    "== Physical Plan ==\n"
+    "HashAggregate(keys=[o_cust#1L], functions=[sum(o_total#2)], output=[o_cust#1L, s#3])\n"
+    "+- Exchange hashpartitioning(o_cust#1L, 2), ENSURE_REQUIREMENTS, [plan_id=15]\n"
+    "   +- HashAggregate(keys=[o_cust#1L], functions=[partial_sum(o_total#2)], output=[o_cust#1L, sum#4])\n"
+    "      +- FileScan parquet db.orders[o_cust#1L,o_total#2] DataFilters: []"
+)
+_TOP_N = (
+    "== Physical Plan ==\n"
+    "TakeOrderedAndProject(limit=5, orderBy=[o_total#2 ASC NULLS FIRST], output=[o_id#1L,o_total#2])\n"
+    "+- FileScan parquet db.orders[o_id#1L,o_total#2] DataFilters: []"
+)
+_EXPAND = (
+    "== Physical Plan ==\n"
+    "Expand [[a#1, b#2, 0], [a#1, null, 1]], [a#3, b#4, spark_grouping_id#5L]\n"
+    "+- FileScan parquet db.t[a#1,b#2] DataFilters: []"
+)
+_ANTI_JOIN = (
+    "== Physical Plan ==\n"
+    "BroadcastHashJoin [o_cust#1L], [c_id#2L], LeftAnti, BuildRight, true, false\n"
+    ":- FileScan parquet db.orders[o_cust#1L] DataFilters: []\n"
+    "+- BroadcastExchange HashedRelationBroadcastMode(List(input[0, bigint, true]),true), [plan_id=41]\n"
+    "   +- FileScan parquet db.customer[c_id#2L] DataFilters: []"
+)
+_SAMPLE = (
+    "== Optimized Logical Plan ==\nSample 0.0, 0.1, false, 7, Bernoulli\n\n"
+    "== Physical Plan ==\n*(1) Sample 0.0, 0.1, false, 7\n+- *(1) FileScan parquet db.t[a#1] DataFilters: []"
+)
+_GENERATE = (
+    "== Physical Plan ==\n"
+    "*(1) Generate explode(arr#2), [c_id#1L], false, [x#3L]\n"
+    "+- *(1) FileScan parquet db.t[c_id#1L,arr#2,arr2#4] DataFilters: []"
+)
+_RANGE = "== Physical Plan ==\n*(1) Range (0, 10, step=1, splits=1)"
+_SELF_JOIN = (
+    "== Physical Plan ==\n"
+    "Project [c_name#2 AS x#5, c_name#4 AS y#6]\n"
+    "+- BroadcastHashJoin [c_id#1L], [c_id#3L], Inner, BuildRight, false, false\n"
+    "   :- FileScan parquet db.customer[c_id#1L,c_name#2] DataFilters: []\n"
+    "   +- FileScan parquet db.customer[c_id#3L,c_name#4] DataFilters: []"
+)
+_SUBQUERY = (
+    "== Physical Plan ==\n"
+    "Filter (exists#3 OR (o_total#1 > Subquery subquery#5, [id=#9]))\n"
+    ":  +- Subquery subquery#5, [id=#9]\n"
+    "+- BroadcastHashJoin [o_id#2L], [c_id#4L], ExistenceJoin(exists#3), BuildRight, false, false\n"
+    "   :- FileScan parquet db.orders[o_total#1,o_id#2L] DataFilters: [dynamicpruningexpression(o_id#2L IN "
+    "dynamicpruning#6)], PushedFilters: [GreaterThan(o_total,ScalarSubquery#7)]\n"
+    "   +- FileScan parquet db.customer[c_id#4L] DataFilters: []"
+)
+_LAKESAIL_JOIN = (
+    "== Physical Plan ==\n"
+    "HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(#0@0, #2@0)], projection=[#1@1]\n"
+    "  ProjectionExec: expr=[c_id@0 as #0, c_name@1 as #1]\n"
+    "    DataSourceExec: projection=[c_id, c_name]\n"
+    "  ProjectionExec: expr=[o_cust@0 as #2]\n"
+    "    DataSourceExec: projection=[o_cust]"
+)
+_VELOX = "== Physical Plan ==\nProjectExecTransformer [a#1L]\n+- BatchScanTransformer db.t[a#1L,b#2L]"
+
+
+def _fingerprint(parser, text):
+    return parser.parse_explain_output("1", text).plan_fingerprint
+
+
+def test_constructed_printed_step_details_change_the_fingerprint(parser):
+    changes = [
+        (_AGGREGATE, "* 2.0", "* 3.0"),
+        (_AGGREGATE, "output=[o_cust#1L, s#3]", "output=[s#3]"),
+        (_TOP_N, "output=[o_id#1L,o_total#2]", "output=[o_id#1L]"),
+        (_EXPAND, "[a#1, null, 1]", "[null, b#2, 2]"),
+        (_ANTI_JOIN, "true, false", "false, false"),
+        (_SAMPLE, "0.1", "0.2"),
+        (_SAMPLE, "false, 7", "false, 8"),
+        (_GENERATE, "explode(arr#2)", "explode(arr2#4)"),
+        (_GENERATE, "false, [x", "true, [x"),
+        (_RANGE, "(0, 10", "(0, 20"),
+        (_SELF_JOIN, "[c_name#2 AS x#5, c_name#4 AS y#6]", "[c_name#4 AS x#5, c_name#2 AS y#6]"),
+        (_SELF_JOIN, "[c_name#2 AS x#5, c_name#4 AS y#6]", "[c_name#4 AS x#5]"),
+        (_LAKESAIL_JOIN, "projection=[#1@1]", "projection=[#0@0]"),
+        (_VELOX, "[a#1L,b#2L]", "[a#1L]"),
+    ]
+    for text, old, new in changes:
+        assert old in text
+        assert _fingerprint(parser, text) != _fingerprint(parser, text.replace(old, new)), (old, new)
+
+
+def test_constructed_repeats_with_other_generated_ids_match(parser):
+    for text in (
+        _AGGREGATE,
+        _TOP_N,
+        _EXPAND,
+        _ANTI_JOIN,
+        _SAMPLE,
+        _GENERATE,
+        _RANGE,
+        _SELF_JOIN,
+        _SUBQUERY,
+        _LAKESAIL_JOIN,
+        _VELOX,
+    ):
+        repeat = re.sub(r"#(\d+)", lambda match: f"#{int(match[1]) * 7 + 900}", text)
+        repeat = repeat.replace("plan_id=", "plan_id=8").replace("splits=1", "splits=4")
+        assert _fingerprint(parser, repeat) == _fingerprint(parser, text), text
+
+
+def test_constructed_same_named_columns_are_numbered_only_when_they_collide(parser):
+    root = parser.parse_explain_output("1", _SELF_JOIN).logical_root
+
+    assert root.projection_expressions == ["c_name#1 AS x", "c_name#2 AS y"]
+    assert root.children[0].join_conditions == ["c_id#1 = c_id#2"]
+    top = parser.parse_explain_output("1", _TOP_N).logical_root
+    assert top.projection_expressions == ["o_id", "o_total"]
+
+
+def test_constructed_random_sample_seed_without_chosen_seed_marker_is_not_compared(parser):
+    older = _SAMPLE.replace(", Bernoulli", "")
+
+    assert _fingerprint(parser, older) == _fingerprint(parser, older.replace("false, 7", "false, 8"))

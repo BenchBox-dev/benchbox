@@ -306,7 +306,7 @@ def test_incomplete_duckdbscan_cannot_establish_equality(embedded):
         {"Table": "items", "Filters": ["v>1", {"column": "k"}]},
         {"Table": "items", "Projections": ["v", None]},
         {"Table": "items", "Expression": "v>1"},
-        {"Table": "items", "File Filters": "v>1"},
+        {"Table": "items", "Dynamic Filters": "v>1"},
         json.dumps({"Table": "items"}),
     ],
 )
@@ -733,3 +733,134 @@ def test_datafusion_names_scans_that_print_a_source(planner):
 )
 def test_join_type_harmonization(native, expected):
     assert DatabendQueryPlanParser()._harmonize_join_type(native) == expected
+
+
+def _partitioned_data(root: Path) -> Path:
+    duckdb = pytest.importorskip("duckdb")
+    (root / "part").mkdir(parents=True)
+    connection = duckdb.connect()
+    connection.execute(
+        f"COPY (SELECT range AS x, 2020 + range % 2 AS y FROM range(100)) TO '{root}/part' "
+        "(FORMAT parquet, PARTITION_BY (y), OVERWRITE_OR_IGNORE)"
+    )
+    connection.execute(f"COPY (SELECT range AS c_id, 'n' || range AS c_name FROM range(3)) TO '{root}/c.parquet'")
+    connection.close()
+    return root
+
+
+def _datafusion_plans(root: Path):
+    datafusion = pytest.importorskip("datafusion")
+    context = datafusion.SessionContext()
+    context.register_parquet("c", str(root / "c.parquet"))
+    context.sql(f"CREATE EXTERNAL TABLE part STORED AS parquet PARTITIONED BY (y) LOCATION '{root}/part/'").collect()
+
+    def plan(sql: str) -> QueryPlanDAG:
+        batches = context.sql(f"EXPLAIN {sql}").collect()
+        text = "\n".join(
+            f"{kind.as_py()}\n{body.as_py()}" for batch in batches for kind, body in zip(batch[0], batch[1])
+        )
+        return _parse(DataFusionQueryPlanParser(), text)
+
+    return plan
+
+
+def _duckdb_plans(root: Path):
+    duckdb = pytest.importorskip("duckdb")
+    connection = duckdb.connect()
+    connection.execute("CREATE TABLE o AS SELECT range AS o_id FROM range(30)")
+    connection.execute(
+        f"CREATE VIEW part AS SELECT * FROM read_parquet('{root}/part/*/*.parquet', "
+        "hive_partitioning=true, filename=true)"
+    )
+
+    def plan(sql: str) -> QueryPlanDAG:
+        return _parse(DuckDBQueryPlanParser(), extract_explain_json(connection.execute(_explain(sql)).fetchall()))
+
+    def _explain(sql: str) -> str:
+        return f"EXPLAIN (FORMAT JSON) {sql.replace('{root}', str(root))}"
+
+    return plan
+
+
+_SELF_JOIN = "SELECT {} FROM c a JOIN c b ON a.c_id = b.c_id + 1"
+_RECURSIVE = "WITH RECURSIVE r(n) AS (SELECT 1 {} SELECT n + 1 FROM r WHERE n < 5) SELECT * FROM r"
+
+
+@pytest.fixture(scope="module")
+def two_locations(tmp_path_factory):
+    return [_partitioned_data(tmp_path_factory.mktemp(name) / "data") for name in ("here", "moved")]
+
+
+def test_datafusion_printed_details_are_compared(two_locations):
+    plan, moved = (_datafusion_plans(root) for root in two_locations)
+    pairs = [
+        (_SELF_JOIN.format("a.c_name x, b.c_name y"), _SELF_JOIN.format("b.c_name x, a.c_name y")),
+        (_SELF_JOIN.format("a.c_name"), _SELF_JOIN.format("b.c_name")),
+        ("SELECT a.c_id, b.c_name FROM c a JOIN c b ON a.c_id = b.c_id", _SELF_JOIN.format("a.c_id, b.c_name")),
+        ("SELECT * FROM part WHERE y = 2020", "SELECT * FROM part WHERE y = 2021"),
+        ("SELECT count(*) FROM part WHERE y = 2020", "SELECT count(*) FROM part WHERE y = 2021"),
+        (_RECURSIVE.format("UNION ALL"), _RECURSIVE.format("UNION")),
+        ("SELECT * FROM generate_series(1, 10)", "SELECT * FROM generate_series(1, 20)"),
+        ("SELECT * FROM generate_series(1, 10)", "SELECT * FROM range(1, 10)"),
+        ("SELECT * FROM (VALUES (1), (2)) v(a)", "SELECT * FROM (VALUES (1), (3)) v(a)"),
+    ]
+
+    for base, changed in pairs:
+        fingerprint = plan(base).plan_fingerprint
+        assert plan(changed).plan_fingerprint != fingerprint, changed
+        assert plan(base).plan_fingerprint == fingerprint, base
+        assert moved(base).plan_fingerprint == fingerprint, base
+    assert [n.table_name for n in _of_type(plan("SELECT * FROM part"), LogicalOperatorType.SCAN)] == ["part"]
+
+
+def test_datafusion_physical_only_partition_paths_keep_the_partition_not_the_directory_constructed():
+    def plan(directory: str, year: int) -> QueryPlanDAG:
+        return _parse(
+            DataFusionQueryPlanParser(),
+            f"DataSourceExec: file_groups={{1 group: [[{directory}/part/y={year}/data_0.parquet]]}}, "
+            "projection=[x], file_type=parquet",
+        )
+
+    base = plan("private/a", 2020)
+
+    assert base.plan_fingerprint == plan("private/env=b/moved", 2020).plan_fingerprint
+    assert base.plan_fingerprint != plan("private/a", 2021).plan_fingerprint
+    assert base.logical_root.filter_expressions == ["partition: y=2020"]
+
+
+def test_duckdb_partition_filters_and_percentage_limits_are_compared(two_locations):
+    plan, moved = (_duckdb_plans(root) for root in two_locations)
+    pairs = [
+        ("SELECT x FROM part WHERE y = 2020", "SELECT x FROM part WHERE y = 2021"),
+        (
+            "SELECT x FROM part WHERE filename = '{root}/part/y=2020/data_0.parquet'",
+            "SELECT x FROM part WHERE filename = '{root}/part/y=2021/data_0.parquet'",
+        ),
+        ("SELECT * FROM o LIMIT 10%", "SELECT * FROM o LIMIT 20%"),
+        ("SELECT * FROM o ORDER BY 1 LIMIT 10%", "SELECT * FROM o ORDER BY 1 LIMIT 20%"),
+    ]
+
+    for base, changed in pairs:
+        first = plan(base)
+        assert plan(changed).plan_fingerprint != first.plan_fingerprint, changed
+        assert plan(base).plan_fingerprint == first.plan_fingerprint, base
+        other = moved(base)
+        assert other.plan_fingerprint == first.plan_fingerprint, base
+        for node in _collect(other.logical_root):
+            assert str(two_locations[1]) not in json.dumps(node.filter_expressions), base
+
+
+@pytest.mark.parametrize(
+    ("name", "details"),
+    [
+        ("LIMIT_PERCENT", {"Limit": "10.000000%"}),
+        ("SEQ_SCAN", {"Table": "t", "File Filters": "(y = 2020)"}),
+    ],
+)
+def test_embedded_duckdb_reads_percentage_limits_and_file_filters_constructed(name, details):
+    node = {"name": name, "children": [], "extra_info": details}
+
+    operator = DuckDBQueryPlanParser().parse_embedded_plan(node, PostgreSQLQueryPlanParser())
+
+    assert "incomplete_fields" not in operator.physical_operator.platform_metadata
+    assert operator.filter_expressions

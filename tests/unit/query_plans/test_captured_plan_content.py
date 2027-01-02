@@ -87,8 +87,8 @@ def test_only_a_changed_query_changes_the_fingerprint(engine):
         ),
         (
             "databend",
-            "c.c_custkey (#9) = o.o_custkey (#1)",
-            "orders.o_totalprice (#3) > 100",
+            "c.c_custkey = o.o_custkey",
+            "orders.o_totalprice > 100",
             "o_orderpriority",
             "sum(o_totalprice)",
             "o_orderpriority NULLS LAST",
@@ -168,7 +168,7 @@ def test_printed_offset_is_stored(engine, shape, limit, offset):
     [
         ("spark", JoinType.LEFT, "(n_nationkey > r_regionkey)"),
         ("lakesail", JoinType.RIGHT, "n_nationkey > r_regionkey"),
-        ("databend", JoinType.LEFT, "CAST(n.n_nationkey (#0) AS Int32 NULL) > r.r_regionkey (#7)"),
+        ("databend", JoinType.LEFT, "CAST(n.n_nationkey AS Int32 NULL) > r.r_regionkey#2"),
     ],
 )
 def test_non_equality_join_condition_is_stored(engine, join_type, condition):
