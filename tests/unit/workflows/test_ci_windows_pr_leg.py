@@ -34,7 +34,7 @@ def _marker(command: str) -> str:
 def test_windows_leg_runs_only_when_the_selection_needs_it() -> None:
     job = _jobs("ci.yml")["windows-tests"]
 
-    assert job["needs"] == "ci-paths"
+    assert job["needs"] == ["ci-paths", "review-first"]
     assert job["if"] == "${{ " + NEEDED + " }}"
     assert job["runs-on"] == "windows-latest"
     assert not job.get("continue-on-error")

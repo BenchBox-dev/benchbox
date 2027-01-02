@@ -591,6 +591,42 @@ jobs:
           echo "medium-shards=$shards" >> "$GITHUB_OUTPUT"
           echo "Medium shards: $shards (coverage-selected node IDs: $selected)" >> "$GITHUB_STEP_SUMMARY"
 
+  review-first:
+    name: review-first
+    needs: ci-paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+
+      - name: Hold the long jobs until the review passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_FIRST: ${{ vars.CI_REVIEW_FIRST }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LONG_JOBS_NEEDED: >-
+            ${{ needs.ci-paths.outputs.medium-shards != '[]' }}
+            ${{ needs.ci-paths.outputs.heavy-needed }}
+            ${{ needs.ci-paths.outputs.trunk-lane-plain-needed }}
+            ${{ needs.ci-paths.outputs.trunk-lane-coverage-needed }}
+            ${{ needs.ci-paths.outputs.windows-leg-needed }}
+            ${{ needs.ci-paths.outputs.tpcdi-digest-added }}
+            ${{ needs.ci-paths.outputs.native-datagen-parity-needed }}
+            ${{ needs.ci-paths.outputs.native-datagen-pin-changed }}
+            ${{ needs.ci-paths.outputs.generator-volume-needed }}
+            ${{ needs.ci-paths.outputs.uat-slice-needed }}
+        run: python3 scripts/ci_review_first.py
+
   content-guard:
     name: content-guard
     needs: ci-paths
@@ -1331,8 +1367,8 @@ jobs:
 
   medium-test:
     name: medium-test (shard ${{ matrix.shard_index }})
-    needs: [ci-paths, medium-collect]
-    if: ${{ !cancelled() && needs.ci-paths.result == 'success' && needs.ci-paths.outputs.medium-shards != '[]' && (needs.ci-paths.outputs.heavy-needed != 'true' || needs.medium-collect.result == 'success') }}
+    needs: [ci-paths, medium-collect, review-first]
+    if: ${{ !cancelled() && needs.ci-paths.result == 'success' && needs.review-first.result == 'success' && needs.ci-paths.outputs.medium-shards != '[]' && (needs.ci-paths.outputs.heavy-needed != 'true' || needs.medium-collect.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -1505,7 +1541,7 @@ jobs:
 
   trunk-lane-plain:
     name: trunk-lane-plain
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.trunk-lane-plain-needed == 'true' }}
     uses: ./.github/workflows/trunk.yml
     permissions:
@@ -1517,7 +1553,7 @@ jobs:
 
   trunk-lane-coverage:
     name: trunk-lane-coverage
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.trunk-lane-coverage-needed == 'true' }}
     uses: ./.github/workflows/trunk-coverage.yml
     permissions:
@@ -1530,7 +1566,7 @@ jobs:
 
   correctness-gate:
     name: correctness-gate (${{ matrix.partition }})
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.heavy-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 65
@@ -1690,7 +1726,7 @@ jobs:
 
   windows-tests:
     name: windows-tests (windows-latest, py3.12)
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.windows-leg-needed == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 45
@@ -1827,7 +1863,7 @@ jobs:
 
   tpcdi-digest-evidence:
     name: tpcdi-digest-evidence
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.tpcdi-digest-added == 'true' }}
     permissions:
       contents: read
@@ -1836,7 +1872,7 @@ jobs:
 
   native-datagen-parity:
     name: native-datagen-parity
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1902,7 +1938,7 @@ jobs:
 
   tpcdi-proof:
     name: tpcdi-proof (${{ matrix.proof }})
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1995,7 +2031,7 @@ jobs:
 
   tpcdi-engine-list:
     name: tpcdi-engine-list
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -2142,7 +2178,7 @@ jobs:
 
   tpcdi-pyspark-readers:
     name: tpcdi-pyspark-readers (${{ matrix.part }})
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -2196,7 +2232,7 @@ jobs:
 
   native-datagen-pin-parity:
     name: native-datagen-pin-parity
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.native-datagen-pin-changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -2283,7 +2319,7 @@ jobs:
 
   generator-volume:
     name: generator-volume
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.generator-volume-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -2377,7 +2413,7 @@ jobs:
 
   pr-uat-slice:
     name: UAT slice (advisory)
-    needs: ci-paths
+    needs: [ci-paths, review-first]
     if: ${{ needs.ci-paths.outputs.uat-slice-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
