@@ -5,6 +5,17 @@
     "The test PR passes required CI and review and merges."
   ],
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
+  "decisions": [
+    {
+      "actor": "load-safety-20261229",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T03:26:56Z",
+      "session": "63af485814f1495cb5e24c20dd0f5e91",
+      "source": "Owner, 2027-01-02 delivery form: separate test change; probes only outside Q49",
+      "text": "Save and deliver this set (recommended)"
+    }
+  ],
   "description": "Separate test change: extend tests/unit/platforms/test_datafusion_return_ranks.py with actual store and catalog input. No change to benchmark arithmetic. Probe Q75 on Trino/Presto and close Q49 ratios on locally available candidate engines, respecting existing release decisions and no live cloud. Local draft 2027-01-02-031159-decimal-quotients-in-ranks-and-filters.",
   "links": [
     "tests/unit/platforms/test_datafusion_return_ranks.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1958d6dfc19e4548b83c651492bbc3c3",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T03:26:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2d1283e15fe444e88dd61e3fca5e0dc2",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
