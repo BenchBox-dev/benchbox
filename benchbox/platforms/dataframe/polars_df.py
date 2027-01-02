@@ -51,6 +51,12 @@ from benchbox.platforms.polars_compat import (
     reader_rechunk_option,
     scan_hive_parquet,
 )
+from benchbox.utils.file_format import (
+    TRAILING_DUMMY_COLUMN,
+    get_column_names_with_trailing,
+    has_trailing_delimiter,
+    is_tpc_format,
+)
 from benchbox.utils.polars_collection import collect_engine_option, collect_frame
 
 logger = logging.getLogger(__name__)
@@ -335,20 +341,41 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         if self.n_rows is not None:
             scan_kwargs["n_rows"] = self.n_rows
 
+        overrides: dict[str, Any] = dict.fromkeys([*decimal_columns, *(string_columns or [])], pl.String)
+        trailing = (
+            bool(column_names)
+            and (is_tpc_format(path) or delimiter == "|")
+            and has_trailing_delimiter(path, delimiter, column_names)
+        )
+        if trailing:
+            column_names = get_column_names_with_trailing(column_names, trailing)
+            overrides[TRAILING_DUMMY_COLUMN] = pl.String
+            scan_kwargs["truncate_ragged_lines"] = False
         if column_names:
             scan_kwargs["new_columns"] = column_names
-        overrides: dict[str, Any] = dict.fromkeys([*decimal_columns, *(string_columns or [])], pl.String)
         for name, normalized_type in (temporal_columns or {}).items():
             overrides[name] = pl.Date if normalized_type == "date32" else pl.Datetime("us")
         if overrides:
             scan_kwargs["schema_overrides"] = overrides
 
         frame = pl.scan_csv(path, glob=False, **scan_kwargs)
-        if not decimal_columns:
+        if trailing and len(frame.collect_schema()) > len(column_names):
+            raise ValueError(f"Text file has more fields than the declared columns: {path}")
+        if decimal_columns:
+            missing = dict.fromkeys(("", null_marker or ""))
+            frame = frame.with_columns(pl.col(name).replace(missing) for name in decimal_columns)
+        if trailing and not amounts_as_text:
+            self._count_loaded_text_rows(frame, decimal_columns)
+            frame = frame.drop(TRAILING_DUMMY_COLUMN)
+        if amounts_as_text or not decimal_columns:
             return frame
-        missing = dict.fromkeys(("", null_marker or ""))
-        frame = frame.with_columns(pl.col(name).replace(missing) for name in decimal_columns)
-        return frame if amounts_as_text else self._type_amounts(frame, decimal_columns, checked=True)
+        return self._type_amounts(frame, decimal_columns, checked=True)
+
+    def _deferred_check_options(self, decimal_columns: Mapping[str, pa.DataType]) -> dict[str, Any]:
+        return {"amounts_as_text": True}
+
+    def _has_unchecked_columns(self, df: PolarsLazyDF) -> bool:
+        return TRAILING_DUMMY_COLUMN in df.collect_schema()
 
     def _type_amounts(
         self, df: PolarsLazyDF, decimal_columns: Mapping[str, pa.DataType], *, checked: bool
@@ -360,6 +387,8 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
                 refused = pl.lit("invalid decimal: ") + value
                 value = pl.when(~value.str.contains(decimal_text_pattern(kind.scale))).then(refused).otherwise(value)
             amounts.append(value.cast(pl.Decimal(kind.precision, kind.scale)).alias(name))
+        if not checked:
+            df = df.drop(TRAILING_DUMMY_COLUMN, strict=False)
         return widen_decimals(df.with_columns(amounts))
 
     def read_parquet(self, path: Path) -> PolarsLazyDF:
@@ -395,8 +424,15 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
 
     def _count_loaded_text_rows(self, df: PolarsLazyDF, decimal_columns: Mapping[str, pa.DataType]) -> int:
         amount_counts = (pl.col(name).count().alias(f"amount_count_{i}") for i, name in enumerate(decimal_columns))
-        counts = self._type_amounts(df, decimal_columns, checked=True).select(pl.len(), *amount_counts)
-        return self.materialize(counts).item(0, 0)
+        counts = [pl.len(), *amount_counts]
+        trailing = self._has_unchecked_columns(df)
+        if trailing:
+            extra_values = pl.col(TRAILING_DUMMY_COLUMN).ne("").sum().alias("extra_values")
+            counts += [extra_values, pl.all().count().name.prefix("column_count_")]
+        result = self.materialize(self._type_amounts(df, decimal_columns, checked=True).select(counts))
+        if trailing and result["extra_values"].item():
+            raise ValueError("Text file has values in a column beyond the declared columns")
+        return result.item(0, 0)
 
     def scalar(self, df: PolarsDF | PolarsLazyDF, column: str | None = None) -> Any:
         if isinstance(df, pl.LazyFrame):

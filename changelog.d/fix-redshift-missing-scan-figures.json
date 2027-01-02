@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "lead": "Strict validation and `benchbox submit` now refuse a Redshift external-table result with missing scan figures.",
+      "text": "Every measured query that was not served from the result cache needs scan bytes, rows and files. The message names the queries and why the figures are missing. Rerun and check that BenchBox can read SYS_EXTERNAL_QUERY_DETAIL. A result from an earlier version that ran on external tables without these figures is refused too.",
+      "platforms": [
+        "redshift"
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A Redshift external-table result now records why a query has no scan figures: the history view could not be read, its rows did not arrive in time, or the figures were still changing. Before, the figures were left blank and the reason appeared only in the log.",
+      "platforms": [
+        "redshift"
+      ]
+    }
+  ]
+}

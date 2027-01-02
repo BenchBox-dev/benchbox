@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "text": "Fixed Transaction and Write Primitives setup on DuckDB and DuckLake missing existing staging tables when the current catalog or schema was selected with different letter case."
+    }
+  ]
+}
