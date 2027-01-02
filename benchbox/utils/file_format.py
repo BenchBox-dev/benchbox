@@ -4,12 +4,9 @@
 
 from __future__ import annotations
 
-import bz2
 import csv
-import gzip
 import io
 import logging
-import lzma
 from pathlib import Path
 from typing import Union
 
@@ -155,20 +152,6 @@ def count_delimited_fields(line: str, delimiter: str, quotechar: str = '"') -> i
         return len(next(csv.reader([stripped], delimiter=delimiter, quotechar=quotechar, doublequote=True)))
     except (csv.Error, StopIteration):
         return len(stripped.split(delimiter))
-
-
-def delimited_width(path: Union[str, Path], delimiter: str) -> int | None:
-    import zstandard
-
-    openers = {None: open, "gzip": gzip.open, "bzip2": bz2.open, "xz": lzma.open, "zstd": zstandard.open}
-    opener = openers.get(detect_compression(path))
-    if opener is None:
-        return None
-    try:
-        with opener(path, "rt", encoding="utf-8-sig", errors="replace", newline="") as handle:
-            return next((len(record) for record in csv.reader(handle, delimiter=delimiter) if record), 0)
-    except csv.Error:
-        return None
 
 
 def has_trailing_delimiter(

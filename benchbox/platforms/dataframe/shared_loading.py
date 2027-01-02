@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import bz2
+import csv
+import gzip
+import lzma
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Protocol, runtime_checkable
 
@@ -15,6 +19,7 @@ from benchbox.core.dataframe.schema_utils import (
     get_benchmark_schema_columns,
     iter_schema_columns,
 )
+from benchbox.utils.file_format import detect_compression
 
 
 @runtime_checkable
@@ -161,6 +166,20 @@ def declared_temporal_columns(
         if normalized_type in {"date32", "timestamp[us]"}:
             temporal_columns[name] = normalized_type
     return temporal_columns
+
+
+def delimited_width(path: Path, delimiter: str) -> int | None:
+    import zstandard
+
+    openers = {None: open, "gzip": gzip.open, "bzip2": bz2.open, "xz": lzma.open, "zstd": zstandard.open}
+    opener = openers.get(detect_compression(path))
+    if opener is None:
+        return None
+    try:
+        with opener(path, "rt", encoding="utf-8-sig", errors="replace", newline="") as handle:
+            return next((len(record) for record in csv.reader(handle, delimiter=delimiter) if record), 0)
+    except csv.Error:
+        return None
 
 
 def decimal_text_pattern(scale: int) -> str:

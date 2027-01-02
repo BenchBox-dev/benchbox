@@ -41,9 +41,10 @@ from benchbox.platforms.dataframe.expression_family import (
 )
 from benchbox.platforms.dataframe.shared_loading import (
     decimal_text_pattern,
+    delimited_width,
     dialect_preserves_empty_strings,
 )
-from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, delimited_width, detect_compression
+from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, detect_compression
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -191,7 +192,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
 
     def _parse_memory_limit(self, memory_limit: str) -> int:
         number = memory_limit.upper().strip().removesuffix("B")
-        scale = {"K": 1024, "M": 1024**2, "G": 1024**3}.get(number[-1:])
+        scale = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}.get(number[-1:])
 
         try:
             size = int(float(number[:-1]) * scale) if scale else int(number)
