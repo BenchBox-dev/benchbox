@@ -37443,15 +37443,10 @@
       "title": "DataFrame Dependency Resolution and Optional Groups Strategy"
     },
     "dataframe-direct-text-regex-validation-once-20261231": {
-      "claim": {
-        "expires_at": "2027-01-03T13:50:32Z",
-        "generation": "54e9b286eb824968b6843bcfb45fe2ef",
-        "renewals": 1,
-        "worker": "direct-text-20270101"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Validate direct-text decimal columns once at load time instead of on every DataFrame query"
     },
     "dataframe-gates-split-tables-missing-values-20270101": {

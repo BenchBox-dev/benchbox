@@ -6,6 +6,7 @@
     "Before-and-after query-only timing on one direct-text TPC-H or TPC-DS SF 0.1 run is recorded in context.",
     "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
   ],
+  "closing_note": "Merged as #5754 (4c8fdc8ba4). Polars, DataFusion and PySpark check direct-text decimals once, while loading; the query plans hold no decimal pattern check, and malformed or out-of-range values still fail the load. DataFusion DataFrame runs now apply a configured memory limit and spill folder, and no longer record a limit that was never set. Timings before and after are in the context. TPC-DI at scale 3 passed for all 20 engine jobs, including DataFusion DataFrame with 258 of 258 checks. The owner chose no extra comparability marker, because results already record their version.",
   "context": "Source: 24-hour adversarial review of #5506 (cb22688e60) and #5501 (1f13878688) on 2026-12-30 (finding R1). Coordinate with PR #5645 (datafusion-parquet-input-fixes-20261230) on DataFusion file scanning.\n\n2027-01-02: built on local branch perf/direct-text-validate-once (954e4f4f69), in independent review. TPC-H SF 0.1 on a Mac, direct text, one run per engine, total of 22 queries, before (25d4bc61f9) and after: Polars 0.848 to 0.670 s, DataFusion 0.838 to 0.876 s (no measurable change), PySpark 16.475 to 14.440 s. Load: 0.26 to 0.12 s, 0.26 to 0.11 s, 5.87 to 4.84 s. Result digests are identical. Also fixed: the DataFusion DataFrame adapter ignored its memory limit and spill folder.\n\n2027-01-02: the independent review says ship after fixes (73c6af1f85). Default DataFusion DataFrame runs also stop recording a memory limit that they never had. The pull request merges only after #5748, because it changes platforms/dataframe/. Before that, send the TPC-DI session the result of \"datafusion-df at scale 3 against DuckDB\" on the final head.\n\n2027-01-02: open as #5754. A local review of 73c6af1f85 raised two findings. One was wrong: DataFusion 55 takes the runtime builder itself, it has no build() method, and the limit was shown to apply. The other was right: an empty or zero memory limit was ignored. Fixed in 1c2db23835. fix/polars-tbl-trailing-delimiter is based on this branch and merges after it.",
   "decisions": [
     {
@@ -98,6 +99,15 @@
       "op": "take",
       "op_id": "fc9a1dbb2a51469daccb2f4050c84e2f",
       "session_id": "395ca006acc94c0c861e1bbe45bbb5a9"
+    },
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T13:50:41Z",
+      "client": "omp-coding-agent",
+      "generation": "54e9b286eb824968b6843bcfb45fe2ef",
+      "op": "finish",
+      "op_id": "07ab3e9001314a79a0e03583f07c490a",
+      "session_id": "adc94599abcf4cb6927163c4d96de901"
     }
   ]
 }
