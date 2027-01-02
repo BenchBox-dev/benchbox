@@ -1016,7 +1016,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
         self.log_verbose(f"Executing query {query_id}")
         self.log_very_verbose(f"Query SQL (first 200 chars): {query[:200]}{'...' if len(query) > 200 else ''}")
 
-        query = duckdb_query_text(query, getattr(self._duckdb_module, "__version__", None))
+        duckdb_version = getattr(self._duckdb_module, "__version__", None)
+        with outside_query_timer():
+            query = duckdb_query_text(query, duckdb_version)
 
         if self.dry_run_mode:
             self.capture_sql(query, "query", None)
@@ -1037,11 +1039,10 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
                     connection.execute("PRAGMA enable_profiling = 'query_tree'")
                 logger.debug("DuckDB query profiling enabled for this query")
 
-            via_relation = self.fetch_mode == FETCH_MODE_ARROW and duckdb_relation_arrow_supported(
-                getattr(self._duckdb_module, "__version__", None)
-            )
+            via_relation = self.fetch_mode == FETCH_MODE_ARROW and duckdb_relation_arrow_supported(duckdb_version)
             if via_relation:
-                finish_unfinished_result(connection)
+                with outside_query_timer():
+                    finish_unfinished_result(connection)
 
             start_time = mono_time()
             ledger.add_request()

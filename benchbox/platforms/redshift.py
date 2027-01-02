@@ -2280,14 +2280,15 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     ) -> dict[str, Any]:
         ledger = RequestLedger()
         start_time = mono_time()
-        cursor = connection.cursor()
+        with outside_query_timer():
+            cursor = connection.cursor()
 
         try:
             with outside_query_timer():
                 query = self.bind_external_query(query)
                 session = self._session_statements.setdefault(connection, SessionStatements())
                 submission = session.record(query, utc_now())
-            implicit_begin = self._implicit_begin_pending(connection)
+                implicit_begin = self._implicit_begin_pending(connection)
             start_time = mono_time()
             cursor.execute(query)
             if implicit_begin:
