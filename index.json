@@ -42351,10 +42351,15 @@
       "title": "DuckLake platform: post-merge review follow-ups (CI coverage, live-test execution, reuse/force, docs, governance)"
     },
     "ducklake-postgres-counts-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T15:31:54Z",
+        "generation": "378b7ab96ed84a22b329198274ce0819",
+        "renewals": 0,
+        "worker": "lakecheck-20270102"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Check stored rows after PostgreSQL DuckLake identity validation"
     },
     "ducklake-postgres-credential-leak-redaction": {
