@@ -9,6 +9,7 @@
     "In a new Spark process, excess and unreadable stored data survive a refusal before any removal. Valid reruns and explicit authorized cleanup work; links are never followed.",
     "Record version-specific two-process evidence for Spark 3.5.7 and the supported 4.x configuration."
   ],
+  "closing_note": "PR #5775 merged to develop at 5b32578ceced8139bba40e48b3a12535ad251d95. Partial refresh tests kept data outside the output root, preserved the existing disposable-target rule, and allowed a fresh load after all benchmark tables were removed. All eight process-restart tests passed on both Spark 3.5.7 and 4.2.0, including added and unreadable data. Delta and both Iceberg snapshot layouts passed on 4.1.4: https://github.com/BenchBox-dev/benchbox/actions/runs/53253607571.",
   "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
   "decisions": [
     {
@@ -58,6 +59,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "465a9ab7f0ba4377ac498a53baba3984",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T08:06:05Z",
+      "client": "omp-coding-agent",
+      "generation": "d46082a5b22343cfb28ea995af1314b3",
+      "op": "finish",
+      "op_id": "9f94559b3c2f4e8a8074528b17b41945",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]

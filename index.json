@@ -56801,17 +56801,12 @@
       "title": "Propagate explicit duration_seconds through enhanced result builders"
     },
     "protect-refresh-and-spark-files-20270102": {
-      "claim": {
-        "expires_at": "2027-01-03T08:05:55Z",
-        "generation": "d46082a5b22343cfb28ea995af1314b3",
-        "renewals": 0,
-        "worker": "load-safety-20261229"
-      },
+      "claim": null,
       "needs": [
         "verify-stored-loads-20270102"
       ],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Protect partial refreshed databases and Spark files before clearing them"
     },
     "provable-cli-command-generation": {
