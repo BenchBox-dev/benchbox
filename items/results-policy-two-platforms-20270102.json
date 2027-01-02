@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A list whose ranked rows come from one platform ID has no ranks; a list with two platform IDs does. Both are tested.",
+    "The validator accepts a corpus with a one-platform list and has no exception list.",
+    "The regenerated outcome snapshot changes only rows in one-platform lists, and the pull request lists them."
+  ],
+  "context": "Owner, OMP session, 2 January 2027: \"Approved. Proceed with all remediation steps in order through to merge.\"\nPolicy text: docs/internal/adr/adr-results-policy.md (the approved rule text; merged by the first item)",
+  "description": "Rules 6 and 8 of the results policy. Today results-data/validate_corpus.py blocks publication below three engine settings and carries an exception list, while the ranking code ranks two engine settings even when both are the same platform.\n\nDelete the publishing limit and DOCUMENTED_SHALLOW_COHORTS. Make the ranking and median code require two distinct platform IDs. Starts after PR #5714 merges, because it edits the same list.\n\nExpected on the 2 January snapshot: eight Polars-only rows leave three rankings; no score changes.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T03:38:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d57733b3d393be8d5c312552a4188013",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

@@ -61990,6 +61990,15 @@
       "status": "open",
       "title": "Adopt the approved results policy and point agents and reviewers at it"
     },
+    "results-policy-two-platforms-20270102": {
+      "claim": null,
+      "needs": [
+        "results-policy-adopt-20270102"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Rank a list only with two platforms, and drop the three-identity publishing limit"
+    },
     "results-publishing-coverage-work": {
       "claim": null,
       "needs": [],
