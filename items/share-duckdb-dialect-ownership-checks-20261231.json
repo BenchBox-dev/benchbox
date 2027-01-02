@@ -9,6 +9,7 @@
     "The existing ownership and direct-load unit tests pass unchanged, and the live GizmoSQL and Hardcharger jobs pass.",
     "No refusal message or load behaviour changes."
   ],
+  "closing_note": "PR #5701 merged as 675c902c02 (head 46de338a1f) with all CI checks passed and hosted review approved, no open findings. Current-namespace, table-listing and load-target checks for DuckDB, MotherDuck, GizmoSQL and Hardcharger are in platforms/base/duckdb_dialect.py. The live gizmosql and hardcharger jobs passed at the final head. Criteria 2 and 3 are measured against develop after #5704: its test_direct_schema_creation_ownership.py passes unchanged and its messages are kept. One other test changed, test_hardcharger_is_its_own_platform. MotherDuck was not tested live. Session 80420 adds a test for the number of ownership queries per load.",
   "context": "2027-01-01: in progress by load-safety-20261229 on refactor/share-duckdb-dialect-ownership-checks, based on PR #5651's branch because both edit these adapters. Unclaimed until #5651's item closes, since a worker holds one claim. It is rebased onto develop, and its pull request opened, only after #5651 merges.\n\n2027-01-01, 17:10 UTC: PR #5701 is at ea46da3c14, waiting for CI and a new review. It is rebuilt on #5704 (1c9feaf973), which gave all four adapters the longer recovery advice and its own shared check; #5701 replaces that check with platforms/base/duckdb_dialect.py and keeps those messages. So criterion 2's \"unchanged\" and criterion 3 are measured against develop after #5704. test_direct_schema_creation_ownership.py passes unchanged. One other test changed: test_hardcharger_is_its_own_platform now checks that no other platform adapter is a parent. The live GizmoSQL and Hardcharger jobs passed at ac9ba34c9f and must pass again at the final head.\n\n2027-01-01, 22:05 UTC: last refresh pushed after #5674 and #5695 merged. The claim is released while CI runs, so that the next item can start; please leave this to load-safety-20261229, which merges or closes #5701.",
   "decisions": [
     {
@@ -108,6 +109,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7d09d0ff70f041e286cf0fdeef0ad453",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T00:46:18Z",
+      "client": "omp-coding-agent",
+      "generation": "620b41a8de0745e5b0fcd55d0ab63fe6",
+      "op": "finish",
+      "op_id": "a3d84fa72ff84abdbd94aac6d90fb629",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
