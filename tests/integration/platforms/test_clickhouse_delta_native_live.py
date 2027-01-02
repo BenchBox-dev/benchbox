@@ -4,8 +4,15 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 from benchbox.platforms.clickhouse.delta_lake import (
     DELTA_TABLE_FUNCTION_NAMES,
@@ -106,3 +113,61 @@ class TestPublicS3DeltaEndToEnd:
         finally:
             connection.execute("DROP TABLE IF EXISTS hits_delta_e2e")
             clickhouse_adapter.close_connection(connection)
+
+
+@pytest.fixture
+def shared_delta_table():
+    root = os.environ.get("BENCHBOX_CLICKHOUSE_DELTA_DIR")
+    if not root:
+        pytest.skip("BENCHBOX_CLICKHOUSE_DELTA_DIR is not set to a directory the server reads at the same path")
+    skip_unless_docker_service("localhost", 9000, platform="ClickHouse")
+    pa = pytest.importorskip("pyarrow")
+    writer = pytest.importorskip("deltalake")
+
+    run_dir = Path(root) / f"run_{uuid.uuid4().hex}"
+    run_dir.mkdir()
+    try:
+        run_dir.chmod(0o755)
+        table_dir = run_dir / "orders"
+        writer.write_deltalake(str(table_dir), pa.table({"id": pa.array([1, 2, 3], pa.int64())}))
+        yield table_dir
+    finally:
+        shutil.rmtree(run_dir)
+
+
+@pytest.fixture
+def managed_database():
+    database = f"benchbox_delta_{uuid.uuid4().hex}"
+    adapter = ClickHouseAdapter(
+        host="localhost",
+        port=9000,
+        _deployment_selector="server",
+        database=database,
+        password="benchbox",
+    )
+    connection = adapter.create_connection()
+    try:
+        connection.execute(f"CREATE TABLE `{database}`.`{DATABASE_MARKER}` (id Int32) ENGINE = MergeTree ORDER BY id")
+        connection.execute(f"CREATE TABLE `{database}`.orders (id Int64) ENGINE = MergeTree ORDER BY id")
+        yield adapter, connection, database
+    finally:
+        connection.execute(f"DROP DATABASE IF EXISTS `{database}`")
+        adapter.close_connection(connection)
+
+
+class TestNativeDeltaLoadTarget:
+    @pytest.mark.parametrize("shadowed", [False, True], ids=["unshadowed", "temporary-table-same-name"])
+    def test_load_fills_the_permanent_table(self, shared_delta_table, managed_database, shadowed) -> None:
+        adapter, connection, database = managed_database
+        assert adapter.delta_reader_for(connection, str(shared_delta_table)).kind == "native"
+        if shadowed:
+            connection.execute("CREATE TEMPORARY TABLE orders (id Int64)")
+
+        stats, _, _ = adapter.load_data(
+            SimpleNamespace(tables={"orders": shared_delta_table}), connection, shared_delta_table.parent
+        )
+
+        assert stats == {"orders": 3}
+        assert connection.execute(f"SELECT id FROM `{database}`.orders ORDER BY id") == [(1,), (2,), (3,)]
+        if shadowed:
+            assert connection.execute("SELECT COUNT(*) FROM orders") == [(0,)]

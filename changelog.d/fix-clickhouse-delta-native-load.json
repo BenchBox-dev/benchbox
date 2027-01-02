@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse loads local Delta table directories without a bulk-load error. The native reader writes to the current database even when a temporary table has the same name. The Parquet fallback preserves partition values when streaming rows to the server."
+    }
+  ]
+}

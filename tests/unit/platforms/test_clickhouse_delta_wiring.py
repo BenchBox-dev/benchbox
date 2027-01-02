@@ -100,6 +100,8 @@ class RecordingConnection(StubConnection):
         if "system.table_functions" in sql or "system.table_engines" in sql:
             return super().execute(sql)
         self.statements.append(sql)
+        if sql == "SELECT currentDatabase()":
+            return [("bench",)]
         if sql.strip().upper().startswith("SELECT COUNT(*)"):
             return [(self._counts.pop(0),)] if self._counts else [(0,)]
         return []
@@ -154,6 +156,59 @@ class TestClickHouseDeltaHandlerLoad:
         inserts = [s for s in connection.statements if s.strip().upper().startswith("INSERT INTO")]
         assert len(inserts) == 1
         assert "deltaLakeLocal(" in inserts[0]
+
+    def test_native_bulk_load_writes_and_counts_the_permanent_table(
+        self, mixin: ClickHouseWorkloadMixin, tmp_path
+    ) -> None:
+        import logging
+
+        from benchbox.platforms.clickhouse.workload import ClickHouseDeltaHandler
+
+        delta_dir = tmp_path / "orders"
+        _write_delta_dir(delta_dir)
+        connection = RecordingConnection(["deltaLake", "deltaLakeLocal"], ["DeltaLake"], counts=[2, 5])
+        handler = ClickHouseDeltaHandler(mixin, None)
+
+        loaded = handler.load_table_bulk("orders", [delta_dir], connection, None, logging.getLogger())
+
+        assert loaded == 3
+        targeted = [s for s in connection.statements if "orders" in s]
+        assert [s.split(" SELECT * FROM ")[0] for s in targeted] == [
+            "SELECT COUNT(*) FROM `bench`.orders",
+            "INSERT INTO `bench`.orders",
+            "SELECT COUNT(*) FROM `bench`.orders",
+        ]
+
+    def test_snapshot_stream_includes_partition_values(
+        self, mixin: ClickHouseWorkloadMixin, tmp_path, monkeypatch
+    ) -> None:
+        import logging
+
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        from deltalake import write_deltalake
+
+        from benchbox.platforms.clickhouse.workload import ClickHouseDeltaHandler
+
+        delta_dir = tmp_path / "orders"
+        orders = pa.table({"id": [1, 2, 3], "region": ["west", "east", "west"]})
+        write_deltalake(str(delta_dir), orders, partition_by=["region"])
+        received = []
+
+        class SnapshotConnection(RecordingConnection):
+            def insert_stream(self, table, insert_format, chunks, settings, columns=None):
+                batch = pq.read_table(pa.BufferReader(b"".join(chunks)))
+                received.extend(batch.select(columns).to_pylist())
+                return batch.num_rows
+
+        monkeypatch.setattr(mixin, "deployment_mode", "server", raising=False)
+        connection = SnapshotConnection(["deltaLake"], ["DeltaLake"])
+        handler = ClickHouseDeltaHandler(mixin, None)
+
+        loaded = handler.load_table_bulk("orders", [delta_dir], connection, None, logging.getLogger())
+
+        assert loaded == 3
+        assert sorted(received, key=lambda row: row["id"]) == orders.to_pylist()
 
     def test_snapshot_load_exports_then_loads_parquet(self, mixin: ClickHouseWorkloadMixin, tmp_path) -> None:
         import logging

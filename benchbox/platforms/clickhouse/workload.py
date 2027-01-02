@@ -19,6 +19,7 @@ from benchbox.core.results.timer_scope import (
 from benchbox.core.tuning.introspection import has_order_by_clause
 from benchbox.platforms.base.arrow_result import fetch_result
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+from benchbox.platforms.base.data_loading import FileFormatHandler
 from benchbox.platforms.base.result_capture import strip_leading_sql_comments
 from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -27,6 +28,7 @@ from benchbox.utils.dialect_utils import mask_literals_and_comments, translate_d
 from benchbox.utils.printing import emit
 from benchbox.utils.sql_parsing import find_matching_parenthesis
 
+from .delta_lake import quote_identifier
 from .merge_settle import wait_for_merges_to_settle
 from .query_rewrites import SESSION_SETTINGS, rewrite_query_for_clickhouse
 from .statement_settings import (
@@ -91,7 +93,7 @@ def _clickhouse_handler_for(file_path, adapter, benchmark_instance, table_name=N
     return None
 
 
-class ClickHouseDeltaHandler:
+class ClickHouseDeltaHandler(FileFormatHandler):
     def __init__(self, adapter: Any, benchmark: Any):
         self.adapter = adapter
         self.benchmark = benchmark
@@ -105,11 +107,13 @@ class ClickHouseDeltaHandler:
         validated_table = validate_sql_identifier(table_name, "table name")
         reader = self.adapter.delta_reader_for(connection, str(file_path))
         if reader.kind == "native":
-            load_query = f"INSERT INTO {validated_table} SELECT * FROM {reader.source_sql}"
-            before_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
+            database = str(connection.execute("SELECT currentDatabase()")[0][0])
+            target = f"{quote_identifier(database)}.{validated_table}"
+            load_query = f"INSERT INTO {target} SELECT * FROM {reader.source_sql}"
+            before_result = connection.execute(f"SELECT COUNT(*) FROM {target}")
             before = before_result[0][0] if before_result and before_result[0] else 0
             connection.execute(load_query)
-            after_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
+            after_result = connection.execute(f"SELECT COUNT(*) FROM {target}")
             after = after_result[0][0] if after_result and after_result[0] else 0
             return after - before
         import tempfile
@@ -117,11 +121,9 @@ class ClickHouseDeltaHandler:
         from benchbox.utils.delta_export import export_delta_to_parquet
 
         with tempfile.TemporaryDirectory(prefix="benchbox_delta_snapshot_") as tmp_dir:
-            result = export_delta_to_parquet(file_path, tmp_dir)
+            result = export_delta_to_parquet(file_path, tmp_dir, preserve_partitioning=False)
             parquet_handler = ClickHouseNativeHandler(",", self.adapter, benchmark or self.benchmark)
-            return parquet_handler.load_table_bulk(
-                table_name, [Path(p) for p in result.parquet_files], connection, benchmark, logger
-            )
+            return parquet_handler.load_table_bulk(table_name, result.parquet_files, connection, benchmark, logger)
 
 
 _CHDB_DIRECTORY_ENTRIES = frozenset(
