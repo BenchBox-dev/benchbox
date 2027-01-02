@@ -33364,7 +33364,7 @@
         "cloud-handoff-provider-contract-20261214"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Select cloud handoff provider by verified subscription headroom"
     },
     "cloud-handoff-wait-silent-without-handoff-20261225": {
