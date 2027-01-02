@@ -1180,6 +1180,13 @@ class PlatformAdapter(
             return status != 0
         return self._connection_has_active_transaction(connection)
 
+    def _end_run_transaction(self, connection: Any) -> None:
+        try:
+            if self._has_open_transaction(connection):
+                connection.rollback()
+        except Exception as exc:
+            self.logger.warning("The transaction of the run could not be ended: %r", exc)
+
     def _require_matching_database(self, connection: Any) -> None:
         from benchbox.platforms.base.validation import DatabaseValidator
 
@@ -1192,6 +1199,8 @@ class PlatformAdapter(
 
     def _close_run_connection(self, caller_connection: Any = None, previous_connection: Any = None) -> None:
         if caller_connection is not None:
+            if self._uses_caller_connection:
+                self._end_run_transaction(caller_connection)
             self.connection = previous_connection
             self._uses_caller_connection = False
             return

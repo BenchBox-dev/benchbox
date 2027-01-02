@@ -599,7 +599,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformA
         memory_limit, threads, max_temp_directory_size, progress_bar, database_path = connection.execute(
             "SELECT current_setting('memory_limit'), current_setting('threads'), "
             "current_setting('max_temp_directory_size'), current_setting('enable_progress_bar'), "
-            "(SELECT path FROM duckdb_databases() WHERE database_name = current_database())"
+            "(SELECT path FROM duckdb_databases() WHERE database_name = current_database() AND type = 'duckdb')"
         ).fetchone()
         return {
             "connection_mode": "file" if database_path else "memory",

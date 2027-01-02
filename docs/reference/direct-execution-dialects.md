@@ -73,7 +73,8 @@ and TPC-DS on your connection and leaves it open. Know these limits:
 - The run commits after each query. If the driver reports that your connection
   has an open transaction, BenchBox raises `RuntimeError` and leaves the
   transaction open. DuckDB, psycopg and drivers with an `in_transaction`
-  attribute report it. Commit or roll back first on other drivers.
+  attribute report it. Commit or roll back first on other drivers. A
+  transaction that the run itself leaves open is rolled back at the end.
 - TPC-H refresh functions, and throughput, maintenance and combined runs, open
   connections of their own. They refuse a connection that you pass in.
 - `run_power_test` refuses `official=True`. Use `benchbox run --official`.

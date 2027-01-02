@@ -291,6 +291,7 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
             self.logger.warning(f"Could not verify TimescaleDB extension: {e}")
         finally:
             cursor.close()
+        conn.commit()
 
         return conn
 

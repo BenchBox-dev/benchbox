@@ -647,6 +647,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         cursor.execute("SELECT 1")
         cursor.fetchone()
         cursor.close()
+        conn.commit()
 
         self.log_operation_complete("PostgreSQL connection", details=f"Applied: {', '.join(settings_applied)}")
         return conn
