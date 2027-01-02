@@ -24,6 +24,7 @@ from benchbox.utils.run_deadline import current_run_deadline, limit_to_remaining
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import build_adapter_config, make_platform_config_builder
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
+from .base.duckdb_dialect import DuckDBServerMixin
 from .base.sql_execution import execute_sql_query
 
 logger = logging.getLogger(__name__)
@@ -453,7 +454,7 @@ def _fetch_arrow_table(cursor: Any) -> Any:
     return cursor.fetch_arrow_table()
 
 
-class GizmoSQLAdapter(PlatformAdapter):
+class GizmoSQLAdapter(DuckDBServerMixin, PlatformAdapter):
     column_types_sql = "DESCRIBE {table}"
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
@@ -625,8 +626,6 @@ class GizmoSQLAdapter(PlatformAdapter):
             return list(cursor.fetchall())
         finally:
             cursor.close()
-
-    _duckdb_rows = _all_rows
 
     def inspect_server(self, connection: Any) -> dict[str, Any]:
         try:
@@ -817,8 +816,8 @@ class GizmoSQLAdapter(PlatformAdapter):
         finally:
             self._decision_connection = None
 
-    creation_target_sql = "SELECT current_database(), current_schema()"
-    _refuse_loads_written_elsewhere = PlatformAdapter._refuse_duckdb_writes_elsewhere
+    def _dialect_rows(self, connection: Any, sql: str) -> list[Any]:
+        return self._all_rows(connection, sql)
 
     def _require_same_namespace(self, connection: Any, loader: Any, tables: Iterable[str]) -> None:
         if self.force_recreate:
@@ -830,14 +829,6 @@ class GizmoSQLAdapter(PlatformAdapter):
                 f"the load writes to {'.'.join(written)} but the given connection is in {'.'.join(checked)}",
             )
         self._refuse_loads_written_elsewhere(loader, {name.lower() for name in tables}, set())
-
-    def _get_existing_tables(self, connection: Any) -> list[str]:
-        rows = self._all_rows(
-            connection,
-            "SELECT table_name FROM information_schema.tables "
-            "WHERE table_catalog = current_database() AND table_schema = current_schema()",
-        )
-        return [str(row[0]).lower() for row in rows]
 
     def check_benchmark_tables_exist(self, **connection_config: Any) -> bool | None:
         connection = self._decision_connection
@@ -972,14 +963,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             return
         for table in tables:
             connection.execute(f"DROP TABLE IF EXISTS {quote_identifier(table)}")
-        existing = {
-            name
-            for (name,) in self._all_rows(
-                connection,
-                "SELECT lower(table_name) FROM information_schema.tables "
-                "WHERE table_catalog = current_database() AND table_schema = current_schema()",
-            )
-        }
+        existing = set(self._get_existing_tables(connection))
         metadata = "benchbox_tuning_metadata"
         if metadata in existing:
             for sql in self._clear_tuning_records_statements(

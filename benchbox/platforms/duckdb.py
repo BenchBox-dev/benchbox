@@ -19,6 +19,7 @@ duckdb: Any = None
 
 from benchbox.core.errors import PlanCaptureError
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
+from benchbox.core.results.platform_timing import is_throughput_stream_active
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
 from benchbox.utils.duckdb_extensions import (
@@ -33,6 +34,7 @@ from .base import DriverIsolationCapability, PlatformAdapter
 from .base.arrow_result import ArrowRows, fetch_result
 from .base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
+from .base.duckdb_dialect import DuckDBConnectionMixin
 from .base.external_scan import (
     detect_external_scan,
     get_benchmark_column_names,
@@ -394,14 +396,6 @@ def _create_duckdb_external_views(
     return table_stats, loading_time, None
 
 
-def duckdb_namespace(connection: Any) -> tuple[str, ...]:
-    execute = getattr(connection, "execute", None)
-    row = execute("SELECT current_database(), current_schema()").fetchone() if execute else None
-    if isinstance(row, (tuple, list)) and len(row) == 2 and all(isinstance(value, str) for value in row):
-        return tuple(row)
-    return ()
-
-
 def current_schema_holds(connection: Any, names: Iterable[str]) -> bool:
     wanted = ", ".join(f"'{name}'" for name in sorted(names))
     rows = connection.execute(
@@ -421,7 +415,7 @@ def relations_outside_current_schema(connection: Any) -> list[str]:
     return [row[0] for row in rows]
 
 
-class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
+class DuckDBAdapter(VectorSearchExecutionMixin, DuckDBConnectionMixin, PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     timing_method = TIMING_METHOD_QUERY_ONLY
     supports_external_tables = True
@@ -445,11 +439,6 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
         "UNION ALL SELECT 1 FROM duckdb_types() WHERE NOT internal AND database_name = current_database() "
         "UNION ALL SELECT 1 FROM duckdb_sequences() WHERE database_name IN (current_database(), 'temp'))"
     )
-
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return duckdb_namespace(connection) or super()._creation_target(connection)
-
-    _refuse_loads_written_elsewhere = PlatformAdapter._refuse_duckdb_writes_elsewhere
 
     def _proves_ownership(self, connection: Any, existing: set[str]) -> bool:
         if self.database_marker_replaceable_sql:
@@ -1075,12 +1064,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
 
                 from benchbox.core.results.result_digest import compute_emitted_result_digest, result_digest_enabled
 
-                if result_digest_enabled() and stream_id in (None, 0):
+                in_stream = is_throughput_stream_active()
+                if result_digest_enabled() and not in_stream:
                     result_digest = compute_emitted_result_digest(fetched.rows)
-
-            timing_fields = self.timing_fields_for(
-                connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time
-            )
 
             result = self._build_query_result_with_validation(
                 query_id=query_id,
@@ -1091,7 +1077,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
                 result_digest=result_digest,
                 materialized_rows=fetched.rows,
                 fetch_mode=fetched.fetch_mode,
-                timing_fields=timing_fields,
+                timing_fields=self.timing_fields_for(
+                    connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time, is_throughput=in_stream
+                ),
             )
 
             self._merge_plan_capture_into_result(result, connection, query, query_id)
@@ -1427,9 +1415,6 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
             "WHERE database_name = current_database()"
         ).fetchall()
         return [row[0] for row in rows]
-
-    def _get_existing_tables(self, connection) -> list[str]:
-        return [row[0].lower() for row in connection.execute("SHOW TABLES").fetchall()]
 
     def validate_platform_capabilities(self, benchmark_type: str):
         errors = []

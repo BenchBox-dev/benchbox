@@ -345,10 +345,21 @@ def _execution_schema() -> dict[str, Any]:
         },
         closed=True,
     )
+    category_counts = {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}
+    skip_summary = _object(
+        ("executed_total", "skipped_total", "executed_by_category", "skipped_by_category"),
+        {
+            "executed_total": {"type": "integer", "minimum": 0},
+            "skipped_total": {"type": "integer", "minimum": 1},
+            "executed_by_category": category_counts,
+            "skipped_by_category": category_counts,
+        },
+    )
     return _object(
         (),
         {
             "benchbox_build": {"enum": ["release", "development"]},
+            "dataframe_skip_summary": skip_summary,
             "config_capture": {"type": "integer", "minimum": 1},
             "timeout": timeout,
             "paired_diagnostics": {"type": "object", "minProperties": 1},

@@ -1,7 +1,9 @@
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 
+from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms.base.models import DatabaseValidationResult
 from benchbox.platforms.base.validation import (
     ConnectionValidator,
@@ -236,7 +238,7 @@ class TestSchemaValidator:
     def test_validate_all_tables_present(self):
 
         mock_adapter = Mock()
-        mock_adapter.relation_kinds.return_value = {}
+        mock_adapter.relation_objects.return_value = []
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}, "table2": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -251,7 +253,7 @@ class TestSchemaValidator:
     def test_validate_missing_tables(self):
 
         mock_adapter = Mock()
-        mock_adapter.relation_kinds.return_value = {}
+        mock_adapter.relation_objects.return_value = []
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}, "table2": {}, "table3": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -269,7 +271,7 @@ class TestSchemaValidator:
     def test_validate_extra_tables(self):
 
         mock_adapter = Mock()
-        mock_adapter.relation_kinds.return_value = {}
+        mock_adapter.relation_objects.return_value = []
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -285,7 +287,7 @@ class TestSchemaValidator:
     def test_validate_filters_system_tables(self):
 
         mock_adapter = Mock(platform_name="SQLite")
-        mock_adapter.relation_kinds.return_value = {}
+        mock_adapter.relation_objects.return_value = []
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}})
         mock_adapter.benchmark_instance = mock_benchmark
@@ -727,20 +729,18 @@ class TestRowCountValidator:
 
         mock_adapter = Mock()
         mock_adapter.scale_factor = 1.0
-        mock_benchmark = Mock()
-        mock_benchmark.__class__.__name__ = "UnknownBenchmark"
-        mock_adapter.benchmark_instance = mock_benchmark
+        mock_adapter.benchmark_instance = SimpleNamespace(
+            _STAGING_TABLE_NAMES=WritePrimitivesBenchmark._STAGING_TABLE_NAMES
+        )
 
         mock_adapter.get_table_row_count = Mock(return_value=0)
 
         mock_connection = Mock()
 
         validator = RowCountValidator(mock_adapter, {})
-        result = validator.validate(mock_connection, {"some_table"})
+        result = validator.validate(mock_connection, {"orders", "MERGE_OPS_TARGET"})
 
-        assert result.is_valid is False
-        assert len(result.errors) == 1
-        assert "empty" in result.errors[0].lower()
+        assert result.errors == ["Table orders is empty"]
 
 
 class TestDatabaseValidator:

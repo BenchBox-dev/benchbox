@@ -1,0 +1,12 @@
+{
+  "bundle_file": "tpch_sf001_datafusion_sql_20270101_160143_06aa41ab.json",
+  "bundle_hash": "ec66e66cfe99638701933b2691a83215af361c282f038b6b0c273bec5e79625f",
+  "companion_hashes": {
+    "tpch_sf001_datafusion_sql_20270101_160143_06aa41ab.plans.json": "02f80bb2d18975a23bc14d2e907b5479e440acca89802c622541272831bb3261"
+  },
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

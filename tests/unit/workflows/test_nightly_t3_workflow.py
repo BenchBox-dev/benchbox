@@ -33,6 +33,7 @@ DOMAIN_JOBS = {
     "quarantine": "t3:quarantine",
     "liveness": "t3:liveness",
     "windows": "t3:windows",
+    "windows-medium": "t3:windows-medium",
     "tpcds-obt": "t3:tpcds-obt",
     "sql-execution-gate-obt": "t3:sql-execution-gate-obt",
     "security": "t3:security",
@@ -631,6 +632,18 @@ def test_windows_domain_timeout_leaves_margin_over_the_measured_run() -> None:
     measured_run_minutes = 38.13
 
     assert _load()["jobs"]["windows"]["timeout-minutes"] >= measured_run_minutes * 1.25
+
+
+def test_windows_medium_domain_runs_its_tests_in_one_process() -> None:
+    job = _load()["jobs"]["windows-medium"]
+    command = next(step["run"] for step in _steps(job) if step.get("name") == "Run medium tests one at a time")
+    measured_run_minutes = 12.1
+
+    assert job["runs-on"] == "windows-latest"
+    assert "continue-on-error" not in job
+    assert "-n 0" in command
+    assert "medium and not (slow or stress or resource_heavy or live_integration)" in command
+    assert job["timeout-minutes"] >= measured_run_minutes * 1.25
 
 
 RETIRING_WORKFLOWS: set[str] = set()

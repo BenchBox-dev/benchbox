@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "NYC Taxi synthetic data: after a run was stopped while replacing the data, the next run succeeded but the one after it refused to replace `trips.csv`. Later runs can now replace it again.",
+      "benchmarks": ["nyctaxi"]
+    }
+  ]
+}

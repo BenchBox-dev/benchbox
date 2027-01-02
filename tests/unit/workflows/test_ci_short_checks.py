@@ -9,7 +9,8 @@ import yaml
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "ci.yml"
+ROOT = Path(__file__).resolve().parents[3]
+WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 JOB = "short-checks"
 GATE_CHECKS = {
     "tooling": {"always": {"comment-policy", "copy-guard"}, "expect": {}},
@@ -73,6 +74,47 @@ def test_every_check_reports_an_output_built_from_all_of_its_steps() -> None:
         for step_id in step_ids:
             assert f"steps.{step_id}.conclusion" in outputs[check], f"{check} ignores {step_id}"
     assert set(_steps()) >= {step_id for step_ids in CHECK_STEPS.values() for step_id in step_ids}
+
+
+def _holds_test_files(root: Path, pattern: str) -> bool:
+    paths = [path for match in root.glob(pattern.rstrip("/")) for path in (match, *match.rglob("*.py"))]
+    return any(path.is_file() and re.fullmatch(r"test_.*\.py|.*_test\.py", path.name) for path in paths)
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ([], False),
+        (["__init__.py", "conftest.py", "helpers.py"], False),
+        (["__init__.py", "nested/test_a.py"], True),
+        (["a_test.py"], True),
+    ],
+)
+def test_a_folder_counts_only_when_it_holds_test_files(tmp_path: Path, files: list[str], expected: bool) -> None:
+    for name in files:
+        path = tmp_path / "tests" / "unit" / "area" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    assert _holds_test_files(tmp_path, "tests/unit/area/") is expected
+
+
+def test_every_test_path_a_workflow_passes_to_pytest_holds_test_files() -> None:
+    passed = {
+        (workflow.name, path)
+        for workflow in WORKFLOW.parent.glob("*.yml")
+        for job in yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"].values()
+        for step in job.get("steps", [])
+        for command in step.get("run", "").replace("\\\n", " ").splitlines()
+        if " pytest " in command
+        for path in re.findall(r"""(?<=[\s"'])tests/[\w./*-]+""", command)
+    }
+    assert {
+        ("ci.yml", "tests/unit/publication"),
+        ("ci.yml", "tests/integration/platforms/test_lakesail_dataframe_queries.py"),
+        ("nightly-v2.yml", "tests/integration/validation/test_cross_platform.py"),
+    } <= passed
+    assert sorted((name, path) for name, path in passed if not _holds_test_files(ROOT, path)) == []
 
 
 def test_comment_policy_runs_whatever_the_path_filter_decides() -> None:

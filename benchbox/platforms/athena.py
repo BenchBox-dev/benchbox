@@ -9,18 +9,27 @@ import json
 import posixpath
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.results.platform_timing import StatementTiming
+from benchbox.core.results.platform_timing import StatementTiming, is_throughput_stream_active
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
     TIMING_METHOD_QUERY_ONLY,
     RequestLedger,
     outside_query_timer,
 )
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
+from benchbox.platforms.base.external_objects import (
+    EXTERNAL_TABLE,
+    KEEP,
+    REPLACE,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+    UploadManifests,
+    ddl_clauses,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
@@ -41,7 +50,7 @@ from ..utils.dependencies import (
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
 from .base.data_loading import DataSourceResolver, FileFormatRegistry
-from .base.dataset_upload import upload_benchmark_tables
+from .base.dataset_upload import dataset_identity, upload_benchmark_tables
 from .base.local_sources import parquet_source_files
 from .base.remote_work import StartedRemoteWork, cancel_cursor_query
 from .base.runtime_metadata import build_default_normalized_result_metadata
@@ -57,7 +66,36 @@ except ImportError:
 _BARE_FLOAT_ARRAY = re.compile(r"\bFLOAT\s*\[", re.IGNORECASE)
 _ICEBERG_PROPERTY = re.compile(r"'table_type'\s*=\s*'iceberg'", re.IGNORECASE)
 _ICEBERG_TABLE = "iceberg table"
-_LOCATION_CLAUSE = re.compile(r"\bLOCATION\s+'([^']*)'", re.IGNORECASE)
+_TABLE_CLAUSES = (
+    r"\bLOCATION\s+'(?P<location>[^']*)'"
+    r"|\bROW\s+FORMAT\s+SERDE\s+'(?P<serde>[^']*)'"
+    r"|\bSTORED\s+AS\s+INPUTFORMAT\s+'(?P<input>[^']*)'"
+    r"|\bSTORED\s+AS\s+(?P<stored>\w+)"
+    r"|(?P<partitioned>\bPARTITIONED\s+BY\b)"
+    r"|(?P<by_position>'parquet\.column\.index\.access'\s*=\s*'true')"
+)
+_PARQUET_SERDE = "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"
+_PARQUET_INPUT_FORMAT = "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat"
+
+
+def _ddl_columns(ddl: str) -> tuple[tuple[str, str], ...]:
+    start = ddl.find("(")
+    depth, parts, current = 0, [], ""
+    for character in ddl[start:] if start >= 0 else "":
+        depth += {"(": 1, ")": -1}.get(character, 0)
+        if depth == 0:
+            break
+        if character == "," and depth == 1:
+            parts.append(current)
+            current = ""
+        elif not (character == "(" and depth == 1):
+            current += character
+    columns = []
+    for part in [*parts, current]:
+        name, _, column_type = part.strip().partition(" ")
+        if name:
+            columns.append((name.strip('`"'), re.split(r"\s+COMMENT\s", column_type, flags=re.IGNORECASE)[0]))
+    return tuple(columns)
 
 
 def _compact_metadata(payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -77,6 +115,20 @@ ATHENA_STATISTICS_FIELDS = (
     "ServiceProcessingTimeInMillis",
     "DataScannedInBytes",
 )
+
+
+def _table_definition(ddl: str) -> ExternalDefinition:
+    clauses = ddl_clauses(_TABLE_CLAUSES, ddl)
+    value = {name: text for name, (text, _) in clauses.items()}
+    parquet = (value.get("input") == _PARQUET_INPUT_FORMAT or value.get("stored", "").upper() == "PARQUET") and (
+        value.get("serde", _PARQUET_SERDE) == _PARQUET_SERDE
+    )
+    settings = ["column-index"] if "by_position" in value else []
+    if "partitioned" in clauses:
+        settings += [f"partition={name}" for name, _ in _ddl_columns(ddl[clauses["partitioned"][1] :])]
+    return ExternalDefinition(
+        value.get("location", ""), "parquet" if parquet else "", _ddl_columns(ddl), " ".join(settings)
+    )
 
 
 class AthenaAdapter(PlatformAdapter):
@@ -671,7 +723,7 @@ class AthenaAdapter(PlatformAdapter):
                     strip_primary_keys=True,
                     strip_foreign_keys=True,
                     strip_not_null=True,
-                    if_not_exists=True,
+                    if_not_exists=locations is None,
                     table_case="lower",
                     table_suffix="_staging" if is_staging else "",
                     type_map={"VARCHAR": "STRING", "CHAR": "STRING"},
@@ -783,21 +835,28 @@ class AthenaAdapter(PlatformAdapter):
         cursor = connection.cursor()
         try:
             data_files = self._resolve_data_files(benchmark, data_dir)
+            self._select_external_sources(benchmark, data_files)
             self.record_external_format("parquet")
-            existing = self._refuse_to_replace_managed_athena_tables(cursor, {name.lower() for name in data_files})
+            existing = self._existing_athena_externals(cursor, {name.lower() for name in data_files})
+            actions: dict[str, str] = {}
 
-            locations = self._upload_external_tables(benchmark, data_files, data_dir)
+            def plan_before_upload(uris: dict[str, str], _: dict[str, str]) -> None:
+                actions.update(self._plan_athena_tables(benchmark, existing, uris))
+
+            locations = self._upload_external_tables(benchmark, data_files, data_dir, plan_before_upload)
+            actions = actions or self._plan_athena_tables(benchmark, existing, locations)
             external_table_sql = self._build_external_table_statements(benchmark, locations)
 
-            for table_name in locations:
-                create_table_sql = external_table_sql.get(table_name)
-                if not create_table_sql:
-                    raise ValueError(f"No CREATE TABLE statement found for table '{table_name}'")
+            missing = sorted(table for table in locations if not external_table_sql.get(table))
+            if missing:
+                raise ValueError(f"No CREATE TABLE statement found for table(s): {', '.join(missing)}")
 
-                if table_name in existing:
+            for table_name in locations:
+                if actions[table_name] == REPLACE:
                     self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
                     cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
-                cursor.execute(create_table_sql)
+                if actions[table_name] != KEEP:
+                    cursor.execute(external_table_sql[table_name])
 
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
                 result = cursor.fetchone()
@@ -827,9 +886,9 @@ class AthenaAdapter(PlatformAdapter):
             kinds = {}
             for name, kind, ddl in self._athena_relations(cursor, names):
                 if kind == EXTERNAL_TABLE:
-                    location = _LOCATION_CLAUSE.search(ddl)
+                    location = _table_definition(ddl).location
                     native = f"s3://{self.s3_bucket}/{self._build_s3_table_path(name, False)}"
-                    if location and location[1].rstrip("/") == native.rstrip("/"):
+                    if location.rstrip("/") == native.rstrip("/"):
                         kind = TABLE
                 kinds[name] = kind
             return kinds
@@ -838,35 +897,56 @@ class AthenaAdapter(PlatformAdapter):
 
     def _athena_relations(self, cursor: Any, names: set[str]) -> list[tuple[str, str, str]]:
         relations = []
-        for name, table_type in self._athena_table_types(cursor, names):
-            if table_type == "VIEW":
-                relations.append((name, VIEW, ""))
-                continue
-            cursor.execute(f"SHOW CREATE TABLE {name}")
-            ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
-            external = ddl.lstrip().upper().startswith("CREATE EXTERNAL TABLE") and not _ICEBERG_PROPERTY.search(ddl)
-            relations.append((name, EXTERNAL_TABLE if external else _ICEBERG_TABLE, ddl))
+        with self.catalog_lookup(names):
+            for name, table_type in self._athena_table_types(cursor, names):
+                if table_type == "VIEW":
+                    relations.append((name, VIEW, ""))
+                    continue
+                cursor.execute(f"SHOW CREATE TABLE {name}")
+                ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
+                external = ddl.lstrip().upper().startswith("CREATE EXTERNAL TABLE") and not _ICEBERG_PROPERTY.search(
+                    ddl
+                )
+                relations.append((name, EXTERNAL_TABLE if external else _ICEBERG_TABLE, ddl))
         return relations
 
-    def _refuse_to_replace_managed_athena_tables(
-        self, cursor: Any, names: set[str], native_folders: Mapping[str, str] | None = None
-    ) -> set[str]:
-        subject = "External mode" if native_folders is None else "Loading"
+    def _existing_athena_externals(self, cursor: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         relations = self._athena_relations(cursor, names)
-        self.refuse_real_tables((name for name, kind, _ in relations if kind == _ICEBERG_TABLE), subject)
-        self.refuse_views((name for name, kind, _ in relations if kind == VIEW), subject)
+        self.refuse_real_tables(name for name, kind, _ in relations if kind == _ICEBERG_TABLE)
+        self.refuse_views(name for name, kind, _ in relations if kind == VIEW)
+        return {name: _table_definition(ddl) for name, kind, ddl in relations if kind == EXTERNAL_TABLE}
+
+    def _plan_athena_tables(
+        self, benchmark: Any, existing: Mapping[str, ExternalDefinition], locations: Mapping[str, str]
+    ) -> dict[str, str]:
+        statements = self._build_external_table_statements(benchmark, locations) if existing else {}
+        requested = {
+            table: _table_definition(statements.get(table, ""))._replace(location=location, file_format="parquet")
+            for table, location in locations.items()
+        }
+        return self.plan_external_tables(
+            requested,
+            existing,
+            benchmark=dataset_identity(benchmark)[0],
+            manifests=UploadManifests(self._external_staging, self._external_upload_root()),
+        )
+
+    def _refuse_to_replace_managed_athena_tables(
+        self, cursor: Any, names: set[str], native_folders: Mapping[str, str]
+    ) -> None:
+        relations = self._athena_relations(cursor, names)
+        self.refuse_real_tables((name for name, kind, _ in relations if kind == _ICEBERG_TABLE), "Loading")
+        self.refuse_views((name for name, kind, _ in relations if kind == VIEW), "Loading")
         locations = {}
         for name, kind, ddl in relations:
             if kind == EXTERNAL_TABLE:
-                location = _LOCATION_CLAUSE.search(ddl)
-                locations[name] = location[1] if location else ""
+                locations[name] = _table_definition(ddl).location
         foreign = {
             name: location
             for name, location in locations.items()
-            if location.rstrip("/") != (native_folders or {}).get(name, "").rstrip("/") or not location
+            if not location or location.rstrip("/") != native_folders.get(name, "").rstrip("/")
         }
-        self.refuse_foreign_external_tables(foreign.items(), self._external_upload_root(), subject)
-        return set(locations)
+        self.refuse_foreign_external_tables(foreign.items(), self._external_upload_root(), "Loading")
 
     def _external_upload_root(self) -> str:
         return posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")
@@ -874,17 +954,26 @@ class AthenaAdapter(PlatformAdapter):
     def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
         return parquet_source_files(tables, platform="Athena")
 
-    def _upload_external_tables(self, benchmark: Any, data_files: dict[str, Any], data_dir: Path) -> dict[str, str]:
+    def _external_staging(self) -> Any:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
-        files = self._select_external_sources(benchmark, data_files)
-        root = self._external_upload_root()
-        staging = CloudSparkStaging.from_uri(root)
+        staging = CloudSparkStaging.from_uri(self._external_upload_root())
         staging._client = self._get_s3_client()
+        return staging
+
+    def _upload_external_tables(
+        self,
+        benchmark: Any,
+        data_files: dict[str, Any],
+        data_dir: Path,
+        before_upload: Callable[[dict[str, str], dict[str, str]], None] | None = None,
+    ) -> dict[str, str]:
+        files = self._select_external_sources(benchmark, data_files)
         locations, _, _ = upload_benchmark_tables(
-            staging,
+            self._external_staging(),
             benchmark,
-            root_uri=root,
+            root_uri=self._external_upload_root(),
+            before_upload=before_upload,
             file_format="parquet",
             platform_name=self.platform_name,
             tables=files,
@@ -1168,8 +1257,7 @@ class AthenaAdapter(PlatformAdapter):
             self._started_work.add(work_key, cursor)
             start_time = mono_time()
             cursor.execute(query)
-            query_execution_id = self._statement_id_of(cursor)
-            ledger.add_request(REQUEST_KIND_QUERY, query_execution_id)
+            ledger.add_request(REQUEST_KIND_QUERY, self._statement_id_of(cursor))
             result = cursor.fetchall()
 
             execution_time = elapsed_seconds(start_time)
@@ -1177,9 +1265,6 @@ class AthenaAdapter(PlatformAdapter):
 
             with outside_query_timer():
                 data_scanned_bytes = 0
-
-                if hasattr(cursor, "query_id"):
-                    query_execution_id = cursor.query_id
 
                 if hasattr(cursor, "data_scanned_in_bytes"):
                     data_scanned_bytes = cursor.data_scanned_in_bytes or 0
@@ -1205,7 +1290,13 @@ class AthenaAdapter(PlatformAdapter):
                 cost_per_tb = resolve_athena_price_per_tb(self.region or "us-east-1").value or 5.0
                 cost = (data_scanned_bytes / (10**12)) * cost_per_tb
 
-                timing_fields = self.timing_fields_for(connection, ledger, rows=result, elapsed_seconds=execution_time)
+                timing_fields = self.timing_fields_for(
+                    connection,
+                    ledger,
+                    rows=result,
+                    elapsed_seconds=execution_time,
+                    is_throughput=is_throughput_stream_active(),
+                )
 
             result_dict = self._build_query_result_with_validation(
                 query_id=query_id,
@@ -1217,9 +1308,7 @@ class AthenaAdapter(PlatformAdapter):
                 timing_fields=timing_fields,
             )
 
-            result_dict["data_scanned_bytes"] = data_scanned_bytes
             result_dict["cost"] = cost
-            result_dict["query_execution_id"] = query_execution_id
             result_dict["resource_usage"] = {
                 "data_scanned_bytes": data_scanned_bytes,
                 "cost_usd": cost,

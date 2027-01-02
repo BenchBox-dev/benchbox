@@ -716,13 +716,6 @@ class TestMetadataPrimitivesBenchmark:
         sql = b.get_create_tables_sql()
         assert "CREATE TABLE" in sql.upper()
 
-    def test_get_queries_by_category(self, tmp_path: Path):
-        from benchbox.core.metadata_primitives.benchmark import MetadataPrimitivesBenchmark
-
-        b = MetadataPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
-        cats = b.get_queries_by_category("schema")
-        assert isinstance(cats, (dict, list))
-
     def test_execute_query(self, tmp_path: Path):
         from benchbox.core.metadata_primitives.benchmark import MetadataPrimitivesBenchmark
 

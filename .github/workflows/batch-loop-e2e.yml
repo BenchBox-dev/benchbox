@@ -13,6 +13,7 @@ on:
       - "scripts/changelog_fragments.py"
       - "scripts/make_timing_shell.sh"
       - "scripts/worktree_lifecycle.sh"
+      - "scripts/worktree_ignored_files.py"
       - "scripts/worktree_lifecycle_metadata.py"
       - "scripts/set_worktree_identity.sh"
       - "Makefile"

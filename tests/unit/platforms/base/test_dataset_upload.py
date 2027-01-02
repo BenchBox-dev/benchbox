@@ -14,7 +14,7 @@ from benchbox.core.platform_config import get_platform_config
 from benchbox.core.schemas import DatabaseConfig
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
-from benchbox.platforms.base.dataset_upload import is_upload_location, table_source_files, upload_dataset
+from benchbox.platforms.base.dataset_upload import UploadHooks, is_upload_location, table_source_files, upload_dataset
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
 from tests.unit.platforms._open_tables import write_open_table
 
@@ -239,7 +239,7 @@ def test_relocated_files_are_compared_with_what_was_uploaded(tmp_path):
             file_format="iceberg",
             platform_name="test",
             tables={"lineitem": [(source / "v1.metadata.json", "metadata/v1.metadata.json")]},
-            relocate=relocate,
+            hooks=UploadHooks(relocate=relocate),
         )
         return uris["lineitem"], uploaded
 

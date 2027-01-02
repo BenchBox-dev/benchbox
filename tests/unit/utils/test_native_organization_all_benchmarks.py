@@ -376,18 +376,18 @@ def test_vector_columns_keep_their_float_arrays_when_organized(tmp_path: Path) -
     assert _same_values(organized.sort_by("id"), expected.sort_by("id"))
 
 
+def _written_files(root: Path) -> list[Path]:
+    return [path for path in root.rglob("*") if path.is_file() and not path.name.startswith(".benchbox-writer-")]
+
+
 def _read_table_format(output_format: str, path: Path) -> pa.Table:
     if output_format == "delta":
         from deltalake import DeltaTable
 
         return DeltaTable(str(path)).to_pyarrow_table()
-    from pyiceberg.table import StaticTable
+    from benchbox.utils.iceberg_layout import open_iceberg_directory
 
-    from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
-
-    metadata = resolve_iceberg_metadata_file(path)
-    assert metadata is not None
-    return StaticTable.from_metadata(str(metadata)).scan().to_arrow()
+    return open_iceberg_directory(path).scan().to_arrow()
 
 
 @pytest.mark.parametrize(
@@ -449,7 +449,7 @@ def test_primitives_reuse_open_tables_that_organize_no_table(tmp_path: Path, out
     for _ in range(2):
         benchmark = _bound(WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=layout))
         benchmark.generate_data()
-        runs.append({path: path.stat().st_mtime_ns for path in source.rglob("*") if path.is_file()})
+        runs.append({path: path.stat().st_mtime_ns for path in _written_files(source)})
 
     assert runs[0] == runs[1]
     assert not _delimited(source)
@@ -556,7 +556,7 @@ def test_converted_iceberg_data_is_reused_unchanged(tmp_path: Path, monkeypatch:
     )
 
     def original_files() -> dict[Path, str]:
-        return {path: file_sha256(path) for path in old.rglob("*") if path.is_file()}
+        return {path: file_sha256(path) for path in _written_files(old)}
 
     def times(directory: Path) -> pa.ChunkedArray:
         entry = _manifest(directory)["tables"]["order_lines"]["formats"]["iceberg"][0]

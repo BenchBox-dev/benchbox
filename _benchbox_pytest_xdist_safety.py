@@ -120,8 +120,17 @@ def _selects_only_live_tests(args: list[str]) -> bool:
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_load_initial_conftests(early_config, parser, args: list[str]):
-    if not _selects_only_live_tests(args) and session_isolation.start(acquire_lock=_wants_parallel_lock(args)):
-        early_config.add_cleanup(session_isolation.finish)
+    parallel = _wants_parallel_lock(args)
+    runs_tests = {"--collect-only", "--collectonly", "--co"}.isdisjoint(args)
+    heavy = (
+        parallel and runs_tests and _expression_selects_heavy(_last_option_value(args, "--markers-expression", "-m"))
+    )
+    try:
+        if not _selects_only_live_tests(args) and session_isolation.start(acquire_lock=parallel, precheck=heavy):
+            early_config.add_cleanup(session_isolation.finish)
+    except session_isolation.host_lock.AdmissionRefused as exc:
+        sys.stderr.write(f"{_admission_refusal(exc)}\n")
+        raise SystemExit(session_isolation.host_lock.EXIT_ADMISSION) from exc
     safe = _safe_worker_count()
     requested = _rewrite_numprocesses_args(args, safe)
     if requested is not None:
@@ -274,6 +283,10 @@ def _is_session_controller(config) -> bool:
     )
 
 
+def _admission_refusal(exc) -> str:
+    return f"[benchbox] REFUSED: host is not ready for heavy tests\n{exc.report}"
+
+
 def _hold_heavy_session(config, gate: str) -> None:
     host_lock = session_isolation.host_lock
     owner_key = host_lock.OWNER_ENV
@@ -286,9 +299,7 @@ def _hold_heavy_session(config, gate: str) -> None:
             f"[benchbox] BLOCKED: a heavy test session needs the host lock: {exc}", returncode=host_lock.EXIT_REFUSED
         )
     except host_lock.AdmissionRefused as exc:
-        pytest.exit(
-            f"[benchbox] REFUSED: host is not ready for heavy tests\n{exc.report}", returncode=host_lock.EXIT_ADMISSION
-        )
+        pytest.exit(_admission_refusal(exc), returncode=host_lock.EXIT_ADMISSION)
     os.environ.update(host_lock.trace_environment(handle))
     if not handle.inherited:
         os.environ[owner_key] = host_lock.process_identity()

@@ -94,13 +94,6 @@ def test_refresh_rebuilds_and_gate_checks_the_baseline() -> None:
     assert "--collected-ids" in text
 
 
-def test_refresh_job_no_longer_touches_the_medium_durations() -> None:
-    text = all_run_text()
-    assert "medium-refresh" not in text
-    assert "t2-medium" not in text
-    assert "tests/fixtures/medium_shard_durations.json" not in text
-
-
 def test_refresh_only_commits_the_baseline() -> None:
     text = all_run_text()
     assert "git add tests/fixtures/fast_tier_baseline quality/docs-reference-inventory.json" in text

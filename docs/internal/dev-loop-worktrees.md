@@ -230,6 +230,20 @@ make worktree-reap
 make worktree-reap APPLY=1
 ```
 
+To clear idle worktrees whether or not their work merged, add `IDLE=1`. This
+mode keeps every branch, makes no GitHub query, and judges only whether removing
+the folder would lose anything:
+
+```bash
+make worktree-reap IDLE=1
+make worktree-reap IDLE=1 APPLY=1
+```
+
+It keeps a worktree that is locked, detached, dirty, in the middle of a Git
+operation, part of a batch or bound to an external controller, one whose owning session is still
+running or was never recorded, and one with ignored files outside the known
+generated set. The rest of this section describes the default mode.
+
 The dry run prints one line per worktree (`remove`, `keep`, `abandoned`, or `ambiguous`, then path, branch, and reason) and changes no worktree or local branch; it refreshes the remote-tracking ref of each target branch once per run. It lists all PRs once and runs the worktree-finish evaluation for each worktree with that evidence. `remove` means finish would act and the worktree HEAD is exactly the merged PR's historical merge-time head: merged PR into a structural branch, clean, managed provenance. A worktree in detached HEAD state is also `remove` when it is clean, has managed provenance with no external controller, is not locked, no live session owns it, and its HEAD is an ancestor of `origin/develop` or of an accepted `origin/release/<major>.<minor>.x` branch; removal deletes only the worktree (no local branch exists, remote refs are never touched, no `--force`). A detached HEAD with any commit outside those branches stays `ambiguous`, as does one that fails any other condition. `keep` covers the primary clone, the current worktree, locked or dirty/untracked worktrees, unintegrated post-merge commits, branches with no PR or an open PR, and a HEAD that differs from the merged PR head (for example a new worktree reusing an old merged branch name). Everything else finish cannot decide (detached, missing, legacy or controller-bound provenance, unprovable merge heads, lookup failures) is `ambiguous` for the owner and never removed. `APPLY=1` re-evaluates each `remove` candidate with live per-branch evidence and the same exact-head rule immediately before running the same apply actions as `APPLY=1 make worktree-finish`; it reports every removal and failure, continues past failures, and exits nonzero if any candidate was not fully removed.
 
 A worktree whose only pull requests are closed without merging gets the `abandoned` verdict: the branch was never integrated, so the reaper never removes it. If the work is not needed, remove just the worktree with the command below. That deletes the checkout but leaves the local branch ref, so commits stay reachable until the branch is deleted. Deleting the branch afterwards (`git branch -D <branch>`) permanently loses every commit that is not also on `origin` or on another branch. A worktree whose recorded lifecycle branch differs from its checked-out branch (the branch was renamed after creation) is still treated as managed and is judged on the current branch name.

@@ -137,7 +137,7 @@ darwin_arm64 = pytest.mark.skipif(
 )
 
 
-def _preflight(tmp_path: Path, run_status: int) -> tuple[subprocess.CompletedProcess[str], Path]:
+def _preflight(tmp_path: Path, run_status: int, *, wait: str = "") -> tuple[subprocess.CompletedProcess[str], Path]:
     bin_dir = _container(tmp_path, [_machine("benchbox-agent", "stopped", 8)])
     record = tmp_path / "uv-calls.txt"
     _stub(
@@ -150,9 +150,9 @@ def _preflight(tmp_path: Path, run_status: int) -> tuple[subprocess.CompletedPro
     env = {
         key: value
         for key, value in os.environ.items()
-        if key not in {"CI_LINUX_MACHINE", "BENCHBOX_HEAVY_LINUX_MACHINE", "CI_LINUX_NEED_GIB"}
+        if key not in {"CI_LINUX_MACHINE", "BENCHBOX_HEAVY_LINUX_MACHINE", "CI_LINUX_NEED_GIB", "BENCHBOX_LINUX_INNER"}
     }
-    env.update(PATH=f"{bin_dir}:/usr/bin:/bin", HOME=str(tmp_path))
+    env.update(PATH=f"{bin_dir}:/usr/bin:/bin", HOME=str(tmp_path), HEAVY_ADMIT_WAIT=wait)
     result = subprocess.run(
         ["/bin/bash", str(PREFLIGHT), str(test_list)],
         capture_output=True,
@@ -180,6 +180,35 @@ def test_preflight_reports_a_refused_admission_as_unverified_not_a_failure(tmp_p
 
     assert result.returncode == 0
     assert "Linux not verified -- admission refused" in result.stderr
+
+
+@darwin_arm64
+def test_explicit_linux_admission_wait_reports_timeout(tmp_path: Path) -> None:
+    result, record = _preflight(tmp_path, 76, wait="3")
+
+    assert result.returncode == 76
+    assert "--admit-wait-minutes 3" in record.read_text(encoding="utf-8")
+    assert "Linux not verified" not in result.stderr
+
+
+def test_guest_refusal_is_unverified_even_with_a_host_wait(tmp_path: Path) -> None:
+    _stub(tmp_path, "uv", 'if [ "$1" = run ]; then exit 76; fi')
+    result = subprocess.run(
+        ["/bin/bash", str(PREFLIGHT), str(REPO_ROOT), "tests/unit/test_x.py"],
+        capture_output=True,
+        text=True,
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "HOME": str(tmp_path),
+            "BENCHBOX_LINUX_INNER": "1",
+            "HEAVY_ADMIT_WAIT": "3",
+        },
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "Linux not verified -- admission refused inside the Linux guest" in result.stderr
 
 
 @darwin_arm64

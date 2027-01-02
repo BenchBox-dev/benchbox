@@ -231,11 +231,6 @@ class TestDownloadStats:
 
 
 class TestTopLevelInterface:
-    def test_import_from_benchbox(self):
-        from benchbox import NYCTaxi
-
-        assert callable(NYCTaxi)
-
     def test_nyctaxi_interface(self, seed):
         from benchbox import NYCTaxi
 

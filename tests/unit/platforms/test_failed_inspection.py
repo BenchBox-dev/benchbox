@@ -599,7 +599,7 @@ def _databricks(catalog: str, error: Exception) -> tuple[Any, Any]:
 def test_databricks_stops_when_table_types_are_denied():
     adapter, connection = _databricks("main", PermissionError("[INSUFFICIENT_PERMISSIONS] information_schema.tables"))
 
-    with pytest.raises(PermissionError, match="INSUFFICIENT_PERMISSIONS"):
+    with pytest.raises(RuntimeError, match="lineitem.*INSUFFICIENT_PERMISSIONS"):
         adapter.relation_kinds(connection, {"lineitem"})
 
 

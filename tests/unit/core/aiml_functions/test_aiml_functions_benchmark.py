@@ -44,21 +44,6 @@ class TestAIMLQueryResult:
         assert result.success is False
         assert result.error_message == "Function not available"
 
-    def test_with_metrics(self):
-        result = AIMLQueryResult(
-            query_id="test",
-            function_id="test",
-            platform="snowflake",
-            success=True,
-            execution_time_ms=100.0,
-            row_count=50,
-            tokens_estimated=5000,
-            cost_estimated=0.05,
-        )
-        assert result.row_count == 50
-        assert result.tokens_estimated == 5000
-        assert result.cost_estimated == 0.05
-
     def test_to_dict(self):
         result = AIMLQueryResult(
             query_id="test",

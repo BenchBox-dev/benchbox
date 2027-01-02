@@ -227,6 +227,17 @@ def test_q64_null_sums_control_refund_filter_and_result(monkeypatch, family, nul
 
 
 @pytest.mark.parametrize("family", ["expression", "pandas"])
+def test_q64_skips_a_refund_with_a_missing_part(monkeypatch, family):
+    spec, sql, params = _q64_fixture()
+    columns, _ = spec["catalog_sales"]
+    spec["catalog_sales"] = columns, [(1, 1, 60.0), (1, 3, 60.0), (2, 2, 60.0)]
+    columns, _ = spec["catalog_returns"]
+    spec["catalog_returns"] = columns, [(1, 1, None, 50.0, 0.0), (1, 3, 10.0, 0.0, 0.0), (2, 2, 60.0, 0.0, 0.0)]
+
+    assert len(_check(monkeypatch, family, 64, params, spec, sql)) == 1
+
+
+@pytest.mark.parametrize("family", ["expression", "pandas"])
 @pytest.mark.parametrize("store_row", [(1, None, "z"), (1, "s", None)])
 def test_q64_grouping_nulls_do_not_match_year_join_keys(monkeypatch, family, store_row):
     spec, sql, params = _q64_fixture()
@@ -479,3 +490,48 @@ def test_q75_union_uses_decimal_amount_equality(monkeypatch, family, previous, c
           ORDER BY count_diff,amount_diff
     """
     assert _check(monkeypatch, family, 75, {}, spec, sql) == [(2000, 2001, 1, 1, 1, 1, 10, 5, -5, expected_difference)]
+
+
+@pytest.mark.parametrize("family", ["expression", "pandas"])
+def test_q8_counts_a_sale_once_for_each_matching_zip(monkeypatch, family):
+    zips = ["12345"] * 11 + ["12399"] * 12 + ["12777"] * 3 + ["98765"] * 11
+    spec = {
+        "store_sales": (
+            "ss_store_sk INTEGER,ss_sold_date_sk INTEGER,ss_net_profit DECIMAL(7,2)",
+            [(1, 1, Decimal("5.25")), (1, 1, Decimal("-1.00")), (2, 1, Decimal("7.00")), (3, 1, Decimal("9.00"))],
+        ),
+        "date_dim": ("d_date_sk INTEGER,d_year INTEGER,d_qoy INTEGER", [(1, 1998, 2)]),
+        "store": (
+            "s_store_sk INTEGER,s_store_name VARCHAR,s_zip VARCHAR",
+            [(1, "two zips", "12000"), (2, "one zip", "98000"), (3, "no zip", "55000")],
+        ),
+        "customer_address": ("ca_address_sk INTEGER,ca_zip VARCHAR", list(enumerate(zips))),
+        "customer": (
+            "c_customer_sk INTEGER,c_current_addr_sk INTEGER,c_preferred_cust_flag VARCHAR",
+            [(key, key, "Y") for key in range(len(zips))],
+        ),
+    }
+    wanted = ["12345", "12399", "12777", "98765"]
+    sql = f"""
+        SELECT s_store_name, SUM(ss_net_profit) FROM store_sales, date_dim, store, (
+            SELECT ca_zip FROM (
+                SELECT SUBSTR(ca_zip, 1, 5) AS ca_zip FROM customer_address
+                WHERE SUBSTR(ca_zip, 1, 5) IN ({", ".join(f"'{code}'" for code in wanted)})
+                INTERSECT
+                SELECT ca_zip FROM (
+                    SELECT SUBSTR(ca_zip, 1, 5) AS ca_zip, COUNT(*) AS cnt FROM customer_address, customer
+                    WHERE ca_address_sk = c_current_addr_sk AND c_preferred_cust_flag = 'Y'
+                    GROUP BY ca_zip HAVING COUNT(*) > 10
+                )
+            )
+        ) v1
+        WHERE ss_store_sk = s_store_sk AND ss_sold_date_sk = d_date_sk AND d_qoy = 2 AND d_year = 1998
+          AND SUBSTR(s_zip, 1, 2) = SUBSTR(v1.ca_zip, 1, 2)
+        GROUP BY s_store_name ORDER BY s_store_name LIMIT 100
+    """
+    params = {"year": 1998, "qoy": 2, "zip_codes": wanted}
+
+    assert _check(monkeypatch, family, 8, params, spec, sql) == [
+        ("one zip", Decimal("7.00")),
+        ("two zips", Decimal("8.50")),
+    ]

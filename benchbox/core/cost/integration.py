@@ -9,6 +9,7 @@ from benchbox.core.cost.calculator import CostCalculator, redshift_nodes
 from benchbox.core.cost.models import PhaseCost
 from benchbox.core.results.execution_variant import gateway_payload
 from benchbox.core.results.models import BenchmarkResults
+from benchbox.core.results.query_execution import iter_phase_query_executions
 from benchbox.core.results.subscale_policy import platform_info_gateway
 
 logger = logging.getLogger(__name__)
@@ -702,9 +703,16 @@ def _calculate_phase_costs(
     phase_costs: list[PhaseCost] = []
 
     if results.execution_phases:
-        _calculate_power_test_cost(results.execution_phases, platform, platform_config, calculator, phase_costs)
-        _calculate_throughput_test_cost(results.execution_phases, platform, platform_config, calculator, phase_costs)
-        _calculate_maintenance_test_cost(results.execution_phases, platform, platform_config, calculator, phase_costs)
+        for name, phase, executions in iter_phase_query_executions(results.execution_phases):
+            query_costs = _collect_query_costs_from_executions(executions, platform, platform_config, calculator)
+            if not query_costs:
+                continue
+            phase_cost = calculator.calculate_phase_cost(
+                name.replace("maintenance_test", "data_maintenance"), query_costs
+            )
+            phase_cost.wall_clock_duration_seconds = phase.duration_ms / 1000.0
+            phase_cost.concurrent_streams = len(phase.streams) if name.startswith("throughput_test") else 1
+            phase_costs.append(phase_cost)
 
     if not phase_costs and results.query_results:
         _calculate_fallback_costs(results.query_results, platform, platform_config, calculator, phase_costs)
@@ -730,75 +738,6 @@ def _collect_query_costs_from_executions(
             if qc:
                 query_costs.append(qc)
     return query_costs
-
-
-def _calculate_power_test_cost(
-    execution_phases: Any,
-    platform: str,
-    platform_config: dict[str, Any],
-    calculator: CostCalculator,
-    phase_costs: list[PhaseCost],
-) -> None:
-
-    if not execution_phases.power_test:
-        return
-    power_phase = execution_phases.power_test
-    query_costs = _collect_query_costs_from_executions(
-        power_phase.query_executions, platform, platform_config, calculator
-    )
-    if query_costs:
-        phase_cost = calculator.calculate_phase_cost("power_test", query_costs)
-        if hasattr(power_phase, "duration_ms"):
-            phase_cost.wall_clock_duration_seconds = power_phase.duration_ms / 1000.0
-        phase_cost.concurrent_streams = 1
-        phase_costs.append(phase_cost)
-
-
-def _calculate_throughput_test_cost(
-    execution_phases: Any,
-    platform: str,
-    platform_config: dict[str, Any],
-    calculator: CostCalculator,
-    phase_costs: list[PhaseCost],
-) -> None:
-
-    if not execution_phases.throughput_test:
-        return
-    throughput_phase = execution_phases.throughput_test
-    query_costs = []
-    for stream in throughput_phase.streams:
-        query_costs.extend(
-            _collect_query_costs_from_executions(stream.query_executions, platform, platform_config, calculator)
-        )
-    if query_costs:
-        phase_cost = calculator.calculate_phase_cost("throughput_test", query_costs)
-        if hasattr(throughput_phase, "duration_ms"):
-            phase_cost.wall_clock_duration_seconds = throughput_phase.duration_ms / 1000.0
-        if hasattr(throughput_phase, "streams"):
-            phase_cost.concurrent_streams = len(throughput_phase.streams)
-        phase_costs.append(phase_cost)
-
-
-def _calculate_maintenance_test_cost(
-    execution_phases: Any,
-    platform: str,
-    platform_config: dict[str, Any],
-    calculator: CostCalculator,
-    phase_costs: list[PhaseCost],
-) -> None:
-
-    if not execution_phases.maintenance_test:
-        return
-    maintenance_phase = execution_phases.maintenance_test
-    query_costs = _collect_query_costs_from_executions(
-        maintenance_phase.query_executions, platform, platform_config, calculator
-    )
-    if query_costs:
-        phase_cost = calculator.calculate_phase_cost("data_maintenance", query_costs)
-        if hasattr(maintenance_phase, "duration_ms"):
-            phase_cost.wall_clock_duration_seconds = maintenance_phase.duration_ms / 1000.0
-        phase_cost.concurrent_streams = 1
-        phase_costs.append(phase_cost)
 
 
 def _calculate_fallback_costs(

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Made make pr-preflight honor HEAVY_ADMIT_WAIT for native and Linux tests, report retry delays in the receipt and record why the host refused a run."
+    }
+  ]
+}

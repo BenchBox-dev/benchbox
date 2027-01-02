@@ -19,6 +19,11 @@ output, comparability, scope, or spend.
 In a harness with no blocking tool, end the turn with the question as its last
 paragraph.
 
+Release work is the exception to both: put the question to the owner without
+blocking or ending the turn, and continue what does not depend on it (see
+[the release guide](../internal/release-guide.md#the-flow)). The rules above for
+what counts as an answer, and the hold below, still apply.
+
 ## Hold the governed work
 
 A sentence in an ADR or an item description leaves a governed item `ready`,

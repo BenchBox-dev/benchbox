@@ -4,7 +4,7 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
@@ -59,6 +59,17 @@ def canonical_phase(raw: str | None) -> str:
     if not normalized:
         return "unknown"
     return _PHASE_ALIASES.get(normalized, normalized)
+
+
+class CohortKey(NamedTuple):
+    benchmark: str
+    scale_factor: float
+    phase: str
+    stream_count: int | None = None
+    power_sequence: str | None = None
+    workload_revision: str | None = None
+    money_arithmetic: str | None = None
+    table_mode: str = NATIVE_TABLE_MODE
 
 
 MODE_LABELS = {"dataframe": "DataFrame", "sql": "SQL"}

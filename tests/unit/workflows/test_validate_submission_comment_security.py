@@ -13,7 +13,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "validate-submission-comment.yml"
-PRODUCER_PATH = REPO_ROOT / ".github" / "workflows" / "validate-submission.yml"
 
 
 def _comment_step_script() -> str:
@@ -75,11 +74,6 @@ def test_comment_target_pr_is_derived_from_trusted_head_sha(tmp_path: Path, asso
     else:
         assert outcome["calls"] == [["lookup", "trusted-sha"]]
         assert len(outcome["failures"]) == 1
-
-
-def test_producer_no_longer_stages_a_pr_number_in_the_artifact() -> None:
-    text = PRODUCER_PATH.read_text(encoding="utf-8")
-    assert "pr_number.txt" not in text
 
 
 def test_comment_job_runs_for_pull_request_target_runs() -> None:

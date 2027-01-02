@@ -647,12 +647,11 @@ class TestDriversMixin:
                 conn_wrapper.scale_factor = scale_factor
                 return conn_wrapper
 
-            output_path = Path(output_dir) if isinstance(output_dir, str) else output_dir
             maintenance_test = TPCDSMaintenanceTest(
                 benchmark=benchmark,
                 connection_factory=connection_factory,
                 scale_factor=scale_factor,
-                output_dir=output_path,
+                output_dir=Path(output_dir),
                 verbose=verbose,
                 dialect=self.get_target_dialect(),
             )
@@ -721,6 +720,7 @@ class TestDriversMixin:
                     }
                 )
 
+            maintenance_test_result["query_row_count"] = len(query_results)
             return query_results
 
         except Exception as e:

@@ -916,6 +916,12 @@ VENDOR_STATUS_NOT_APPLICABLE = "not_applicable"
 BUNDLE_RUN_TIMESTAMP_KEY = "bundle_run_timestamp"
 BUNDLE_SHA256_KEY = "bundle_file_sha256"
 BUNDLE_BENCHBOX_BUILD_KEY = "bundle_benchbox_build"
+REPEATABLE_VERSION_KEY = "repeatable_with_benchbox_version"
+DEVELOPMENT_RUNS_REPEATABLE_WITH: Mapping[str, str] = {
+    "70ca07cf71d1f0591a64478258a6daf484417a75d89006e0024f353844c11be2": "0.6.1",
+    "5efff45f9dcfa86bb5ef20c83fe99680f7e7d3cbe93eb18a8849c92678cd4c3e": "0.6.1",
+    "80a1f09442ed9d450fcbd06100aa9434d3289d954bf2b01902eda53bdc16e8d9": "0.6.1",
+}
 PUBLISHED_BEFORE_VENDOR_RULES: frozenset[str] = frozenset(
     {
         "013e70550f571129d7bcb90ae87a6351d3b0026602dfe7f7075f24cb783346b1",
@@ -1137,6 +1143,25 @@ def bundle_benchbox_build(bundle: Mapping[str, Any]) -> Any:
     return "unrecorded" if could_record else None
 
 
+def _repeatable_with_release(manifest: Mapping[str, Any]) -> str | None:
+    version = DEVELOPMENT_RUNS_REPEATABLE_WITH.get(manifest.get(BUNDLE_SHA256_KEY, ""))
+    return version if version is not None and manifest.get(REPEATABLE_VERSION_KEY) == version else None
+
+
+def _repeatable_version_messages(manifest: Mapping[str, Any]) -> tuple[list[str], list[str]]:
+    if REPEATABLE_VERSION_KEY not in manifest:
+        return [], []
+    version = _repeatable_with_release(manifest)
+    if version is None:
+        return [
+            f"Manifest {REPEATABLE_VERSION_KEY} is accepted only for the listed result files, "
+            "with the version checked for that file"
+        ], []
+    return [], [
+        f"Run with a development build; BenchBox {version} was checked to generate the same queries and data files"
+    ]
+
+
 def _from_released_build(manifest: Mapping[str, Any]) -> bool:
     build = manifest.get(BUNDLE_BENCHBOX_BUILD_KEY)
     return build == "release" or (build is None and manifest.get("released_build") is True)
@@ -1237,8 +1262,11 @@ def evaluate_vendor_conditions(
             f"screened ({TIERED_PLATFORMS[platform]})"
         )
 
-    for check in (_notice_errors_and_warnings, _self_run_errors_and_warnings):
-        check_errors, check_warnings = check(manifest, platform)
+    for check_errors, check_warnings in (
+        _notice_errors_and_warnings(manifest, platform),
+        _self_run_errors_and_warnings(manifest, platform),
+        _repeatable_version_messages(manifest),
+    ):
         errors.extend(check_errors)
         warnings.extend(check_warnings)
 
@@ -1252,6 +1280,7 @@ def evaluate_vendor_conditions(
         status in (VENDOR_STATUS_INCOMPLETE, VENDOR_STATUS_EVIDENCE_BACKED)
         and not _published_before_vendor_rules(manifest)
         and not _from_released_build(manifest)
+        and _repeatable_with_release(manifest) is None
     ):
         errors.append(
             f"Results for {platform} must come from a released BenchBox version installed from the package index, "

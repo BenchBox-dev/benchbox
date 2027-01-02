@@ -849,6 +849,7 @@ def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
         getattr(result, "vector_search", None),
         platform=getattr(result, "platform", None),
         hnsw_settings=optimizations.get("hnsw_settings"),
+        mode=(result.execution_metadata or {}).get("mode"),
     )
     if revisions and result.benchmark_id == "tpchavoc":
         from benchbox.core.results.query_normalizer import normalize_query_id

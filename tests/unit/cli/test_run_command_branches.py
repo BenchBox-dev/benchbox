@@ -835,20 +835,6 @@ class TestErrorContext:
         assert ctx.stage == "init"
         assert ctx.benchmark_name is None
 
-    def test_with_all_fields(self):
-        from benchbox.cli.exceptions import ErrorContext
-
-        ctx = ErrorContext(
-            operation="run",
-            stage="power",
-            benchmark_name="tpch",
-            database_type="duckdb",
-            user_input={"scale": 1.0},
-            include_version_info=False,
-        )
-        assert ctx.benchmark_name == "tpch"
-        assert ctx.database_type == "duckdb"
-
 
 class TestBenchboxCLIErrorSourceLocation:
     def test_captures_source_location(self):

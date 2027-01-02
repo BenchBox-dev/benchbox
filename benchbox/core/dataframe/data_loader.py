@@ -29,6 +29,7 @@ from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.dataframe.tuning.write_config import (
     DataFrameWriteConfiguration,
 )
+from benchbox.core.execution_variant import FLOAT_MONEY, engine_money_mode
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
 from benchbox.core.results import normalize_benchmark_id
 from benchbox.utils.compression import CompressionManager
@@ -53,7 +54,6 @@ logger = logging.getLogger(__name__)
 DEFAULT_CACHE_DIR = Path("benchmark_runs") / "datagen"
 DATAFRAME_CACHE_VERSION = "v12"
 FLOAT_MONEY_CACHE_VERSION = f"{DATAFRAME_CACHE_VERSION}-float"
-FLOAT_MONEY_PLATFORMS = frozenset({"pandas", "dask"})
 DEFAULT_PARQUET_ROW_GROUP_SIZE = 1024 * 1024
 
 _KNOWN_FORMAT_DIRS = frozenset(f.value for f in DataFormat)
@@ -724,7 +724,7 @@ class DataFrameDataLoader:
     ):
         self.platform = platform.lower().replace("-df", "")
         self.cache = DataCache(cache_dir)
-        if self.platform in FLOAT_MONEY_PLATFORMS:
+        if engine_money_mode(self.platform) == FLOAT_MONEY:
             self.cache.cache_version = FLOAT_MONEY_CACHE_VERSION
         self.prefer_parquet = prefer_parquet
         self.force_regenerate = force_regenerate
@@ -1100,7 +1100,7 @@ class DataFrameDataLoader:
                         null_marker=dialect.null_marker,
                         has_header=(file_headers or {}).get(source_entry.name, dialect.has_header)
                         and format_type == "csv",
-                        money_as_float=self.platform in FLOAT_MONEY_PLATFORMS,
+                        money_as_float=engine_money_mode(self.platform) == FLOAT_MONEY,
                     )
                 except WriteLayoutError:
                     raise

@@ -513,3 +513,28 @@ class TestFabricWarehouseTimingContract:
         assert result["request_count"] == 1
         assert result["result_bytes"] == 24
         assert "platform_timing" not in result
+
+
+class TestQueryResultContract:
+    @pytest.mark.parametrize(
+        ("row_count", "validate", "status", "validation_status"),
+        [(4, True, "SUCCESS", "PASSED"), (1, True, "FAILED", "FAILED"), (1, False, "SUCCESS", None)],
+    )
+    def test_single_query_execution_validates_row_counts(
+        self, fabric_adapter, row_count, validate, status, validation_status
+    ):
+        connection = Mock()
+        connection.cursor.return_value.fetchall.return_value = [("A",)] * row_count
+
+        result = fabric_adapter._execute_single_query(
+            Mock(spec=["scale_factor"], scale_factor=1.0),
+            connection,
+            "1",
+            "SELECT 1",
+            benchmark_type="tpch",
+            validate_row_count=validate,
+        )
+
+        (execution,) = fabric_adapter._create_standard_execution_phase([result])
+        assert execution.status == status
+        assert (execution.row_count_validation or {}).get("status") == validation_status

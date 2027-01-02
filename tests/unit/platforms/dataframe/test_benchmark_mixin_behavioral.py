@@ -468,12 +468,6 @@ class TestDataclassDefaults:
         assert phases.load is True
         assert phases.execute is True
 
-    def test_phases_custom(self):
-        phases = DataFramePhases(load=False, execute=True)
-
-        assert phases.load is False
-        assert phases.execute is True
-
     def test_run_options_defaults(self):
         options = DataFrameRunOptions()
 

@@ -1,6 +1,6 @@
 import pytest
 
-from benchbox.utils.datagen_manifest import get_table_files
+from benchbox.utils.datagen_manifest import get_table_files, resolve_table_source
 
 pytestmark = [
     pytest.mark.unit,
@@ -173,3 +173,12 @@ class TestGetTableFilesV1Manifest:
             },
         }
         assert get_table_files(manifest, "nonexistent") == []
+
+
+def test_discovery_without_a_manifest_finds_numbered_parquet_parts(tmp_path):
+    for name in ("orders.10.parquet", "orders.2.parquet", "orders.1.parquet", "orders.old.parquet"):
+        (tmp_path / name).write_bytes(b"")
+    resolved = resolve_table_source(tmp_path, "orders")
+    assert resolved is not None
+    assert resolved[0] == "parquet"
+    assert [path.name for path in resolved[1]] == ["orders.1.parquet", "orders.2.parquet", "orders.10.parquet"]

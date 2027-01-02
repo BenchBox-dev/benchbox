@@ -35,7 +35,8 @@ cloud-handoff:
 	@case "$${ACTION:-start}" in \
 		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) $(if $(PROVIDER),--provider "$${PROVIDER:-}") $(if $(MODEL),--model "$${MODEL:-}") $(if $(EFFORT),--effort "$${EFFORT:-}") ;; \
 		wait) uv run -- python scripts/cloud_handoff.py wait --sha "$${SHA:-}" $(if $(TIMEOUT),--timeout-minutes "$${TIMEOUT:-}") ;; \
-		*) echo "cloud-handoff: ACTION must be start or wait" >&2; exit 2 ;; \
+		recover) uv run -- python scripts/cloud_handoff.py recover --sha "$${SHA:-}" ;; \
+		*) echo "cloud-handoff: ACTION must be start, wait or recover" >&2; exit 2 ;; \
 	esac
 
 PR_LANDING_DRY_RUN_SKIP = dry_run=; word_index=0; set -f; \
@@ -69,6 +70,10 @@ pr-preflight:
 	exec 3> ".benchbox-preflight-receipt.$$$$"; \
 	mv -f ".benchbox-preflight-receipt.$$$$" .benchbox-preflight-receipt; \
 	python3 scripts/preflight_receipt.py invalidate; \
+	case "$${HEAVY_ADMIT_WAIT:-}" in \
+		""|[1-9]|[1-5][0-9]|60) ;; \
+		*) echo "pr-preflight: HEAVY_ADMIT_WAIT must be a whole number of minutes from 1 to 60" >&2; exit 2 ;; \
+	esac; \
 	sh scripts/check_primary_clone_clean.sh report; \
 	PREFLIGHT_BASE="$${PR_LANDING_BASE:-origin/develop}"; \
 	case "$${PR_LANDING_BASE:-}" in \
@@ -133,7 +138,7 @@ pr-preflight:
 	echo "==> tests for changed files: $$(python3 scripts/preflight_receipt.py tests --stage "$$STAGE" --list "$$TEST_LIST")"; \
 	$$RECORD --name theseus-prefetch -- uv run -- python -m _project.scripts.theseus_prefetch; \
 	STATUS=0; \
-	$$RECORD --name pytest --ok-codes 0,5 -- env $$(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/-u \1/p') uv run -- python -m benchbox.utils.host_lock run --phase preflight-pytest --gate pr-preflight --admit --guard -- python -m pytest -q -n 0 -rs --tb=short --ff $$(cat "$$TEST_LIST") || STATUS=$$?; \
+	$$RECORD --name pytest --ok-codes 0,5 -- env $$(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/-u \1/p') uv run -- python -m benchbox.utils.host_lock run --phase preflight-pytest --gate pr-preflight --admit --guard $${HEAVY_ADMIT_WAIT:+--admit-wait-minutes "$$HEAVY_ADMIT_WAIT"} -- python -m pytest -q -n 0 -rs --tb=short --ff $$(cat "$$TEST_LIST") || STATUS=$$?; \
 	if [ "$$STATUS" -eq 5 ]; then echo "Mapped tests are all deselected by the default markers."; STATUS=0; fi; \
 	if [ "$$STATUS" -eq 0 ]; then \
 		uv run -- python _project/scripts/preflight_targets.py linux --base-ref "$$PREFLIGHT_BASE" > "$$LINUX_LIST"; \
@@ -253,6 +258,8 @@ pr-open: override REBUTTALS_FILE := $(value REBUTTALS_FILE)
 pr-open: export PR_OPEN_REBUTTALS := $(REBUTTALS_FILE)
 pr-open: override ADJUDICATE := $(value ADJUDICATE)
 pr-open: export PR_OPEN_ADJUDICATE := $(ADJUDICATE)
+pr-open: override CREATE_ONLY := $(value CREATE_ONLY)
+pr-open: export PR_OPEN_CREATE_ONLY := $(CREATE_ONLY)
 pr-open:
 	@$(call PR_LANDING_DRY_RUN_SKIP,pr-open) set -eu; \
 	ROLE=$$(git config --worktree --get benchbox.batch.role 2>/dev/null || true); \
@@ -266,6 +273,10 @@ pr-open:
 			echo "DRAFT=1 cannot be combined with READY=1 or EVIDENCE." >&2; exit 2; \
 		fi ;; \
 		*) echo "DRAFT must be 0 or 1." >&2; exit 2 ;; \
+	esac; \
+	case "$$PR_OPEN_CREATE_ONLY" in \
+		""|0|1) ;; \
+		*) echo "CREATE_ONLY must be 0 or 1." >&2; exit 2 ;; \
 	esac; \
 	if [ -n "$(PR_OPEN_TITLE_IGNORED)" ]; then \
 		echo "Refusing: PR_OPEN_TITLE is set in the environment but pr-open reads TITLE and would ignore it; pass TITLE=<title> instead." >&2; \
@@ -369,10 +380,16 @@ pr-open:
 		DRAFT_FLAG=--draft; \
 	fi; \
 	$(MAKE) -s pr-conflict-scan BRANCH="$$CURRENT" REPO="$$REPOSITORY" BASE="$$BASE_BRANCH" || true; \
+	CREATE_ONLY_FLAG=; \
+	if [ "$$PR_OPEN_CREATE_ONLY" = 1 ]; then \
+		CREATE_ONLY_FLAG=--create-only; \
+		uv run -- python scripts/pr_open_rest.py --repo "$$REPOSITORY" --head-owner "$$ORIGIN_OWNER" --branch "$$CURRENT" \
+			--head-spec "$$HEAD_SPEC" --check-create-only || { echo "Refusing to open PR: CREATE_ONLY=1 did not clear this branch. Nothing was pushed." >&2; exit 1; }; \
+	fi; \
 	git push origin "$$REVIEWED:refs/heads/$$CURRENT" || { echo "Push failed for $$CURRENT — aborting before opening a PR (remote branch may be stale)." >&2; exit 1; }; \
 	git branch --set-upstream-to="origin/$$CURRENT" "$$CURRENT" >/dev/null 2>&1 || true; \
 	PUBLISHED=$$(uv run -- python scripts/pr_open_rest.py --repo "$$REPOSITORY" --head-owner "$$ORIGIN_OWNER" \
-		--branch "$$CURRENT" --head-spec "$$HEAD_SPEC" --base "$$BASE_BRANCH" --title "$$PR_OPEN_TITLE" --body-file "$$PR_OPEN_BODY_FILE" --record-file "$$RECORD_FILE" $${UNAVAILABLE_CAUSE:+--local-review-unavailable "$$UNAVAILABLE_CAUSE"} $$DRAFT_FLAG $$PARENT_ARGS); \
+		--branch "$$CURRENT" --head-spec "$$HEAD_SPEC" --base "$$BASE_BRANCH" --title "$$PR_OPEN_TITLE" --body-file "$$PR_OPEN_BODY_FILE" --record-file "$$RECORD_FILE" $${UNAVAILABLE_CAUSE:+--local-review-unavailable "$$UNAVAILABLE_CAUSE"} $$DRAFT_FLAG $$CREATE_ONLY_FLAG $$PARENT_ARGS); \
 	PR_STATUS="$${PUBLISHED%% *}"; \
 	PR_NUMBER="$${PUBLISHED#* }"; \
 	URL="$${PR_NUMBER#* }"; \

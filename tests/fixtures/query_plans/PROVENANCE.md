@@ -47,10 +47,15 @@ fixture, not the engine's current release or every field it can print.
 
 ### Local change checks, December 2026
 
-These were one-off local checks of small tables on one Mac, run on 29 and 30
-December 2026. They were not a benchmark run or a CI job, and the raw output
-was not kept. No hosted engine was checked. Databricks shares the Spark
-parser and stays unverified.
+These were one-off checks of small tables. They were not a benchmark run or a
+recurring CI job, and the raw output was not kept. No hosted engine was
+checked. Databricks shares the Spark parser and stays unverified.
+
+Most ran on one Mac on 29 and 30 December 2026. The versions of LakeSail,
+CedarDB, SQLite and chDB were not written down then, so those four checks were
+repeated on 1 January 2027 at commit `75fc3b012c`: chDB and SQLite on the Mac,
+CedarDB and LakeSail in a temporary GitHub Actions job on x86_64 Linux, which
+also repeated chDB and SQLite (3.55.0) with the same results.
 
 Each engine ran 12 kinds of query change plus an unchanged repeat, except
 where the result says otherwise. No repeat was unstable in the final runs.
@@ -65,11 +70,11 @@ where the result says otherwise. No repeat was unstable in the final runs.
 | Presto 0.297 | 29–30 December 2026 | All 12 changes detected. |
 | DataFusion 55.0.0 | 29–30 December 2026 | All 12 changes detected. |
 | PySpark 4.2.0 (ordinary, cached and v2 scans) | 29–30 December 2026 | All 12 changes detected. |
-| LakeSail | 29–30 December 2026 | All 12 changes detected. |
+| LakeSail 0.8.0 (PySpark client 4.2.0) | 1 January 2027 | All 12 changes detected. |
 | Databend 1.2.925 | 29–30 December 2026 | All 12 changes detected. |
-| chDB on external Parquet | 29–30 December 2026 | All 12 changes detected. |
-| CedarDB | 29–30 December 2026 | 11 of 12 changes detected. Our parser misses a changed column inside `UNION ALL`. |
-| SQLite | 29–30 December 2026 | 4 step changes, all detected. |
+| chDB 4.5.0 (ClickHouse 26.11.1.1) on external Parquet | 1 January 2027 | All 12 changes detected. |
+| CedarDB v2026-12-02 | 1 January 2027 | 11 of 12 changes detected. Our parser misses a changed column inside `UNION ALL`. |
+| SQLite 3.53.1 | 1 January 2027 | 4 step changes, all detected. |
 
 The following details are missing from what the engine prints. They are not
 parser gaps:
