@@ -204,7 +204,6 @@ def test_three_platform_off_list_cohort_never_ranks(tmp_path: Path, benchmark_id
 
     assert cohorts == {(benchmark_id, f"{scale}"): set()}
     assert validator.unranked_cohorts(cohorts) == [(benchmark_id, f"{scale}")]
-    assert validator.shallow_cohorts(cohorts) == {}
     expected = "not_admitted_none" if benchmark_id == "tpcdi" else "not_ranked_nonstandard_scale"
     for path in paths:
         assert validator.exclusion_reason(json.loads(path.read_text(encoding="utf-8"))) == expected
@@ -228,7 +227,6 @@ def test_standard_three_platform_cohort_stays_ranked(tmp_path: Path, benchmark_i
     cohorts = validator.cohort_platforms(paths)
 
     assert cohorts == {(benchmark_id, f"{scale}"): {"duckdb", "datafusion", "sqlite"}}
-    assert validator.shallow_cohorts(cohorts) == {}
 
 
 def test_an_off_list_cohort_does_not_change_the_standard_cohort_beside_it(tmp_path: Path) -> None:

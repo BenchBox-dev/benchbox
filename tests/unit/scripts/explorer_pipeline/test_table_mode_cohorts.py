@@ -35,6 +35,11 @@ NATIVE_RUNS = {
     "native": ("DuckDB", 900.0, NATIVE_CONFIG),
     "native-peer": ("DataFusion", 700.0, NATIVE_CONFIG),
 }
+TWO_PLATFORM_MIXED_RUNS = {
+    **NATIVE_RUNS,
+    **THREE_RUNS,
+    "parquet-peer": ("DataFusion", 100.0, PARQUET_CONFIG),
+}
 COHORT_TABLES = ("benchmark_rankings", "benchmark_matrix_cells", "cohort_metadata", "meta_leaderboard")
 
 
@@ -76,7 +81,7 @@ def test_each_cohort_is_ranked_once_per_build(tmp_path: Path, monkeypatch: pytes
 
 
 def test_external_runs_have_their_own_cohort_and_medians(tmp_path: Path) -> None:
-    db = _build(tmp_path, THREE_RUNS, TABLE_MODE_READ_MODEL)
+    db = _build(tmp_path, TWO_PLATFORM_MIXED_RUNS, TABLE_MODE_READ_MODEL)
 
     rankings = _rows(
         db,
@@ -94,13 +99,17 @@ def test_external_runs_have_their_own_cohort_and_medians(tmp_path: Path) -> None
     assert [row[:4] for row in rankings] == [
         ("external", external_key, "duckdb!external-parquet", 1),
         ("external", external_key, "duckdb!external-iceberg", 2),
-        ("native", native_key, "duckdb", rankings[2][3]),
+        ("external", external_key, "datafusion!external-parquet", 3),
+        ("native", native_key, "duckdb", 1),
+        ("native", native_key, "datafusion", 2),
     ]
-    assert [row[4] for row in rankings] == [2, 2, 1]
+    assert [row[4] for row in rankings] == [3, 3, 3, 2, 2]
     assert medians == [
-        (native_key, "duckdb", 1, None, 1),
-        (external_key, "duckdb!external-parquet", 1, 1, 2),
-        (external_key, "duckdb!external-iceberg", 1, 2, 2),
+        (native_key, "duckdb", 1, 1, 2),
+        (native_key, "datafusion", 1, 2, 2),
+        (external_key, "duckdb!external-parquet", 1, 1, 3),
+        (external_key, "duckdb!external-iceberg", 1, 2, 3),
+        (external_key, "datafusion!external-parquet", 1, 3, 3),
     ]
 
 
@@ -117,7 +126,7 @@ def test_results_record_mode_format_and_label(tmp_path: Path) -> None:
 
 def test_adding_external_runs_changes_no_native_ranking(tmp_path: Path) -> None:
     native_only = _build(tmp_path / "native", NATIVE_RUNS, TABLE_MODE_READ_MODEL)
-    mixed = _build(tmp_path / "mixed", {**NATIVE_RUNS, **THREE_RUNS}, TABLE_MODE_READ_MODEL)
+    mixed = _build(tmp_path / "mixed", TWO_PLATFORM_MIXED_RUNS, TABLE_MODE_READ_MODEL)
 
     for table in COHORT_TABLES:
         native_rows = _rows(native_only, f"SELECT * FROM {table} ORDER BY ALL")
@@ -129,7 +138,7 @@ def test_adding_external_runs_changes_no_native_ranking(tmp_path: Path) -> None:
 
 
 def test_leaderboard_cohorts_name_the_external_tables(tmp_path: Path) -> None:
-    db = _build(tmp_path, {**NATIVE_RUNS, **THREE_RUNS}, TABLE_MODE_READ_MODEL)
+    db = _build(tmp_path, TWO_PLATFORM_MIXED_RUNS, TABLE_MODE_READ_MODEL)
 
     external, native = _rows(
         db,
@@ -139,7 +148,7 @@ def test_leaderboard_cohorts_name_the_external_tables(tmp_path: Path) -> None:
 
     assert external[0] == "external" and native[0] == "native"
     assert external[1:4] == (f"{native[1]}-external", f"{native[2]} (external tables)", f"{native[3]}&tables=external")
-    assert (external[4], native[4]) == (2, 2)
+    assert (external[4], native[4]) == (3, 2)
 
 
 def test_missing_costs_stay_unavailable_for_external_runs(tmp_path: Path) -> None:

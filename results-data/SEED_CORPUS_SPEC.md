@@ -16,20 +16,21 @@ platform depth to support real comparison. The seed corpus is the maintainer-gen
 baseline that provides that depth before Phase 2 community submissions or any future
 Phase 3 hosted service.
 
-The hard requirement today is still the validator gate in `results-data/validate_corpus.py`:
-every committed cohort must have at least 3 distinct comparison identities. Ordinary
-cohorts count platform names, preserving the historical three-platform floor. A bundle
+A committed cohort may hold any number of platforms. The Explorer ranks a cohort only when its
+rankable results come from at least two platforms, and shows it without ranks otherwise.
+`results-data/validate_corpus.py` lists each cohort's comparison identities. A bundle
 that records `platform.variant` counts under that variant string instead of the bare
 platform name, so two execution variants of one platform (for example
 `polars-df+streaming` alongside `polars-df`) are distinct identities while repeated
-runs of one variant do not pad the floor. A bundle that ran in a container (recorded in
+runs of one variant are one identity. A bundle that ran in a container (recorded in
 `environment.execution_class` or attested in its manifest sidecar) adds a `^container`
 suffix, so a container run and a native run of one engine are distinct identities; a bundle
 that records no class stays native (see `CORPUS_NOTES.md`, "Execution-class identity"). A bundle
 that read external files adds an `!external-<format>` suffix in the same way (see
 `CORPUS_NOTES.md`, "Table-mode identity"). Versions of
-one platform never add identities: the floor counts platforms, engine settings and container runs,
-not versions (see [Version-over-version cohorts](#version-over-version-cohorts)).
+one platform never add identities: an identity is a platform, engine setting or container run,
+not a version (see [Version-over-version cohorts](#version-over-version-cohorts)). Engine settings
+and container runs are not extra platforms, so they never make a cohort rankable on their own.
 
 A cohort is one benchmark, scale factor and measured phase. Power timings and
 throughput timings are never mixed, and a throughput cohort is further split by
@@ -130,8 +131,7 @@ by stream count, because both composite metrics already contain the stream count
   meets the TPC-DI admission rule below.
 - **TPC-DI.** The primary metric is `summary.tpc_metrics.tpc_di_rps` (higher is
   better). The cohort scale key is the float form (`3.0`), as for every other
-  benchmark. A TPC-DI cohort with one platform is a documented shallow cohort and
-  needs no defect sidecar. A TPC-DI bundle is admitted only when the registry status
+  benchmark. A TPC-DI bundle is admitted only when the registry status
   of `tpcdi` is not `document_only` and the evidence rule `tpcdi_evidence_problems`
   finds nothing wrong. That rule needs result schema 2.10 or later and the
   `benchmark.tpcdi` block with these properties:
@@ -158,8 +158,7 @@ by stream count, because both composite metrics already contain the stream count
   maintenance step (RF1, RF2 or a maintenance operation), the Explorer shows a
   non-transactional disclosure beside the result, and the bundle still ranks. Bundles
   written before non-transactional refresh is supported carry no such flag.
-- **Identities.** The combined cohorts need the same three distinct identities as
-  every other cohort. The local identities that can run the full specification are
+- **Identities.** The local identities that can run the full specification are
   DuckDB, ClickHouse Local (chDB only) and CedarDB. DataFusion is not one of them,
   because its DML does not delete the right rows for the subquery predicates the
   refresh functions need.
@@ -218,9 +217,9 @@ gate when changed.
 
 ## Merge Gate Caveats
 
-1. The corpus validator fails any cohort with fewer than 3 comparison identities.
-   Each supported workflow cohort has at least three local identities, so it remains
-   publishable without a cloud secret.
+1. The number of platforms in a cohort never blocks publication. Each supported
+   workflow cohort has at least three local identities, so it stays ranked without
+   a cloud secret.
 2. Checked-in coverage and the workflow target can diverge briefly after a
    restore or schedule change. Prefer `results-data/corpus-inventory.json` and
    `results-data/README.md` for what is currently committed.
@@ -246,8 +245,8 @@ never the newest version. A version the table recognises as a pre-release or dev
 (for example a development wheel or a release candidate) is recorded as a pre-release and never
 stands for its platform on a leaderboard.
 
-The comparison version is never a cohort-floor input. The depth gate counts execution variants
-and container runs; any number of versions of one platform is one identity there. Version
+The comparison version is never part of a comparison identity: any number of versions of one
+platform is one identity. Version
 matrices are ordinary results under this rule. The runner is `scripts/run_version_matrix.py`,
 and its median analyzer is `scripts/analyze_version_matrix.py`; both take an engine spec from
 `scripts/version_matrix_specs.py`. `scripts/run_duckdb_version_matrix.py` and

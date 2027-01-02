@@ -36,6 +36,12 @@ def _bundle(name: str, *, benchmark: str = "tpch", qph: float = 250.0, power: fl
     return payload
 
 
+def _dirty_bundle(name: str, *, power: float = 1234.5) -> dict:
+    payload = _bundle(name, qph=9999.0, power=power)
+    _fail_stream(payload)
+    return payload
+
+
 def _entry(tmp_path: Path, payload: dict):
     path = _write(tmp_path / "bundles", "bundle.json", payload)
     transformer = BundleTransformer()
@@ -229,11 +235,14 @@ def test_tpcds_combined_cohort_ranks_on_qphds(tmp_path: Path) -> None:
 
 
 def test_a_dirty_combined_bundle_leaves_the_combined_cohort_for_the_lanes_the_rule_assigns(tmp_path: Path) -> None:
-    dirty = _bundle("beta", qph=9999.0)
-    _fail_stream(dirty)
     db = _build(
         tmp_path,
-        {"clean": _bundle("alpha", qph=100.0), "dirty": dirty},
+        {
+            "clean": _bundle("alpha", qph=100.0),
+            "clean_peer": _bundle("gamma", qph=50.0),
+            "dirty": _dirty_bundle("beta"),
+            "dirty_peer": _dirty_bundle("delta", power=100.0),
+        },
         read_model_version=EXPLORER_QPH_READ_MODEL_VERSION,
     )
 
@@ -247,7 +256,26 @@ def test_a_dirty_combined_bundle_leaves_the_combined_cohort_for_the_lanes_the_ru
         ("alpha", "combined", 1, True, None),
         ("beta", "power", 1, True, None),
         ("beta", "throughput", None, False, "missing_primary_metric"),
+        ("delta", "power", 2, True, None),
+        ("delta", "throughput", None, False, "missing_primary_metric"),
+        ("gamma", "combined", 2, True, None),
     ]
+
+
+def test_a_dirty_combined_result_keeps_the_power_cohorts_own_standing_in_cohort_metadata(tmp_path: Path) -> None:
+    db = _build(
+        tmp_path,
+        {"dirty": _dirty_bundle("beta"), "dirty_peer": _dirty_bundle("delta", power=100.0)},
+        read_model_version=EXPLORER_QPH_READ_MODEL_VERSION,
+    )
+
+    with duckdb.connect(str(db), read_only=True) as con:
+        rows = con.execute(
+            "SELECT platform, rank, ranking_exclusion_reason, cohort_ranked_count, cohort_ranking_exclusion_reason "
+            "FROM cohort_metadata WHERE phase = 'power' ORDER BY rank"
+        ).fetchall()
+
+    assert rows == [("beta", 1, None, 2, None), ("delta", 2, None, 2, None)]
 
 
 def test_cohort_metadata_names_the_composite_as_the_primary_metric(tmp_path: Path) -> None:
