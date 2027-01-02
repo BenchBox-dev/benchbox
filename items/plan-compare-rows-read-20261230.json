@@ -4,7 +4,7 @@
     "Runs without --analyze-plans show nothing instead of zero.",
     "Cross-engine comparisons do not rank rows read."
   ],
-  "context": "Source: comparison with the Delphi project, 2026-12-29 (work counters). The review recommended this after the access-path note.",
+  "context": "Source: comparison with the Delphi project, 2026-12-29 (work counters). The review recommended this after the access-path note.\n\n2027-01-02: in progress in the query-plan session, on branch feat/plan-compare-access-and-rows.",
   "description": "BenchBox already records row counts with --analyze-plans but does not show them when comparing two runs. Show rows read for each side on DuckDB and PostgreSQL first.\n\n## Limits\n- Compare rows only within one engine. Units differ between engines.\n- PostgreSQL reports averages per loop, so label the result as approximate.\n- This is information, not a verdict or a regression rule.",
   "links": [
     "benchbox/core/query_plans/comparison.py",
@@ -18,6 +18,14 @@
       "op": "create",
       "op_id": "da683dce2551443aa80f049011b3e3bb",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2027-01-02T03:26:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0bec48bede6f4eb8896bdeb855df71b9",
+      "session_id": "3958b56a028e434bbe5663984fbd808f"
     }
   ]
 }
