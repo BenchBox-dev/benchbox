@@ -35,6 +35,15 @@
       "op": "take",
       "op_id": "4322280f6f13813a1abfc8eac898b569",
       "session_id": "80503613668044c79e118f1d0db84310"
+    },
+    {
+      "actor": "cloud-dispatch-isolation-20270102",
+      "at": "2027-01-02T00:04:33Z",
+      "client": "omp-coding-agent",
+      "generation": "2829907616e6437484552f0d943a11b7",
+      "op": "take",
+      "op_id": "37af8d43d5cdc70b9a8d490745132455",
+      "session_id": "80503613668044c79e118f1d0db84310"
     }
   ]
 }

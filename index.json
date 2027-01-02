@@ -33317,9 +33317,9 @@
     },
     "cloud-handoff-shared-clone-race-20270101": {
       "claim": {
-        "expires_at": "2027-01-03T00:04:07Z",
-        "generation": "74d03baea0cc4f459a19c92ba82da5c7",
-        "renewals": 0,
+        "expires_at": "2027-01-03T00:04:33Z",
+        "generation": "2829907616e6437484552f0d943a11b7",
+        "renewals": 1,
         "worker": "cloud-dispatch-isolation-20270102"
       },
       "needs": [],
