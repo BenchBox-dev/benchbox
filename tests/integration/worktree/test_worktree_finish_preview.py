@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -1082,6 +1084,84 @@ def _own(worktree: Path, session: str = "other-session", alive: bool = True) -> 
     _write_owner(worktree, {"session": session, "pid": pid, "start": (process_start(pid) or "") if alive else "never"})
 
 
+@pytest.fixture(autouse=True)
+def _isolate_ownership(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("BENCHBOX_WORKTREE_TAKEOVER", "BENCHBOX_HARNESS_PID"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.parametrize("change", ["foreign_owner", "ignored_file", "changed_branch", "operation", "malformed_owner"])
+def test_apply_rechecks_physical_safety_before_touching_temporary_files(tmp_path: Path, change: str) -> None:
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    scratch = wt / ".tmp" / "duckdb_temp_storage_DEFAULT-0.tmp"
+    scratch.parent.mkdir()
+    scratch.write_text("scratch", encoding="utf-8")
+    evidence = write_canned_evidence(tmp_path / "evidence.json", [])
+    preview = evaluate_finish_preview(wt, head, repo, evidence_file=evidence, unpublished=True)
+    assert preview.status == "actionable"
+    if change == "foreign_owner":
+        _own(wt)
+    elif change == "ignored_file":
+        (repo / ".git/info/exclude").write_text("data/\n", encoding="utf-8")
+        (wt / "data").mkdir()
+        (wt / "data/precious").write_text("unique", encoding="utf-8")
+    elif change == "changed_branch":
+        _git(["switch", "-c", "another"], wt)
+    elif change == "operation":
+        (Path(_git(["rev-parse", "--absolute-git-dir"], wt)) / "BISECT_LOG").touch()
+    else:
+        _git(["config", "--worktree", "benchbox.worktree.owner", "not-json"], wt)
+
+    removed, deleted, _ = apply_finish_actions(preview, repo)
+    assert not removed and deleted is None
+    assert scratch.read_text(encoding="utf-8") == "scratch"
+    assert _branch_tip(repo, "scratch/baseline") == head
+
+
+def test_finish_serializes_claims_through_git_removal(tmp_path: Path, monkeypatch) -> None:
+    import fcntl
+
+    from scripts import worktree_finish
+
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    preview = evaluate_finish_preview(wt, head, repo, keep_branch=True)
+    owner_lock = Path(_git(["rev-parse", "--absolute-git-dir"], wt)) / "benchbox-owner.lock"
+    run = worktree_finish._run_git
+
+    def competing_claim(args, cwd):
+        if args[:2] == ["worktree", "remove"]:
+            with owner_lock.open("a+b") as contender, pytest.raises(BlockingIOError):
+                fcntl.flock(contender.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return run(args, cwd)
+
+    monkeypatch.setattr(worktree_finish, "_run_git", competing_claim)
+    removed, kept, _ = apply_finish_actions(preview, repo)
+    assert removed and kept == "scratch/baseline"
+    assert not wt.exists()
+
+
+def test_failed_git_removal_reports_current_registration_and_keeps_ref(tmp_path: Path, monkeypatch) -> None:
+    from scripts import worktree_finish
+
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    preview = evaluate_finish_preview(wt, head, repo, keep_branch=True)
+    run = worktree_finish._run_git
+
+    def fail_after_unregister(args, cwd):
+        result = run(args, cwd)
+        if args[:2] == ["worktree", "remove"]:
+            assert result[0] == 0
+            wt.mkdir()
+            return 1, "", "directory left behind"
+        return result
+
+    monkeypatch.setattr(worktree_finish, "_run_git", fail_after_unregister)
+    removed, deleted, actions = apply_finish_actions(preview, repo)
+    assert not removed and deleted is None
+    assert f"registered=no, directory=present, ref={head}" in actions[-1]["outcome"]
+    assert _branch_tip(repo, "scratch/baseline") == head
+
+
 @pytest.mark.parametrize("route", ["fork_pr", "keep_branch"])
 def test_a_worktree_owned_by_another_live_session_is_held(tmp_path: Path, monkeypatch, route: str) -> None:
     monkeypatch.delenv("BENCHBOX_WORKTREE_TAKEOVER", raising=False)
@@ -1099,6 +1179,42 @@ def test_a_worktree_owned_by_another_live_session_is_held(tmp_path: Path, monkey
 
     monkeypatch.setenv("BENCHBOX_WORKTREE_TAKEOVER", "1")
     assert evaluate_finish_preview(wt, tip, repo, **options).status == "actionable"
+
+
+def test_failed_ignored_listing_holds_even_after_clean_preview(tmp_path: Path) -> None:
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    preview = evaluate_finish_preview(wt, head, repo, keep_branch=True)
+    assert preview.status == "actionable"
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.unlink(missing_ok=True)
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.symlink_to(exclude)
+    removed, _, actions = apply_finish_actions(preview, repo)
+    assert not removed and wt.is_dir()
+    assert "git ls-files could not list them" in actions[-1]["outcome"]
+
+
+def test_finish_accepts_the_tracker_environment_it_creates(tmp_path: Path) -> None:
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    (repo / ".git" / "info" / "exclude").write_text(".venv\n", encoding="utf-8")
+    environment = wt / "_project" / "scripts" / ".venv"
+    packages = environment / "lib" / "python3.12" / "site-packages"
+    (packages / "tool-1.dist-info").mkdir(parents=True)
+    (environment / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
+    (packages / "tool.py").write_bytes(b"code\n")
+    digest = base64.urlsafe_b64encode(hashlib.sha256(b"code\n").digest()).decode("ascii").rstrip("=")
+    record = f"tool.py,sha256={digest},5\ntool-1.dist-info/RECORD,,\n"
+    (packages / "tool-1.dist-info" / "RECORD").write_text(record, encoding="utf-8")
+
+    assert evaluate_finish_preview(wt, head, repo, keep_branch=True).status == "actionable"
+    (packages / "tool.py").write_bytes(b"mine\n")
+    assert evaluate_finish_preview(wt, head, repo, keep_branch=True).status == "hold"
+
+
+def test_reused_pid_does_not_own_the_old_worktree(tmp_path: Path) -> None:
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    _write_owner(wt, {"session": "retired", "pid": os.getpid(), "start": "before current process"})
+    assert evaluate_finish_preview(wt, head, repo, keep_branch=True).status == "actionable"
 
 
 @pytest.mark.parametrize("owner", ["same_session", "same_harness", "dead"])

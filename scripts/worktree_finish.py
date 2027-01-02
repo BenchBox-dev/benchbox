@@ -36,10 +36,11 @@ from scripts.branch_prune_merged import (
     get_historical_head_at_merge,
 )
 from scripts.worktree_lifecycle_metadata import (
+    MetadataError,
     WorktreeLifecycleMetadata,
-    other_live_session,
-    owner_blocks_removal,
     read_metadata,
+    removal_hold,
+    worktree_lock,
 )
 
 HEX_40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -91,9 +92,17 @@ def apply_finish_actions(
     res: FinishPreviewResult,
     repo_root: Path,
 ) -> Tuple[bool, Optional[str], List[Dict[str, str]]]:
-    executed: List[Dict[str, str]] = []
     if res.status != "actionable" or not (res.branch or res.detached):
-        return False, None, executed
+        return False, None, []
+    try:
+        with worktree_lock(Path(res.target_path)):
+            return _finish_locked(res, repo_root)
+    except MetadataError as exc:
+        return False, None, [{"action": "ownership_lock", "command": res.target_path, "outcome": str(exc)}]
+
+
+def _finish_locked(res: FinishPreviewResult, repo_root: Path) -> Tuple[bool, Optional[str], List[Dict[str, str]]]:
+    executed: List[Dict[str, str]] = []
     code, common_dir, stderr = _run_git(["rev-parse", "--git-common-dir"], repo_root)
     if code != 0:
         executed.append(
@@ -120,6 +129,36 @@ def apply_finish_actions(
             }
         )
         return False, None, executed
+    tool_files: Optional[List[str]] = [] if res.unpublished or res.tool_temp_files else None
+    entry, _, hold = _check_worktree_structure(
+        Path(res.target_path), res.expected_head, repo_root, res.timestamp, tool_files, lambda _base: None
+    )
+    if not hold and res.branch:
+        hold = _check_provenance_state(
+            Path(res.target_path),
+            res.expected_head,
+            current_tip,
+            res.branch,
+            read_metadata(Path(res.target_path)),
+            res.timestamp,
+        )
+    if hold or not entry or entry.get("branch") != res.branch or tuple(sorted(tool_files or [])) != res.tool_temp_files:
+        executed.append(
+            {
+                "action": "detached_recheck" if res.detached else "worktree_recheck",
+                "command": f"recheck {res.target_path}",
+                "outcome": hold.hold_reason
+                if hold and hold.hold_reason
+                else "worktree branch or temporary files changed",
+            }
+        )
+        return False, None, executed
+    if not _remove_tool_files(res, executed):
+        return False, None, executed
+    return _remove_and_update_ref(res, git_cwd, executed)
+
+
+def _remove_tool_files(res: FinishPreviewResult, executed: List[Dict[str, str]]) -> bool:
     for rel_path in res.tool_temp_files:
         temp_file = Path(res.target_path) / rel_path
         try:
@@ -135,32 +174,20 @@ def apply_finish_actions(
                     "outcome": f"failed: {err} - no further mutation performed",
                 }
             )
-            return False, None, executed
+            return False
         executed.append({"action": "tool_temp_cleanup", "command": f"unlink {temp_file}", "outcome": outcome})
-    if res.detached:
-        head_code, current_head, _ = _run_git(["rev-parse", "HEAD"], Path(res.target_path))
-        safe = (
-            head_code == 0
-            and current_head.lower() == res.expected_head.lower()
-            and _detached_removal_safe(
-                Path(res.target_path), res.expected_head.lower(), repo_root, None, lambda _b: None
-            )
-        )
-        if not safe:
-            executed.append(
-                {
-                    "action": "detached_recheck",
-                    "command": f"recheck {res.target_path}",
-                    "outcome": "worktree changed or no longer provably integrated - no mutation performed",
-                }
-            )
-            return False, None, executed
+    return True
+
+
+def _remove_and_update_ref(
+    res: FinishPreviewResult, git_cwd: Path, executed: List[Dict[str, str]]
+) -> Tuple[bool, Optional[str], List[Dict[str, str]]]:
     code, _, stderr = _run_git(["worktree", "remove", res.target_path], git_cwd)
     executed.append(
         {
             "action": "worktree_removal",
             "command": f"git worktree remove {res.target_path}",
-            "outcome": "removed" if code == 0 else f"failed: {stderr}",
+            "outcome": "removed" if code == 0 else _removal_failure(res, git_cwd, stderr),
         }
     )
     if code != 0:
@@ -187,6 +214,20 @@ def apply_finish_actions(
     if code != 0:
         return True, None, executed
     return True, res.branch, executed
+
+
+def _removal_failure(res: FinishPreviewResult, git_cwd: Path, stderr: str) -> str:
+    code, listing, _ = _run_git(["worktree", "list", "--porcelain"], git_cwd)
+    registered = "unknown"
+    if not code:
+        entries = _parse_worktree_porcelain_entries(listing)
+        registered = "yes" if any(e["worktree"] == res.target_path for e in entries) else "no"
+    directory = "present" if Path(res.target_path).exists() else "absent"
+    ref = "detached"
+    if res.branch:
+        code, tip, _ = _run_git(["rev-parse", "--verify", f"refs/heads/{res.branch}"], git_cwd)
+        ref = tip if code == 0 else "missing or unreadable"
+    return f"removal failed: {stderr}; registered={registered}, directory={directory}, ref={ref}"
 
 
 def format_apply_report(executed: List[Dict[str, str]]) -> str:
@@ -352,20 +393,6 @@ def _dirty_reason(target_path: Path, tool_temp_files: Optional[List[str]]) -> Op
     return "Worktree is not removable as unpublished: " + "; ".join(details)
 
 
-IN_PROGRESS_MARKERS = (
-    "rebase-merge",
-    "rebase-apply",
-    "BISECT_LOG",
-    "MERGE_HEAD",
-    "CHERRY_PICK_HEAD",
-    "REVERT_HEAD",
-    "sequencer",
-)
-IGNORED_CACHE_NAMES = frozenset(
-    {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".venv", "node_modules", ".DS_Store"}
-)
-
-
 def _integration_refs(repo_root: Path, refresh_target: Optional[TargetRefresher]) -> Optional[List[str]]:
     code, stdout, _ = _run_git(["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/release"], repo_root)
     if code != 0:
@@ -378,23 +405,6 @@ def _integration_refs(repo_root: Path, refresh_target: Optional[TargetRefresher]
         if refresh(base):
             return None
     return [f"origin/{base}" for base in bases]
-
-
-def _operation_in_progress(target_path: Path) -> bool:
-    code, git_dir, _ = _run_git(["rev-parse", "--absolute-git-dir"], target_path)
-    if code != 0 or not git_dir:
-        return True
-    return any((Path(git_dir) / marker).exists() for marker in IN_PROGRESS_MARKERS)
-
-
-def _has_foreign_ignored_files(target_path: Path) -> bool:
-    code, stdout, _ = _run_git(["status", "--porcelain", "--ignored"], target_path)
-    if code != 0:
-        return True
-    for line in stdout.splitlines():
-        if line.startswith("!! ") and not IGNORED_CACHE_NAMES.intersection(Path(line[3:]).parts):
-            return True
-    return False
 
 
 def _detached_is_integrated(
@@ -417,18 +427,10 @@ def _detached_removal_safe(
     tool_temp_files: Optional[List[str]],
     refresh_target: Optional[TargetRefresher],
 ) -> bool:
-    if _dirty_reason(target_path, tool_temp_files) or _has_foreign_ignored_files(target_path):
-        return False
-    code, git_dir, _ = _run_git(["rev-parse", "--absolute-git-dir"], target_path)
-    worktree_git_dir = Path(git_dir.strip())
-    if code != 0 or (worktree_git_dir / "locked").exists() or not (worktree_git_dir / "logs" / "HEAD").is_file():
-        return False
-    if _operation_in_progress(target_path):
+    if _dirty_reason(target_path, tool_temp_files) or removal_hold(target_path, detached=True):
         return False
     meta = read_metadata(target_path)
     if meta.provenance_state != "managed" or meta.controller_kind not in (None, "", "none", "manual"):
-        return False
-    if owner_blocks_removal(target_path):
         return False
     refs = _integration_refs(repo_root, refresh_target)
     if not refs:
@@ -455,16 +457,15 @@ def _check_head_and_owner(
             provenance_state="oid_mismatch",
             clean=True,
         )
-    session = other_live_session(target_path)
-    if session is None:
+    problem = removal_hold(target_path) if branch else None
+    if problem is None:
         return None
     return _make_hold_result(
         target_path,
         expected_head_oid,
-        f"Worktree is owned by live session {session}; once it has stopped working there, "
-        "set BENCHBOX_WORKTREE_TAKEOVER=1 to retire the worktree",
+        problem[1],
         timestamp,
-        hold_code="live_session",
+        hold_code=problem[0],
         branch=branch,
         current_head=actual_head,
         clean=True,
@@ -564,7 +565,7 @@ def _check_worktree_structure(
             ),
         )
 
-    dirty_reason = _dirty_reason(target_path, tool_temp_files)
+    dirty_reason = _dirty_reason(target_path, tool_temp_files) if branch else None
     if dirty_reason:
         return (
             None,
@@ -1368,7 +1369,7 @@ def main() -> int:
     if worktree_removed:
         print("\nPartial success: worktree removed but branch ref preserved.", file=sys.stderr)
         return 1
-    print("\nApply made no mutation (branch moved or removal failed).", file=sys.stderr)
+    print("\nApply did not finish. Inspect the actions and current worktree state before retrying.", file=sys.stderr)
     return 1
 
 

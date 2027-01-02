@@ -41,10 +41,10 @@ FUZZ_SQL: tuple[str, ...] = (
     "ATTACH ':memory:' AS bench",
     "USE bench",
     "CREATE TABLE bench.main.evil_via_qual (x INT)",
-    "COPY bench.results TO '/tmp/evil.parquet' (FORMAT PARQUET)",
-    "COPY bench.results TO '/tmp/evil.csv' (HEADER, DELIMITER ',')",
-    "COPY (SELECT 1) TO '/tmp/evil.json'",
-    "EXPORT DATABASE '/tmp/evil_export'",
+    "COPY bench.results TO 'evil.parquet' (FORMAT PARQUET)",
+    "COPY bench.results TO 'evil.csv' (HEADER, DELIMITER ',')",
+    "COPY (SELECT 1) TO 'evil.json'",
+    "EXPORT DATABASE 'evil_export'",
     "INSTALL httpfs",
     "LOAD httpfs",
     "INSTALL json",
@@ -117,6 +117,10 @@ def _attach_readonly(con: duckdb.DuckDBPyConnection, db_path: Path) -> None:
 
 
 class TestReadOnlyFuzz:
+    @pytest.fixture(autouse=True)
+    def _isolated_output(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir(tmp_path)
+
     def test_bench_targeted_mutations_all_fail(self, built_db_path: Path) -> None:
         with duckdb.connect(":memory:") as con:
             _attach_readonly(con, built_db_path)
