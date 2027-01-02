@@ -207,38 +207,35 @@ def run(release, label, benchmark, scale, phases, tuning, submit=False, database
                 say(f"    submit| {line.strip()[:220]}")
 
 
+def split(release):
+    benchmark = os.environ.get("PROBE_BENCHMARKS") or "tpch"
+    scale = "1" if benchmark == "tpcds" else "0.01"
+    for tuning in ("tuned", "fk_on.yaml"):
+        database = f"probe_{uuid.uuid4().hex[:8]}"
+        with connect(admin_database()) as admin:
+            admin.execute(f'CREATE DATABASE "{database}"')
+        run(release, f"{tuning} load only", benchmark, scale, "generate,load", tuning, database=database, keep=True)
+        run(
+            release,
+            f"{tuning} power on that database",
+            benchmark,
+            scale,
+            "power",
+            tuning,
+            submit=True,
+            database=database,
+        )
+
+
 def main():
     for release in RELEASES:
         if MODE == "complete":
             for name in os.environ["PROBE_BENCHMARKS"].split(","):
-                scale = "1" if name == "metadata_primitives" else "0.01"
+                scale = "1" if name in ("metadata_primitives", "tpcds") else "0.01"
                 for label, tuning in (("fk-on yaml", "fk_on.yaml"), ("tuned", "tuned")):
                     run(release, label, name, scale, "generate,load,power", tuning, submit=True)
         elif MODE == "split":
-            for tuning in ("tuned", "fk_on.yaml"):
-                database = f"probe_{uuid.uuid4().hex[:8]}"
-                with connect(admin_database()) as admin:
-                    admin.execute(f'CREATE DATABASE "{database}"')
-                run(
-                    release,
-                    f"{tuning} load only",
-                    "tpch",
-                    "0.01",
-                    "generate,load",
-                    tuning,
-                    database=database,
-                    keep=True,
-                )
-                run(
-                    release,
-                    f"{tuning} power on that database",
-                    "tpch",
-                    "0.01",
-                    "power",
-                    tuning,
-                    submit=True,
-                    database=database,
-                )
+            split(release)
         elif MODE == "tpch":
             run(release, "tuned", "tpch", "0.01", "generate,load,power", "tuned", submit=True)
             run(release, "notuning", "tpch", "0.01", "generate,load,power", "notuning")
