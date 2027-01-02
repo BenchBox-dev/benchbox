@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from benchbox.core.execution_engine import MIXED
-from benchbox.core.tpcdi.database_hooks import unwrap
+from benchbox.core.tpcdi.database_hooks import HookSession
 from benchbox.platforms.pg_duckdb import classify_explain_plan
 from benchbox.platforms.postgresql_tpcdi import PostgreSQLTPCDIHooks
 
@@ -21,17 +21,22 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
 
     def __init__(self, adapter: Any) -> None:
         super().__init__(adapter)
-        self._reset(None)
+        self._reset()
 
-    def _reset(self, connection: Any) -> None:
-        self._measured_connection = connection
+    def _reset(self) -> None:
+        self._reader_connection: Any = None
         self._phase: str | None = "etl"
         self._statements = dict.fromkeys(_PHASES, 0)
         self._duckdb_statements = dict.fromkeys(_PHASES, 0)
 
     def prepare_session(self, connection: Any) -> None:
         super().prepare_session(connection)
-        self._reset(unwrap(connection))
+        self._reset()
+
+    def visibility_session(self, connection: Any) -> HookSession:
+        session = super().visibility_session(connection)
+        self._reader_connection = session.connection
+        return session
 
     def audit_starting(self, connection: Any) -> None:
         self._phase = "audit"
@@ -40,7 +45,7 @@ class PgDuckDBTPCDIHooks(PostgreSQLTPCDIHooks):
         self._phase = None
 
     def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
-        if raw is self._measured_connection and self._phase and _PLANNED_STATEMENT.match(sql):
+        if self._phase and raw is not self._reader_connection and _PLANNED_STATEMENT.match(sql):
             self._observe(raw, sql, parameters)
         return super().run(raw, sql, parameters)
 

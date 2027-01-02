@@ -30,14 +30,24 @@ class Connection:
         return [(line,) for line in self.plan]
 
 
-def test_share_counts_only_the_loading_connection_and_splits_the_audit():
-    hooks, loader, reader = PgDuckDBTPCDIHooks(None), Connection(), Connection()
-    hooks.prepare_session(loader)
+class Adapter:
+    def __init__(self, reader: Connection):
+        self.reader = reader
 
-    hooks.execute(loader, "CREATE TEMPORARY TABLE x AS SELECT DateValue FROM DimDate")
+    def new_stream_connection(self, connection: Any, benchmark_type: str) -> Connection:
+        return self.reader
+
+
+def test_share_skips_the_visibility_reader_and_splits_the_audit():
+    reader, loader, writer = Connection(), Connection(), Connection()
+    hooks = PgDuckDBTPCDIHooks(Adapter(reader))
+    hooks.prepare_session(loader)
+    session = hooks.visibility_session(loader)
+
+    hooks.execute(writer, "CREATE TEMPORARY TABLE x AS SELECT DateValue FROM DimDate")
     hooks.execute(loader, "INSERT INTO t SELECT 1")
     hooks.execute(loader, "COMMIT")
-    hooks.execute(reader, "SELECT DateValue FROM DimDate")
+    hooks.execute(session, "SELECT DateValue FROM DimDate")
     hooks.audit_starting(loader)
     hooks.execute(loader, "SELECT DateValue FROM DimDate")
     hooks.audit_finished(loader)
