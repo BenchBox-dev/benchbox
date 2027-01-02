@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from benchbox.core.tpcdi.platform_profile import APPLY_SHADOW_SWAP, XML_CLIENT, TPCDIPlatformProfile
+from benchbox.core.tpcdi.profile_columns import MARKET_DATE_COLUMNS
 from benchbox.core.tpcdi.schema import CORE_TABLES, TABLES
 
 PLACEHOLDER_TYPES = {
@@ -34,10 +35,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
                 }
             },
         ),
-        (
-            "year_range_frames_to_numeric_key",
-            {"columns": {"DailyMarketRaw": {"dm_date": "DATE"}, "DimDate": {"DateValue": "DATE"}}},
-        ),
+        ("year_range_frames_to_numeric_key", {"columns": MARKET_DATE_COLUMNS}),
         ("wide_date_types", {}),
         ("alias_qualified_projections", {"top_level": True}),
         ("lowercase_identifiers", {"patterns": [r"^.*$"]}),
