@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A non-interactive run or compare that names firebolt:core needs no acknowledgement (test).",
+    "Plain firebolt and firebolt:cloud still require it, and so does every other billable platform (test).",
+    "The hosted Firebolt Core CI step no longer sets BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM.",
+    "The user documentation and a changelog entry say what changed."
+  ],
+  "description": "Firebolt Core is hosted by the user and costs nothing, but benchbox classifies every Firebolt deployment as billable because the registry category is cloud. Non-interactive runs of firebolt:core are refused until the user acknowledges possible charges. The owner chose to exempt it only when firebolt:core is named explicitly.",
+  "sessions": [
+    {
+      "actor": "release-session-061",
+      "at": "2027-01-02T14:51:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8421889f38526c78fc36839c6abcca52",
+      "session_id": "e9455dec911a46d4a37ac91f5eb5705e"
+    }
+  ]
+}

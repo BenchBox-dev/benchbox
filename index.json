@@ -45260,6 +45260,13 @@
       "status": "done",
       "title": "Firebolt Core native file loading (#3949) has never been verified against a real Firebolt Core server"
     },
+    "firebolt-core-no-billable-prompt-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Stop asking for the billable-platform acknowledgement when firebolt:core is named"
+    },
     "firebolt-core-runs-fail-out-of-the-box-20261230": {
       "claim": null,
       "needs": [],
