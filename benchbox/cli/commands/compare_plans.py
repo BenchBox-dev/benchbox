@@ -11,6 +11,9 @@ from benchbox.core.query_plans.comparison import (
     compare_query_plans,
     format_similarity,
     generate_plan_comparison_summary,
+    results_engines_differ,
+    scan_information,
+    scan_information_lines,
 )
 from benchbox.core.query_plans.visualization import render_comparison
 from benchbox.core.results.loader import find_plan_execution, iter_query_results, load_result_file
@@ -139,6 +142,8 @@ def _build_comparisons(
                 _warn_if_explicit(explicit_query_id, f"Query '{qid}' missing plan in one or both runs")
             continue
         comparison = compare_query_plans(plan1, plan2)
+        if results_engines_differ(results1, results2):
+            comparison.rows_read = None
         if (
             explicit_query_id
             or not comparison.comparable
@@ -170,6 +175,7 @@ def _output_text(comparisons: list, single_query: bool, return_string: bool = Fa
     if single_query:
         comparison = comparisons[0][1]
         rendered = str(render_comparison(comparison)) if comparison.comparable else comparison.summary
+        rendered = "\n".join([rendered, *_scan_lines(comparisons)])
         console.print(Text(rendered)) if not return_string else None
         return rendered if return_string else None
 
@@ -184,12 +190,34 @@ def _output_text(comparisons: list, single_query: bool, return_string: bool = Fa
             f"{sim.type_mismatches or '-'}  {sim.property_mismatches or '-'}  "
             f"{sim.structure_mismatches or '-'}  {_status_label(sim.overall_similarity)}"
         )
+    if scan_lines := _scan_lines(comparisons):
+        lines.extend(["", *scan_lines])
     lines.extend(["", f"Summary: {len(comparisons)} queries compared"])
     output = "\n".join(lines)
     if return_string:
         return output
     console.print(output)
     return None
+
+
+def _scan_lines(comparisons: list) -> list[str]:
+    return [
+        line
+        for query_id, comparison in comparisons
+        for line in scan_information_lines(query_id, scan_information(comparison))
+    ]
+
+
+def _summary_scan_lines(summary) -> list[str]:
+    return [
+        line
+        for change in summary.structural_differences
+        for line in scan_information_lines(change.query_id, scan_information(change))
+    ]
+
+
+def _html_paragraphs(lines: list[str]) -> str:
+    return "".join(f"<p>{escape(line)}</p>" for line in lines)
 
 
 def _status_label(similarity: float) -> str:
@@ -218,6 +246,7 @@ def _output_json(comparisons: list, return_string: bool = False) -> str | None:
                 "structure_mismatches": comparison.similarity.structure_mismatches,
             },
             "summary": comparison.summary,
+            **scan_information(comparison),
         }
         for query_id, comparison in comparisons
     ]
@@ -251,6 +280,7 @@ def _output_summary_text(summary, return_string: bool = False, load_errors: list
             f"  {diff.query_id}: {diff.change_type} ({_format_similarity(diff.similarity)})\n    {diff.details[:80]}"
             for diff in changed
         )
+    lines.extend(_summary_scan_lines(summary))
     if summary.engines_differ:
         lines.append(ENGINES_DIFFER_WARNING)
     if nothing_compared := _nothing_compared_note(summary):
@@ -313,6 +343,7 @@ def _output_summary_html(summary, load_errors: list[str] | None = None) -> str:
             if diff.change_type != "unchanged"
         ],
     )
+    body += _html_paragraphs(_summary_scan_lines(summary))
     for error in load_errors or []:
         body += f"<p><strong>Plans file failed to load: {escape(error)}</strong></p>"
     if nothing_compared := _nothing_compared_note(summary):
@@ -357,6 +388,7 @@ def _output_html(comparisons: list, single_query: bool, results1, results2) -> s
             for query_id, comparison in comparisons
         ],
     )
+    body += _html_paragraphs(_scan_lines(comparisons))
     return _html_document("Query Plan Comparison", body)
 
 

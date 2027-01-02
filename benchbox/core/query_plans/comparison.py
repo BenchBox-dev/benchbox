@@ -3,13 +3,15 @@ from __future__ import annotations
 import logging
 import math
 from collections import Counter, deque
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from benchbox.core.results.loader import iter_query_results
 from benchbox.core.results.normalizer import NormalizedQuery, is_failed_query_status, representative_query_times
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
+    LogicalOperatorType,
     QueryPlanDAG,
     get_join_type_str,
     get_operator_type_str,
@@ -21,6 +23,8 @@ from benchbox.core.results.query_workload_policy import (
 )
 
 logger = logging.getLogger(__name__)
+
+_ROWS_READ_PLATFORMS = ("duckdb", "postgresql")
 
 
 @dataclass
@@ -46,6 +50,20 @@ class SimilarityScore:
     structure_mismatches: int
 
 
+@dataclass(frozen=True)
+class AccessPathDifference:
+    table: str
+    baseline: str
+    current: str
+
+
+@dataclass(frozen=True)
+class RowsRead:
+    baseline: int
+    current: int
+    approximate: bool
+
+
 @dataclass
 class PlanComparison:
     plan_left: QueryPlanDAG
@@ -61,6 +79,10 @@ class PlanComparison:
     summary: str = ""
 
     comparable: bool = True
+
+    access_path_differences: list[AccessPathDifference] = field(default_factory=list)
+
+    rows_read: RowsRead | None = None
 
 
 def _compare_fields(left: LogicalOperator, right: LogicalOperator) -> dict[str, Any]:
@@ -92,6 +114,100 @@ def _compare_fields(left: LogicalOperator, right: LogicalOperator) -> dict[str, 
         if left_val != right_val and not (left_val in (None, "", []) and right_val in (None, "", [])):
             diffs[attr] = {"left": left_val, "right": right_val}
     return diffs
+
+
+def _scan_type(node: LogicalOperator) -> str | None:
+    physical = node.physical_operator
+    if node.operator_type != LogicalOperatorType.SCAN or not node.table_name or not physical:
+        return None
+    index = physical.properties.get("index_name")
+    if index and physical.operator_type:
+        return f"{physical.operator_type} using index {index}"
+    return physical.operator_type or None
+
+
+def _access_path_differences(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> list[AccessPathDifference]:
+    if not (isinstance(plan_left, QueryPlanDAG) and isinstance(plan_right, QueryPlanDAG)):
+        return []
+    if plan_left.platform != plan_right.platform:
+        return []
+    differences: list[AccessPathDifference] = []
+    pending = [(plan_left.logical_root, plan_right.logical_root)]
+    while pending:
+        left, right = pending.pop()
+        before, after = _scan_type(left), _scan_type(right)
+        if before and after and before != after:
+            differences.append(AccessPathDifference(table=left.table_name, baseline=before, current=after))
+        pending.extend(reversed(list(zip(left.children or [], right.children or []))))
+    return differences
+
+
+def _scan_rows_read(node: LogicalOperator) -> int | None:
+    physical = node.physical_operator
+    if not physical or physical.operator_type == "Sample Scan":
+        return None
+    properties = physical.properties
+    if "rows_scanned" in properties:
+        return int(properties["rows_scanned"])
+    if "actual_rows" not in properties:
+        return None
+    rows_per_loop = properties["actual_rows"] + properties.get("rows_removed_by_filter", 0)
+    return round(rows_per_loop * properties.get("actual_loops", 1))
+
+
+def _plan_rows_read(plan: QueryPlanDAG) -> int | None:
+    if getattr(plan, "truncated_at_depth", None) is not None:
+        return None
+    scans: list[int] = []
+    pending = [plan.logical_root]
+    while pending:
+        node = pending.pop()
+        pending.extend(node.children or [])
+        physical = node.physical_operator
+        reads_rows = node.table_name or (physical and "rows_scanned" in physical.properties)
+        if node.operator_type != LogicalOperatorType.SCAN or not reads_rows:
+            continue
+        rows = _scan_rows_read(node)
+        if rows is None:
+            return None
+        scans.append(rows)
+    return sum(scans) if scans else None
+
+
+def _rows_read(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> RowsRead | None:
+    if not (isinstance(plan_left, QueryPlanDAG) and isinstance(plan_right, QueryPlanDAG)):
+        return None
+    platform = plan_left.platform
+    if platform != plan_right.platform or platform not in _ROWS_READ_PLATFORMS:
+        return None
+    baseline, current = _plan_rows_read(plan_left), _plan_rows_read(plan_right)
+    if baseline is None or current is None:
+        return None
+    return RowsRead(baseline=baseline, current=current, approximate=platform == "postgresql")
+
+
+def scan_information(source: PlanComparison | QueryPlanChange) -> dict[str, Any]:
+    information: dict[str, Any] = {}
+    if differences := getattr(source, "access_path_differences", None):
+        information["access_path_differences"] = [asdict(item) for item in differences]
+    if rows := getattr(source, "rows_read", None):
+        information["rows_read"] = asdict(rows)
+    return information
+
+
+def scan_information_lines(query_id: str, information: Mapping[str, Any]) -> list[str]:
+    lines = [
+        f"{query_id}: access path differs on {item['table']}: "
+        f"{item['baseline']} (baseline) vs {item['current']} (current)"
+        for item in information.get("access_path_differences", ())
+    ]
+    if rows := information.get("rows_read"):
+        qualifier = "approximately " if rows["approximate"] else ""
+        lines.append(
+            f"{query_id}: rows read by scans: {qualifier}{rows['baseline']:,} (baseline), "
+            f"{qualifier}{rows['current']:,} (current)"
+        )
+    return lines
 
 
 def format_similarity(similarity: float, places: int = 1) -> str:
@@ -266,6 +382,7 @@ class QueryPlanComparator:
             similarity=similarity,
             operator_diffs=operator_diffs,
             summary=summary,
+            rows_read=_rows_read(plan_left, plan_right),
         )
 
     def _create_incomparable_comparison(
@@ -325,6 +442,8 @@ class QueryPlanComparator:
             similarity=similarity,
             operator_diffs=[],
             summary="Plans are identical (fingerprints match)",
+            access_path_differences=_access_path_differences(plan_left, plan_right),
+            rows_read=_rows_read(plan_left, plan_right),
         )
 
     def _compare_operator_trees(
@@ -523,6 +642,8 @@ class QueryPlanChange:
     type_mismatches: int = 0
     property_mismatches: int = 0
     structure_mismatches: int = 0
+    access_path_differences: list[AccessPathDifference] = field(default_factory=list)
+    rows_read: RowsRead | None = None
 
 
 @dataclass
@@ -567,6 +688,7 @@ class PlanComparisonSummary:
                     "change_type": d.change_type,
                     "similarity": d.similarity,
                     "details": d.details,
+                    **scan_information(d),
                 }
                 for d in self.structural_differences
             ],
@@ -631,6 +753,10 @@ def _engine_name(results: Any) -> str:
     return str(getattr(results, "platform", None) or "").strip().lower()
 
 
+def results_engines_differ(baseline_results: Any, current_results: Any) -> bool:
+    return _engine_name(baseline_results) != _engine_name(current_results)
+
+
 def _plan_change(
     query_id: str, baseline_plan: Any, current_plan: Any, comparator: QueryPlanComparator
 ) -> QueryPlanChange:
@@ -646,6 +772,7 @@ def _plan_change(
         and current_plan.is_fingerprint_trusted()
     )
     if fingerprints_comparable and baseline_fp == current_fp:
+        unchanged.access_path_differences = _access_path_differences(baseline_plan, current_plan)
         return unchanged
 
     comparison = comparator.compare_plans(baseline_plan, current_plan)
@@ -678,7 +805,7 @@ def generate_plan_comparison_summary(
     baseline_map = build_execution_map(baseline_results)
     current_map = build_execution_map(current_results)
     baseline_times, current_times = _eligible_query_times(baseline_results, current_results)
-    engines_differ = _engine_name(baseline_results) != _engine_name(current_results)
+    engines_differ = results_engines_differ(baseline_results, current_results)
 
     common_queries = set(baseline_map.keys()) & set(current_map.keys())
 
@@ -715,6 +842,8 @@ def generate_plan_comparison_summary(
 
         plans_compared += 1
         change = _plan_change(query_id, baseline_plan, current_plan, comparator)
+        if not engines_differ:
+            change.rows_read = _rows_read(baseline_plan, current_plan)
         plan_changed = change.change_type != "unchanged"
         if plan_changed:
             plans_changed += 1

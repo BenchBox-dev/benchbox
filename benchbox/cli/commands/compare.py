@@ -24,7 +24,7 @@ from benchbox.cli.billable_guard import ACKNOWLEDGEMENT_FLAG_HELP, enforce_billa
 from benchbox.cli.exit_codes import ExitCode, exit_code_help
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
-from benchbox.core.query_plans.comparison import format_similarity
+from benchbox.core.query_plans.comparison import format_similarity, scan_information, scan_information_lines
 from benchbox.core.results.exporter import ResultExporter, compatibility_warnings, vector_recall_line
 from benchbox.core.results.fetch_mode import FETCH_MODE_OPTION_HELP, FETCH_MODE_PLATFORMS, FETCH_MODES
 from benchbox.core.results.loader import (
@@ -1514,6 +1514,7 @@ def _compare_plans(
             "current_time_ms": timing.current_time_ms,
             "perf_change_pct": timing.perf_change_pct,
             "is_regression": timing.is_regression,
+            **scan_information(change),
         }
         for change, timing in zip(compared_changes, summary.performance_correlations, strict=True)
     ]
@@ -1773,6 +1774,10 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
     return "\n".join(lines)
 
 
+def _plan_scan_lines(query_plans: list[dict[str, Any]]) -> list[str]:
+    return [line for plan in query_plans for line in scan_information_lines(plan["query_id"], plan)]
+
+
 def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, Any]) -> None:
     plans_not_comparable = plan_comparison.get("plans_not_comparable", 0)
     lines.extend(
@@ -1812,6 +1817,9 @@ def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, A
                 f"{_plan_perf_delta(plan)} | {_markdown_cell(status)} |"
             )
         lines.append("")
+
+    if scan_lines := _plan_scan_lines(query_plans):
+        lines.extend([*(f"- {_markdown_cell(line)}" for line in scan_lines), ""])
 
     regressions = plan_comparison.get("regressions", [])
     if regressions:
@@ -2096,6 +2104,9 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
 
         lines.append("")
 
+    if scan_lines := _plan_scan_lines(query_plans):
+        lines.extend([*scan_lines, ""])
+
     regressions = plan_comparison.get("regressions", [])
     if regressions:
         lines.append(f"⚠️  PLAN-CORRELATED REGRESSIONS: {len(regressions)}")
@@ -2368,6 +2379,8 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
             html.append("</tr>")
 
         html.append("</table>")
+
+    html.extend(f"<p>{_escape_html(line)}</p>" for line in _plan_scan_lines(query_plans))
 
     if plans_not_comparable:
         html.append(
