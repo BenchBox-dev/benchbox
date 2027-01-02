@@ -29,10 +29,12 @@ def _codex_stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> P
     bin_dir.mkdir()
     calls = tmp_path / "codex-args"
     monkeypatch.setenv(handoff.CODEX_ENV, ENVIRONMENT)
+    monkeypatch.setenv("RESUME_FLAGS", "--cloud --json")
     stub = bin_dir / "codex"
     stub.write_text(
         '#!/bin/sh\nif [ "$1" = login ]; then echo "Logged in using ChatGPT" >&2; exit 0; fi\n'
-        'if [ "$2" = --help ] || [ "$3" = --help ]; then echo "--cloud --json --env"; exit 0; fi\n'
+        'if [ "$2" = --help ]; then echo "--cloud --json --env"; exit 0; fi\n'
+        'if [ "$2" = resume ] && [ "$3" = --help ]; then echo "$RESUME_FLAGS"; exit 0; fi\n'
         f'printf "%s\\n" "$@" > "{calls}"\n{body}\n',
         encoding="utf-8",
     )
@@ -255,7 +257,7 @@ def interrupted(tmp_path, monkeypatch):
         "dirty",
     ],
 )
-def test_recovery_refuses_unverified_session(interrupted, monkeypatch, problem):
+def test_recovery_refuses_unverified_session(interrupted, monkeypatch, problem, capsys):
     repo, calls, state, oid, gh, pull = interrupted
     sha = state.sha
     if problem in ("missing-develop", "missing-branch"):
@@ -281,8 +283,7 @@ def test_recovery_refuses_unverified_session(interrupted, monkeypatch, problem):
     elif problem == "terminal":
         handoff.push_report(sha, state.message("failure: checkout failed"), oid)
     elif problem == "unsupported":
-        codex = gh.with_name("codex")
-        codex.write_text(codex.read_text(encoding="utf-8").replace("--cloud --json --env", "--json"), encoding="utf-8")
+        monkeypatch.setenv("RESUME_FLAGS", "--json")
     elif problem == "dirty":
         (repo / "new").touch()
     else:
@@ -298,6 +299,8 @@ def test_recovery_refuses_unverified_session(interrupted, monkeypatch, problem):
         gh.write_text(f"#!/bin/sh\necho '{json.dumps(pulls)}'\n", encoding="utf-8")
     before = handoff.read_report(state.sha)
     assert handoff.main(["recover", "--sha", sha]) == 2
+    if problem == "unsupported":
+        assert "installed Codex does not support cloud resume" in capsys.readouterr().err
     assert not calls.exists()
     assert handoff.read_report(state.sha) == before
 
