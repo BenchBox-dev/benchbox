@@ -10,8 +10,10 @@ from benchbox.validation.bundle import (
     BUNDLE_BENCHBOX_BUILD_KEY,
     BUNDLE_RUN_TIMESTAMP_KEY,
     BUNDLE_SHA256_KEY,
+    DEVELOPMENT_RUNS_REPEATABLE_WITH,
     MANDATORY_VENDOR_PLATFORMS,
     PUBLISHED_BEFORE_VENDOR_RULES,
+    REPEATABLE_VERSION_KEY,
     VENDOR_STATUS_EVIDENCE_BACKED,
     VENDOR_STATUS_INCOMPLETE,
     VENDOR_STATUS_NOT_APPLICABLE,
@@ -241,6 +243,30 @@ class TestMandatoryFieldsAfterCutoff:
         manifest = complete("bigquery", submitted_at=POST_CUTOFF, released_build=True)
         manifest[BUNDLE_BENCHBOX_BUILD_KEY] = bundle_benchbox_build(bundle)
         assert (evaluate_vendor_conditions(manifest)[0] == []) == accepted
+
+    def test_listed_development_run_is_accepted_with_its_checked_release(self):
+        digest, version = next(iter(DEVELOPMENT_RUNS_REPEATABLE_WITH.items()))
+        listed = {BUNDLE_BENCHBOX_BUILD_KEY: "development", BUNDLE_SHA256_KEY: digest}
+        errors, warnings = evaluate_vendor_conditions(
+            complete("bigquery", **listed, **{REPEATABLE_VERSION_KEY: version})
+        )
+        assert errors == []
+        assert any("development build" in warning and version in warning for warning in warnings)
+
+    @pytest.mark.parametrize(
+        ("digest", "declared"),
+        [
+            (next(iter(DEVELOPMENT_RUNS_REPEATABLE_WITH)), None),
+            (next(iter(DEVELOPMENT_RUNS_REPEATABLE_WITH)), "0.6.0"),
+            ("0" * 64, "0.6.1"),
+        ],
+    )
+    def test_development_run_is_refused_without_its_listing_and_release(self, digest, declared):
+        manifest = complete("bigquery", **{BUNDLE_BENCHBOX_BUILD_KEY: "development", BUNDLE_SHA256_KEY: digest})
+        if declared is not None:
+            manifest[REPEATABLE_VERSION_KEY] = declared
+        errors, _ = evaluate_vendor_conditions(manifest)
+        assert any("must come from a released BenchBox version" in error for error in errors)
 
     def test_build_not_checked_on_other_platforms_or_pre_policy_results(self):
         assert evaluate_vendor_conditions({"platform": "duckdb", BUNDLE_BENCHBOX_BUILD_KEY: "development"})[0] == []

@@ -408,7 +408,7 @@ def test_core_requires_the_generator_volume_job_through_its_aggregate() -> None:
 def test_the_generator_volume_job_runs_only_when_the_path_filter_fires() -> None:
     job = ci_jobs()["generator-volume"]
     assert job["if"] == "${{ needs.ci-paths.outputs.generator-volume-needed == 'true' }}"
-    assert job["needs"] == "ci-paths"
+    assert job["needs"] == ["ci-paths", "review-first"]
     step = next(step for step in job["steps"] if step.get("name") == "Run the generator volume gate")
     assert step["env"]["BASE_SHA"] == "${{ steps.merge-base.outputs.sha }}"
     assert '--base-ref "$BASE_SHA"' in step["run"]

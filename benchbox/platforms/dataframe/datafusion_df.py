@@ -12,16 +12,10 @@ from typing import TYPE_CHECKING, Any
 
 try:
     import datafusion
-    from datafusion import SessionContext, WindowFrame, functions as f, lit
+    import pyarrow as pa
+    from datafusion import RuntimeEnvBuilder, SessionConfig, SessionContext, WindowFrame, functions as f, lit
     from datafusion.common import NullTreatment
     from datafusion.expr import Window
-
-    try:
-        from datafusion import SessionConfig
-    except ImportError:
-        SessionConfig = None
-
-    import pyarrow as pa
 
     DATAFUSION_DF_AVAILABLE = True
 except ImportError:
@@ -29,6 +23,7 @@ except ImportError:
     SessionContext = None
     WindowFrame = None
     NullTreatment = None
+    RuntimeEnvBuilder = None
     SessionConfig = None
     Window = None
     lit = None
@@ -38,6 +33,7 @@ except ImportError:
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as col, datafusion_identifier
 from benchbox.platforms.dataframe.expression_family import (
@@ -45,9 +41,10 @@ from benchbox.platforms.dataframe.expression_family import (
 )
 from benchbox.platforms.dataframe.shared_loading import (
     decimal_text_pattern,
+    delimited_width,
     dialect_preserves_empty_strings,
 )
-from benchbox.utils.file_format import detect_compression
+from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, detect_compression
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -86,7 +83,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         repartition_joins: bool = True,
         parquet_pushdown: bool = True,
         batch_size: int = 8192,
-        memory_limit: str | None = None,
+        memory_limit: str | int | None = None,
         temp_dir: str | Path | None = None,
         allow_third_party_extensions: bool = False,
     ) -> None:
@@ -107,6 +104,8 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         self._memory_limit = memory_limit
         self._temp_dir = str(temp_dir) if temp_dir else None
         self.allow_third_party_extensions = bool(allow_third_party_extensions)
+        if memory_limit is not None:
+            self._parse_memory_limit(memory_limit)
 
         self._session_ctx: SessionContext | None = None
 
@@ -143,49 +142,19 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
 
     def _create_session_context(self) -> SessionContext:
         runtime = self._configure_runtime_environment()
+        config = SessionConfig().with_target_partitions(self._target_partitions)
+        if self._repartition_joins:
+            config = config.with_repartition_joins(True)
+        if self._parquet_pushdown:
+            config = config.with_parquet_pruning(True)
+        config = config.with_repartition_aggregations(True).with_repartition_windows(True)
+        ctx = SessionContext(config.with_batch_size(self._batch_size), runtime)
 
-        configured_context = False
-        if SessionConfig is not None:
-            try:
-                config = SessionConfig()
-
-                config = config.with_target_partitions(self._target_partitions)
-
-                if self._repartition_joins:
-                    config = config.with_repartition_joins(True)
-
-                if self._parquet_pushdown:
-                    config = config.with_parquet_pruning(True)
-
-                try:
-                    config = config.with_repartition_aggregations(True)
-                    config = config.with_repartition_windows(True)
-                except AttributeError:
-                    pass
-
-                config = config.with_batch_size(self._batch_size)
-
-                if runtime is not None:
-                    try:
-                        ctx = SessionContext(config, runtime)
-                    except TypeError:
-                        ctx = SessionContext(config)
-                else:
-                    ctx = SessionContext(config)
-                configured_context = True
-
-            except Exception as e:
-                self._log_verbose(f"SessionConfig failed, using defaults: {e}")
-                ctx = SessionContext()
-        else:
-            ctx = SessionContext()
-
-        if configured_context:
-            config = self._tuning_config
-            if config.parallelism.thread_count is not None:
-                self._record_runtime_tuning(f"target_partitions={self._target_partitions}")
-            if config.memory.chunk_size is not None:
-                self._record_runtime_tuning(f"batch_size={self._batch_size}")
+        tuning = self._tuning_config
+        if tuning.parallelism.thread_count is not None:
+            self._record_runtime_tuning(f"target_partitions={self._target_partitions}")
+        if tuning.memory.chunk_size is not None:
+            self._record_runtime_tuning(f"batch_size={self._batch_size}")
 
         config_parts = [
             f"partitions={self._target_partitions}",
@@ -203,58 +172,38 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return ctx
 
     def _configure_runtime_environment(self) -> Any:
-        try:
-            try:
-                from datafusion import RuntimeEnvBuilder
+        builder = RuntimeEnvBuilder()
 
-                has_builder = True
-            except ImportError:
-                try:
-                    from datafusion import RuntimeEnv as RuntimeEnvBuilder
+        if self._memory_limit is not None:
+            memory_bytes = self._parse_memory_limit(self._memory_limit)
+            builder = builder.with_fair_spill_pool(memory_bytes)
+            self._log_verbose(f"Configured fair spill pool: {self._memory_limit} ({memory_bytes:,} bytes)")
 
-                    has_builder = hasattr(RuntimeEnvBuilder, "build")
-                except ImportError:
-                    return None
-        except Exception:
-            return None
-
-        if not has_builder:
-            return None
+        if not self._temp_dir:
+            self._log_verbose("Enabled disk spilling (using system temp dir)")
+            return builder.with_disk_manager_os()
 
         try:
-            builder = RuntimeEnvBuilder()
+            Path(self._temp_dir).mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise ConfigurationError(f"DataFusion temp_dir {self._temp_dir!r} cannot be used: {error}") from error
+        self._log_verbose(f"Enabled disk spilling (temp dir: {self._temp_dir})")
+        return builder.with_disk_manager_specified(self._temp_dir)
 
-            if self._memory_limit:
-                memory_bytes = self._parse_memory_limit(self._memory_limit)
-                builder = builder.with_fair_spill_pool(memory_bytes)
-                self._log_verbose(f"Configured fair spill pool: {self._memory_limit} ({memory_bytes:,} bytes)")
+    def _parse_memory_limit(self, memory_limit: str | int) -> int:
+        number = str(memory_limit).upper().strip().removesuffix("B")
+        scale = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}.get(number[-1:])
 
-            builder = builder.with_disk_manager_os()
-            if self._temp_dir:
-                self._log_verbose(f"Enabled disk spilling (temp dir: {self._temp_dir})")
-            else:
-                self._log_verbose("Enabled disk spilling (using system temp dir)")
-
-            return builder.build()
-
-        except Exception as e:
-            self._log_verbose(f"Could not configure RuntimeEnv: {e}, using defaults")
-            return None
-
-    def _parse_memory_limit(self, memory_limit: str) -> int:
-        memory_str = memory_limit.upper().strip()
-
-        if memory_str.endswith("B"):
-            memory_str = memory_str[:-1]
-
-        if memory_str.endswith("G"):
-            return int(float(memory_str[:-1]) * 1024 * 1024 * 1024)
-        elif memory_str.endswith("M"):
-            return int(float(memory_str[:-1]) * 1024 * 1024)
-        elif memory_str.endswith("K"):
-            return int(float(memory_str[:-1]) * 1024)
-        else:
-            return int(memory_str)
+        try:
+            size = int(float(number[:-1]) * scale) if scale else int(number)
+        except (ValueError, OverflowError):
+            size = 0
+        if size <= 0:
+            raise ConfigurationError(
+                f"Invalid DataFusion memory_limit {memory_limit!r}: "
+                "use a positive size such as '16GB', '512MB' or '64KB', or a number of bytes"
+            )
+        return size
 
     def col(self, name: str) -> DataFusionExpr:
         return col(name)
@@ -306,6 +255,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
         column_types: dict[str, pa.DataType] | None = None,
+        amounts_as_text: bool = False,
     ) -> DataFusionLazyDF:
         path = Path(path)
         uri = path.absolute().as_uri()
@@ -315,18 +265,25 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
             "file_extension": "",
             "file_compression_type": detect_compression(path),
         }
-        sampled = self.session_ctx.read_csv(uri, **options)
-        inferred = sampled.schema()
-        if not len(inferred):
-            return sampled
-
         declared_names = list(column_names or [])
-        names = declared_names[: len(inferred)] + inferred.names[len(declared_names) :]
         strings = set(string_columns or [])
         declared_types = column_types or {}
+        width = delimited_width(path, delimiter) if declared_names else None
+        typed_names = declared_names[: width or 0]
+        if width and all(name in declared_types or name in strings for name in typed_names):
+            extra_names = [f"{TRAILING_DUMMY_COLUMN}{i}" for i in range(width - len(typed_names))]
+            names = typed_names + extra_names
+            inferred_types = [pa.string()] * len(names)
+        else:
+            sampled = self.session_ctx.read_csv(uri, **options)
+            inferred = sampled.schema()
+            if not len(inferred):
+                return sampled
+            names = declared_names[: len(inferred)] + inferred.names[len(declared_names) :]
+            inferred_types = [pa.string() if pa.types.is_null(field.type) else field.type for field in inferred]
         targets = [
-            pa.string() if name in strings or pa.types.is_null(field.type) else declared_types.get(name, field.type)
-            for name, field in zip(names, inferred)
+            pa.string() if name in strings else declared_types.get(name, inferred_type)
+            for name, inferred_type in zip(names, inferred_types)
         ]
         read_as_text = [bool(null_marker) or pa.types.is_decimal(target) for target in targets]
         schema = pa.schema(
@@ -342,14 +299,30 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
                 value = f.coalesce(value, lit(""))
             if null_marker:
                 value = f.nullif(value, lit(null_marker))
-            if pa.types.is_decimal(target):
-                accepted = f.regexp_like(value, lit(decimal_text_pattern(target.scale)))
-                refused = f.concat(lit("invalid decimal: "), value)
-                value = f.when(~accepted, refused).otherwise(value)
-            if text and not pa.types.is_string(target):
+            if text and not pa.types.is_string(target) and not pa.types.is_decimal(target):
                 value = value.cast(target)
             columns.append(value.alias(name))
-        return source.select(*columns)
+        frame = source.select(*columns)
+        amounts = {name: target for name, target in zip(names, targets) if pa.types.is_decimal(target)}
+        if amounts_as_text or not amounts:
+            return frame
+        return self._type_amounts(frame, amounts, checked=True)
+
+    def _type_amounts(
+        self, df: DataFusionLazyDF, decimal_columns: Mapping[str, pa.DataType], *, checked: bool
+    ) -> DataFusionLazyDF:
+        columns = []
+        for name in df.schema().names:
+            value = col(name)
+            target = decimal_columns.get(name)
+            if target is not None:
+                if checked:
+                    accepted = f.regexp_like(value, lit(decimal_text_pattern(target.scale)))
+                    refused = f.concat(lit("invalid decimal: "), value)
+                    value = f.when(~accepted, refused).otherwise(value)
+                value = value.cast(target).alias(name)
+            columns.append(value)
+        return df.select(*columns)
 
     def read_parquet(self, path: Path) -> DataFusionLazyDF:
         return self.session_ctx.read_parquet(path.absolute().as_uri(), file_extension="")
@@ -367,10 +340,13 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
 
         return df.count()
 
-    def _count_loaded_text_rows(self, df: DataFusionLazyDF, decimal_columns: tuple[str, ...]) -> int:
-        session = SessionContext(SessionConfig().with_batch_size(_VALIDATION_BATCH_ROWS))
+    def _count_loaded_text_rows(self, df: DataFusionLazyDF, decimal_columns: Mapping[str, pa.DataType]) -> int:
+        config = SessionConfig().with_target_partitions(self._target_partitions)
+        config = config.with_batch_size(_VALIDATION_BATCH_ROWS)
+        session = SessionContext(config, self._configure_runtime_environment())
         amounts = [f.count(col(name)).alias(f"amount_count_{i}") for i, name in enumerate(decimal_columns)]
-        text = session.create_dataframe_from_logical_plan(df.logical_plan())
+        checked = self._type_amounts(df, decimal_columns, checked=True)
+        text = session.create_dataframe_from_logical_plan(checked.logical_plan())
         counts = text.aggregate([], [f.count(lit(1)).alias("row_count"), *amounts])
         return pa.Table.from_batches(counts.collect()).column("row_count")[0].as_py()
 

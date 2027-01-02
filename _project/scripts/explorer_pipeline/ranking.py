@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from _project.scripts.explorer_pipeline.compare_math import speedup_vs_best, speedup_vs_slowest
 from _project.scripts.explorer_pipeline.models import BenchmarkSummary, PlatformRow, primary_metric_value
 
-MINIMUM_RANKED_COHORT = 2
+MINIMUM_RANKED_PLATFORMS = 2
+BELOW_COHORT_MINIMUM = "below_cohort_minimum"
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,11 @@ class RankedCohort:
     total_ranked: int
     best_value: float | None
     slowest_value: float | None
+    exclusion_reason: str | None
+
+
+def enough_platforms(platform_ids: Iterable[str]) -> bool:
+    return len(set(platform_ids)) >= MINIMUM_RANKED_PLATFORMS
 
 
 def rank_scores(scores: Sequence[float], *, higher_is_better: bool) -> list[int]:
@@ -74,11 +80,17 @@ def rank_platforms(summary: BenchmarkSummary) -> RankedCohort:
 
     sorted_rows = sorted(summary.platforms, key=sort_key)
     rankable_values: list[float] = []
+    rankable_platforms: set[str] = set()
     for row in sorted_rows:
         value = metric_value(row)
         if is_rankable(row, value):
             assert value is not None
             rankable_values.append(value)
+            rankable_platforms.add(row.platform_id)
+    cohort_reason = None
+    if not enough_platforms(rankable_platforms):
+        cohort_reason = BELOW_COHORT_MINIMUM if rankable_values else "no_rankable_results"
+        rankable_values = []
     best_value = (max(rankable_values) if higher_is_better else min(rankable_values)) if rankable_values else None
     slowest_value = (min(rankable_values) if higher_is_better else max(rankable_values)) if rankable_values else None
 
@@ -89,7 +101,7 @@ def rank_platforms(summary: BenchmarkSummary) -> RankedCohort:
     for row in sorted_rows:
         value = metric_value(row)
         row_exclusion_reason = ranking_exclusion_reason(row, value)
-        if row_exclusion_reason is not None:
+        if row_exclusion_reason is not None or cohort_reason is not None:
             rank = None
             rank_speedup_vs_best = None
             rank_speedup_vs_slowest = None
@@ -122,4 +134,5 @@ def rank_platforms(summary: BenchmarkSummary) -> RankedCohort:
         total_ranked=len(rankable_values),
         best_value=best_value,
         slowest_value=slowest_value,
+        exclusion_reason=cohort_reason,
     )

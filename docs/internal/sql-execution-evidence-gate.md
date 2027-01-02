@@ -66,9 +66,24 @@ non-DuckDB engine where the candidate matches DuckDB and the baseline did not is
 reported as a verified improvement. Any other baseline difference, including
 every DuckDB difference, is unexplained.
 
-Rows are compared as multisets (row order is not checked). Numbers use
-tolerance, and cross-engine comparison tolerates midnight timestamps against
-dates and trailing spaces; baseline comparison on the same engine is strict.
+Rows are compared as multisets, and every row must pair with one row on the
+other side. The leading terms of the DuckDB query's outer `ORDER BY` that resolve to
+output columns form the ordering key, and its values must also match position by
+position. A term that does not resolve, for example an expression that is not in the
+select list, ends the key. The DuckDB result supplies the column names of a star
+projection. Baseline comparisons take the key from the baseline query, so a change
+that drops an `ORDER BY` on every engine is a difference. The report lists every query
+whose first term does not resolve, that uses `COLLATE`, or that does not parse, under
+`ORDER BY NOT CHECKED`.
+
+Integers compare exactly. An integer above 2^53 equals a float only when it rounds to
+that float. Decimals compare in exact arithmetic within 1e-6
+(1e-9 against the baseline). Any other comparison that involves a float also allows a
+relative difference of 1e-12. Booleans, numbers, dates and text never equal each
+other, except for SQLite, which has no boolean or date type: its integers and ISO
+text are compared with the reference booleans, dates and timestamps. Cross-engine
+comparison also tolerates midnight timestamps against dates and trailing
+spaces; baseline comparison on the same engine does not.
 
 ## Vacuous results
 
