@@ -6,6 +6,17 @@
     "No test that is the only check of a behaviour is deleted without saying so"
   ],
   "context": "Evidence on the owner's Mac: ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/stress-run-2027-01-02/. The 132-test matrix is out of scope: the owner has not decided whether to run it weekly, keep it manual or leave it.",
+  "decisions": [
+    {
+      "actor": "test-audit-session",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2027-01-02T13:46:05Z",
+      "session": "754f72f4eb2e4d49ab3f4ada09dfaca4",
+      "source": "Owner answer to the form on stress tests, 2027-01-02.",
+      "text": "Move the useful stress tests without time limits into CI, and delete the duplicates, the outdated tests and the time-limit tests. This covers the 116 tests in 15 files, not the local platform matrix."
+    }
+  ],
   "description": "248 tests carry the stress marker, which every CI tier excludes. One manual run on 2027-01-02 (develop f5c994f5d1) covered them all. This item covers the 116 tests outside tests/integration/test_local_platform_benchmark_matrix.py: 112 passed, 3 failed and 1 was skipped. The 3 failures are outdated tests: TPC-DS no longer rounds a small scale factor up to 1, and a memory test counts first-time imports. Nearly all finish in seconds, so the label, not their cost, keeps them out of CI.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f97ae9d447d24902aa26e98916c03b0f",
+      "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
+    },
+    {
+      "actor": "test-audit-session",
+      "at": "2027-01-02T13:46:05Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "13cffc9754754db2902a3668719adafe",
       "session_id": "754f72f4eb2e4d49ab3f4ada09dfaca4"
     }
   ]
