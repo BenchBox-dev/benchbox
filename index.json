@@ -44270,6 +44270,13 @@
       "status": "dropped",
       "title": "Run independent codex/muse provenance review for soundness-gap issue #4765 (Theseus 0.3.1)"
     },
+    "external-rule-ownership-and-column-order-20270102": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Check benchmark and column order before keeping or replacing an external table"
+    },
     "external-table-accepted-limits-review-20261225": {
       "claim": null,
       "needs": [],
