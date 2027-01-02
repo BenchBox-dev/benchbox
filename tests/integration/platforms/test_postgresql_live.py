@@ -497,19 +497,20 @@ def _is_clustered(database: str, table: str) -> bool:
 
 @pytest.mark.slow
 @pytest.mark.parametrize(
-    "release",
+    ("release", "may_refuse"),
     [
         pytest.param(
             "0.6.0",
+            True,
             marks=pytest.mark.xfail(
                 strict=True,
                 reason="clustered-060-load-reused-unclustered-20270102: 0.6.0 records look complete before CLUSTER runs",
             ),
         ),
-        "0.6.1",
+        ("0.6.1", False),
     ],
 )
-def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database, tmp_path, release):
+def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database, tmp_path, release, may_refuse):
     tuning = str(_RELEASED_TUNINGS / "clustered.yaml")
     _load_with_release(release, user_database, tmp_path, tuning, stop="before-last-tuning-step")
     loaded = _row_counts(user_database)
@@ -520,4 +521,7 @@ def test_load_stopped_before_clustering_is_not_reused_unclustered(user_database,
     run = _run_tpch(user_database, tmp_path / "current", "--tuning", tuning)
 
     output = (run.stdout + run.stderr)[-6000:]
-    assert run.returncode != 0 or _is_clustered(user_database, "lineitem"), output
+    if may_refuse and run.returncode != 0:
+        return
+    assert run.returncode == 0, output
+    assert _is_clustered(user_database, "lineitem"), output
