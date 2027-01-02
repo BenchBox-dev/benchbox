@@ -49,6 +49,8 @@ def test_share_skips_the_visibility_reader_and_splits_the_audit():
     hooks.execute(loader, "COMMIT")
     hooks.execute(session, "SELECT DateValue FROM DimDate")
     hooks.audit_starting(loader)
+    hooks.execute(loader, "SELECT 1 FROM tpcdi_src_audit_dvalues")
+    assert "EXPLAIN SELECT 1 FROM tpcdi_src_audit_dvalues" in loader.statements
     hooks.execute(loader, "SELECT DateValue FROM DimDate")
     hooks.audit_finished(loader)
     hooks.execute(loader, "SELECT DateValue FROM DimDate")
@@ -62,9 +64,9 @@ def test_share_skips_the_visibility_reader_and_splits_the_audit():
         "etl": 0.5,
         "etl_duckdb_statements": 1,
         "etl_statements": 2,
-        "audit": 1.0,
+        "audit": 0.5,
         "audit_duckdb_statements": 1,
-        "audit_statements": 1,
+        "audit_statements": 2,
     }
     assert reader.statements == ["SELECT DateValue FROM DimDate"]
 
@@ -75,3 +77,19 @@ def test_a_run_that_never_reached_the_audit_records_no_share():
     hooks.execute(loader, "SELECT DateValue FROM DimDate")
 
     assert hooks.observed_engine({"observed": "not_captured"}, loader) == {"observed": "not_captured"}
+
+
+def test_a_failed_audit_plan_records_why_no_share_was_captured():
+    hooks, loader = PgDuckDBTPCDIHooks(None), Connection()
+    hooks.prepare_session(loader)
+    hooks.execute(loader, "SELECT DateValue FROM DimDate")
+    hooks.audit_starting(loader)
+    hooks.execute(loader, "SELECT DateValue FROM DimDate")
+    hooks.audit_finished(loader)
+    broken = Connection()
+    broken.execute = None
+
+    for connection in (broken, loader):
+        engine = hooks.observed_engine({"observed": "not_captured"}, connection)
+        assert engine["observed_reason"].startswith("EXPLAIN of the audit failed")
+        assert "observed_native_share" not in engine
