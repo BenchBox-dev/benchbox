@@ -885,7 +885,7 @@ def format_recency_report(
 ) -> str:
     lines = [
         "Recency (from run.timestamp; informational only — age does not fail "
-        "the depth gate and does not affect ranking eligibility):",
+        "this check and does not affect ranking eligibility):",
         f"  as_of={as_of.isoformat()}",
     ]
     if overall is None:

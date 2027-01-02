@@ -79,21 +79,18 @@ carries a value (a timed-out stream is such a case). A throughput bundle without
 `throughput_at_size` contributes no identity, and a cohort in which no bundle has one is
 reported as `UNRANKED`.
 
-The depth gate applies to cohorts that publish a ranking:
+The number of platforms decides whether a cohort has ranks. It never blocks the
+corpus check:
 
-| Rankable identities | Result |
-|---------------------|--------|
-| 3 or more | passes |
-| 1 or 2 | fails |
-| 0 | reported as `UNRANKED` in the validator output; passes |
+| Platforms with a rankable result | Published as |
+|----------------------------------|--------------|
+| 2 or more | ranked |
+| 1 | scores without ranks |
+| 0 | no ranking; `UNRANKED` in the validator output |
 
-A cohort with no rankable bundle publishes no ranking, so there is nothing to
-read against and nothing for the gate to protect. This is how a cohort made up
-only of unrankable runs stays in the corpus without blocking it.
-
-Distinct identities are distinct platform names. The validator does not merge engines
-that share a backend (Spark SQL and PySpark, DuckDB and DuckDB-based services), so
-reviewers must not rely on them to reach the floor.
+Different settings of one platform count as one platform. Engines with their own
+platform name count separately, even when they share a backend (Spark SQL and
+PySpark).
 `results-data/validate_corpus.py` is the authority; `corpus-inventory.json` lists
 platform and version for every cohort and is not an admission count.
 

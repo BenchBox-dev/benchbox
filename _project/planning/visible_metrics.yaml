@@ -410,7 +410,8 @@ metrics:
     display_surfaces: [home, benchmark_index, compare]
     notes: >
       Number of leaderboard-version medians with a score in the row's cohort and lane. Ranks run from 1
-      to this number; below ranking.MINIMUM_RANKED_COHORT (2) no row in the cohort and lane is ranked.
+      to this number; with fewer than ranking.MINIMUM_RANKED_PLATFORMS (2) platforms no row in the cohort
+      and lane is ranked.
 
   - table: identity_medians
     column: ranking_exclusion_reason
