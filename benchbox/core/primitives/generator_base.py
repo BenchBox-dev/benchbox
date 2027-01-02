@@ -10,6 +10,7 @@ import json
 import logging
 import lzma
 import os
+import shutil
 import tempfile
 import time
 import zlib
@@ -1153,7 +1154,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if compression == "gzip":
             output_path = source_path.with_suffix(source_path.suffix + ".gz")
             with open(source_path, "rb") as f_in, gzip.open(output_path, "wb") as f_out:
-                f_out.writelines(f_in)
+                shutil.copyfileobj(f_in, f_out)
         elif compression == "zstd":
             output_path = source_path.with_suffix(source_path.suffix + ".zst")
             with open(source_path, "rb") as f_in, open(output_path, "wb") as f_out:
@@ -1161,7 +1162,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         elif compression == "bzip2":
             output_path = source_path.with_suffix(source_path.suffix + ".bz2")
             with open(source_path, "rb") as f_in, bz2.open(output_path, "wb") as f_out:
-                f_out.writelines(f_in)
+                shutil.copyfileobj(f_in, f_out)
         else:
             raise ValueError(f"Unsupported compression: {compression}")
 
