@@ -10,8 +10,12 @@ from unittest.mock import MagicMock, Mock, call, patch
 import pyarrow as pa
 import pytest
 
+from benchbox.core.tpch.benchmark import TPCHBenchmark
+from benchbox.core.tpch_skew.benchmark import TPCHSkewBenchmark
+from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
 from benchbox.platforms.base.data_loading import DataSource
 from benchbox.platforms.datafusion import DataFusionAdapter, DataFusionConnectionCompat
+from benchbox.platforms.datafusion_tpch_rewrites import DATAFUSION_TPCH_REWRITE_NAMES, rewrite_datafusion_tpch_query
 
 pytestmark = [
     pytest.mark.unit,
@@ -642,6 +646,52 @@ WHERE DATE '1994-01-01' <= DATE '1995-01-01'"""
 
             assert result["status"] == "SUCCESS"
             assert mock_conn.sql.call_args.args[0] == query
+
+    @pytest.mark.parametrize("query_id", sorted(DATAFUSION_TPCH_REWRITE_NAMES))
+    @pytest.mark.parametrize(
+        ("benchmark_type", "rewritten"),
+        [("tpch", True), ("TPC-H", True), (None, False), ("", False), ("tpcds", False), ("tpchavoc", False)],
+    )
+    def test_tpch_rewrites_run_only_for_tpch(self, tmp_path, query_id, benchmark_type, rewritten):
+        original = TPCHBenchmark(scale_factor=0.01).get_query(int(query_id), dialect="datafusion")
+        expected = rewrite_datafusion_tpch_query(original, query_id)
+        assert expected != original
+        connection = Mock()
+        connection.sql.return_value.collect.return_value = [pa.record_batch({"a": [1]})]
+
+        result = DataFusionAdapter(working_dir=str(tmp_path)).execute_query(
+            connection, original, query_id, benchmark_type=benchmark_type, validate_row_count=False
+        )
+
+        assert result["status"] == "SUCCESS"
+        connection.sql.assert_called_once_with(expected if rewritten else original)
+
+    @pytest.mark.parametrize(
+        ("benchmark_class", "run_config", "rewritten"),
+        [
+            (TPCHBenchmark, {}, True),
+            (TPCHBenchmark, {"benchmark_name": "tpch"}, True),
+            (TPCHBenchmark, {"benchmark_name": "datavault"}, False),
+            (TPCHSkewBenchmark, {}, False),
+            (TPCHavocBenchmark, {}, False),
+        ],
+    )
+    def test_runs_without_a_benchmark_name_use_the_benchmark_object(
+        self, tmp_path, benchmark_class, run_config, rewritten
+    ):
+        original = TPCHBenchmark(scale_factor=0.01).get_query(16, dialect="datafusion")
+        connection = Mock()
+        connection.sql.return_value.collect.return_value = [pa.record_batch({"a": [1]})]
+
+        results = DataFusionAdapter(working_dir=str(tmp_path))._execute_all_queries(
+            benchmark_class(scale_factor=0.01),
+            connection,
+            {**run_config, "validation_mode": "disabled"},
+            dialect_queries={"16": original},
+        )
+
+        assert [result["status"] for result in results] == ["SUCCESS"]
+        connection.sql.assert_called_once_with(rewrite_datafusion_tpch_query(original, "16") if rewritten else original)
 
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_execute_query_failure(self, mock_session_context):
