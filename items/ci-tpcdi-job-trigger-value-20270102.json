@@ -9,6 +9,16 @@
     "Runner minutes for the five jobs are recorded, in total and by triggering path, with the run count and any runs left out."
   ],
   "context": "2027-01-02 result, same window and runs as ci-superseded-push-measure-20261223. The rule switched these jobs on in 503 of 1010 runs: 895 of 2666 runner-hours (34%). By trigger: TPC-DI files 265 h, data generation 183 h, platform adapters 154 h, other benchmarks with or without adapters 175 h, rest about 118 h.\n17 runs had a failure in these jobs. 15 were on pull requests that change TPC-DI files. The other two stopped in setup, before a TPC-DI test: 52298502918 (Databend server start) and 52976119904 (Java and Delta jar). None of 270 runs on 2027-01-01 failed in these jobs.\nThese jobs run only on pull requests, not after merge or nightly, so skipping them has no backstop. Engine paths entered the rule as each engine was admitted.\nSimulation: running only the changed engine for adapter-only changes saves 3.8-5.3% of runner time and would have skipped no failing job. 242 of 349 runs without TPC-DI files still need every engine because they touch shared files.\nRecommendation: leave the rule as it is for now.",
+  "decisions": [
+    {
+      "actor": "omp:workspace-review-20270101",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2027-01-02T03:03:17Z",
+      "session": "c75318f04c374b48b59f6de3016e7916",
+      "text": "Leave the TPC-DI job trigger as it is, or narrow it? The owner asked first why it is so broad."
+    }
+  ],
   "description": "Problem: one path rule in .github/workflows/ci.yml (output native-datagen-parity-needed) switches on native-datagen-parity, tpcdi-proof, tpcdi-engine-list, tpcdi-engine and tpcdi-pyspark-readers together. In 40 sampled green runs from 2026-12-28 to 2027-01-01, jobs named TPC-DI used 37% of runner time, and 16 of the 18 runs with more than 5 minutes of that work were for pull requests that changed no file with TPC-DI in its path. The rule lists shared code on purpose, so this may be needed protection.\n\nOutcome: the owner gets evidence on which paths need which jobs, and one smallest proposal if narrowing is safe.\n\nMethod: take every full ci.yml pull request run from 2026-12-25 to 2026-12-31 UTC. For each, record which of the five jobs ran, their runner minutes, and which path patterns switched them on. Read every failure of these jobs and classify it: caused by the pull request, flaky or infrastructure, or already broken on develop. For each failure the pull request caused, record the path that triggered the job and whether another required job in the same run also failed for that cause.\n\nDecision gate: this item measures and proposes only. A change to ci.yml needs the owner to choose it, and then its own item.\n\nGuardrails\n- Read-only: no workflow, test or script change.\n- A failed lookup stops the count.\n- A path whose jobs caught a real fault that no other required job caught stays in the rule.\n- No failures in one week does not prove a path safe; also check the history of why each path was added.",
   "links": [
     "ci-queue-throughput-delays-arming-20261101",
@@ -30,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "34f8193d7dec4474b90e6b5fac9e43ac",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    },
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T03:03:17Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "19336a21d43d4325969014425f0b68ea",
       "session_id": "c75318f04c374b48b59f6de3016e7916"
     }
   ]
