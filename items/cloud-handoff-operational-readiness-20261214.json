@@ -6,7 +6,7 @@
     "Only after parity: switch to automatic by default, verify both explicit overrides and rollback, document stage deadlines, live evidence, failure fields and safe retry instructions. Do not treat a role label as served-model evidence."
   ],
   "blocked_reason": "Owner selected native only. Await owner/platform confirmation that GitHub authentication stays outside reviewer reach, then revalidate isolation in a fresh runtime before any cloud review, publication, arming or activation. Keep #5769 unarmed. No reroute or bypass.",
-  "context": "Should delivery wait for owner-confirmed native GitHub credential isolation in Codex Cloud, or should publication move to a separately reviewed trusted closer design? Builder reported possible credential reachability, not confirmed disclosure. No new cloud reviews or automatic activation pending resolution. #5769 unarmed; local arm waiter stopped.",
+  "context": "Should delivery wait for owner-confirmed native GitHub credential isolation in Codex Cloud, or should publication move to a separately reviewed trusted closer design? Builder reported possible credential reachability, not confirmed disclosure. No new cloud reviews or automatic activation pending resolution. #5769 unarmed; local arm waiter stopped.\n\n2027-01-02 #5769 dcb99b347a live core and hosted SHIP succeeded; unarmed per owner. Builder 837ffa6a4c fast 68 skips (reported source IDs under tests/unit/, parametrized names unavailable): core/results/test_integrity_validator.py:135,143,152,162; core/test_tpcds_resource_resolution.py:73; core/test_benchmark_output_root_propagation.py:186 x7; core/tpcds/generator/test_tpcds_terminate_framing.py:41 x3; core/tuning/test_tuning_metadata.py:266; core/vector_search/test_hnsw_tuning.py:225 x5; core/vector_search/test_vector_integration.py:254,273,300; platforms/test_databricks_adapter_coverage.py:2918,2934,2984,3129; platforms/test_physical_identifier_resolution.py:127; scripts/test_coverage_selection_shadow_guard.py:60; scripts/test_docs_history_filter.py:116,177; scripts/test_linux_preflight_pytest.py:47,55; sql_compat/test_wrapper_matches_fork.py:22 x33; utils/test_cloud_scheme_table.py:55. No failed tests. No evidence of disclosure, but native credential isolation unverified. No rollout.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -175,6 +175,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0825b26c200f8ca74fcb9aa2aec49d97",
+      "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
+    },
+    {
+      "actor": "cloud-handoff-reliability-20261231",
+      "at": "2027-01-02T13:40:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3b8175343493e00696edcd0171d5adbe",
       "session_id": "70d1151f3d4b482486eb60ed8d65ab87"
     }
   ]
