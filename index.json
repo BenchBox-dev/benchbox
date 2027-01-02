@@ -31982,6 +31982,15 @@
       "status": "open",
       "title": "Measure whether the TPC-DI jobs in pull request CI run on changes they cannot affect"
     },
+    "ci-tpcdi-own-path-switch-20270102": {
+      "claim": null,
+      "needs": [
+        "ci-tpcdi-job-trigger-value-20270102"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Give the TPC-DI jobs in pull request CI their own path switch"
+    },
     "ci-trunk-duration-trend-alarm-20261025": {
       "claim": null,
       "needs": [

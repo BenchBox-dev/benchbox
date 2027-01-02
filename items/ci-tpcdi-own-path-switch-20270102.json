@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Tests show that a change to another benchmark only starts no TPC-DI job, and that each shared path and each TPC-DI path starts all of them.",
+    "core still fails if an expected TPC-DI job is skipped.",
+    "Every pattern left out of the new switch is listed in the pull request with the check that showed TPC-DI does not use it.",
+    "A run on a pull request that touches only another benchmark shows the TPC-DI jobs skipped and core passing."
+  ],
+  "description": "Owner decision, 2027-01-02: TPC-DI jobs get their own switch. Today native-datagen-parity-needed starts native-datagen-parity and every TPC-DI job from one list of 126 patterns, because the first TPC-DI check was added inside the data generation job.\n\nOutcome: a new ci-paths output starts tpcdi-proof, tpcdi-engine-list, tpcdi-engine and tpcdi-pyspark-readers. Files that belong only to another benchmark start the data generation job but no TPC-DI job.\n\nConstraints\n- Start after the review-first change to ci.yml has merged; both edit the same lines.\n- These jobs have no run after merge, so keep any path whose effect on TPC-DI is unclear. Check imports for each benchbox/core package before leaving it out; shared generator, validation, equivalence, adapter, dialect and dependency paths stay.\n- native-datagen-parity runs some TPC-DI checks of its own: say where each one runs afterwards.\n- No engine matching.",
+  "links": [
+    ".github/workflows/ci.yml",
+    "tests/unit/core/tpcdi/test_ci_cells.py"
+  ],
+  "sessions": [
+    {
+      "actor": "omp:workspace-review-20270101",
+      "at": "2027-01-02T03:21:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "429574cc2cbd4732b69deb54ad1f6cd9",
+      "session_id": "c75318f04c374b48b59f6de3016e7916"
+    }
+  ]
+}
