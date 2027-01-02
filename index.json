@@ -32685,12 +32685,17 @@
       "title": "ClickHouse multi-column PARTITION BY (a, b) can never corroborate: system.tables returns '(a, b)' and normalize_columns keeps the parens"
     },
     "clickhouse-native-delta-temporary-shadow-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T15:32:09Z",
+        "generation": "a75fa5315353471497e5391fd7ed4999",
+        "renewals": 0,
+        "worker": "deltacheck-20270102"
+      },
       "needs": [
         "verify-stored-loads-20270102"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Protect ClickHouse native Delta inserts from session temporary tables"
     },
     "clickhouse-native-sketch-variants-using-state-merge-combinat": {
