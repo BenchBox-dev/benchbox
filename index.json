@@ -37812,15 +37812,10 @@
       "title": "Compare null-safe joins and scan-only filters in DataFusion plans"
     },
     "datafusion-parquet-input-fixes-20261230": {
-      "claim": {
-        "expires_at": "2027-01-03T07:06:27Z",
-        "generation": "bb36d469b3a44ec480ead753f5b366bc",
-        "renewals": 0,
-        "worker": "omp-parquet-inputs-delivery-20261230"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Make DataFusion SQL query native Parquet files unchanged and keep text values intact"
     },
     "datafusion-paths-with-glob-characters-20261225": {
