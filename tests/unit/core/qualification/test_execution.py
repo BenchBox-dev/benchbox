@@ -6,7 +6,14 @@ from decimal import Decimal
 
 import pytest
 
-from benchbox.core.qualification.execution import column_types, cursor_executor, lookup_executor
+from benchbox.core.qualification.execution import (
+    column_types,
+    cursor_executor,
+    lookup_executor,
+    prepared_submission,
+    submit_unchanged,
+)
+from benchbox.core.qualification.receipt import sha256_text
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -98,13 +105,15 @@ def test_cursor_executor_infers_types_for_a_result_without_a_description():
     assert columns == [("column_1", "BIGINT"), ("column_2", "VARCHAR")]
 
 
-def test_cursor_executor_runs_the_prepared_statement():
-    connection = sqlite3.connect(":memory:")
+def test_prepared_submission_hashes_the_text_it_returns():
+    sql = "select 41 as answer"
 
-    columns, rows = cursor_executor(connection, lambda sql: sql.replace("41", "42"))("select 41 as answer")
-
-    assert rows == [(42,)]
-    assert columns == [("answer", "BIGINT")]
+    assert prepared_submission(sql, lambda text: text.replace("41", "42")) == (
+        "select 42 as answer",
+        sha256_text("select 42 as answer"),
+    )
+    assert prepared_submission(sql, submit_unchanged) == (sql, sha256_text(sql))
+    assert prepared_submission(sql, None) == (sql, None)
 
 
 def test_clickhouse_prepares_tpch_q6_with_exact_discount_bounds():

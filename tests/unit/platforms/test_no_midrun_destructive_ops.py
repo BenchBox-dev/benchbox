@@ -916,6 +916,7 @@ DATABRICKS = Spec(
     scripted={
         r"SET use_cached_result\s*$": [("use_cached_result", "false")],
         r"SHOW TABLES IN": [(CATALOG_NAME, "region", False)],
+        r"FROM \S+\.information_schema\.tables": [("region", "MANAGED")],
     },
 )
 

@@ -81,6 +81,8 @@ class _Cursor:
             return [("shared",)]
         if upper.startswith("SHOW TABLES IN MAIN."):
             return [("shared", table, False) for table in self.server.tables]
+        if "MAIN.INFORMATION_SCHEMA.TABLES" in upper:
+            return [(table, "MANAGED") for table in self.server.tables]
         if upper.startswith("SHOW TABLES") or "INFORMATION_SCHEMA.TABLES" in upper:
             return [(table,) for table in self.server.tables]
         return []

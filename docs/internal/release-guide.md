@@ -63,7 +63,9 @@ does not depend on the answer. An open decision blocks only the work it governs
    `uv.lock`, compiles the `changelog.d` fragments into the dated
    `## [X.Y.Z]` section and, for a final release, records that date in
    `RELEASE_DATES` (`benchbox/core/results/release_history.py`), which
-   attributes results that record no version. Curate the section, commit the result as one pull
+   attributes results that record no version. Run
+   `uv run -- python -m tests.utilities.plan_fingerprints` to record the plan
+   fingerprint version this release uses. Curate the section, commit the result as one pull
    request against `develop`, and merge it like any other pull request. See
    "Preparing and checking a release on develop". The publisher uses the
    `dist-artifact` of the commit's own `trunk.yml` run and never rebuilds, so a

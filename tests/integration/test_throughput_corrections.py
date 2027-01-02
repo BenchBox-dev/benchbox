@@ -24,7 +24,7 @@ pytestmark = [
 def _tpcds_benchmark(translate=None) -> Mock:
     benchmark = Mock()
     benchmark.translate_query_text = translate or (lambda sql, _source, _target, *, query_id: sql)
-    benchmark._apply_target_dialect_overrides = lambda _query_id, sql, _target: sql
+    benchmark._apply_target_dialect_overrides = lambda _query_id, sql, _target, *, variant: sql
     return benchmark
 
 
