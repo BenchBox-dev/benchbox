@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts import release_flow
+
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 SPEC = importlib.util.spec_from_file_location(
@@ -150,6 +152,51 @@ def test_a_version_reference_in_an_unlisted_member_fails(tmp_path):
     wheel_final["benchbox/core.py"] = f"VERSION = '{FINAL}'\n".encode()
     final = _write_dist(tmp_path / "final", FINAL, wheel=wheel_final)
     assert any("core.py" in item for item in reuse.dist_differences(rc, final, RC, FINAL))
+
+
+_HISTORY = reuse.RELEASE_HISTORY
+
+
+def _candidate_history() -> bytes:
+    lines = (release_flow.REPO_ROOT / _HISTORY).read_bytes().splitlines(keepends=True)
+    return b"".join(line for line in lines if f'"{FINAL}"'.encode() not in line)
+
+
+def _history_differences(tmp_path: Path, final_history: bytes) -> list[str]:
+    history = _candidate_history()
+    rc = _write_dist(
+        tmp_path / "rc", RC, _wheel_members(RC) | {_HISTORY: history}, _sdist_members(RC) | {_HISTORY: history}
+    )
+    final = _write_dist(
+        tmp_path / "final",
+        FINAL,
+        _wheel_members(FINAL) | {_HISTORY: final_history},
+        _sdist_members(FINAL) | {_HISTORY: final_history},
+    )
+    return reuse.dist_differences(rc, final, RC, FINAL)
+
+
+def _prepared_history(root: Path) -> bytes:
+    history = root / _HISTORY
+    history.parent.mkdir(parents=True)
+    history.write_bytes(_candidate_history())
+    (root / "CHANGELOG.md").write_text(f"## [{FINAL}] - 2027-02-01\n", encoding="utf-8")
+    assert release_flow.record_release_date(root, FINAL) is None
+    return history.read_bytes()
+
+
+def test_the_row_release_prep_adds_for_the_final_version_is_equivalent(tmp_path):
+    prepared = _prepared_history(tmp_path / "prepared")
+    assert f'"{FINAL}"'.encode() in prepared
+    assert _history_differences(tmp_path, prepared) == []
+
+
+@pytest.mark.parametrize("extra", [b"EXTRA = 1\n", b'    (date(2027, 2, 2), "99.0.0"),\n'])
+def test_any_other_release_history_change_fails(tmp_path, extra):
+    changed = _prepared_history(tmp_path / "prepared") + extra
+    assert _history_differences(tmp_path, changed) == [
+        f"{kind}: {_HISTORY} differs beyond the version references" for kind in ("wheel", "sdist")
+    ]
 
 
 def test_sdist_changelog_may_differ_but_other_members_may_not(tmp_path):
