@@ -65835,9 +65835,9 @@
     },
     "snowflake-non-us-credit-buckets": {
       "claim": {
-        "expires_at": "2027-01-02T22:20:44Z",
-        "generation": "3177b305d4514eaa809e8a0b9c79f32b",
-        "renewals": 1,
+        "expires_at": "2027-01-03T17:15:12Z",
+        "generation": "0181d835ae8a4bdd8bde5575054ddcdf",
+        "renewals": 2,
         "worker": "pricing-snowflake-20261231"
       },
       "needs": [],

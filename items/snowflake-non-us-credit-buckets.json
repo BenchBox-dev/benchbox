@@ -120,6 +120,15 @@
       "op": "update",
       "op_id": "b3f1e0cde7d3442da45d6d34acb934be",
       "session_id": "8bb6b4095fed4a0c9b05e7e6b3fa449d"
+    },
+    {
+      "actor": "pricing-snowflake-20261231",
+      "at": "2027-01-02T17:15:12Z",
+      "client": "omp-coding-agent",
+      "generation": "0181d835ae8a4bdd8bde5575054ddcdf",
+      "op": "take",
+      "op_id": "7065509f191d44fbaf3d9390268bbf68",
+      "session_id": "82a72af87f514f1caec1baba36b07f05"
     }
   ]
 }
