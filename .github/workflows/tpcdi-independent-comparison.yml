@@ -1,0 +1,79 @@
+name: TPC-DI independent comparison
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/tpcdi-independent-comparison.yml
+      - scripts/tpcdi/independent/**
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SCALE: '3'
+      DJ_COMMIT: 5305b1e7f8cc15a4cb80c0633c859d03f8005acb
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: BenchBox environment
+        run: uv sync
+      - name: Other implementation environment
+        run: |
+          set -euo pipefail
+          DJ="$RUNNER_TEMP/dj"
+          git clone -q https://github.com/djouallah/tpcdi.git "$DJ"
+          git -C "$DJ" checkout -q "$DJ_COMMIT"
+          uv venv --python 3.11 "$RUNNER_TEMP/djvenv"
+          VIRTUAL_ENV="$RUNNER_TEMP/djvenv" uv pip install "duckrun @ git+https://github.com/djouallah/duckrun.git@7043903" \
+            obstore dbt-core pandas pyyaml "duckdb>=1.5.4,<2"
+          VIRTUAL_ENV="$RUNNER_TEMP/djvenv" uv pip freeze | grep -iE "^(dbt-core|dbt-duckdb|duckdb|deltalake|obstore|duckrun)\b"
+          PATH="$RUNNER_TEMP/djvenv/bin:$PATH" dbt deps --project-dir "$DJ/sequential" --profiles-dir "$DJ/sequential"
+      - name: BenchBox data and warehouse snapshots
+        run: |
+          mkdir -p "$RUNNER_TEMP/run/export"
+          git rev-parse HEAD
+          uv run --no-sync -- python scripts/tpcdi/independent/benchbox_side.py "$RUNNER_TEMP/run" "$SCALE"
+      - name: Other implementation on the unmodified staging
+        run: |
+          set -uo pipefail
+          run="$RUNNER_TEMP/run"
+          staging="$(cat "$run/staging_path")"
+          ls -l "$staging" "$staging"/Batch1 "$staging"/Batch2 "$staging"/Batch3
+          cp -al "$staging" "$run/staging_raw"
+          status=0
+          DJ="$RUNNER_TEMP/dj" WAREHOUSE_PATH="$run/warehouse_raw" SNAPSHOTS="$run/snapshots_raw" \
+            DBT_SCHEMA=tpcdi_seq TPCDI_SF="$SCALE" PATH="$RUNNER_TEMP/djvenv/bin:$PATH" \
+            python scripts/tpcdi/independent/other_side.py --sf "$SCALE" --skip-generate --skip-test --skip-audit \
+            --batches 1 --staging "$run/staging_raw" --schema tpcdi_seq > "$run/export/unmodified.log" 2>&1 || status=$?
+          echo "unmodified staging exit status $status"
+          grep -nE "Error|ERROR|No files|Completed with|Done\. PASS" "$run/export/unmodified.log" | head -40
+      - name: Other implementation with CustomerMgmt.xml also linked under its glob name
+        run: |
+          set -uo pipefail
+          run="$RUNNER_TEMP/run"
+          staging="$(cat "$run/staging_path")"
+          cp -al "$staging" "$run/staging_alias"
+          ln "$run/staging_alias/Batch1/CustomerMgmt.xml" "$run/staging_alias/Batch1/CustomerMgmt_1.xml"
+          status=0
+          DJ="$RUNNER_TEMP/dj" WAREHOUSE_PATH="$run/warehouse" SNAPSHOTS="$run/snapshots" \
+            DBT_SCHEMA=tpcdi_seq TPCDI_SF="$SCALE" PATH="$RUNNER_TEMP/djvenv/bin:$PATH" \
+            python scripts/tpcdi/independent/other_side.py --sf "$SCALE" --skip-generate \
+            --staging "$run/staging_alias" --schema tpcdi_seq > "$run/export/other.log" 2>&1 || status=$?
+          echo "other implementation exit status $status"
+          tail -80 "$run/export/other.log"
+          (cd "$staging" && find . -type f -newer "$run/staging_path" | head)
+      - name: Compare every snapshot
+        run: uv run --no-sync -- python scripts/tpcdi/independent/compare_snapshots.py "$RUNNER_TEMP/run"
+      - name: Keep the reports and snapshots for one day
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-independent
+          path: ${{ runner.temp }}/run/export
+          retention-days: 1
