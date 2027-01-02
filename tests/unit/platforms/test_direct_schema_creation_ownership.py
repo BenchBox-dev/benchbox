@@ -512,7 +512,7 @@ def _load(
         adapter.require_ownership_to_load(benchmark, connection)
         return
     names = [f"t{index}" for index in range(tables)]
-    data = path / "t.parquet"
+    data = path / f"{tables}.parquet"
     duckdb.execute(f"COPY (SELECT 1 AS c) TO '{data}' (FORMAT parquet)")
     source = DataSource(source_type="test", tables={table: [data] for table in names})
     monkeypatch.setattr(DataSourceResolver, "resolve", lambda *_: source)
