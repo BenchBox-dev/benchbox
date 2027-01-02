@@ -482,6 +482,61 @@ timings, tables outside the 20, `DImessages` timestamps and message data,
 visibility row counts, surrogate security keys (compared as symbol and effective
 date), and exact column types and constraints.
 
+## Three-batch comparison (2027-01-01)
+
+The comparison of 2026-12-23 was repeated at BenchBox `96cb863164`, after #5655
+changed how `DimSecurity` and `Financial` tell a FINWIRE company number from a
+company name. It ran on a hosted Linux runner
+([run 53221438679](https://github.com/BenchBox-dev/benchbox/actions/runs/53221438679)),
+at scale 3, over all 20 tables at the same three snapshots. The head of that run,
+`05b28c3d61`, adds only the comparison workflow and scripts to `96cb863164`.
+
+| Item | Value |
+|---|---|
+| Data | `benchbox-datagen` 0.5.1, manifest `bc30e7d1934bb8b6eda352b2fa67ccb8957668287c4834920ba23221f355f146` |
+| ETL SQL digest | `4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7` |
+| BenchBox DuckDB | 2.0.1 |
+| Their environment | dbt-core 1.12.8, dbt-duckdb 1.12.0, duckdb 1.5.6, duckrun 0.4.24 (`7043903`) |
+
+Their code still does not read the staging unchanged, and the same second name
+for `CustomerMgmt.xml` was enough. All 94 dbt tests passed. BenchBox read 258 of
+258 audit rows OK and their audit 257 of 258, the listed customer tier alert.
+
+The harness exited **1 at all three snapshots**, and so did the run. No new
+unlisted difference appeared.
+
+| Unlisted differences, after historical / update 1 / update 2 | 2026-12-23 | 2027-01-01 |
+|---|---|---|
+| With the list as it was at `88620e0ecc` | 3 / 19 / 23 | 3 / 19 / 23 |
+| With the current list | | 2 / 6 / 6 |
+
+The 2 / 6 / 6 are the differences the 2026-12-23 report left unlisted. The `Audit`
+row `ONE_YEAR_IN_MILLISECONDS` counts twice, once on each side (`DValue`
+31557600000 in `Generator_audit.csv`). `Prospect` rows that only BenchBox keeps
+add one from update 1 (18 and then 36 rows), and the three overwritten
+`DimCustomer` columns add three (4 and then 11 rows each).
+
+Every difference has the same row count as on 2026-12-23 except one:
+`DimSecurity.SK_SecurityID` differs on 2198 rows instead of 2227, and the list
+accepts it. Each effective date holds the same set of keys on both sides, so the
+difference is only the order of securities that start on one date, which their
+side leaves undefined. For example, `FINWIRE1967Q2` has `SEC` records dated
+1967-04-29 for `AAAAAAAAAAAAAAD` and `AAAAAAAAAAAAAAE`; BenchBox numbers them 4
+and 5 by symbol, their run 5 and 4.
+
+#5655 changes no row of this data. A `SEC` or `FIN` record is matched differently
+only when its company reference converts to a number without being all digits,
+and none of the 2400 `SEC` and 98576 `FIN` references does (1173 and 49138 are
+all digits, the rest are names).
+
+The differing rows were checked again against the staging of the run: the 19
+differing customers have no `Customer.txt` row and BenchBox's credit rating, net
+worth and agency match the Prospect file of the right batch; the 25 extra account
+records belong to them; the 18 and 36 kept prospects are in an earlier Prospect
+file and not in the latest; and `IsCustomer`, recomputed from the source files,
+matches BenchBox on all 335, 336 and 337 differing rows. Rows on which both sides
+agree were not checked, and the scope left out on 2026-12-23 is left out here too.
+
 ## Results of the early run (2026-11-22)
 
 Staging by BenchBox at `24b7592956` with Zulu 8, DIGen 1.1.0, tools SHA-256
