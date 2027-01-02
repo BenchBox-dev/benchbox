@@ -188,6 +188,17 @@ def deployment_choices_of(name: str) -> tuple[str, ...]:
     return tuple(entry.capabilities.get("deployment_modes") or ()) if entry is not None else ()
 
 
+def values_named_by(selector: str) -> tuple[bool, bool]:
+    token = selector.strip().lower()
+    entry, named_mode = _named_platform(token)
+    if entry is None and (match := _PLATFORM_QUALIFIER.fullmatch(token)):
+        qualifier = match["label"] or match["selector"]
+        if qualifier not in _MODE_SUFFIXES:
+            return _named_platform(match["name"])[1] is not None, True
+        return True, False
+    return named_mode is not None, False
+
+
 def selectable_platform_id(name: str, execution_mode: str | None = None, deployment: str | None = None) -> str:
     token = name.strip().lower()
     recorded_deployment, deployment = deployment, None

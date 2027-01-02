@@ -8,10 +8,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.execution_variant import deployment_choices_of, execution_modes_of, selectable_platform_id
+from benchbox.core.execution_variant import selectable_platform_id
 from benchbox.core.query_plans.comparison import incomplete_plan_reason, is_synapse_summary
 from benchbox.core.results.execution_variant import platform_info_bundle, read_requested_variant
 from benchbox.core.results.loader import iter_query_results
+from benchbox.core.results.platform_selection import StoredPlatform
 from benchbox.core.results.query_plan_models import LEGACY_FINGERPRINT_VERSION
 
 logger = logging.getLogger(__name__)
@@ -43,16 +44,11 @@ class PlanHistoryEntry:
 
     @property
     def platform_id(self) -> str:
-        return selectable_platform_id(self.platform, self.execution_mode, self.deployment)
+        return StoredPlatform(self.platform, self.execution_mode, self.deployment).platform_id
 
     @property
     def unrecorded(self) -> tuple[str, ...]:
-        missing = []
-        if self.deployment is None and len(deployment_choices_of(self.platform)) > 1:
-            missing.append("deployment")
-        if self.execution_mode is None and len(execution_modes_of(self.platform)) > 1:
-            missing.append("SQL or DataFrame mode")
-        return tuple(missing)
+        return StoredPlatform(self.platform, self.execution_mode, self.deployment).unrecorded
 
     def to_dict(self) -> dict[str, Any]:
         return {
