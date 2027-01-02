@@ -4,8 +4,11 @@
     "The reference count and the session are correct after a nested release.",
     "The PySpark adapter test files pass."
   ],
-  "context": "Source: independent review on 2027-01-02 of the direct-text validation change. The hazard is older than that change.",
+  "context": "Source: independent review on 2027-01-02 of the direct-text validation change. The hazard is older than that change.\n\n2027-01-02: open as #5759. RLock alone was not enough: a nested release could stop the session that the caller was about to receive. Releases that arrive during an update are now applied after it. All five new tests fail on the old code.",
   "description": "## Problem\n`SparkSessionManager._lock` in `benchbox/platforms/pyspark/session.py` (line 206) is a plain `threading.Lock`. `PySparkDataFrameAdapter.__del__` calls `close()`, which takes the same lock. If Python collects an unclosed adapter while the lock is held by the same thread, that thread waits for itself and the process hangs.\n\n## Evidence\nAn independent reviewer reproduced the hang with a stubbed session and a forced collection. Closing the adapter first prevented it. A combined run of Spark test files also hung once in `test_family_ordered_operations.py`; whether this was the cause is not proven.\n\n## Likely fix\nUse `threading.RLock`, and check that a nested release cannot leave the reference count or the session half updated.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5759"
+  ],
   "sessions": [
     {
       "actor": "reconcile-20270102",
@@ -23,6 +26,14 @@
       "op": "take",
       "op_id": "2d7b0d6edab53c5e53c3a38a8b55da35",
       "session_id": "dd7ce743b7ab47f1a16fa3b6d98cb286"
+    },
+    {
+      "actor": "sparklock-20270102",
+      "at": "2027-01-02T03:40:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "75f83612c51f369efe4af57adc570438",
+      "session_id": "7dafd5d1ae3041b8b331231834900859"
     }
   ]
 }
