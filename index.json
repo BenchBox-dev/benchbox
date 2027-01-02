@@ -43103,9 +43103,7 @@
     },
     "execution-production-value-parity-20261228": {
       "claim": null,
-      "needs": [
-        "execution-ready-delivery-20261231"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "Add production-adapter value parity, fault-injection proof, rows.py fixes, and CI selection"

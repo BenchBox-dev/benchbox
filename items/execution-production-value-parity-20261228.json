@@ -5,6 +5,12 @@
     "A dedicated fault-injection regression test proves that injecting an adapter-only semantic rewrite into a local SQL adapter fails the production-parity check and passes when removed.",
     ".github/workflows/ci.yml path filters trigger local production-parity coverage whenever relevant local SQL adapter implementations change, without adding an unmeasured duplicate full harness, while retaining advisory DataFusion TPC-Havoc and .tbl regression coverage."
   ],
+  "acceptance_met": [
+    "Existing local parity fixtures validate typed monetary values (against independent exact decimal expectations rather than DuckDB float division alone) and ORDER BY/LIMIT-tie semantics through real PlatformAdapter.execute_query() and materialized_result_validation on DuckDB, DataFusion, and ClickHouse Local (respecting SQLite's intentional refusal of decimal-schema benchmarks), asserting that the materialized callback actually executed rather than falling back to wrapper fetchall().",
+    "scripts/sql_execution_gate/rows.py fixes all verified comparator defects: bool/float conflation, int precision loss above 2^53, date/string conflation, sort-key rounding mismatch on identical multisets, loose abs_tol=0.0101 masking cent-level errors, ORDER BY verification when ordered, and TypeError on mixed inf/nan and finite values.",
+    "A dedicated fault-injection regression test proves that injecting an adapter-only semantic rewrite into a local SQL adapter fails the production-parity check and passes when removed.",
+    ".github/workflows/ci.yml path filters trigger local production-parity coverage whenever relevant local SQL adapter implementations change, without adding an unmeasured duplicate full harness, while retaining advisory DataFusion TPC-Havoc and .tbl regression coverage."
+  ],
   "context": "Parent umbrella: execution-architecture-20261228. Related items: exact-money-everywhere-20261227, nightly-cross-engine-execution-20261227. Keep scripts/sql_execution_gate/ as an independent dialect-emission oracle while adding production-adapter value parity to existing local fixtures (tests/required_local_cases.py, tests/integration/test_local_platform_benchmark_matrix.py). Also keep DataFusion TPC-Havoc advisory until ordering, top-N, and stability are proven; preserve .tbl regression coverage. Verified at origin/develop e03d26d4c9e8: base/result_capture.py:1194 already wires apply_materialized_result_validation on DuckDB, DataFusion, SQLite, ClickHouse Local, and PostgreSQL; ci.yml:437,1509-1513,2272-2276 miss relevant adapter changes.\n\nComplementary to nightly-cross-engine-execution-20261227 (no dependency edge): this item neither replaces the scheduled 66-comparison nightly inventory nor accepts nightly success as proof of the local production callback contract. Preserve exact-money and digest-version policies governed by exact-money-everywhere-20261227 and result-digest-decimal-identity-20261228.",
   "description": "Add typed production-adapter value parity and an adapter-only fault-injection test to existing local fixtures, fix scripts/sql_execution_gate/rows.py comparator bugs, and align CI path filters.",
   "links": [
@@ -41,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b5560c02563a421cafb92c4bc8194842",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2027-01-02T06:14:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9a63573f19874729893744b3dd5ca9d3",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
