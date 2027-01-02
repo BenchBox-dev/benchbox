@@ -61979,10 +61979,15 @@
       "title": "Results pipeline: normalized cost contract and cloud deployment facets"
     },
     "results-policy-adopt-20270102": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-03T03:39:28Z",
+        "generation": "ab52d8a5eb934721847ef237ca294441",
+        "renewals": 0,
+        "worker": "results-policy-delivery"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Adopt the approved results policy and point agents and reviewers at it"
     },
     "results-policy-definition-changes-20270102": {
