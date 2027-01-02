@@ -807,7 +807,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                 column_types=column_types if self.reads_declared_column_types else decimal_columns,
                 file_headers=table_file_headers(data_source, table_name),
             )
-            if decimal_columns:
+            if decimal_columns or self._has_unchecked_columns(df):
                 row_count = self._count_loaded_text_rows(df, decimal_columns)
                 df = self._type_amounts(df, decimal_columns, checked=False)
 
@@ -1008,12 +1008,17 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             read_kwargs["temporal_columns"] = temporal_columns
         if column_types:
             read_kwargs["column_types"] = column_types
-        if decimal_arrow_types(column_types or {}):
-            read_kwargs["amounts_as_text"] = True
+        read_kwargs.update(self._deferred_check_options(decimal_arrow_types(column_types or {})))
 
         file_headers = file_headers or {}
         dfs = [self.read_csv(f, has_header=file_headers.get(f.name, has_header), **read_kwargs) for f in file_paths]
         return dfs[0] if len(dfs) == 1 else self._concat_dataframes(dfs)
+
+    def _deferred_check_options(self, decimal_columns: Mapping[str, pa.DataType]) -> dict[str, Any]:
+        return {"amounts_as_text": True} if decimal_columns else {}
+
+    def _has_unchecked_columns(self, df: LazyDF) -> bool:
+        return False
 
     def _count_loaded_text_rows(self, df: LazyDF, decimal_columns: Mapping[str, pa.DataType]) -> int | None:
         return None
