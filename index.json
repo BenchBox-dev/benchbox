@@ -54679,9 +54679,9 @@
     },
     "plan-compare-does-not-mention-access-path-20261230": {
       "claim": {
-        "expires_at": "2027-01-03T03:25:36Z",
-        "generation": "0caeaeb03dda48a98d477a26a38d8a92",
-        "renewals": 0,
+        "expires_at": "2027-01-03T14:48:42Z",
+        "generation": "9aefef5a9b0e4552886ea3c34c1bf029",
+        "renewals": 1,
         "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5-compare"
       },
       "needs": [],
