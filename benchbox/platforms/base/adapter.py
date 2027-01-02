@@ -359,6 +359,8 @@ class PlatformAdapter(
         self._contained_throughput_result: Any = None
 
     def _reset_run_scoped_state(self) -> None:
+        self._query_phase_cpu = None
+        self._run_start_resources = None
         self.database_was_reused = False
         self._pending_tuning_generation = None
         self._existing_db_decided = False
@@ -883,14 +885,18 @@ class PlatformAdapter(
             raise ValueError(f"Invalid tuning configuration: {'; '.join(tuning_errors)}")
         quiet_console.print("✅ Unified tuning configuration validated")
 
+    def _finish_run_measurement(self, metadata: dict[str, Any]) -> dict[str, Any]:
+        metadata["resource_utilization_start"] = self._run_start_resources
+        metadata["query_phase_cpu"] = self._query_phase_cpu
+        return self._collect_resource_utilization()
+
     def run_enhanced_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
         start_time = mono_time()
         execution_id = str(uuid.uuid4())[:8]
         self._reset_run_scoped_state()
         plan_capture_config = self._apply_run_plan_flags(run_config)
-        self._query_phase_cpu = None
-        resource_start_snapshot = self._run_start_resources = self._collect_resource_utilization()
-        share_starting_resources(resource_start_snapshot)
+        self._run_start_resources = self._collect_resource_utilization()
+        share_starting_resources(self._run_start_resources)
 
         try:
             paired = self._prepare_pairing(benchmark, run_config)
@@ -1036,9 +1042,7 @@ class PlatformAdapter(
             total_rows_loaded = loaded_row_total(table_stats, kept_tables)
             data_size_mb = self._calculate_data_size(benchmark)
 
-            resource_snapshot = self._collect_resource_utilization()
-            execution_metadata["resource_utilization_start"] = resource_start_snapshot
-            execution_metadata["query_phase_cpu"] = self._query_phase_cpu
+            resource_snapshot = self._finish_run_measurement(execution_metadata)
             performance_summary = self._summarize_performance_characteristics(
                 query_results=query_results,
                 total_duration=total_duration,

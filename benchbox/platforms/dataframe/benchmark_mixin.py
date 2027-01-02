@@ -239,6 +239,18 @@ class DataLoadingError(RuntimeError):
         self.per_table_stats = per_table_stats or {}
 
 
+def _record_load_timings(builder: ResultBuilder, tables: dict[str, TableLoadingStats], seconds: float) -> None:
+    for table_name, stats in tables.items():
+        builder.add_table_stats(
+            table_name,
+            stats.rows,
+            load_time_ms=stats.load_time_ms,
+            status=stats.status,
+            error_message=stats.error_message,
+        )
+    builder.set_loading_time(seconds * 1000)
+
+
 def _describe_query_parameters(benchmark_config: Any) -> str | None:
     from benchbox.core.tpch.dataframe_queries import TPCH_FAMILY_DATAFRAME_IDS
 
@@ -622,15 +634,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     load_time = elapsed_seconds(load_start)
                     self._record_loaded_data(builder, benchmark, benchmark_config.name, ctx, load_time)
 
-                    for table_name, stats in per_table_stats.items():
-                        builder.add_table_stats(
-                            table_name,
-                            stats.rows,
-                            load_time_ms=stats.load_time_ms,
-                            status=stats.status,
-                            error_message=stats.error_message,
-                        )
-                    builder.set_loading_time(load_time * 1000)
+                    _record_load_timings(builder, per_table_stats, load_time)
                     builder.set_phase_status("data_loading", "COMPLETED", load_time * 1000)
 
                     if str(options_map.get("validation_mode") or "exact").strip().lower() != "disabled":
@@ -639,15 +643,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 except DataLoadingError as load_err:
                     load_time = elapsed_seconds(load_start)
 
-                    for table_name, stats in load_err.per_table_stats.items():
-                        builder.add_table_stats(
-                            table_name,
-                            stats.rows,
-                            load_time_ms=stats.load_time_ms,
-                            status=stats.status,
-                            error_message=stats.error_message,
-                        )
-                    builder.set_loading_time(load_time * 1000)
+                    _record_load_timings(builder, load_err.per_table_stats, load_time)
                     builder.set_validation_status(
                         "FAILED",
                         {"error": str(load_err), "phase": "data_loading"},
