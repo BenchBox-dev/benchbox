@@ -495,7 +495,8 @@ class TestLivePostgreSQLReleasedTuningRecords:
         assert (loaded["nation"], loaded["orders"], loaded["lineitem"]) == (25, 15000, 60175), loaded
         assert not _is_clustered(user_database, "lineitem")
 
-        run = _run_tpch(user_database, tmp_path, "--tuning", tuning)
+        (tmp_path / "current").mkdir()
+        run = _run_tpch(user_database, tmp_path / "current", "--tuning", tuning)
 
         output = (run.stdout + run.stderr)[-6000:]
         raise AssertionError(f"clustered={_is_clustered(user_database, 'lineitem')} rc={run.returncode} {output}")
