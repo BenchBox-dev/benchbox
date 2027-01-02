@@ -5,7 +5,7 @@
     "make pricing-data-check, tests/unit/core/cost and the tests/README.md provenance rows agree, and the PR merges before 2027-03-18.",
     "The owner's answer on automation is recorded here; if automation is chosen, a follow-up item exists for it."
   ],
-  "context": "Origin: the date-driven develop break on 2026-12-18 (trunk run 50189502008) and the --reverify mode added in #5129.",
+  "context": "Origin: the date-driven develop break on 2026-12-18 (trunk run 50189502008) and the --reverify mode added in #5129.\n\n2027-01-01: the follow-up item for the scheduled re-check is pricing-reverify-scheduled-pr-20270101.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -60,6 +60,14 @@
       "op": "decide",
       "op_id": "c3000000000000000000000000000003",
       "session_id": "a2fd62f1490c429bb48962bba7fe9888"
+    },
+    {
+      "actor": "direct-text-20270101",
+      "at": "2027-01-02T00:01:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bda3f59df2c7448d927c58448b033645",
+      "session_id": "50dc1db52eca4e4d9ff2767c7ba15c43"
     }
   ]
 }
