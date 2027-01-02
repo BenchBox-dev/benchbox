@@ -59062,6 +59062,15 @@
       "status": "done",
       "title": "Route the direct Polars `n_unique()` call in read primitives through the NULL-skipping form"
     },
+    "read-primitives-ilike-case-20270102": {
+      "claim": null,
+      "needs": [
+        "dataframe-parity-queries-without-rows-20261230"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Align Read Primitives case matching with its DuckDB reference"
+    },
     "read-primitives-like-order-20270102": {
       "claim": null,
       "needs": [

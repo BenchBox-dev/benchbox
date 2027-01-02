@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Establish the intended case semantics and verify SQL and DataFrame agreement on lower, upper and mixed case names and NULLs.",
+    "The fix and populated regression merge with required review and CI."
+  ],
+  "context": "On 5feda32f30, a small hand-written fixture loaded on Dask with one and three partitions gave the same difference in each layout. Compare against ReadPrimitivesBenchmark.get_queries(dialect=\"duckdb\") with real populated inputs. Do not count empty results as value evidence.",
+  "description": "On mixed-case part names string_ilike_predicate_end counted 3 rows against 1 for LIKE %copper and string_ilike_predicate_multi counted 5 against 1 for LIKE %sTeEl%bRaSs%. Check the source dialect and intended SQL rather than inferring the contract from the query name.",
+  "sessions": [
+    {
+      "actor": "compare-nonempty-20270102",
+      "at": "2027-01-02T15:40:31Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "036d3b64b192495e918fbd46e04dea90",
+      "session_id": "0d2cf3f56979410c82ece2cdda5559f0"
+    }
+  ]
+}
