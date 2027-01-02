@@ -808,7 +808,8 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                 file_headers=table_file_headers(data_source, table_name),
             )
             if decimal_columns:
-                row_count = self._count_loaded_text_rows(df, tuple(decimal_columns))
+                row_count = self._count_loaded_text_rows(df, decimal_columns)
+                df = self._type_amounts(df, decimal_columns, checked=False)
 
         ctx.register_table(table_name, df)
         if row_count is None:
@@ -1007,13 +1008,18 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             read_kwargs["temporal_columns"] = temporal_columns
         if column_types:
             read_kwargs["column_types"] = column_types
+        if decimal_arrow_types(column_types or {}):
+            read_kwargs["amounts_as_text"] = True
 
         file_headers = file_headers or {}
         dfs = [self.read_csv(f, has_header=file_headers.get(f.name, has_header), **read_kwargs) for f in file_paths]
         return dfs[0] if len(dfs) == 1 else self._concat_dataframes(dfs)
 
-    def _count_loaded_text_rows(self, df: LazyDF, decimal_columns: tuple[str, ...]) -> int | None:
+    def _count_loaded_text_rows(self, df: LazyDF, decimal_columns: Mapping[str, pa.DataType]) -> int | None:
         return None
+
+    def _type_amounts(self, df: LazyDF, decimal_columns: Mapping[str, pa.DataType], *, checked: bool) -> LazyDF:
+        return df
 
     def concat_dataframes(self, dfs: list[LazyDF]) -> LazyDF:
         return self._concat_dataframes(dfs)
