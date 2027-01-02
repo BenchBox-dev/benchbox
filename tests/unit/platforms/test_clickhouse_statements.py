@@ -6,6 +6,7 @@ import pytest
 
 from benchbox.platforms.clickhouse.client import ClickHouseServerConnection
 from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
+from benchbox.utils.dialect_utils import apply_rewrites_or_original
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -109,6 +110,9 @@ class _TimedClient:
             assert self.measuring
             assert self.tables[self._qualify(tokens[1])], "UPDATE requires both lightweight-update settings"
             self.measured_updates += 1
+            self.now += 0.01
+        elif query.startswith("INSERT"):
+            assert self.measuring
             self.now += 0.01
         elif query.startswith("CREATE TABLE IF NOT EXISTS"):
             self.tables.setdefault(self._qualify(tokens[5]), _enables_updates(query))
@@ -241,6 +245,38 @@ def test_updates_after_in_script_lifecycle_are_prepared_against_the_table_they_r
     result = execute(script, "update")
     assert result.success, result.error
     assert client.alters == expected_alters
+
+
+@pytest.mark.parametrize(
+    ("script", "expected_ms"),
+    [
+        ("INSERT INTO t SELECT n FROM (SELECT arrayJoin(GENERATE_SERIES(0, 99)) AS n)", 10.0),
+        ("CREATE TABLE t2 (a Int32); UPDATE t2 SET a = 1 WHERE a = 0", 20.0),
+    ],
+)
+def test_statement_rewrites_run_outside_measured_execution(timed_primitive, monkeypatch, script, expected_ms) -> None:
+    execute, _, client = timed_primitive
+    rewrites = []
+
+    def slow_rewrite(*args, **kwargs):
+        rewrites.append(client.measuring)
+        client.now += 100.0
+        return apply_rewrites_or_original(*args, **kwargs)
+
+    monkeypatch.setattr("benchbox.platforms.clickhouse.statements.apply_rewrites_or_original", slow_rewrite)
+    result = execute(script, "insert")
+    assert result.success, result.error
+    assert rewrites == [False]
+    assert result.write_duration_ms == pytest.approx(expected_ms)
+
+
+def test_prepared_write_is_not_reused_for_a_different_statement() -> None:
+    client = _TimedClient()
+    connection = ClickHouseServerConnection(client)
+    connection.prepare_write("CREATE TABLE prepared (a Int32)")
+    connection.execute("CREATE TABLE executed (a Int32)")
+    assert "default.executed" in client.tables
+    assert "default.prepared" not in client.tables
 
 
 def test_no_op_create_if_not_exists_does_not_mark_an_existing_table_ready(timed_primitive) -> None:
