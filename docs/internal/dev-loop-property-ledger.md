@@ -384,6 +384,7 @@ with maintainer and release-manager escalation as described in
 | `validate_submission.py` | product-safety | Submission validation (KEEP trap) |
 | `ruleset_drift_check.py` | product-safety | Ruleset drift (KEEP trap) |
 | `check_dependency_bounds.py` | product-safety | Dependency bounds |
+| `prebuild_rewrite_cache.py` | tooling | Writes pytest's assertion-rewrite cache for the fast lane without collecting tests; a failure only warns |
 | `ci_failures.py` | tooling | Read-only excerpt of the failing lines of failed CI jobs for a PR head or a run |
 | `ci_wheel_budget_verdict.py` | tooling | Judges released-wheel budget cells strictly against the approved hosted Linux wall and memory limits in `datagen_wheel_limits.py`; rows without an approved limit, missing results or cells and abnormal harness exits fail |
 | `corpus_compliance_snapshot.py` | product-safety | Fails when a code change alters the compliance class or ranking exclusion of a committed result bundle |
