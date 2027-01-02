@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Establish reachability in generated data and compare standard and OBT contracts for zero, NULL and nonzero controls using the full translated queries.",
+    "Present the recommended behavior and compatibility implications for owner review before changing any benchmark semantics or results."
+  ],
+  "description": "Presto 0.297 and Trino 484 exclude zero in standard Q75 but raise DIVISION_BY_ZERO in OBT Q75. Evaluate whether this can occur on generated data and whether the two layouts should agree. No authorization to change benchmark SQL or results.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5809",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/53320974163"
+  ],
+  "sessions": [
+    {
+      "actor": "filtercheck-20270102",
+      "at": "2027-01-02T16:13:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2d9e8c8ed8d4403cbd75f83b6405cc0f",
+      "session_id": "d518027aeafe41a69e6b59f6f709dcf2"
+    }
+  ]
+}
