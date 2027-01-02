@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.exceptions import FileLayoutMismatchError
+from benchbox.core.exceptions import ReuseRefusedError
 from benchbox.core.validation.expected_tables import created_table_names, expected_table_names
 from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from benchbox.platforms.base.external_objects import TABLE
@@ -532,7 +532,7 @@ class DatabaseValidator:
                 if issues and not check_error:
                     foreign_tables = foreign_tables | unrelated_unlisted_objects(self.adapter, connection)
 
-        except FileLayoutMismatchError:
+        except ReuseRefusedError:
             raise
         except Exception as e:
             issues.append(f"Database validation failed: {str(e)}")

@@ -1,0 +1,1 @@
+{"schema": 1, "fixed": "A tuned database loaded by benchbox 0.6.0 is no longer reused when the requested tables are sorted, clustered, partitioned or distributed, because nothing in it shows that those steps finished. BenchBox leaves the database unchanged and says how to reload it."}
