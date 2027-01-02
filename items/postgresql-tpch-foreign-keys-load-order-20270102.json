@@ -12,6 +12,15 @@
       "op": "create",
       "op_id": "20d5695947e345ba8168f8e5e2ba5779",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "ForeignKeyLoad-20270101",
+      "at": "2027-01-02T03:50:12Z",
+      "client": "omp-coding-agent",
+      "generation": "ec975fcbceff491eb2f2d2587a0ff18e",
+      "op": "take",
+      "op_id": "d0504adfc2c544faa04dc7ca0c6ee810",
+      "session_id": "c9c6917555a9405596ecd9665bb908f3"
     }
   ]
 }
