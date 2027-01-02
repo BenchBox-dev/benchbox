@@ -43029,9 +43029,7 @@
     },
     "execution-dataframe-skip-evidence-20261228": {
       "claim": null,
-      "needs": [
-        "execution-ready-delivery-20261231"
-      ],
+      "needs": [],
       "priority": "high",
       "status": "open",
       "title": "Record DataFrame skip summaries outside query rows to preserve timing_method 2 and success counts"
