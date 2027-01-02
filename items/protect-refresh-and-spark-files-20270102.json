@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Partial refreshed or unreadable state cannot cause unintended server or out-of-root deletion; existing disposable-file rule remains.",
+    "In a new Spark process, excess and unreadable stored data survive a refusal before any removal. Valid reruns and explicit authorized cleanup work; links are never followed.",
+    "Record version-specific two-process evidence for Spark 3.5.7 and the supported 4.x configuration."
+  ],
+  "context": "Owner-requested delivery of the accepted challenge, 2027-01-02. No production publication or live cloud tests.",
+  "description": "Check refresh state before acting on a partial schema. Protect marked but altered or unreadable local Spark data across process restarts. Existing unmarked and linked protections remain. Use the common row strategy.",
+  "links": [
+    "benchbox/platforms/spark.py",
+    "tests/integration/platforms/test_spark_rerun_processes_live.py"
+  ],
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T03:25:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c84bb0cb3324435b9527180067de5611",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}
