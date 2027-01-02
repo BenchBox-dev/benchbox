@@ -627,7 +627,8 @@ def test_parquet_kept_beside_text_is_not_read_as_current_data(tmp_path: Path) ->
     _run(tmp_path, "duckdb", None, "text")
     (folder / "lineitem.parquet").write_bytes(b"left over")
 
-    assert parquet_loader_files("snowpark-connect", folder, ["lineitem"]) == {"lineitem": []}
+    (loaded,) = parquet_loader_files("snowpark-connect", folder, ["lineitem"]).values()
+    assert loaded and all(".tbl" in path.name and path.is_file() for path in loaded)
     with pytest.raises(ValueError, match="No Parquet data"):
         run_sql_vs_dataframe(data_dir=folder, query_ids=["Q6"], scale_factor=SCALE)
     suite = DataFrameBenchmarkSuite(DataFrameConfig(scale_factor=SCALE, query_ids=["Q6"], benchmark_iterations=1))
