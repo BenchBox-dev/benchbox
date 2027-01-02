@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Reproduce with a real session and a same-name shadow through the public adapter; show an unshadowed control.",
+    "Refuse before writing to an unverified table or bind the write and count to the verified permanent database. Both tables remain unchanged on refusal.",
+    "Keep sessionless loads and ordinary native Delta loads working."
+  ],
+  "context": "Confirmed by a bounded Linux engine probe. Do not treat this as a full benchmark result or permission to change SQL semantics.",
+  "description": "A permanent default.orders and a session temporary orders coexist. The table listing returns orders. With a native Delta source selecting 7, ClickHouseDeltaHandler.load_table reports one loaded row, but default.orders is empty and the temporary orders holds 7. The source expression was supplied directly, not read from a Delta service. This establishes a wrong write target for the native handler, not the sessionless HTTP paths.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/53244367282",
+    "benchbox/platforms/clickhouse/workload.py"
+  ],
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2027-01-02T04:10:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e1124e6caa5d49cfb4a1ac3a810e35e1",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}
