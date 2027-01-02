@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -1180,16 +1181,34 @@ def test_a_worktree_owned_by_another_live_session_is_held(tmp_path: Path, monkey
     assert evaluate_finish_preview(wt, tip, repo, **options).status == "actionable"
 
 
-def test_failed_ignored_listing_holds_even_after_clean_preview(tmp_path: Path, monkeypatch) -> None:
-    from scripts import worktree_ignored_files
-
+def test_failed_ignored_listing_holds_even_after_clean_preview(tmp_path: Path) -> None:
     repo, wt, head = _unpublished_worktree(tmp_path)
     preview = evaluate_finish_preview(wt, head, repo, keep_branch=True)
-    unreadable = subprocess.CompletedProcess([], 1, stdout=b"", stderr=b"unreadable")
-    monkeypatch.setattr(worktree_ignored_files, "subprocess", SimpleNamespace(run=lambda *_, **__: unreadable))
+    assert preview.status == "actionable"
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.unlink(missing_ok=True)
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.symlink_to(exclude)
     removed, _, actions = apply_finish_actions(preview, repo)
     assert not removed and wt.is_dir()
-    assert "Cannot verify ignored" in actions[-1]["outcome"]
+    assert "git ls-files could not list them" in actions[-1]["outcome"]
+
+
+def test_finish_accepts_the_tracker_environment_it_creates(tmp_path: Path) -> None:
+    repo, wt, head = _unpublished_worktree(tmp_path)
+    (repo / ".git" / "info" / "exclude").write_text(".venv\n", encoding="utf-8")
+    environment = wt / "_project" / "scripts" / ".venv"
+    packages = environment / "lib" / "python3.12" / "site-packages"
+    (packages / "tool-1.dist-info").mkdir(parents=True)
+    (environment / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
+    (packages / "tool.py").write_bytes(b"code\n")
+    digest = base64.urlsafe_b64encode(hashlib.sha256(b"code\n").digest()).decode("ascii").rstrip("=")
+    record = f"tool.py,sha256={digest},5\ntool-1.dist-info/RECORD,,\n"
+    (packages / "tool-1.dist-info" / "RECORD").write_text(record, encoding="utf-8")
+
+    assert evaluate_finish_preview(wt, head, repo, keep_branch=True).status == "actionable"
+    (packages / "tool.py").write_bytes(b"mine\n")
+    assert evaluate_finish_preview(wt, head, repo, keep_branch=True).status == "hold"
 
 
 def test_reused_pid_does_not_own_the_old_worktree(tmp_path: Path) -> None:

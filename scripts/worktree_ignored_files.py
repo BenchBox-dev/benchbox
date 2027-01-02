@@ -14,7 +14,7 @@ from typing import Dict, FrozenSet, List, Optional, Set
 TYPING_ROOT = "quality/sqlglot-typing/"
 TYPING_ARCHIVES = "benchbox/_vendor/benchbox_sqlglot-*.whl.zip"
 COPIED_TYPING_FILES = ("benchbox/__init__.py", "benchbox/_vendor/__init__.py")
-ENVIRONMENT_MANIFESTS = ".venv/lib/python*/site-packages/*.dist-info/RECORD"
+ENVIRONMENTS = (".venv", "_project/scripts/.venv")
 
 GENERATED = re.compile(
     r"(?:.*/)?(?:__pycache__/[^/]+\.py[co]|\.DS_Store)"
@@ -27,22 +27,23 @@ GENERATED = re.compile(
     r"|\.benchbox-preflight-receipt"
 )
 ENVIRONMENT_LAYOUT = re.compile(
-    r"\.venv/(?:\.gitignore|\.lock|CACHEDIR\.TAG|pyvenv\.cfg|lib64"
+    r"(?:_project/scripts/)?\.venv/(?:\.gitignore|\.lock|CACHEDIR\.TAG|pyvenv\.cfg|lib64"
     r"|bin/(?:python[0-9.]*|activate[\w.]*|deactivate\.bat|pydoc\.bat)"
     r"|lib/python[0-9.]+/site-packages/_virtualenv\.(?:py|pth))"
 )
 
-LAYOUT_LINK = re.compile(r"\.venv/(?:lib64|bin/python[0-9.]*)")
+LAYOUT_LINK = re.compile(r"(?:_project/scripts/)?\.venv/(?:lib64|bin/python[0-9.]*)")
 
 
 def _installed_hashes(root: Path) -> Dict[str, Set[str]]:
     hashes: Dict[str, Set[str]] = defaultdict(set)
-    for manifest in root.glob(ENVIRONMENT_MANIFESTS):
-        site_packages = manifest.parent.parent.relative_to(root).as_posix()
-        with manifest.open(encoding="utf-8", newline="") as rows:
-            for row in csv.reader(rows):
-                if len(row) >= 2:
-                    hashes[posixpath.normpath(f"{site_packages}/{row[0]}")].add(row[1])
+    for environment in ENVIRONMENTS:
+        for manifest in root.glob(f"{environment}/lib/python*/site-packages/*.dist-info/RECORD"):
+            site_packages = manifest.parent.parent.relative_to(root).as_posix()
+            with manifest.open(encoding="utf-8", newline="") as rows:
+                for row in csv.reader(rows):
+                    if len(row) >= 2:
+                        hashes[posixpath.normpath(f"{site_packages}/{row[0]}")].add(row[1])
     return hashes
 
 
